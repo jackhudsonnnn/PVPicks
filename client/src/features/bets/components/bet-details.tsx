@@ -1,6 +1,5 @@
 import { STATUSES } from "@/features/bets/statuses";
-import { useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,14 +14,17 @@ import {
 import { ScrollContainer } from "@/components/scroll-container";
 import { MODES } from "@/features/bets/modes";
 import { StatusBadge } from "./status-badge";
+import { FactRow, FactSection, PlayerAvatar } from "./details-parts";
 import { formatCents } from "@/lib/money";
 import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { type Bet, getBetLiveStats } from "@/features/bets/api";
+import type { Bet } from "@/features/bets/api";
+import { useBetLiveStats } from "@/features/bets/live-stats";
 import type { TableRef } from "@/features/tables";
-import { type User, PersonAvatar, PersonName } from "@/features/people";
+import { type User, PersonName } from "@/features/people";
 import { formatClock, potCents, ticketStatus } from "@/features/bets/ticket-model";
 import { JackblackFacts, JackblackPlayers } from "./jackblack-details";
+import { HoldemFacts, HoldemPlayers } from "./holdem-details";
 
 const SETTLER = {
   anyone: "Anyone at the table",
@@ -30,26 +32,6 @@ const SETTLER = {
   hosts: "Hosts",
   me: "The proposer",
 } as const;
-
-function FactRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-1.5 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="break-words text-right font-medium">{children}</span>
-    </div>
-  );
-}
-
-function FactSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1">
-      <h4 className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
-        {title}
-      </h4>
-      <div className="divide-y rounded-lg border bg-surface px-3">{children}</div>
-    </section>
-  );
-}
 
 interface Props {
   bet: Bet;
@@ -69,6 +51,18 @@ export function BetFacts({
   peopleKey,
   onNavigate,
 }: Props & { onNavigate?: () => void }) {
+  if (bet.modeId === "holdem") {
+    return (
+      <HoldemFacts
+        bet={bet}
+        table={table}
+        user={user}
+        expire={expire}
+        peopleKey={peopleKey}
+        onNavigate={onNavigate}
+      />
+    );
+  }
   if (bet.modeId === "jackblack") {
     return (
       <JackblackFacts
@@ -121,16 +115,32 @@ export function BetFacts({
   );
 }
 
-export function BetDetailsDialog({ disabled, ...props }: Props & { disabled?: boolean }) {
+/**
+ * A ticket's Details. By default it brings its own "Details" button; pass `open` and `onOpenChange` to open it from
+ * elsewhere instead (the felt's "+n" seat), with no button.
+ */
+export function BetDetailsDialog({
+  disabled,
+  open: controlledOpen,
+  onOpenChange,
+  ...props
+}: Props & {
+  disabled?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const { bet, user, expire, peopleKey } = props;
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : ownOpen;
+  const setOpen = controlled ? (next: boolean) => onOpenChange?.(next) : setOwnOpen;
   const status = ticketStatus(bet);
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const done = status === "resolved" || status === "washed";
   const steps: { label: string; at?: string | undefined; reached: boolean }[] = [
     { label: "Proposed", at: dateTimeLabel(bet.createdAt), reached: true },
     {
-      label: bet.modeId === "jackblack" ? "Cards dealt" : "Picks locked",
+      label: bet.modeId === "jackblack" || bet.modeId === "holdem" ? "Cards dealt" : "Picks locked",
       at: dateTimeLabel(bet.lockedAt ?? bet.locksAt),
       reached: status !== "active",
     },
@@ -157,18 +167,19 @@ export function BetDetailsDialog({ disabled, ...props }: Props & { disabled?: bo
       <Info className="size-3.5" /> Details
     </Button>
   );
-  if (disabled) return trigger;
+  if (disabled && !controlled) return trigger;
 
+  // Who's in, from the start; their sides only after lock (yours always).
   const rows = bet.picks
-    ? [
-        ...bet.picks.map((p) => ({ id: p.userId, pick: p.choice })),
-        ...(bet.noGuessUserIds ?? []).map((id) => ({ id, pick: "No guess" })),
-      ]
-    : null;
+    ? bet.picks.map((p) => ({ id: p.userId, pick: p.choice }))
+    : bet.participantIds.map((id) => ({
+        id,
+        pick: id === user.id ? (bet.myPick ?? "No guess") : "In",
+      }));
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {!controlled && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="flex max-h-[85dvh] max-w-md flex-col gap-4 p-0">
         <DialogHeader className="px-5 pt-5 text-left">
           <div className="flex items-center gap-2">
@@ -214,9 +225,11 @@ export function BetDetailsDialog({ disabled, ...props }: Props & { disabled?: bo
 
           {bet.modeId === "jackblack" ? (
             <JackblackPlayers {...props} />
+          ) : bet.modeId === "holdem" ? (
+            <HoldemPlayers {...props} />
           ) : (
-            <FactSection title={rows ? `Players (${rows.length})` : `Picks (${bet.pickCount})`}>
-              {rows ? (
+            <FactSection title={`Players (${rows.length})`}>
+              {rows.length > 0 || bet.picks ? (
                 rows.length === 0 ? (
                   <p className="py-1.5 text-sm text-muted-foreground">Nobody joined.</p>
                 ) : (
@@ -224,12 +237,12 @@ export function BetDetailsDialog({ disabled, ...props }: Props & { disabled?: bo
                     const d = bet.deltasCents?.[id];
                     return (
                       <div key={id} className="flex items-center gap-2 py-1.5 text-sm">
-                        <PersonAvatar
+                        <PlayerAvatar
                           id={id}
+                          table={props.table}
                           user={user}
                           expire={expire}
-                          queryKey={peopleKey}
-                          size="xs"
+                          peopleKey={peopleKey}
                         />
                         <span className="min-w-0 flex-1 break-words">
                           <PersonName id={id} user={user} expire={expire} queryKey={peopleKey} />
@@ -250,49 +263,40 @@ export function BetDetailsDialog({ disabled, ...props }: Props & { disabled?: bo
                   })
                 )
               ) : (
-                <p className="py-1.5 text-sm text-muted-foreground">
-                  {bet.myPick ? `Your pick: ${bet.myPick}. ` : ""}Other picks stay private until
-                  lock.
-                </p>
+                <p className="py-1.5 text-sm text-muted-foreground">Nobody's in yet.</p>
               )}
             </FactSection>
           )}
-          <p className="font-mono text-[10px] text-muted-foreground">Ticket #{bet.id}</p>
         </ScrollContainer>
       </DialogContent>
     </Dialog>
   );
 }
 
-/** Refresh while the game is live: stats arrive every few seconds, scores every 15. */
-const LIVE_REFRESH_MS = 15_000;
-
 /**
- * "Live stats": what the bet's mode follows (the combined score, the home margin, each player's stat, each team's
+ * "Live stats", or "Result" once the ticket is resolved or washed (the server freezes the numbers then, and this
+ * stops refreshing): what the bet's mode follows (the combined score, the home margin, each player's stat, each team's
  * touchdowns and field goals) when it was proposed, when picks locked, and now, against its line or target. Mounted
  * only while Details is open, so it fetches on demand.
  */
 function LiveStats({ betId }: { betId: string }) {
-  const live = useQuery({
-    queryKey: ["bet-live", betId],
-    queryFn: ({ signal }) => getBetLiveStats(betId, signal),
-    retry: false,
-    refetchInterval: (query) => (query.state.data?.status === "LIVE" ? LIVE_REFRESH_MS : false),
-  });
+  const live = useBetLiveStats(betId);
   if (live.isPending || live.isError || live.data.rows.length === 0) return null;
-  const { away, home, status, clock, period } = live.data;
+  const { away, home, status, clock, period, closed } = live.data;
   const when =
-    status === "LIVE"
-      ? (clock ?? (period ? `Period ${period}` : "Live"))
-      : status === "FINAL"
-        ? "Final"
-        : status === "SCHEDULED"
-          ? "Not started"
-          : status.toLowerCase();
+    closed && status === "LIVE"
+      ? `at ${clock ?? (period ? `period ${period}` : "the call")}`
+      : status === "LIVE"
+        ? (clock ?? (period ? `Period ${period}` : "Live"))
+        : status === "FINAL"
+          ? "Final"
+          : status === "SCHEDULED"
+            ? "Not started"
+            : status.toLowerCase();
   return (
     <section className="space-y-1">
       <h4 className="flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
-        Live stats
+        {closed ? "Result" : "Live stats"}
         <span className="font-normal text-muted-foreground">
           {away.abbreviation} {away.score ?? 0} @ {home.abbreviation} {home.score ?? 0} · {when}
         </span>
@@ -318,7 +322,7 @@ function LiveStats({ betId }: { betId: string }) {
                 [
                   ["Proposed", row.proposed],
                   ["At lock", row.locked],
-                  ["Now", row.current],
+                  [closed ? "Result" : "Now", row.current],
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="rounded-md bg-muted/50 py-1">
@@ -326,7 +330,10 @@ function LiveStats({ betId }: { betId: string }) {
                     {label}
                   </dt>
                   <dd
-                    className={cn("scoreboard text-lg", label === "Now" && "text-primary")}
+                    className={cn(
+                      "scoreboard text-lg",
+                      (label === "Now" || label === "Result") && "text-primary",
+                    )}
                     aria-label={`${label}: ${value ?? "not recorded"}`}
                   >
                     {value ?? "–"}

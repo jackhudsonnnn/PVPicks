@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canPush,
+  suggestedLine,
   playerNames,
   playerProblem,
   playerTerms,
@@ -8,6 +8,7 @@ import {
   scoreLine,
   scoreTerms,
   startingLine,
+  halfLine,
   stepLine,
 } from "./sports-model";
 import type { TickerGame } from "@/features/sports/api";
@@ -37,12 +38,14 @@ describe("score modes", () => {
     expect(scoreTerms("give_and_take", 0, "BOS", "NYK").choices).toEqual(["BOS 0", "NYK 0"]);
   });
 
-  it("steps lines by half points within limits", () => {
-    expect(stepLine("total_disaster", 224.5, 0.5)).toBe(225);
+  it("keeps lines on a .5 within limits, so they never push", () => {
+    expect(stepLine("total_disaster", 224.5, 1)).toBe(225.5);
+    expect(stepLine("total_disaster", 225, 0)).toBe(225.5);
     expect(stepLine("total_disaster", 0.5, -1)).toBe(0.5);
-    expect(stepLine("give_and_take", -99.5, -0.5)).toBe(-99.5);
-    expect(canPush(225)).toBe(true);
-    expect(canPush(224.5)).toBe(false);
+    expect(stepLine("give_and_take", -5.5, 1)).toBe(-4.5);
+    expect(stepLine("give_and_take", -0.5, 1)).toBe(0.5);
+    expect(stepLine("give_and_take", -99.5, -1)).toBe(-99.5);
+    expect(halfLine(24, 0.5, 999.5)).toBe(24.5);
   });
 
   it("offers only games still taking bets, live first", () => {
@@ -101,5 +104,20 @@ describe("player modes", () => {
     expect(playerProblem("prop_hunt", [{ stat: 25 }], 24.5)).toMatch(/above the player/);
     expect(playerProblem("king_of_the_hill", [{ stat: 10 }, { stat: 30 }], 30)).toMatch(/both/);
     expect(playerProblem("prop_hunt", [{ stat: 20 }], 24.5)).toBeNull();
+  });
+});
+
+describe("suggested lines", () => {
+  it("starts at the season average before kickoff, never below what's happened", () => {
+    expect(suggestedLine("prop_hunt", [{ current: 0, average: 245.3 }])).toBe(245.5);
+    // Past their average already: just above what they have.
+    expect(suggestedLine("prop_hunt", [{ current: 260, average: 245.3 }])).toBe(260.5);
+    expect(suggestedLine("prop_hunt", [{ current: 12, average: undefined }])).toBe(12.5);
+    expect(
+      suggestedLine("king_of_the_hill", [
+        { current: 0, average: 71.6 },
+        { current: 0, average: 58 },
+      ]),
+    ).toBe(72);
   });
 });

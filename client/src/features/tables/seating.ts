@@ -5,9 +5,9 @@ import { STATUSES, type Bet } from "@/features/bets";
 const SEAT_CAP = 8;
 
 /**
- * Who sits at the felt. While the focused bet is Active nobody's participation is public yet, so everyone sits;
- * once it locks, only the people in it (pickers and No guess; for Jackblack, its players). You take the bottom seat when you're seated; the
- * rest keep table order.
+ * Who sits at the felt: with a bet focused, the people in it (owner decision, 2026-11-24: who's in is public from the
+ * start), so you sit only if you've joined; with none, everyone at the table. You take the bottom seat when you're
+ * seated; the rest keep joining order (table order with no bet).
  */
 export function arrangeSeats(
   memberIds: string[],
@@ -15,19 +15,36 @@ export function arrangeSeats(
   focused: Bet | undefined,
   cap = SEAT_CAP,
 ) {
-  const inBet =
-    // A finished Jackblack game stays on the felt a little while; keep its players seated.
-    (focused?.status === "PENDING" ||
-      (focused?.modeId === "jackblack" && focused.status !== "ACTIVE")) &&
-    focused.picks &&
-    focused.noGuessUserIds
-      ? new Set([...focused.picks.map((pick) => pick.userId), ...focused.noGuessUserIds])
-      : null;
-  const eligible = inBet ? memberIds.filter((id) => inBet.has(id)) : memberIds;
+  const inBet = focused ? new Set(focused.participantIds) : null;
+  const eligible = inBet
+    ? focused!.participantIds.filter((id) => memberIds.includes(id))
+    : memberIds;
   const others = eligible.filter((id) => id !== me);
   const all = eligible.includes(me) ? [me, ...others] : others;
-  if (all.length <= cap) return { seated: all, rail: [] as string[] };
-  return { seated: all.slice(0, cap - 1), rail: all.slice(cap - 1) };
+  // `fromBet`: everyone seated (and on the rail) is in the focused ticket, not just at the table.
+  const fromBet = inBet !== null;
+  if (all.length <= cap) return { seated: all, rail: [] as string[], fromBet };
+  return { seated: all.slice(0, cap - 1), rail: all.slice(cap - 1), fromBet };
+}
+
+/**
+ * Whether you can throw a tomato at someone: they're seated around the felt (in the focused ticket, or anyone at the
+ * table with no open tickets; "+N others" counts, the tomato lands on that spot), it isn't you, and the felt is on
+ * screen so you can see it land.
+ */
+export function canThrowAt(
+  targetId: string,
+  memberIds: string[],
+  me: string,
+  focused: Bet | undefined,
+  feltShown: boolean,
+) {
+  return (
+    feltShown &&
+    targetId !== me &&
+    memberIds.includes(targetId) &&
+    (!focused || focused.participantIds.includes(targetId))
+  );
 }
 
 /** Seat centers on the table's oval edge, as % of the felt box. Seat 0 sits at the bottom. */
@@ -47,15 +64,17 @@ export function seatStatus(
   me: string,
 ): { label: string; tone: SeatTone } | null {
   if (!bet) return null;
-  if (bet.modeId === "jackblack") return jackblackSeat(bet, userId, me);
+  if (isCardGame(bet.modeId)) return cardGameSeat(bet, userId);
   if (bet.status === "ACTIVE") {
-    if (userId !== me) return null;
-    if (bet.myParticipation === "picked") return { label: bet.myPick!, tone: "pick" };
-    return bet.myParticipation === "no_guess" ? { label: "No guess", tone: "pass" } : null;
+    // Your own pick; everyone else is just "In" (their side stays private until lock).
+    if (userId === me && bet.myParticipation === "picked")
+      return { label: bet.myPick!, tone: "pick" };
+    if (userId === me && bet.myParticipation === "no_guess")
+      return { label: "No guess", tone: "pass" };
+    return bet.participantIds.includes(userId) ? { label: "In", tone: "pass" } : null;
   }
   const pick = bet.picks?.find((p) => p.userId === userId);
-  if (!pick)
-    return bet.noGuessUserIds?.includes(userId) ? { label: "No guess", tone: "pass" } : null;
+  if (!pick) return null;
   if (bet.status === "PENDING") return { label: pick.choice, tone: "pick" };
   if (bet.status === "WASHED") return { label: STATUSES.WASHED.label, tone: "washed" };
   if (bet.forFun)
@@ -68,19 +87,15 @@ export function seatStatus(
     : { label: `Lost ${formatCents(-delta)}`, tone: "loss" };
 }
 
+/** The card games (Jackblack, Hold'em) are played on their tickets, never picked. */
+const isCardGame = (modeId: Bet["modeId"]) => modeId === "jackblack" || modeId === "holdem";
+
 /**
- * Jackblack has no picks: its players are the bet's participants, which the server lists as No guess. (The felt
- * shows the live game's chips from the game itself; this is the fallback.)
+ * The card games have no picks: their players are the bet's participants. (The felt shows the live game's chips from
+ * the game itself; this is the fallback.)
  */
-function jackblackSeat(
-  bet: Bet,
-  userId: string,
-  me: string,
-): { label: string; tone: SeatTone } | null {
-  const playing =
-    bet.status === "ACTIVE"
-      ? userId === me && bet.myParticipation !== "not_joined"
-      : !!bet.noGuessUserIds?.includes(userId);
+function cardGameSeat(bet: Bet, userId: string): { label: string; tone: SeatTone } | null {
+  const playing = bet.participantIds.includes(userId);
   if (!playing) return null;
   if (bet.status === "ACTIVE") return { label: "In", tone: "pick" };
   if (bet.status === "PENDING") return { label: "Playing", tone: "pick" };
@@ -92,17 +107,17 @@ function jackblackSeat(
     : { label: `Down ${formatCents(-delta)}`, tone: "loss" };
 }
 
-/** How long a finished Jackblack game stays on the felt, so everyone sees how it ended. */
-export const FINISHED_HAND_MS = 20_000;
+/** How long a finished card game stays on the felt, so everyone sees how it ended. */
+const FINISHED_HAND_MS = 20_000;
 
-/** Open bets for the deck, newest first, plus a Jackblack game that just finished. */
+/** Open bets for the deck, newest first, plus a card game that just finished. */
 export function openBets(bets: Bet[], now = Date.now()) {
   return bets
     .filter(
       (bet) =>
         bet.status === "ACTIVE" ||
         bet.status === "PENDING" ||
-        (bet.modeId === "jackblack" &&
+        (isCardGame(bet.modeId) &&
           !!bet.closedAt &&
           now - Date.parse(bet.closedAt) < FINISHED_HAND_MS),
     )

@@ -17,6 +17,7 @@ const betSchema = z
       "prop_hunt",
       "u2pick",
       "jackblack",
+      "holdem",
     ]),
     config: z.record(z.string(), z.union([z.string(), z.number(), z.array(z.string())])),
     question: z.string(),
@@ -42,7 +43,20 @@ const betSchema = z
     overriddenBy: uuid.optional(),
     overriddenAt: z.string().datetime({ offset: true }).optional(),
     picks: z.array(z.object({ userId: uuid, choice: z.string() })).optional(),
-    noGuessUserIds: z.array(uuid).optional(),
+    /**
+     * Everyone in, in joining order, in every status (owner decision, 2026-11-24): who's in is public, which side
+     * they picked isn't until lock. No guess (a cleared pick) counts while it's open and is out once it locks.
+     */
+    participantIds: z.array(uuid),
+    /** A finished card game's "Run it back", once someone started it. */
+    rematch: z
+      .object({
+        id: uuid,
+        status: z.enum(["ACTIVE", "PENDING", "SETTLED", "WASHED"]),
+        locksAt: z.string().datetime({ offset: true }),
+        joined: z.boolean(),
+      })
+      .optional(),
     calledBy: uuid.optional(),
     winningChoice: z.string().optional(),
     washReason: z.string().optional(),
@@ -53,7 +67,6 @@ const betSchema = z
       bet.myParticipation === "picked" ? !bet.myPick || bet.pickCount < 1 : bet.myPick !== null;
     const privateFieldsPresent =
       bet.picks !== undefined ||
-      bet.noGuessUserIds !== undefined ||
       bet.calledBy !== undefined ||
       bet.winningChoice !== undefined ||
       bet.washReason !== undefined ||
@@ -61,7 +74,7 @@ const betSchema = z
     if (
       invalidParticipation ||
       (bet.status === "ACTIVE" && privateFieldsPresent) ||
-      (bet.status !== "ACTIVE" && (bet.picks === undefined || bet.noGuessUserIds === undefined))
+      (bet.status !== "ACTIVE" && bet.picks === undefined)
     ) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Invalid bet projection" });
     }
@@ -191,6 +204,8 @@ const liveStatsSchema = z.object({
   clock: z.string().nullable(),
   away: liveTeamSchema,
   home: liveTeamSchema,
+  /** Resolved or washed: the numbers, score and clock are as they were when it was called, and stop. */
+  closed: z.boolean(),
   rows: z.array(
     z.object({
       label: z.string(),
@@ -208,7 +223,7 @@ const liveStatsSchema = z.object({
 });
 
 /** What a sports bet follows (a score, a margin, a player's stat), when proposed, at lock and now. */
-export type BetLiveStats = z.infer<typeof liveStatsSchema>;
+type BetLiveStats = z.infer<typeof liveStatsSchema>;
 
 export async function getBetLiveStats(betId: string, signal?: AbortSignal): Promise<BetLiveStats> {
   if (!uuid.safeParse(betId).success) throw new BackendError("Bet not found.", 404);

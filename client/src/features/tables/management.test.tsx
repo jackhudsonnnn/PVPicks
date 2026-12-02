@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderWithQuery } from "@/test/render";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getProfile } from "@/features/people/api";
@@ -88,21 +88,15 @@ const table: Table = {
   u2pickEnabled: true,
   pollsEnabled: true,
   jackblackAccess: "everyone" as const,
+  holdemAccess: "everyone" as const,
   quickPicksEnabled: false,
   quickPickSharing: false,
-  subscribedTo: [],
   disabledPermissions: { [friend]: ["gifs"] },
 };
 const expire = vi.fn();
 
 function wrap(children: ReactNode) {
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      {children}
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(children);
 }
 
 function Members({ value }: { value: Table }) {
@@ -287,11 +281,12 @@ describe("table list with the desktop sidebar", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("on Home shows only Requests, newest first, and answers them from the sidebar", async () => {
+  it("on Home shows Requests with My tables off, newest first, and answers them from the sidebar", async () => {
     vi.mocked(listInvites).mockResolvedValue([older, newer]);
     vi.mocked(respondToInvite).mockResolvedValue();
     wrap(<SidebarTables user={me} pathname="/" expire={expire} />);
-    expect(await screen.findByText("Requests")).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Requests", selected: true })).toBeEnabled();
+    expect(screen.getByRole("tab", { name: "My tables" })).toBeDisabled();
     const rows = await screen.findAllByRole("button", { name: /Request to join/ });
     expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
       "Request to join Newer Ask",
@@ -337,11 +332,11 @@ describe("table list with the desktop sidebar", () => {
     await waitFor(() => expect(screen.queryByText("Busy")).not.toBeInTheDocument());
   });
 
-  it("elsewhere lists just My tables when there are no requests", async () => {
+  it("elsewhere turns Requests off when there are none", async () => {
     wrap(<SidebarTables user={me} pathname="/friends" expire={expire} />);
     expect(await screen.findByText("Busy")).toBeInTheDocument();
-    expect(screen.getByText("My tables")).toBeInTheDocument();
-    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "My tables", selected: true })).toBeEnabled();
+    expect(screen.getByRole("tab", { name: "Requests" })).toBeDisabled();
   });
 
   it("pages a long table list 20 at a time", async () => {
@@ -554,7 +549,6 @@ describe("table members", () => {
 
   it("shows members read-only settings without host controls", async () => {
     wrap(<Members value={{ ...table, hostIds: [friend] }} />);
-    expect(await screen.findByText("Leftover cents go to")).toBeInTheDocument();
     expect(screen.getByText("Your permissions")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.queryByText("Add players")).not.toBeInTheDocument();

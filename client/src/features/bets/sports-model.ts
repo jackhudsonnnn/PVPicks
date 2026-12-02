@@ -22,10 +22,15 @@ export const LINE_LIMITS: Record<ScoreMode, { min: number; max: number }> = {
   give_and_take: { min: -99.5, max: 99.5 },
 };
 
-/** Moves a line by a step, kept to half points and within the mode's limits. */
+/** Keeps a line on a .5 (so it can never push), within `min` and `max`, which also end in .5. */
+export function halfLine(line: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, Math.floor(line) + 0.5));
+}
+
+/** Moves a score mode's line by a step, kept on a .5 and within the mode's limits. */
 export function stepLine(mode: ScoreMode, line: number, step: number) {
   const { min, max } = LINE_LIMITS[mode];
-  return Math.min(max, Math.max(min, Math.round((line + step) * 2) / 2));
+  return halfLine(line + step, min, max);
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
@@ -42,9 +47,6 @@ export function scoreTerms(mode: ScoreMode, line: number, home: string, away: st
         choices: [`${home} ${signed(line)}`, `${away} ${signed(-line || 0)}`],
       };
 }
-
-/** Whole-number lines can push, which washes the bet. */
-export const canPush = (line: number) => Number.isInteger(line);
 
 /** Games that can take new bets: not yet Final, canceled or postponed. Live games first, then by start time. */
 export function proposableGames(games: TickerGame[] | null | undefined) {
@@ -74,7 +76,7 @@ export const isPlayerMode = (mode: string): mode is PlayerMode =>
  * 2-point plays don't count). NBA: a 3 or a 2 (free throws don't count). Read from team totals of player stats; the
  * server builds the same choices.
  */
-export function scorcererChoices(league: "NBA" | "NFL", away: string, home: string) {
+function scorcererChoices(league: "NBA" | "NFL", away: string, home: string) {
   const [big, small] = league === "NFL" ? ["touchdown", "field goal"] : ["3", "2"];
   return [
     `${away} ${big}`,
@@ -140,6 +142,24 @@ export function playerTerms(
 export function startingLine(mode: PlayerMode, current: number[]) {
   const top = Math.max(0, ...current);
   return mode === "prop_hunt" ? top + 0.5 : top + 1;
+}
+
+/**
+ * A starting line or target for the chosen players: their season average when there is one (Prop Hunt as a .5 line,
+ * King Of The Hill the higher of the two), never below what they've already done.
+ */
+export function suggestedLine(
+  mode: PlayerMode,
+  players: { current: number; average: number | undefined }[],
+) {
+  const floor = startingLine(
+    mode,
+    players.map((p) => p.current),
+  );
+  const averages = players.flatMap((p) => (p.average === undefined ? [] : [p.average]));
+  if (averages.length === 0) return floor;
+  const top = Math.max(...averages);
+  return Math.max(floor, mode === "prop_hunt" ? Math.floor(top) + 0.5 : Math.round(top));
 }
 
 /** Why a player-mode proposal can't be sent yet, or null. Mirrors the server's checks. */

@@ -30,7 +30,7 @@ flowchart LR
 - Real NBA and NFL games only: the demo world, bots, DEV games and Dev page
   are off.
 - In scope: U2Pick, Total Disaster, Give And Take, Either Or, Prop Hunt, King
-  Of The Hill, Scorcerer (NFL and NBA) and Blackjack.
+  Of The Hill, Scorcerer (NFL and NBA) and Jackblack.
 - Data must survive the night. It can be wiped afterwards.
 
 ## HTTPS
@@ -53,7 +53,7 @@ certificate profile; Tailscale would make every guest install an app.
   `~/.secrets/cloudflare.ini`. The Mac never has to be reachable from the
   internet. Certbot keeps its state in `~/.p2picks-letsencrypt`; the two
   files Caddy needs, `fullchain.pem` and `privkey.pem`, are copied into
-  `infra/caddy/certs/` (git-ignored). It lasts 90 days; renewing is one
+  `infra/caddy/certs/` (git-ignored; `PVPICKS_LAN_CERT_DIR` in `.env.lan` points Caddy at another folder). It lasts 90 days; renewing is one
   command (README).
 - Caddy (`infra/caddy/Caddyfile`) serves that certificate, redirects HTTP to
   HTTPS and adds HSTS, `nosniff`, `X-Frame-Options: DENY` and
@@ -157,7 +157,7 @@ the code. Only the admin has a password.
   chip on their card, each with **Unlock**; Perf shows the counts and
   **Clear all** (`GET`/`DELETE /admin/sign-in-lockout`, `DELETE
   /admin/sign-in-lockout/players/{playerId}`).
-- **Storage.** `sign_in_codes` (V41) keeps an HMAC of each code for lookup
+- **Storage.** `sign_in_codes` keeps an HMAC of each code for lookup
   and an AES-GCM encrypted copy for the admin's view; both keys derive from
   the session signing key (`.env.lan.auth`), so a database copy alone
   reveals no codes. Changing that key makes every code unreadable, and the
@@ -194,7 +194,7 @@ each other as friends, so the server does it (`lan.PartyTable`, LAN only):
 - The admin's Users tab shows the table above the player cards (its name
   and size, or that it doesn't exist yet or was deleted) and **Host** / **At
   the table** chips on the cards (`GET /admin/lan/party`).
-- `lan_party` (V43) records the table: one row, written by the first
+- `lan_party` records the table: one row, written by the first
   player and pointed at the new table if it is replaced.
 
 How it's wired: `accounts.PlayerProvisioning` publishes `PlayerCreated`

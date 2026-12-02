@@ -84,8 +84,10 @@ public class BetPickService {
         if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
         Bet bet = bets.getFirst();
-        // Jackblack is played at the table (JackblackService), never picked.
-        if (bet.mode().equals(JackblackService.MODE)) throw new InvalidChoice();
+        // The card games are played on their tickets (JackblackService, HoldemService), never picked.
+        if (bet.mode().equals(JackblackService.MODE) || bet.mode().equals(HoldemService.MODE)) {
+            throw new InvalidChoice();
+        }
         if (!bet.status().equals("ACTIVE")) throw new Closed();
         requireBeforeDeadline(betId);
         if (choice != null) {

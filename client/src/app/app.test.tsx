@@ -7,7 +7,7 @@ import { App } from "./app";
 import { BackendError } from "@/lib/api-client";
 import { currentUser, signInWithCode, signOut } from "@/features/auth/api";
 import { getProfile } from "@/features/people/api";
-import { getTable, listTables, listTableBalances } from "@/features/tables/api";
+import { getTable, listTables, listTableBalances, getMyBalance } from "@/features/tables/api";
 import { listMyBets, listTableBets, type Bet } from "@/features/bets/api";
 import { listSettlementGroups } from "@/features/settlements/api";
 import { getRelationships, listInvites } from "@/features/social/api";
@@ -73,6 +73,7 @@ vi.mock("@/features/tables/api", async (importOriginal) => ({
   listTables: vi.fn(),
   getTable: vi.fn(),
   listTableBalances: vi.fn(),
+  getMyBalance: vi.fn(),
 }));
 vi.mock("@/features/bets/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/bets/api")>()),
@@ -129,9 +130,9 @@ const table = {
   u2pickEnabled: true,
   pollsEnabled: true,
   jackblackAccess: "everyone" as const,
+  holdemAccess: "everyone" as const,
   quickPicksEnabled: false,
   quickPickSharing: false,
-  subscribedTo: [],
   disabledPermissions: {},
 };
 const bet: Bet = {
@@ -153,6 +154,7 @@ const bet: Bet = {
   myParticipation: "picked",
   viewerCanCall: false,
   viewerCanOverride: false,
+  participantIds: [user.id],
 };
 
 function renderApp() {
@@ -183,6 +185,7 @@ beforeEach(() => {
   vi.mocked(listSettlementGroups).mockResolvedValue([]);
   vi.mocked(listTables).mockResolvedValue([]);
   vi.mocked(listTableBalances).mockResolvedValue([]);
+  vi.mocked(getMyBalance).mockResolvedValue(0n);
   vi.mocked(getChatUnread).mockResolvedValue({ firstUnreadMessageId: null, unreadCount: 0 });
   vi.mocked(getChatWindow).mockResolvedValue({ items: [], previousCursor: null, nextCursor: null });
 });
@@ -389,9 +392,10 @@ describe("backend app", () => {
     expect(ticket.getByText("1.25")).toBeInTheDocument();
     expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));
-    expect(
-      await screen.findByText(/Your pick: Yes\. Other picks stay private/),
-    ).toBeInTheDocument();
+    // Who's in is public; which side anyone else picked isn't until lock.
+    const details = within(await screen.findByRole("dialog"));
+    expect(await details.findByText("Players (1)")).toBeInTheDocument();
+    expect(details.getByText("Yes")).toBeInTheDocument();
     expect(getProfile).not.toHaveBeenCalled();
   });
 
@@ -403,7 +407,7 @@ describe("backend app", () => {
         { userId: user.id, choice: "Yes" },
         { userId: "123e4567-e89b-42d3-a456-426614174004", choice: "No" },
       ],
-      noGuessUserIds: ["123e4567-e89b-42d3-a456-426614174003"],
+      participantIds: [user.id, "123e4567-e89b-42d3-a456-426614174004"],
       winningChoice: "Yes",
       deltasCents: { [user.id]: 125, "123e4567-e89b-42d3-a456-426614174004": -125 },
     };
@@ -416,7 +420,7 @@ describe("backend app", () => {
       nextCursor: null,
     }));
     vi.mocked(getProfile).mockImplementation(async (id) =>
-      id.endsWith("003")
+      id.endsWith("004")
         ? { id, displayName: "Deleted user", deleted: true }
         : { id, username: "otherplayer", hue: 3 },
     );
@@ -429,13 +433,12 @@ describe("backend app", () => {
     expect(listMyBets).toHaveBeenCalledWith({ status: "SETTLED" }, expect.any(AbortSignal));
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("otherplayer")).toBeInTheDocument();
     expect(await within(dialog).findByText("Deleted user")).toBeInTheDocument();
-    expect(within(dialog).getByText("No guess")).toBeInTheDocument();
+    expect(within(dialog).getByText("No")).toBeInTheDocument();
     expect(within(dialog).getByText("-1.25")).toBeInTheDocument();
     expect(within(dialog).getByText("Points settled")).toBeInTheDocument();
     expect(within(dialog).getAllByText("Not yet")).toHaveLength(1);
-    expect(getProfile).toHaveBeenCalledTimes(2);
+    expect(getProfile).toHaveBeenCalledTimes(1);
   });
 
   it("shows a profile lookup error and retries without hiding the bet", async () => {
@@ -445,7 +448,6 @@ describe("backend app", () => {
       status: "PENDING",
       proposerId: memberId,
       picks: [{ userId: memberId, choice: "No" }],
-      noGuessUserIds: [],
     };
     route.pathname = `/tables/${table.id}`;
     vi.mocked(currentUser).mockResolvedValue(user);
@@ -478,7 +480,6 @@ describe("backend app", () => {
       status: "PENDING",
       proposerId: "123e4567-e89b-42d3-a456-426614174003",
       picks: [{ userId: "123e4567-e89b-42d3-a456-426614174003", choice: "No" }],
-      noGuessUserIds: [],
     };
     route.pathname = `/tables/${table.id}`;
     vi.mocked(currentUser).mockResolvedValue(user);
@@ -499,7 +500,6 @@ describe("backend app", () => {
       status: "PENDING",
       proposerId: memberId,
       picks: [{ userId: memberId, choice: "No" }],
-      noGuessUserIds: [],
     };
     route.pathname = `/tables/${table.id}`;
     vi.mocked(currentUser).mockResolvedValue(user);
@@ -559,7 +559,6 @@ describe("backend app", () => {
       ...bet,
       status: "PENDING",
       picks: [{ userId: memberId, choice: "No" }],
-      noGuessUserIds: [],
     };
     route.pathname = `/tables/${table.id}`;
     vi.mocked(currentUser).mockResolvedValue(user);
@@ -583,6 +582,19 @@ describe("backend app", () => {
       await screen.findByRole("heading", { name: /Renamed table/, hidden: true }),
     ).toBeInTheDocument();
     expect(listTableBets).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows your balance in the points pill and refetches it when it changes", async () => {
+    vi.mocked(currentUser).mockResolvedValue(user);
+    vi.mocked(getMyBalance).mockResolvedValueOnce(-250n).mockResolvedValue(300n);
+    renderApp();
+    expect(
+      (await screen.findAllByLabelText("Your balance, -2.50 points. View settle-ups")).length,
+    ).toBeGreaterThan(0);
+    deliver("/user/queue/me", { type: "balance.changed" });
+    expect(
+      (await screen.findAllByLabelText("Your balance, +3.00 points. View settle-ups")).length,
+    ).toBeGreaterThan(0);
   });
 
   it("reloads the table list when the personal feed says it changed", async () => {

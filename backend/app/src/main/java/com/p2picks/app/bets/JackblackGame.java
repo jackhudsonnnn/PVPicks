@@ -9,25 +9,29 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * One Jackblack ticket (domain rules, "Jackblack"): every player deals once per rotation, in a random order, and the
+ * One Jackblack ticket (domain rules, "Jackblack"): every player deals once, in a random order, and the
  * round's dealer banks it against everyone else. Pure state: the service loads it from the round's JSON, applies a
  * decision, a dealer tap or a timeout, and saves it. Cards are two-character codes: rank {@code A23456789TJQK} then
  * suit {@code SHDC}. Deadlines are epoch milliseconds.
  *
  * <p>A round: a fresh shared shoe; two cards each, the dealer's second face down; the dealer peeks on an ace or ten
- * and a dealer natural ends the round (player naturals push, the rest lose). Then players act in <b>lockstep</b>:
- * everyone still deciding picks hit, stand, double or split for their current hand, and only once all have chosen,
- * or the decision timer runs out (they stand), are the new cards dealt and shown. When nobody has a hand left to
- * play, the dealer turns the hole card over and draws to 17 with one forced button (a bust pays out by itself; the
- * timer plays it out). Each hand is paid against the dealer: win 1:1, a natural 3:2 or 6:5 (rounded down), push 0,
+ * and a dealer natural ends the round (player naturals push, the rest lose). Then players act <b>in turn</b>, as at
+ * a casino (owner decision, 2026-11-26): starting with the seat after the dealer, each plays every hand (splits
+ * included) to the end before the next seat goes. Each hit, stand, double or split is dealt at once, and each
+ * decision has its own timer (running out stands that hand). When nobody has a hand left to play, the dealer turns
+ * the hole card over and draws to 17 with one forced button (a bust pays out by itself; the timer plays it out). Each hand is paid against the dealer: win 1:1, a natural 3:2 or 6:5 (rounded down), push 0,
  * lose or bust the stake.
  */
-final class JackblackGame {
+final class JackblackGame implements CardGames.State {
     enum Action { HIT, STAND, DOUBLE, SPLIT }
 
     static final String PLAY = "play";
     static final String DEALER = "dealer";
     static final String DONE = "done";
+    /** Between rounds: the finished round's results stay up for a moment before the next deal. */
+    static final String RESULTS = "results";
+    /** How long a finished round's results stay up (owner decision, 2026-11-22). */
+    static final long ROUND_PAUSE_MS = 4000;
 
     static final class Hand {
         public List<String> cards = new ArrayList<>();
@@ -44,8 +48,6 @@ final class JackblackGame {
         public UUID userId;
         public List<Hand> hands = new ArrayList<>();
         public int splits;
-        /** This step's choice, hidden until everyone has chosen; null while undecided. */
-        public String pending;
         public long delta;
     }
 
@@ -67,9 +69,13 @@ final class JackblackGame {
     public List<String> dealer = new ArrayList<>();
     public boolean revealed;
     public List<Seat> seats = new ArrayList<>();
-    /** When this step (or the dealer's turn) times out. */
+    /** When the current decision (or the dealer's turn) times out. */
     public long deadline;
     public Map<UUID, Long> totals = new LinkedHashMap<>();
+    /** Each round's shoe secret, fixed at the deal and revealed only when the game is over (CardShuffle). */
+    public List<CardShuffle.Secret> secrets = new ArrayList<>();
+    /** How many times this round's shoe has run out (it continues from the same secret). */
+    public int pass;
     public List<Round> history = new ArrayList<>();
 
     UUID dealerId() {
@@ -84,55 +90,48 @@ final class JackblackGame {
         game.ante = ante;
         game.order = new ArrayList<>(players);
         Collections.shuffle(game.order, random);
-        game.rounds = game.order.size() * rules.rotations();
+        game.rounds = game.order.size();
         for (UUID player : game.order) game.totals.put(player, 0L);
+        // Every round's shoe is fixed now (a random deck count and seed), so its commitment can be shown up front.
+        for (int r = 1; r <= game.rounds; r++) game.secrets.add(CardShuffle.draw(r, random));
         game.startRound(rules, shoes, now);
         return game;
     }
 
-    /** Where a round's shoe comes from (tests stack it). */
+    /** Where a round's shoe comes from: its secret's shuffle (tests stack it). */
     interface Shoes {
-        List<String> next(int decks);
+        List<String> next(CardShuffle.Secret secret);
     }
 
-    static Shoes shuffled(Random random) {
-        return decks -> shuffledShoe(decks, random);
-    }
-
-    static List<String> shuffledShoe(int decks, Random random) {
-        List<String> shoe = new ArrayList<>(decks * 52);
-        for (int d = 0; d < decks; d++) {
-            for (char suit : "SHDC".toCharArray()) {
-                for (char rank : "A23456789TJQK".toCharArray()) shoe.add("" + rank + suit);
-            }
-        }
-        Collections.shuffle(shoe, random);
-        return shoe;
-    }
+    static final Shoes FROM_SECRETS = secret -> CardShuffle.cards(secret, 0);
 
     // ----- Decisions -----
 
-    /** Whether {@code userId} still has a choice to make this step. */
-    boolean deciding(UUID userId) {
-        Seat seat = seatOf(userId);
-        return PLAY.equals(phase) && seat != null && seat.pending == null && current(seat) != null;
+    /** Whose turn it is: the first seat (in order from the dealer) with a hand still to play, or null. */
+    Seat acting() {
+        if (!PLAY.equals(phase)) return null;
+        return seats.stream().filter(s -> current(s) != null).findFirst().orElse(null);
     }
 
-    /** Records a player's choice for this step; once everyone still playing has chosen, the cards come out. */
+    /** Whether it's {@code userId}'s turn. */
+    boolean deciding(UUID userId) {
+        Seat seat = acting();
+        return seat != null && seat.userId.equals(userId);
+    }
+
+    /** Plays the acting player's choice for their current hand at once; the next decision (or seat) is up. */
     void choose(JackblackRules rules, UUID userId, Action action, Shoes shoes, long now) {
-        Seat seat = seatOf(userId);
-        if (!deciding(userId)) throw new IllegalStateException("You've no choice to make right now");
+        if (!deciding(userId)) throw new NotAllowed("It isn't your turn");
+        Seat seat = acting();
         Hand hand = current(seat);
         if (action == Action.DOUBLE && !canDouble(rules, hand)) {
-            throw new IllegalStateException("You can't double this hand");
+            throw new NotAllowed("You can't double this hand");
         }
         if (action == Action.SPLIT && !canSplit(rules, seat, hand)) {
-            throw new IllegalStateException("You can't split this hand");
+            throw new NotAllowed("You can't split this hand");
         }
-        seat.pending = action.name();
-        if (seats.stream().filter(s -> current(s) != null).allMatch(s -> s.pending != null)) {
-            resolveStep(rules, shoes, now);
-        }
+        play(seat, hand, action);
+        afterStep(rules, shoes, now);
     }
 
     /** The dealer's one move on their turn: flip the hole card, then hit while under 17 (soft 17 stands), then stand. */
@@ -145,7 +144,7 @@ final class JackblackGame {
     /** One tap of the dealer's button. */
     void dealerStep(JackblackRules rules, Shoes shoes, long now) {
         String move = dealerMove();
-        if (move == null) throw new IllegalStateException("It isn't the dealer's turn");
+        if (move == null) throw new NotAllowed("It isn't the dealer's turn");
         switch (move) {
             case "flip" -> revealed = true;
             case "hit" -> {
@@ -163,11 +162,20 @@ final class JackblackGame {
         deadline = now + rules.decisionSec() * 1000L;
     }
 
-    /** Applies a lapsed timer: undecided players stand; an idle dealer's turn plays itself out. True if it moved on. */
+    /** Applies a lapsed timer: the acting hand stands; an idle dealer's turn plays itself out. True if it moved on. */
     boolean timeout(JackblackRules rules, Shoes shoes, long now) {
         if (DONE.equals(phase) || deadline == 0 || deadline > now) return false;
         if (PLAY.equals(phase)) {
-            resolveStep(rules, shoes, now);
+            Seat seat = acting();
+            if (seat != null) play(seat, current(seat), Action.STAND);
+            afterStep(rules, shoes, now);
+        } else if (RESULTS.equals(phase)) {
+            if (round >= rounds) {
+                phase = DONE;
+                deadline = 0;
+            } else {
+                startRound(rules, shoes, now);
+            }
         } else {
             int started = round;
             while (DEALER.equals(phase) && round == started) dealerStep(rules, shoes, now);
@@ -176,7 +184,18 @@ final class JackblackGame {
     }
 
     /** The next moment something lapses, or null when it's over. */
-    Long nextDeadline() {
+    @Override
+    public boolean over() {
+        return DONE.equals(phase);
+    }
+
+    @Override
+    public Map<UUID, Long> results() {
+        return totals;
+    }
+
+    @Override
+    public Long nextDeadline() {
         return DONE.equals(phase) || deadline == 0 ? null : deadline;
     }
 
@@ -234,7 +253,8 @@ final class JackblackGame {
     // ----- Flow -----
 
     private void startRound(JackblackRules rules, Shoes shoes, long now) {
-        shoe = new ArrayList<>(shoes.next(rules.decks()));
+        pass = 0;
+        shoe = new ArrayList<>(shoes.next(secrets.get(round)));
         dealer = new ArrayList<>();
         revealed = false;
         seats = new ArrayList<>();
@@ -267,49 +287,43 @@ final class JackblackGame {
         afterStep(rules, shoes, now);
     }
 
-    /** Deals every pending choice at once, in seat order; anyone who hadn't chosen stands. */
-    private void resolveStep(JackblackRules rules, Shoes shoes, long now) {
-        for (Seat seat : seats) {
-            Hand hand = current(seat);
-            if (hand == null) continue;
-            Action action = seat.pending == null ? Action.STAND : Action.valueOf(seat.pending);
-            seat.pending = null;
-            switch (action) {
-                case HIT -> {
-                    hand.cards.add(draw());
-                    if (total(hand.cards) >= 21) hand.done = true;
-                }
-                case STAND -> hand.done = true;
-                case DOUBLE -> {
-                    hand.stake *= 2;
-                    hand.doubled = true;
-                    hand.cards.add(draw());
+    /** One decision on one hand, dealt at once. Reaching 21 stands by itself. */
+    private void play(Seat seat, Hand hand, Action action) {
+        switch (action) {
+            case HIT -> {
+                hand.cards.add(draw());
+                if (total(hand.cards) >= 21) hand.done = true;
+            }
+            case STAND -> hand.done = true;
+            case DOUBLE -> {
+                hand.stake *= 2;
+                hand.doubled = true;
+                hand.cards.add(draw());
+                hand.done = true;
+            }
+            case SPLIT -> {
+                boolean aces = rank(hand.cards.getFirst()) == 'A';
+                Hand second = new Hand();
+                second.cards.add(hand.cards.removeLast());
+                second.stake = ante;
+                second.fromSplit = true;
+                hand.fromSplit = true;
+                seat.hands.add(seat.hands.indexOf(hand) + 1, second);
+                seat.splits++;
+                hand.cards.add(draw());
+                second.cards.add(draw());
+                if (aces) {
                     hand.done = true;
-                }
-                case SPLIT -> {
-                    boolean aces = rank(hand.cards.getFirst()) == 'A';
-                    Hand second = new Hand();
-                    second.cards.add(hand.cards.removeLast());
-                    second.stake = ante;
-                    second.fromSplit = true;
-                    hand.fromSplit = true;
-                    seat.hands.add(seat.hands.indexOf(hand) + 1, second);
-                    seat.splits++;
-                    hand.cards.add(draw());
-                    second.cards.add(draw());
-                    if (aces) {
-                        hand.done = true;
-                        second.done = true;
-                    } else {
-                        if (total(hand.cards) == 21) hand.done = true;
-                        if (total(second.cards) == 21) second.done = true;
-                    }
+                    second.done = true;
+                } else {
+                    if (total(hand.cards) == 21) hand.done = true;
+                    if (total(second.cards) == 21) second.done = true;
                 }
             }
         }
-        afterStep(rules, shoes, now);
     }
 
+    /** After a decision: the next one gets a fresh timer; with no hand left to play, the dealer's turn (if needed). */
     private void afterStep(JackblackRules rules, Shoes shoes, long now) {
         if (seats.stream().anyMatch(s -> current(s) != null)) {
             deadline = now + rules.decisionSec() * 1000L;
@@ -371,19 +385,15 @@ final class JackblackGame {
         finished.dealerDelta = -dealerSum;
         history.add(finished);
         round++;
-        if (round >= rounds) {
-            phase = DONE;
-            deadline = 0;
-        } else {
-            startRound(rules, shoes, now);
-        }
+        // Everyone sees how the round went (the dealer's final hand, each result) before the next deal, or, after the
+        // last round, before the final standings (owner decision, 2026-11-26).
+        phase = RESULTS;
+        deadline = now + ROUND_PAUSE_MS;
     }
 
-    private static final Random RESHUFFLE = new java.security.SecureRandom();
-
-    /** Takes the top card; a shoe that runs out gets a fresh shuffled deck. */
+    /** Takes the top card; a shoe that runs out continues with the next pass of the same secret. */
     private String draw() {
-        if (shoe.isEmpty()) shoe.addAll(shuffledShoe(1, RESHUFFLE));
+        if (shoe.isEmpty()) shoe.addAll(CardShuffle.cards(secrets.get(round), ++pass));
         return shoe.removeFirst();
     }
 }

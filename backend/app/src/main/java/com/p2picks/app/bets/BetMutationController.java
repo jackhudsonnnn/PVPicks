@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -41,11 +42,13 @@ class BetMutationController {
     private final BetReadController reads;
 
     private final JackblackService jackblack;
+    private final HoldemService holdem;
 
     BetMutationController(U2PickProposalService proposals, SportsProposalService sportsProposals,
             BetPickService picks, U2PickResolutionService resolutions, HostOverrideService overrides,
-            BetReadController reads, JackblackService jackblack) {
+            BetReadController reads, JackblackService jackblack, HoldemService holdem) {
         this.jackblack = jackblack;
+        this.holdem = holdem;
         this.overrides = overrides;
         this.proposals = proposals;
         this.sportsProposals = sportsProposals;
@@ -62,7 +65,15 @@ class BetMutationController {
             return proposeSports(jwt, tableId, key, input);
         }
         if (input.path("modeId").asText("").equals(JackblackService.MODE)) {
-            return proposeJackblack(jwt, tableId, key, input);
+            return proposeCardGame(jwt, input, "Jackblack", "ante", JackblackRules::parse,
+                    (rules, ante, window, forFun) -> jackblack.propose(jwt, tableId, rules, ante, window, forFun, key),
+                    "Your points limit can't cover this game's worst case. Lower the ante, or the rules' risk.");
+        }
+        if (input.path("modeId").asText("").equals(HoldemService.MODE)) {
+            return proposeCardGame(jwt, input, "Hold'em", "big blind", HoldemRules::parse,
+                    (rules, bigBlind, window, forFun) -> holdem.propose(jwt, tableId, rules, bigBlind, window, forFun,
+                            key),
+                    "Your points limit can't cover losing your 10-big-blind stack every hand. Lower the big blind.");
         }
         U2PickProposalService.Proposal proposal;
         try {
@@ -127,14 +138,23 @@ class BetMutationController {
         }
     }
 
+    /** One card game's proposal: parsed terms in, the new bet out. */
+    @FunctionalInterface
+    private interface CardProposer<R> {
+        BetProposalWriter.Result propose(R rules, long wagerCents, int windowSec, boolean forFun);
+    }
+
     /**
-     * Jackblack: {@code {modeId, rules, wagerCents, durationSec, forFun}}; the wager is the ante (kept for a 4Fun game
-     * too, where nothing is paid) and the duration is the join window (domain rules, "Jackblack").
+     * A card game (Jackblack, Hold'em): {@code {modeId, rules, wagerCents, durationSec, forFun}}. The wager is the
+     * ante or big blind, 0.10–10.00, or 0 for a 4fun game; the duration is the join window, 30 s to 10 min (domain
+     * rules, "Jackblack" and "Hold'em"). {@code name} labels the 400; {@code debtCap} explains a 409 to the proposer.
      */
-    private ResponseEntity<?> proposeJackblack(Jwt jwt, UUID tableId, String key, JsonNode input) {
-        JackblackRules rules;
-        long ante;
+    private <R> ResponseEntity<?> proposeCardGame(Jwt jwt, JsonNode input, String name, String wagerName,
+            Function<JsonNode, R> parseRules, CardProposer<R> proposer, String debtCap) {
+        R rules;
+        long wager;
         int window;
+        boolean forFun;
         try {
             if (!input.isObject() || !onlyFields(input, Set.of("modeId", "rules", "wagerCents", "durationSec",
                     "forFun")) || !input.path("forFun").isBoolean()
@@ -142,21 +162,22 @@ class BetMutationController {
                     || !input.path("durationSec").isIntegralNumber() || !input.path("durationSec").canConvertToInt()) {
                 throw new IllegalArgumentException("Invalid proposal");
             }
-            ante = input.path("wagerCents").longValue();
+            wager = input.path("wagerCents").longValue();
             window = input.path("durationSec").intValue();
-            if (ante < 10 || ante > 1000) throw new IllegalArgumentException("the ante must be 0.10 to 10.00");
+            forFun = input.path("forFun").booleanValue();
+            if (forFun ? wager != 0 : wager < 10 || wager > 1000) {
+                throw new IllegalArgumentException("the " + wagerName + " must be 0.10 to 10.00, or 0 for a 4fun game");
+            }
             if (window < 30 || window > 600) throw new IllegalArgumentException("the join window must be 30s to 10m");
-            rules = JackblackRules.parse(input.get("rules"));
+            rules = parseRules.apply(input.get("rules"));
         } catch (IllegalArgumentException exception) {
-            return error(400, "bad_request", "Invalid Jackblack proposal: " + exception.getMessage() + ".");
+            return error(400, "bad_request", "Invalid " + name + " proposal: " + exception.getMessage() + ".");
         }
         try {
-            var result = jackblack.propose(jwt, tableId, rules, ante, window, input.path("forFun").booleanValue(),
-                    key);
+            var result = proposer.propose(rules, wager, window, forFun);
             return created(jwt, result.outcome().name(), result.betId());
         } catch (BetProposalWriter.DebtCapExceeded exception) {
-            return error(409, "debt_cap_exceeded",
-                    "Your points limit can't cover this game's worst case. Lower the ante, or the rules' risk.");
+            return error(409, "debt_cap_exceeded", debtCap);
         } catch (MutationAuthentication.ExpiredSession exception) {
             return unauthorized();
         }

@@ -23,7 +23,7 @@ class JackblackGameTest {
     private static JackblackGame.Shoes stacked(List<String>... shoes) {
         Deque<List<String>> queue = new ArrayDeque<>(List.of(shoes));
         Random random = new Random(1);
-        return decks -> queue.isEmpty() ? JackblackGame.shuffledShoe(decks, random) : queue.poll();
+        return secret -> queue.isEmpty() ? CardShuffle.cards(secret, 0) : queue.poll();
     }
 
     private static List<String> cards(String spaced) {
@@ -49,6 +49,12 @@ class JackblackGameTest {
         assertThat(game.dealerMove()).isEqualTo("stand");
         game.dealerStep(RULES, shoes, 3);
 
+        // The finished round stays up for a moment; nobody can move, then the next round deals.
+        assertThat(game.phase).isEqualTo(JackblackGame.RESULTS);
+        assertThat(game.nextDeadline()).isEqualTo(3 + JackblackGame.ROUND_PAUSE_MS);
+        assertThat(game.timeout(RULES, shoes, 4)).isFalse();
+        assertThat(game.timeout(RULES, shoes, 3 + JackblackGame.ROUND_PAUSE_MS)).isTrue();
+
         // Round 2: the other player deals.
         assertThat(game.round).isEqualTo(1);
         assertThat(game.dealerId()).isEqualTo(firstPlayer);
@@ -56,6 +62,10 @@ class JackblackGameTest {
         game.dealerStep(RULES, shoes, 5);
         game.dealerStep(RULES, shoes, 6);
 
+        // The last round's results stay up too (the dealer's final hand), then the final standings.
+        assertThat(game.phase).isEqualTo(JackblackGame.RESULTS);
+        assertThat(game.nextDeadline()).isEqualTo(6 + JackblackGame.ROUND_PAUSE_MS);
+        assertThat(game.timeout(RULES, shoes, 6 + JackblackGame.ROUND_PAUSE_MS)).isTrue();
         assertThat(game.phase).isEqualTo(JackblackGame.DONE);
         assertThat(game.totals).containsEntry(firstPlayer, 100L).containsEntry(firstDealer, -100L);
         assertThat(game.history).hasSize(2);
@@ -64,41 +74,47 @@ class JackblackGameTest {
     }
 
     @Test
-    void newCardsComeOutOnlyOnceEveryoneHasChosen() {
+    void playersTakeTurnsFromTheDealersLeftAndEachCardComesOutAtOnce() {
         // Three players: seats 1 and 2 get 10+2 and 10+3; the dealer shows 9.
         JackblackGame game = JackblackGame.start(RULES, List.of(A, B, C), 100, new Random(3),
                 stacked(cards("TS TH 9D 2C 3C 8S 5D 6H")), 0);
         UUID first = game.seats.get(0).userId;
         UUID second = game.seats.get(1).userId;
-        game.choose(RULES, first, JackblackGame.Action.HIT, stacked(), 1);
-        // Nothing dealt yet, and the first player can't change their mind.
-        assertThat(game.seats.get(0).hands.getFirst().cards).hasSize(2);
-        assertThat(game.deciding(first)).isFalse();
-        assertThat(game.deciding(second)).isTrue();
-        assertThatThrownBy(() -> game.choose(RULES, first, JackblackGame.Action.STAND, stacked(), 1))
+        // The seat after the dealer goes first; nobody else can act out of turn.
+        assertThat(game.seats.get(0).userId).isEqualTo(game.order.get(1));
+        assertThat(game.deciding(first)).isTrue();
+        assertThat(game.deciding(second)).isFalse();
+        assertThatThrownBy(() -> game.choose(RULES, second, JackblackGame.Action.HIT, stacked(), 1))
                 .isInstanceOf(IllegalStateException.class);
 
-        game.choose(RULES, second, JackblackGame.Action.HIT, stacked(), 2);
-        // Both cards come out together, in seat order.
+        // A hit is dealt at once, and the same player goes again with a fresh timer.
+        game.choose(RULES, first, JackblackGame.Action.HIT, stacked(), 1);
         assertThat(game.seats.get(0).hands.getFirst().cards).containsExactly("TS", "2C", "5D");
-        assertThat(game.seats.get(1).hands.getFirst().cards).containsExactly("TH", "3C", "6H");
         assertThat(game.deciding(first)).isTrue();
-        assertThat(game.deadline).isEqualTo(2 + RULES.decisionSec() * 1000L);
+        assertThat(game.deadline).isEqualTo(1 + RULES.decisionSec() * 1000L);
+
+        // Standing passes the turn on.
+        game.choose(RULES, first, JackblackGame.Action.STAND, stacked(), 2);
+        assertThat(game.acting().userId).isEqualTo(second);
+        game.choose(RULES, second, JackblackGame.Action.HIT, stacked(), 3);
+        assertThat(game.seats.get(1).hands.getFirst().cards).containsExactly("TH", "3C", "6H");
+        assertThat(game.deadline).isEqualTo(3 + RULES.decisionSec() * 1000L);
     }
 
     @Test
-    void aLapsedStepStandsWhoeverHasntChosen() {
+    void aLapsedDecisionStandsThatHandAndTheNextSeatGoes() {
         JackblackGame game = JackblackGame.start(RULES, List.of(A, B, C), 100, new Random(3),
                 stacked(cards("TS TH 9D 2C 3C 8S 5D 6H")), 0);
         UUID first = game.seats.get(0).userId;
         UUID second = game.seats.get(1).userId;
-        game.choose(RULES, first, JackblackGame.Action.HIT, stacked(), 1);
         assertThat(game.timeout(RULES, stacked(), game.deadline - 1)).isFalse();
         assertThat(game.timeout(RULES, stacked(), game.deadline)).isTrue();
-        assertThat(game.seats.get(0).hands.getFirst().cards).hasSize(3);
-        assertThat(game.seats.get(1).hands.getFirst().cards).hasSize(2);
-        assertThat(game.seats.get(1).hands.getFirst().done).isTrue();
-        assertThat(game.deciding(second)).isFalse();
+        assertThat(game.seats.get(0).hands.getFirst().cards).hasSize(2);
+        assertThat(game.seats.get(0).hands.getFirst().done).isTrue();
+        assertThat(game.deciding(first)).isFalse();
+        // The next seat's hand is untouched, with its own timer.
+        assertThat(game.seats.get(1).hands.getFirst().done).isFalse();
+        assertThat(game.deciding(second)).isTrue();
     }
 
     @Test
@@ -127,7 +143,7 @@ class JackblackGameTest {
 
     @Test
     void naturalsPayByTheRulesRoundedDown() {
-        JackblackRules sixFive = new JackblackRules(6, 1, true, 1, "6:5", 30);
+        JackblackRules sixFive = new JackblackRules(true, 1, "6:5", 30, 2, 7);
         JackblackGame game = JackblackGame.start(sixFive, List.of(A, B), 105, new Random(7),
                 stacked(cards("AS 9H KD 9C")), 0);
         // The seat's natural is done at once, and with no live hand left the dealer doesn't play.
@@ -137,7 +153,7 @@ class JackblackGameTest {
 
     @Test
     void splitAndDoubleFollowTheRules() {
-        JackblackRules noSplits = new JackblackRules(6, 1, false, 0, "3:2", 30);
+        JackblackRules noSplits = new JackblackRules(false, 0, "3:2", 30, 2, 7);
         JackblackGame game = JackblackGame.start(noSplits, List.of(A, B), 100, new Random(7),
                 stacked(cards("8S 9H 8D 7C")), 0);
         UUID player = game.seats.getFirst().userId;
@@ -166,13 +182,12 @@ class JackblackGameTest {
         Random random = new Random(42);
         JackblackGame.Action[] actions = JackblackGame.Action.values();
         for (int g = 0; g < 400; g++) {
-            JackblackRules rules = new JackblackRules(1 + random.nextInt(8), 1 + random.nextInt(3),
-                    random.nextBoolean(), random.nextInt(4), random.nextBoolean() ? "3:2" : "6:5", 10);
+            JackblackRules rules = new JackblackRules(random.nextBoolean(), random.nextInt(4), random.nextBoolean() ? "3:2" : "6:5", 10, 2, 7);
             int count = 2 + random.nextInt(6);
             List<UUID> players = new ArrayList<>();
             for (int i = 0; i < count; i++) players.add(UUID.randomUUID());
             long ante = 10 + random.nextInt(991);
-            JackblackGame game = JackblackGame.start(rules, players, ante, random, JackblackGame.shuffled(random),
+            JackblackGame game = JackblackGame.start(rules, players, ante, random, JackblackGame.FROM_SECRETS,
                     0);
             long now = 0;
             int guard = 0;
@@ -180,30 +195,30 @@ class JackblackGameTest {
                 assertThat(guard++).isLessThan(10_000);
                 now += 1;
                 if (JackblackGame.DEALER.equals(game.phase)) {
-                    if (random.nextInt(4) == 0) game.timeout(rules, JackblackGame.shuffled(random), game.deadline);
-                    else game.dealerStep(rules, JackblackGame.shuffled(random), now);
+                    if (random.nextInt(4) == 0) game.timeout(rules, JackblackGame.FROM_SECRETS, game.deadline);
+                    else game.dealerStep(rules, JackblackGame.FROM_SECRETS, now);
                     continue;
                 }
                 if (random.nextInt(6) == 0) {
-                    game.timeout(rules, JackblackGame.shuffled(random), game.deadline);
+                    game.timeout(rules, JackblackGame.FROM_SECRETS, game.deadline);
                     continue;
                 }
                 for (UUID player : players) {
                     if (!game.deciding(player)) continue;
                     JackblackGame.Action action = actions[random.nextInt(actions.length)];
                     try {
-                        game.choose(rules, player, action, JackblackGame.shuffled(random), now);
+                        game.choose(rules, player, action, JackblackGame.FROM_SECRETS, now);
                     } catch (IllegalStateException refused) {
-                        game.choose(rules, player, JackblackGame.Action.HIT, JackblackGame.shuffled(random), now);
+                        game.choose(rules, player, JackblackGame.Action.HIT, JackblackGame.FROM_SECRETS, now);
                     }
                 }
             }
-            assertThat(game.history).hasSize(count * rules.rotations());
+            assertThat(game.history).hasSize(count);
             assertThat(game.totals.values().stream().mapToLong(Long::longValue).sum()).isZero();
             long worst = rules.worstCase(ante, count);
             for (long total : game.totals.values()) assertThat(-total).isLessThanOrEqualTo(worst);
             for (UUID player : players) {
-                assertThat(game.history.stream().filter(r -> r.dealerId.equals(player))).hasSize(rules.rotations());
+                assertThat(game.history.stream().filter(r -> r.dealerId.equals(player))).hasSize(1);
             }
         }
     }
@@ -216,6 +231,6 @@ class JackblackGameTest {
         game.choose(RULES, game.seats.get(0).userId, JackblackGame.Action.HIT, stacked(), 1);
         JackblackGame back = json.readValue(json.writeValueAsString(game), JackblackGame.class);
         assertThat(json.writeValueAsString(back)).isEqualTo(json.writeValueAsString(game));
-        assertThat(back.seats.get(0).pending).isEqualTo("HIT");
+        assertThat(back.acting().userId).isEqualTo(game.seats.get(0).userId);
     }
 }

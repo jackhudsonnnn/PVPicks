@@ -27,11 +27,13 @@ backend/
       users/              profile, user search and lookup
       social/             follows/blocks, invitations, invite preferences
       tables/             create, profile, settings, members, hosts, permissions,
-                          remainder, Quick Pick controls, archives, reads, tomatoes
+                          Quick Pick controls, archives, reads, tomatoes
       chat/               message windows, sending, reactions, read state
       bets/               U2Pick proposal/pick/lock/resolution, payout and settler
                           rules, bet reads (per table and GET /me/bets), table
-                          balances, lock worker
+                          balances, lock worker; sports modes; the card games
+                          (CardGames: seats, storage, locking, the move frame
+                          and payout, shared by Jackblack and Hold'em)
       settlement/         points settlement, receipts, reviews, debt and debt cap,
                           settlement and debt calculators
       sports/             sports feed (BallDontLie), game history, players and
@@ -114,7 +116,7 @@ backend (serving these docs at `/docs/`) and the client. Run
   retry-fingerprint key (`infra/compose/.env.idempotency`). It keeps existing
   files. They're git-ignored and owner-only: never share or commit them.
 - There are no dev passwords. An empty database gets the demo world on
-  startup (about 200 demo users plus newbie, intermediate, pro and admin), and
+  startup (250 demo users (200 regulars and the 50-person crowd) plus newbie, intermediate, pro and admin), and
   the sign-in page signs you in as anyone you pick. **Reset data** on the Dev
   page wipes app data (sports data stays) and reseeds it. See
   [Demo world](/demo-data). The demo exists only in the dev profile (`pvpicks.demo.enabled`
@@ -194,8 +196,12 @@ keys. To try it on this Mac before the domain exists, set
   disposable (see the root `AGENTS.md`), so resetting it is fine; any future shared or
   production database needs backups and approval first. Flyway does not
   baseline an existing nonempty schema.
-- The database role needs permission to install the `citext` and `pgcrypto`
-  extensions.
+- The schema is one file, `V1__baseline.sql` (V1–V47 squashed 2026-11-23).
+  Until the MVP it's edited in place (owner decision, 2026-11-24): a schema
+  change goes into V1, and every database (dev, LAN) is wiped and recreated,
+  with no migrations or compatibility code. From the MVP on, changes are new
+  migrations (`V2__…`) and applied ones are never edited.
+- The database role needs permission to install the `citext` extension.
 - The U2Pick lock worker is on by default in the dev profile: it scans at
   startup and then five seconds after each scan, locking overdue U2Pick bets
   in the connected database. Sports bets are not auto-locked.
@@ -209,7 +215,10 @@ keys. To try it on this Mac before the domain exists, set
 - The sports feed calls BallDontLie only when `PVPICKS_BALLDONTLIE_API_KEY` is
   set (keep it in the ignored `infra/compose/.env` or the shell, never in
   source). It polls every `PVPICKS_SPORTS_POLL_INTERVAL` (default `PT60S`, one
-  request per league); keep that within your plan's rate limit. With
+  request per league); keep that within your plan's rate limit. Live scores
+  count as available only while every league has polled successfully within
+  `PVPICKS_SPORTS_FRESHNESS` (default `PT3M`); after that the ticker and game
+  pickers say scores are unavailable. With
   `PVPICKS_SPORTS_RECORDING_DIR` set (Compose sets it), every raw response is
   saved as its own file in the git-ignored `recordings/sports/`, as
   `<league>/<New York date>/<UTC timestamp>_<endpoint>.json`. Names sort in
@@ -237,8 +246,8 @@ keys. To try it on this Mac before the domain exists, set
 - Dated copies of the provider's OpenAPI specs live in `api/providers/`;
   `ProviderContractTest` checks trimmed real responses against them. When it
   fails, re-download the spec and re-check the mapping in `BallDontLieFeed`.
-- Privileged database operators bypass application rules (including the V24
-  role guard) and can read plaintext picks.
+- Privileged database operators bypass application rules (including the role
+  guard trigger) and can read plaintext picks.
 
 ## Database notes for new writers
 

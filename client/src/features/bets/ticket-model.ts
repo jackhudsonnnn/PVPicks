@@ -7,6 +7,16 @@ import type { Table } from "@/features/tables";
 export const ticketStatus = (bet: Bet): BetStatus => statusOf(bet.status);
 
 /** Whole seconds until picks lock, never negative. The server locks the bet; the client only counts down. */
+/**
+ * Run it back: the rematch a finished card game's open ticket should move on to, or null. Only one you're in and
+ * that's still open to join, so you follow its join window and deal, while reopening the old game later shows its
+ * results.
+ */
+export function rematchToFollow(bet: Bet | undefined): string | null {
+  const rematch = bet?.rematch;
+  return rematch?.joined && rematch.status === "ACTIVE" ? rematch.id : null;
+}
+
 export function secondsLeft(bet: Bet, nowMs: number) {
   return Math.max(0, Math.ceil((Date.parse(bet.locksAt) - nowMs) / 1000));
 }
@@ -36,12 +46,6 @@ export function choiceTallies(bet: Bet): ChoiceTally[] | null {
     const count = bet.picks!.filter((pick) => pick.choice === choice).length;
     return { choice, count, pct: total ? Math.round((count / total) * 100) : 0 };
   });
-}
-
-/** Everyone who joined: pickers first, then No guess, in the server's participation order. */
-export function participantIds(bet: Bet): string[] | null {
-  if (!bet.picks || !bet.noGuessUserIds) return null;
-  return [...bet.picks.map((pick) => pick.userId), ...bet.noGuessUserIds];
 }
 
 /** Points in the pot: one wager per person with a pick. Only known after lock. */
@@ -76,6 +80,14 @@ export function proposeBlock(table: Table, userId: string): string | null {
     return "A host turned off betting for you at this table.";
   if (table.hostsOnlyBets && !table.hostIds.includes(userId))
     return "Only hosts can start bets at this table.";
+  return null;
+}
+
+/** Why you can't propose Hold'em at this table, or null (hosts choose: hosts only, everyone, or off). */
+export function holdemBlock(table: Table, userId: string): string | null {
+  if (table.holdemAccess === "off") return "A host turned off Hold'em at this table.";
+  if (table.holdemAccess === "hosts" && !table.hostIds.includes(userId))
+    return "Only hosts can propose Hold'em at this table.";
   return null;
 }
 

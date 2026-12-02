@@ -14,8 +14,8 @@ buttons for **newbie**, **intermediate**, **pro** and **admin**, plus a search
 over every demo user, and signs you in as whoever you pick
 (`GET /dev/demo/accounts`, `POST /dev/demo/sign-in`). Demo players also have
 real sign-in codes, like LAN players (the admin's Users cards show them, and
-their QR links work on the same machine). `provision-dev.sh --init` now makes only the signing and
-retry keys; the old `infra/compose/.env.dev-accounts` file is no longer used.
+their QR links work on the same machine). `provision-dev.sh --init` makes only the signing and
+retry keys.
 
 The demo is on exactly when `pvpicks.demo.enabled` is true, which only
 `application-dev.yml` sets (tests turn it off). Players have no password; the
@@ -42,14 +42,15 @@ the bots hold them:
   results 5–30 minutes after lock, but hold back bets the pro is in while he
   has 20 or fewer Pending. Score bets settle from their games, so the count
   dips when a demo game ends and climbs as you join bets.
-- **Blackjack.** About one proposal in seven is a Blackjack hand the bot
-  deals (where the table's "Who can deal Blackjack" lets it), with house rules
-  varied a little and a 45–120 second join window. Bots sit down at open hands
-  like they join bets (`joinBetChance`), betting toward the dealer's minimum,
-  and play their turns 1–3 seconds after it's their move with a simple basic
-  strategy (`demo/BlackjackBot`: no insurance, split aces and eights, double
-  10 or 11 against a weak dealer card, stand on 17+, soft 18+, and 13–16
-  against a dealer 2–6). They never "pick" on Blackjack.
+- **Jackblack.** About one proposal in seven is a Jackblack game (where the
+  table's "Who can propose Jackblack" lets it), with rules varied a little,
+  an ante up to 2 points and a 60-second join window. Bots join open games
+  like they join bets (`joinBetChance`), choose each step 1–3 seconds after
+  the cards come out with a simple basic strategy (`demo/JackblackBot`:
+  split aces and eights, double 10 or 11 against a weak dealer card, stand
+  on 17+, soft 18+, and 13–16 against a dealer 2–6), and tap the dealer's
+  button a moment after each card on their rounds. They never "pick" on
+  Jackblack.
 
 ## Demo profiles
 
@@ -174,7 +175,9 @@ and recorded chunks on the Dev page still work alongside them (see
 In code: `demo/DemoProfile.java` (parameters, defaults, archetypes),
 `demo/DemoRoster.java` (the generated users), `demo/DemoWorld.java` (what a
 reset seeds), `demo/DemoHistory.java` (the past), `demo/DemoGames.java`,
-`demo/DemoBots.java` (the loop) and `demo/BotMind.java` (their decisions).
+`demo/DemoBots.java` (the loop), its planners (`BetBots`, `CardGameBots`,
+`SocialBots`, `SettlingBots`) on one scheduler (`BotKit`), and
+`demo/BotMind.java` (their decisions).
 
 ## Seeded history
 

@@ -41,22 +41,22 @@ cover.
     every path that adds someone (create, add, accept) and request expiry.
   - `tables.TableMembershipIntegrationTest` and
     `tables.TableSettingsIntegrationTest`: creation, members, hosts, archives,
-    reads, profile, settings, permissions, remainder and Quick Pick controls.
+    reads, profile, settings, permissions and Quick Pick controls.
   - `bets`: `BetLifecycleIntegrationTest` (reads, end-to-end U2Pick flow and
     HTTP adapters), `BetProposalIntegrationTest`, `BetPickIntegrationTest`,
     `BetLockIntegrationTest` and `BetResolutionIntegrationTest`.
-    Blackjack: `BlackjackGameTest` (the pure hand, including 500 random hands
-    checked zero-sum) and `BlackjackIntegrationTest` (propose, seats, deal,
-    turns, timeouts, the dealer's turn, the points limit, the host setting);
-    `demo.BlackjackBotTest` covers the bots' strategy.
+    Jackblack: `JackblackGameTest` (the pure game, including 400 random games
+    checked zero-sum and inside the worst case) and `JackblackIntegrationTest`
+    (propose, join, deal, turns in order and who sees what, timeouts, the
+    dealer's turn, the points limit, the host setting);
+    `demo.JackblackBotTest` covers the bots' strategy.
   - `common.AbusiveLanguageTest` and `AbusiveLanguageIntegrationTest`: the
     slur filter and every endpoint it guards.
   - `settlement`: `PointsSettlementIntegrationTest`, `SettleIntegrationTest`
     (settles, rejection windows, the daily send limit, history and
     balance-change reviews), `SettleRulesTest` (who may settle what) and
     `DebtIntegrationTest`.
-  - `MigrationIntegrationTest`: schema constraints and populated V2–V25
-    upgrades. `PlatformIntegrationTest`: health, developer docs and
+  - `SchemaIntegrationTest`: the schema's constraints and triggers. `PlatformIntegrationTest`: health, developer docs and
     infrastructure connectivity.
   - `bets.BettingFrontendIntegrationTest` and
     `settlement.SettlementFrontendIntegrationTest`: opt-in runs of the React
@@ -97,8 +97,7 @@ cover.
   earliest offset so the consumer cannot miss an event while joining.
 - Contract tests validate draft OpenAPI and realtime shapes; they do not imply
   that every drafted operation is implemented.
-- Storage tests and `ProcessedEventStorageTest` cover database invariants and
-  transactional event deduplication.
+- Storage tests cover database invariants.
 
 Keep UI and browser-only behavior in frontend tests. Add backend tests for
 server authorization, concurrency, persistence, retry safety and financial
