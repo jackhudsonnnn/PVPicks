@@ -211,6 +211,12 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         assertThat(act(dealer, bet, "stand").getStatus()).isEqualTo(204);
         assertThat(act(seat, bet, "deal").getStatus()).isEqualTo(204);
         assertThat(act(seat, bet, "deal").getStatus()).isEqualTo(204);
+        // The last round's results stay up before the final standings, and nothing is paid until then.
+        JsonNode last = game(ann, bet);
+        assertThat(last.path("phase").asText()).isEqualTo("results");
+        assertThat(last.path("history")).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, bet)).isNotEqualTo("SETTLED");
+        skipPause(bet);
 
         JsonNode done = game(ann, bet);
         assertThat(done.path("phase").asText()).isEqualTo("done");

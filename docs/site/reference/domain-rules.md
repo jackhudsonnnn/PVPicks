@@ -900,8 +900,9 @@ one game of several rounds:
   dropped, latest joiner first, which lowers it for the rest.
 - **Between rounds** (owner decision, 2026-11-22): the finished round stays up
   for 4 seconds (phase `results`): the dealer's final hand and every player's
-  result for that round, no seat's cards, then the next round deals. After
-  the last round the game goes straight to its final standings.
+  result for that round, no seat's cards, then the next round deals. The
+  last round pauses the same way (owner decision, 2026-11-26), so everyone sees
+  the final dealer's hand or bust, then the final standings and Run it back.
 - 4fun games play the same with nothing paid.
 - Jackblack is never picked: `PUT /bets/{id}/pick` on a Jackblack bet is 400
   `invalid_choice` (joining is the only way in).

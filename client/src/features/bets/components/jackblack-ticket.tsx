@@ -304,8 +304,11 @@ function statusLine(
       ? "You came out even."
       : `You ${mine > 0 ? "won" : "lost"} ${formatCents(Math.abs(mine))}.`;
   }
-  if (game.phase === "results")
-    return `Round ${game.round} done.${left !== null ? ` Next deal in ${left}s.` : ""}`;
+  if (game.phase === "results") {
+    const last = game.round !== undefined && game.round === game.rounds;
+    const after = left !== null ? ` ${last ? "Final standings" : "Next deal"} in ${left}s.` : "";
+    return `${last ? "Last round" : `Round ${game.round}`} done.${after}`;
+  }
   const dealing = game.dealerId === user.id;
   if (game.phase === "dealer")
     return dealing ? `Your turn to deal${timer}.` : "The dealer's playing their hand…";

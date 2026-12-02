@@ -170,7 +170,12 @@ final class JackblackGame implements CardGames.State {
             if (seat != null) play(seat, current(seat), Action.STAND);
             afterStep(rules, shoes, now);
         } else if (RESULTS.equals(phase)) {
-            startRound(rules, shoes, now);
+            if (round >= rounds) {
+                phase = DONE;
+                deadline = 0;
+            } else {
+                startRound(rules, shoes, now);
+            }
         } else {
             int started = round;
             while (DEALER.equals(phase) && round == started) dealerStep(rules, shoes, now);
@@ -380,14 +385,10 @@ final class JackblackGame implements CardGames.State {
         finished.dealerDelta = -dealerSum;
         history.add(finished);
         round++;
-        if (round >= rounds) {
-            phase = DONE;
-            deadline = 0;
-        } else {
-            // Everyone sees how the round went before the next one deals.
-            phase = RESULTS;
-            deadline = now + ROUND_PAUSE_MS;
-        }
+        // Everyone sees how the round went (the dealer's final hand, each result) before the next deal, or, after the
+        // last round, before the final standings (owner decision, 2026-11-26).
+        phase = RESULTS;
+        deadline = now + ROUND_PAUSE_MS;
     }
 
     /** Takes the top card; a shoe that runs out continues with the next pass of the same secret. */

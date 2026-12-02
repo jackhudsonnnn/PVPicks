@@ -62,6 +62,10 @@ class JackblackGameTest {
         game.dealerStep(RULES, shoes, 5);
         game.dealerStep(RULES, shoes, 6);
 
+        // The last round's results stay up too (the dealer's final hand), then the final standings.
+        assertThat(game.phase).isEqualTo(JackblackGame.RESULTS);
+        assertThat(game.nextDeadline()).isEqualTo(6 + JackblackGame.ROUND_PAUSE_MS);
+        assertThat(game.timeout(RULES, shoes, 6 + JackblackGame.ROUND_PAUSE_MS)).isTrue();
         assertThat(game.phase).isEqualTo(JackblackGame.DONE);
         assertThat(game.totals).containsEntry(firstPlayer, 100L).containsEntry(firstDealer, -100L);
         assertThat(game.history).hasSize(2);
