@@ -3,18 +3,14 @@ info:
   title: P2Picks backend API
   version: 0.1.0-draft
   description: >-
-    Phase 0 draft. Dev implements authentication, admin health, table and
-    settings and debt reads, relationship and invitation reads,
-    invite preference replacement, debt-cap updates, feedback submission,
-    follow/block mutations, table creation, member requests, profile and betting settings,
-    invitation responses, reaction mutations and chat
-    unread-state reads and updates, chat window reads and text/GIF sending,
-    U2Pick proposal, picks and results, host points settlement, and receipt,
-    group and balance-change-review reads and actions. Other operations remain
-    unimplemented.
+    Phase 0 draft. Every endpoint the backend serves is described here
+    (EndpointCoverageTest fails otherwise). Three operations are planned and
+    not served yet: subscribing a table to a Quick Pick source (POST and
+    DELETE /tables/{tableId}/quick-picks/subscribe) and washing a Quick Pick
+    copy (POST /bets/{betId}/wash).
     This contract is not ready for client generation until the complete
     Phase 0 review.
-    In dev, browser requests are same-origin. All POST, PUT, PATCH and DELETE
+    Browser requests are same-origin (the Vite proxy in dev, Caddy on LAN). All POST, PUT, PATCH and DELETE
     requests, including login and logout, require the X-CSRF-TOKEN header
     obtained from GET /auth/csrf, and an allowed Origin. Invalid or missing
     CSRF protection returns 403 before performing the operation. The CSRF
