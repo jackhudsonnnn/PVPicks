@@ -85,11 +85,15 @@ The owner asked for the tomato feature to be removed completely before the MVP. 
 
 The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unchanged apart from four imports that are now unused. A repo-wide `git grep -i tomato` now finds nothing outside this report.
 
+**Checked afterwards:**
+
+- **Dev database.** Wiped (`docker compose down -v`) and rebuilt. `V1` migrated cleanly, `tomato_throws` doesn't exist, and the demo world seeded.
+- **Browser.** Headless Chrome at 1440×900 and 390×844, signed in as the demo `pro`. Another member's profile (opened from Peers) shows only Report, Block and Close. No Throw button, no 🍅 and no "tomato" text appears, and the console has no errors besides the expected signed-out `GET /api/me` 401.
+
 **Not done:**
 
-- **Wipe.** `V1__baseline.sql` changed, so an existing dev or LAN database fails Flyway validation until it's wiped (`docker compose down -v`). I haven't wiped anything.
+- **LAN database.** I didn't wipe it. It needs `docker compose down -v` on the LAN stack before its next start.
 - **Old LAN dumps.** The ones in `recordings/lan/` still contain `tomato_throws` rows. They're historical snapshots, so I left them.
-- **Browser.** I didn't check the profile dialog in a browser.
 
 ## Findings
 
