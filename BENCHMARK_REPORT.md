@@ -19,7 +19,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 - Client `npm test`: 301 passed, 3 skipped. Lint: 0 errors, 4 `react-refresh` warnings. `tsc --noEmit` is clean.
 - No test was failing before I started.
 
-**After all changes:** the backend suite is unchanged (443 tests, 2 skipped, 0 failed), and the client suite passes with one added test.
+**After all changes:** the backend gives 446 tests (443 plus 3 new), 2 skipped, 0 failed. The client gives 302 passed (1 new) and 3 skipped. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
 
 **The codebase was already in good shape.** It had been through two security audit passes (`audit.md`, 2026-12-02 and 2026-12-03) with every finding fixed or deliberately deferred. Comments avoid repeating numbers that could drift, and it has no TODOs, no commented-out code and no restating comments. The finding counts are low because few real issues remained, not because areas were skipped. I've reported nothing speculative to fill the table.
 
