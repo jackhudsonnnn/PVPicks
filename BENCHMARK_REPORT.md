@@ -10,7 +10,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 | Duplicate code (`DEDUP`) | 2 | 2 | 0 |
 | Missing documentation (`DOC-ADD`) | 0 | 0 | 0 |
 | Unneeded documentation (`DOC-DEL`) | 0 | 0 | 0 |
-| Doc/code mismatches (`MISMATCH`) | 3 | 3 (doc side) | 0 |
+| Doc/code mismatches (`MISMATCH`) | 4 | 4 (doc side) | 0 |
 | Unused code (`DEAD`) | 2 | 2 | 0 |
 
 **Baseline, before any change (`462986c`):**
@@ -41,6 +41,7 @@ The new vulnerabilities below (VULN-3 to VULN-5) were in areas the earlier audit
 - **The card-game "Players" row** (waiting phase) is nearly the same in both tickets, but each builds its player list with a different function (`holdemPlayers` and `playersOf`). Sharing it would couple the two games' models for 9 lines.
 - **`AuditAction` and `ButtonProps`** are exported but used only inside their own files. `ButtonProps` follows the shadcn/ui convention. Both are harmless.
 - **The 4 existing ESLint `react-refresh` warnings** are out of scope.
+- **Rematch reads a bet before checking membership** (Info). `CardGameRematch.runItBack` loads the source bet by id alone. Someone who isn't at the table gets "This game isn't over yet." or "The rematch has already started." (409) instead of the 404 every other read gives. So anyone holding a bet id learns whether that game is over. Nothing is written: `propose` and `join` both check membership. Bet ids are random UUIDs that only reach a table's members, so I left it.
 - **The perf key budget** (Low). `PerfRecorder` keeps at most 300 routes per minute per instance across *all* clients. One player sending 100 made-up page routes per call can fill the minute and crowd out real page and LCP timings, and can report fake `api` timings and statuses. This only affects how trustworthy the admin's Perf tab is, so I reported it rather than redesigning the telemetry.
 - **CR4** (which proxy the client address is trusted from) was deferred by the owner to the production setup, as `audit.md` records.
 
@@ -191,6 +192,21 @@ The new vulnerabilities below (VULN-3 to VULN-5) were in areas the earlier audit
 - **Verification:** Docs only. The test names were read from the file.
 - **Commit:** `96175d3`
 
+### MISMATCH-4: The lifecycle rule contradicted the same page's read rules and the code
+
+- **Category:** Doc/code mismatch (the docs were wrong)
+- **Location:** `docs/site/reference/domain-rules.md:10` (the Lifecycle row), against the same page's line 293 and `backend/app/src/main/java/com/p2picks/app/bets/BetReadController.java:238-242`
+- **Description:** The Lifecycle row said other participants aren't visible until lock and that host overrides were "(planned)". Both were stale:
+  - **Who's in:** `participantIds` has been public in every status since the owner's 2026-11-24 decision. The code comment and the page's own "Reads and recovery" rule both say so.
+  - **Host overrides:** they're built (`HostOverrideService`, `POST /bets/{betId}/override`).
+  - **Why it matters:** this is the page the project rules name as the source of truth for modes, so a reader could "fix" the code back to the old rule.
+- **Evidence:** `BetReadController` returns `participantIds` with no status check, and `BetMutationController.java:251` maps the override. I checked the other "planned" markers in the docs against the code (for example, no scheduler lock exists), and they're accurate.
+- **Severity:** Low
+- **Confidence:** High. The code carries the dated owner decision.
+- **Action taken:** Fixed on the docs side: "who's in is public from the start … never anyone else's pick", and "(planned)" is removed.
+- **Verification:** Docs only.
+- **Commit:** `20aa95a`
+
 ### DEAD-1: `DebtCalculator.requireNonnegative` is never called
 
 - **Category:** Unused code
@@ -242,3 +258,14 @@ These are listed so reviewers can see what was covered:
   - **Jackson** has no default typing.
   - **No secrets in logs.**
   - **LAN compose** publishes only 443.
+- **Bet and settlement writes (round 3)**, the files neither audit pass covered:
+  - **`BetResolutionWriter`:** a guarded status update, and corrections add compensating ledger entries.
+  - **`CardGameRematch`:** the unique index settles a double tap, which answers 409.
+  - **`AccountBetWashes`:** users are locked in UUID order, then table, then bet. Self-deletion is refused while the account is in open bets.
+  - **`DebtCapService`:** the limit only changes at zero, and the controller and a database check both bound it.
+  - **`SettlementNetReconciliation`:** rows are locked.
+  - **`U2PickDefinition` and `U2PickProposalService`:** question, choices and points are bounded.
+  - **`JackblackRules` and `HoldemRules`:** fields are allow-listed and range-checked.
+  - **`BetLiveStats`:** game numbers only, no picks.
+  - **`TableBalanceController`:** members only.
+  - **Hold'em and Jackblack moves:** they go through `CardGames`, which pass 2 reviewed.
