@@ -83,7 +83,12 @@ for example `tables` may use `chat`, `settlement`, `common` and `security`.
   maps which module owns each table.
 
 Controllers map service outcomes to HTTP statuses and use `ApiErrors.error` for
-`{code, message}` error bodies. Mutations that support retries call
+`{code, message}` error bodies. Spring's own request errors (an unreadable
+body, an id that isn't a UUID, a missing parameter, an unknown path, the wrong
+method) get the same body with their real status from `common.FrameworkErrors`,
+and the security chain lets the servlet's error dispatch through, so a
+signed-in player's error is never reported as a 401 (which the client reads as
+a signed-out session). Mutations that support retries call
 `MutationAuthentication` and `IdempotencyGuard` inside their transaction.
 
 ## Local setup

@@ -2,6 +2,7 @@ package com.p2picks.app.security;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.p2picks.app.common.AppMode;
+import jakarta.servlet.DispatcherType;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Objects;
@@ -128,6 +129,10 @@ class SessionSecurity {
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository)
                         .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
                 .authorizeHttpRequests(authorize -> {
+                    // The servlet's error dispatch renders an error for a request that already passed these rules.
+                    // The session filter doesn't run again there, so without this a signed-in player's 500 (or any
+                    // error that reaches it) would answer 401. A request to /error itself is still a REQUEST.
+                    authorize.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
                     if (mode == AppMode.DEV) {
                         authorize.requestMatchers(HttpMethod.GET, "/docs", "/docs/**").permitAll()
                                 .requestMatchers(HttpMethod.HEAD, "/docs", "/docs/**").permitAll()
