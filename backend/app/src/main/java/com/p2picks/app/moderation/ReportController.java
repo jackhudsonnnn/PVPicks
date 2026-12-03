@@ -1,6 +1,7 @@
 package com.p2picks.app.moderation;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
@@ -43,10 +44,10 @@ class ReportController {
                 case INVALID -> error(400, "bad_request", "Invalid report.");
                 case RATE_LIMITED -> error(429, "rate_limited", "Too many reports today. Try again later.");
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
             };
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 

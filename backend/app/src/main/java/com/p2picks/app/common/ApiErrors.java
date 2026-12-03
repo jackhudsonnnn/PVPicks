@@ -12,4 +12,9 @@ public final class ApiErrors {
         return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
                 .body(Map.of("code", code, "message", message));
     }
+
+    /** The 401 for a missing, expired or revoked session; the same text as the security filter's own 401. */
+    public static ResponseEntity<Map<String, String>> unauthorized() {
+        return error(401, "unauthorized", "Authentication required or credentials invalid.");
+    }
 }

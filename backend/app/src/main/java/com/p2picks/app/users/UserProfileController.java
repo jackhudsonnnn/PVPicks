@@ -1,6 +1,7 @@
 package com.p2picks.app.users;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
@@ -48,12 +49,12 @@ class UserProfileController {
             return switch (result.outcome()) {
                 case UPDATED, REPLAYED -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.profile());
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
             };
         } catch (UserProfileService.UsernameTaken exception) {
             return error(409, "username_taken", "That username is already in use.");
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 }

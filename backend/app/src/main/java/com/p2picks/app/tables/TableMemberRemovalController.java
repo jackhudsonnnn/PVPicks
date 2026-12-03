@@ -1,6 +1,7 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
@@ -33,7 +34,7 @@ class TableMemberRemovalController {
             return switch (removals.remove(jwt, tableId, userId, key)) {
                 case REMOVED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
                 case FORBIDDEN -> error(403, "forbidden", "Only a host can remove members.");
                 case NOT_FOUND -> error(404, "not_found", "Table or member not found.");
             };
@@ -46,7 +47,7 @@ class TableMemberRemovalController {
         } catch (TableMemberRemovalService.UnsettledBets exception) {
             return error(409, "member_removal_unsettled", "Members cannot be removed while bets are unsettled.");
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 }

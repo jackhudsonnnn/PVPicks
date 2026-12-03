@@ -1,6 +1,7 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
@@ -44,12 +45,12 @@ class ChatSendController {
             return switch (result.outcome()) {
                 case CREATED, REPLAYED -> ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(result.message());
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
                 case FORBIDDEN -> error(403, "forbidden", "Chat permission is disabled.");
                 case NOT_FOUND -> error(404, "not_found", "Table or message not found.");
             };
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 

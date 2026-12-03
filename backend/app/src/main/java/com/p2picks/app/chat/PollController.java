@@ -1,6 +1,7 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
@@ -116,7 +117,7 @@ class PollController {
     private static ResponseEntity<?> failure(PollService.Outcome outcome) {
         return switch (outcome) {
             case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-            case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+            case UNAUTHORIZED -> unauthorized();
             case FORBIDDEN -> error(403, "forbidden", "Poll permission is disabled.");
             case POLLS_OFF -> error(403, "polls_off", "Polls are turned off at this table.");
             case BAD_OPTION -> error(400, "bad_request", "Vote for one of the poll's options.");

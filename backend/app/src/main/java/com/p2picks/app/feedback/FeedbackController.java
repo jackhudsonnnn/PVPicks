@@ -1,6 +1,7 @@
 package com.p2picks.app.feedback;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
@@ -44,10 +45,10 @@ class FeedbackController {
             return switch (feedback.submit(jwt, key, submission)) {
                 case CREATED, REPLAYED -> ResponseEntity.status(201).cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
             };
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 

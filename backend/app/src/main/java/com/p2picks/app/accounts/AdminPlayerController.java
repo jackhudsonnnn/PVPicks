@@ -1,6 +1,7 @@
 package com.p2picks.app.accounts;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AdminAuditLog;
@@ -83,10 +84,10 @@ class AdminPlayerController {
                 case DELETED -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
                         .body(Map.of("washedBets", result.washedBets()));
                 case WRONG_USERNAME -> error(404, "not_found", "Not found.");
-                default -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                default -> unauthorized();
             };
         } catch (MutationAuthentication.ExpiredSession expired) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 
@@ -118,9 +119,9 @@ class AdminPlayerController {
                 return error(409, "username_taken", "That username is taken.");
             }
             if (result instanceof PlayerProvisioning.Result.NotFound) return error(404, "not_found", "Not found.");
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         } catch (MutationAuthentication.ExpiredSession expired) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 }

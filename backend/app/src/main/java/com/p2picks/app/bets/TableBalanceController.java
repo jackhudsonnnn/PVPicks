@@ -1,6 +1,7 @@
 package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -241,10 +242,6 @@ class TableBalanceController {
         balance.put("balanceCents", row.unsettled().subtract(row.staked()).longValueExact());
         balance.put("unsettledCents", row.unsettled().longValueExact());
         return balance;
-    }
-
-    private static ResponseEntity<?> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
     }
 
     private static ResponseEntity<?> notFound() {

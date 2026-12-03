@@ -1,6 +1,7 @@
 package com.p2picks.app.feedback;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.PageCursor;
@@ -128,11 +129,11 @@ class AdminFeedbackController {
                 authentication.requireUnexpired(jwt);
                 return rows;
             });
-            if (updated == null) return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            if (updated == null) return unauthorized();
             if (updated == 0) return error(404, "not_found", "Not found.");
             return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
         } catch (MutationAuthentication.ExpiredSession expired) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 

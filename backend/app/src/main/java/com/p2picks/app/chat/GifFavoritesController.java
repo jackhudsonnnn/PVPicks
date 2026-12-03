@@ -1,6 +1,7 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
@@ -103,7 +104,4 @@ class GifFavoritesController {
         return unauthorized();
     }
 
-    private static ResponseEntity<?> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
-    }
 }

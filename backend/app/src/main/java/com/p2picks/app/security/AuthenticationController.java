@@ -1,6 +1,7 @@
 package com.p2picks.app.security;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AppMode;
@@ -86,7 +87,7 @@ class AuthenticationController {
             throttle.notAGuess(attempt);
             return error(403, "account_frozen", "This account is frozen.");
         }
-        if (token == null) return error(401, "unauthorized", "Authentication required or credentials invalid.");
+        if (token == null) return unauthorized();
         throttle.succeeded(attempt);
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie(token, Duration.ofHours(8)));
         UUID signedIn = adminNamed(username);
@@ -184,7 +185,7 @@ class AuthenticationController {
                         // The client shows admins the admin view; admins cannot use player APIs.
                         "role", rs.getString("role")), UUID.fromString(jwt.getSubject()));
         if (users.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(users.getFirst());
     }

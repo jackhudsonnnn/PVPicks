@@ -1,6 +1,7 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.sql.ResultSet;
@@ -185,10 +186,6 @@ class TableReadController {
             table.addMember(rs, userId);
         }
         return new ReadResult(authenticated, tables.values().stream().map(TableBuilder::build).toList());
-    }
-
-    private static ResponseEntity<Map<String, String>> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
     }
 
     private record ReadResult(boolean authenticated, List<TableView> tables) {}

@@ -1,6 +1,7 @@
 package com.p2picks.app.moderation;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.Map;
@@ -89,14 +90,14 @@ class AdminModerationController {
                         : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body.get());
                 case REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
                 case NOT_FOUND -> error(404, "not_found", "Not found.");
                 case ALREADY_HANDLED -> error(409, "already_handled", "Someone already handled this.");
             };
         } catch (IllegalArgumentException invalid) {
             return error(400, "bad_request", "A valid Idempotency-Key is required.");
         } catch (MutationAuthentication.ExpiredSession expired) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 }

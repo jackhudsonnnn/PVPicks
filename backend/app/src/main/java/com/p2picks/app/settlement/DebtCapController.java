@@ -1,6 +1,7 @@
 package com.p2picks.app.settlement;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -35,7 +36,7 @@ class DebtCapController {
     ResponseEntity<?> debt(@AuthenticationPrincipal Jwt jwt) {
         var amount = debtQuery.read(jwt);
         if (amount.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Debt(amount.orElseThrow().longValueExact()));
     }
@@ -52,7 +53,7 @@ class DebtCapController {
                 """, (rs, row) -> new DebtCap(rs.getObject("cap_cents", Integer.class)),
                 UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
         if (saved.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(saved.getFirst());
     }
@@ -77,15 +78,14 @@ class DebtCapController {
             return switch (caps.replace(jwt, key, capCents)) {
                 case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
             };
         } catch (DebtCapService.OutstandingDebt exception) {
             return error(409, "conflict", "Settle everything you're down before changing your points limit.");
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
-
 
     private record DebtCap(@JsonInclude(JsonInclude.Include.ALWAYS) Integer capCents) {}
 

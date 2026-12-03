@@ -1,6 +1,7 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
@@ -28,7 +29,7 @@ class ChatReadController {
     @GetMapping("/tables/{tableId}/last-read")
     ResponseEntity<?> read(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
         ChatReadService.ReadResult result = chat.read(jwt, tableId);
-        if (!result.authenticated()) return error(401, "unauthorized", "Authentication required or credentials invalid.");
+        if (!result.authenticated()) return unauthorized();
         if (!result.accessible()) return error(404, "not_found", "Table not found.");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.state());
     }
@@ -55,11 +56,11 @@ class ChatReadController {
             return switch (chat.advance(jwt, tableId, messageId, key)) {
                 case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
                 case NOT_FOUND -> error(404, "not_found", "Table or message not found.");
             };
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 }

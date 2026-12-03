@@ -1,6 +1,7 @@
 package com.p2picks.app.settlement;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -64,7 +65,7 @@ class MyBalanceController {
                 FROM viewer
                 """, (rs, row) -> rs.getBigDecimal("total"), UUID.fromString(jwt.getId()), userId);
         if (totals.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         long cents;
         try {

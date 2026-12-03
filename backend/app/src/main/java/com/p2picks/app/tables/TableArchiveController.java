@@ -1,6 +1,7 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
@@ -27,7 +28,7 @@ class TableArchiveController {
     @GetMapping("/tables/archives")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt) {
         var result = archives.list(jwt);
-        if (!result.authenticated()) return error(401, "unauthorized", "Authentication required or credentials invalid.");
+        if (!result.authenticated()) return unauthorized();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.archives());
     }
 
@@ -41,7 +42,7 @@ class TableArchiveController {
             return switch (archives.archive(jwt, tableId, key)) {
                 case ARCHIVED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
                 case FORBIDDEN -> error(403, "forbidden", "Only a host can delete a table.");
                 case NOT_FOUND -> error(404, "not_found", "Table not found.");
             };
@@ -52,7 +53,7 @@ class TableArchiveController {
         } catch (TableArchiveService.AlreadyArchived exception) {
             return error(404, "not_found", "Table not found.");
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 }

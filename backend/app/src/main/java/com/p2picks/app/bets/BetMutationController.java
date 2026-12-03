@@ -1,6 +1,7 @@
 package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -341,10 +342,6 @@ class BetMutationController {
 
     private static ResponseEntity<Map<String, String>> conflict() {
         return error(409, "conflict", "Idempotency key was used for a different request.");
-    }
-
-    private static ResponseEntity<Map<String, String>> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
     }
 
     private static ResponseEntity<Map<String, String>> forbidden() {

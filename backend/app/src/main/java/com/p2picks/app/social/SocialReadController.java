@@ -1,6 +1,6 @@
 package com.p2picks.app.social;
 
-import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.MembershipLimits;
 import java.sql.Array;
@@ -77,7 +77,7 @@ class SocialReadController {
                         ids(rs.getArray("friend_ids")), ids(rs.getArray("blocked_ids"))),
                 UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
         if (result.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.getFirst());
     }
@@ -135,7 +135,7 @@ class SocialReadController {
                             ids(rs.getArray("member_preview")), rs.getInt("member_count")));
                 }, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
         if (rows.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         List<TableInvite> invitations = new ArrayList<>();
         for (InvitationRow row : rows) {

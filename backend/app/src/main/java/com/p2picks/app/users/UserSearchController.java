@@ -1,6 +1,7 @@
 package com.p2picks.app.users;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.PostgresText;
 import java.nio.charset.StandardCharsets;
@@ -76,7 +77,7 @@ class UserSearchController {
                     UUID id = rs.getObject("id", UUID.class);
                     return new UserRow(id == null ? null : new User(id, rs.getString("username"), rs.getInt("hue")));
                 }, query, after, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        if (rows.isEmpty()) return error(401, "unauthorized", "Authentication required or credentials invalid.");
+        if (rows.isEmpty()) return unauthorized();
         List<User> users = new ArrayList<>();
         for (UserRow row : rows) if (row.user() != null) users.add(row.user());
         String nextCursor = null;
@@ -87,7 +88,6 @@ class UserSearchController {
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Page(List.copyOf(users), nextCursor));
     }
-
 
     private record User(UUID id, String username, int hue) {}
     private record UserRow(User user) {}

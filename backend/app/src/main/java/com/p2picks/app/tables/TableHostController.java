@@ -1,6 +1,7 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
@@ -45,14 +46,14 @@ class TableHostController {
             return switch (hosts.set(jwt, tableId, target, host, key)) {
                 case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
                 case FORBIDDEN -> error(403, "forbidden", "Only a host can change hosts.");
                 case NOT_FOUND -> error(404, "not_found", "Table or member not found.");
             };
         } catch (TableHostService.LastActiveHost exception) {
             return error(409, "conflict", "A table must retain an active host.");
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 }

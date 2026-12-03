@@ -1,6 +1,7 @@
 package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.Map;
@@ -28,7 +29,7 @@ final class CardGameResponses {
                       AND u.status = 'ACTIVE')
                 """, Boolean.class, UUID.fromString(jwt.getId()), userId);
         if (!Boolean.TRUE.equals(session)) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         Boolean visible = jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM bets b JOIN tables t ON t.id = b.table_id
@@ -48,7 +49,7 @@ final class CardGameResponses {
             return switch (call.get()) {
                 case DONE, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
                 case FORBIDDEN -> error(403, "forbidden", "The operation is not permitted.");
                 case NOT_FOUND -> error(404, "not_found", "Bet or table not found.");
             };
@@ -57,7 +58,7 @@ final class CardGameResponses {
         } catch (CardGames.DebtCapExceeded exception) {
             return error(409, "debt_cap_exceeded", "Your points limit can't cover this game's worst case.");
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 

@@ -1,6 +1,6 @@
 package com.p2picks.app.chat;
 
-import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +21,6 @@ class ChatPreviewController {
     ResponseEntity<?> latest(@AuthenticationPrincipal Jwt jwt) {
         return previews.latest(jwt)
                 .<ResponseEntity<?>>map(body -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body))
-                .orElseGet(() -> error(401, "unauthorized", "Authentication required or credentials invalid."));
+                .orElseGet(() -> unauthorized());
     }
 }

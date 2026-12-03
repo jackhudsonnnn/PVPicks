@@ -1,6 +1,7 @@
 package com.p2picks.app.social;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
@@ -64,12 +65,12 @@ class SocialMutationController {
             return switch (social.mutate(jwt, target, key, operation)) {
                 case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
                 case NOT_FOUND -> error(404, "not_found", "User not found.");
                 case BAD_REQUEST -> error(400, "bad_request", "Cannot change a relationship with yourself.");
             };
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 }

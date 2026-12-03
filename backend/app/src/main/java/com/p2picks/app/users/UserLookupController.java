@@ -1,6 +1,7 @@
 package com.p2picks.app.users;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import java.util.List;
 import java.util.UUID;
@@ -77,7 +78,7 @@ class UserLookupController {
                 """, (rs, row) -> new Lookup(rs.getObject("id", UUID.class),
                         rs.getString("username"), rs.getObject("hue", Integer.class), rs.getString("status")),
                 UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()), userId);
-        if (rows.isEmpty()) return error(401, "unauthorized", "Authentication required or credentials invalid.");
+        if (rows.isEmpty()) return unauthorized();
         Lookup result = rows.getFirst();
         if (result.id() == null) return error(404, "not_found", "User not found.");
         if ("DELETED".equals(result.status())) {
@@ -87,7 +88,6 @@ class UserLookupController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new User(result.id(), result.username(), result.hue()));
     }
-
 
     private record Lookup(UUID id, String username, Integer hue, String status) {}
     private record User(UUID id, String username, int hue) {}

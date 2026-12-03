@@ -1,6 +1,7 @@
 package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
@@ -41,7 +42,7 @@ class CardGameRematchController {
             // Someone else ran it back at the same moment: tapping again joins theirs.
             return error(409, "rematch_refused", "Someone just ran it back. Tap again to join.");
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         return switch (result.outcome()) {
             case DONE, REPLAYED -> {
@@ -52,7 +53,7 @@ class CardGameRematchController {
                         : bet;
             }
             case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-            case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+            case UNAUTHORIZED -> unauthorized();
             case FORBIDDEN -> error(403, "forbidden", "The operation is not permitted.");
             case NOT_FOUND -> error(404, "not_found", "Bet or table not found.");
         };

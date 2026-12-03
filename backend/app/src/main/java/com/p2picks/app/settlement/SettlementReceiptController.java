@@ -1,6 +1,7 @@
 package com.p2picks.app.settlement;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import java.util.Map;
 import java.util.UUID;
@@ -52,10 +53,6 @@ class SettlementReceiptController {
         body.put("closed", result.closed());
         body.put("nextCursor", result.nextCursor());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
-    }
-
-    private static ResponseEntity<Map<String, String>> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
     }
 
     private static ResponseEntity<Map<String, String>> forbidden() {

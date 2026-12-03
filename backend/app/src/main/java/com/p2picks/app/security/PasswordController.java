@@ -1,6 +1,7 @@
 package com.p2picks.app.security;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -68,12 +69,12 @@ class PasswordController {
                 }
                 case UNAUTHORIZED -> {
                     throttle.notAGuess(attempt);
-                    yield error(401, "unauthorized", "Authentication required or credentials invalid.");
+                    yield unauthorized();
                 }
             };
         } catch (MutationAuthentication.ExpiredSession expired) {
             throttle.notAGuess(attempt);
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 

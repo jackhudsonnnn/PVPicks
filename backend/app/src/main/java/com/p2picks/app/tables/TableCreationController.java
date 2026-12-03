@@ -1,6 +1,7 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
@@ -57,7 +58,7 @@ class TableCreationController {
             return ResponseEntity.status(201).cacheControl(CacheControl.noStore())
                     .body(new CreatedTable(table.getBody(), result.members()));
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 
@@ -75,7 +76,7 @@ class TableCreationController {
             if (result.outcome() != TableCreationService.Outcome.SUCCESS) return failure(result.outcome());
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.members());
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
 
@@ -106,14 +107,13 @@ class TableCreationController {
     private static ResponseEntity<?> failure(TableCreationService.Outcome outcome) {
         return switch (outcome) {
             case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-            case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+            case UNAUTHORIZED -> unauthorized();
             case FORBIDDEN -> error(403, "forbidden", "Only a host can add members.");
             case NOT_FOUND -> error(404, "not_found", "Table not found.");
             case TABLE_LIMIT -> error(409, "table_limit", MembershipLimits.TABLE_LIMIT_MESSAGE);
             case SUCCESS -> throw new IllegalArgumentException("Expected a failed table operation");
         };
     }
-
 
     private record CreatedTable(Object table, List<TableCreationService.MemberOutcome> outcomes) {}
 }

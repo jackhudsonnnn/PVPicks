@@ -1,6 +1,7 @@
 package com.p2picks.app.social;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
@@ -43,7 +44,7 @@ class InvitePreferencesController {
                 """, (rs, row) -> new InvitePreferences(rs.getString("friends"), rs.getString("following")),
                 UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
         if (preferences.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(preferences.getFirst());
     }
@@ -68,13 +69,12 @@ class InvitePreferencesController {
             return switch (settings.replace(jwt, key, preferences)) {
                 case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> unauthorized();
             };
         } catch (MutationAuthentication.ExpiredSession exception) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+            return unauthorized();
         }
     }
-
 
     private record InvitePreferences(String friends, String following) {}
 }

@@ -1,6 +1,7 @@
 package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -319,10 +320,6 @@ class BetReadController {
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot read bet projection", exception);
         }
-    }
-
-    private static ResponseEntity<Map<String, String>> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
     }
 
     private static ResponseEntity<Map<String, String>> badRequest(String message) {
