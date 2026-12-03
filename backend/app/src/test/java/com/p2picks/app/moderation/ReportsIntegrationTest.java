@@ -1,21 +1,17 @@
 package com.p2picks.app.moderation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
-import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-class ReportsAndTomatoesIntegrationTest extends IntegrationTestSupport {
+class ReportsIntegrationTest extends IntegrationTestSupport {
     private final UUID alice = UUID.randomUUID();
     private final UUID bob = UUID.randomUUID();
     private final UUID carol = UUID.randomUUID();
@@ -119,48 +115,5 @@ class ReportsAndTomatoesIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isTooManyRequests());
         mvc.perform(postJson("/reports", session, csrf, "report-update-at-limit", """
                 {"targetId":"%s","reason":"offensive","note":""}""".formatted(bob))).andExpect(status().isCreated());
-    }
-
-    @Test
-    void tomatoesReachMembersRespectPermissionsBlocksAndCooldown() throws Exception {
-        seed("tom");
-        Cookie aliceSession = loginAs("toma");
-        Cookie carolSession = loginAs("tomc");
-        Csrf csrf = csrf();
-        String atBob = "{\"targetId\":\"%s\"}".formatted(bob);
-        String path = "/tables/" + table + "/tomatoes";
-
-        mvc.perform(postJson(path, aliceSession, csrf, "tomato-self", "{\"targetId\":\"%s\"}".formatted(alice)))
-                .andExpect(status().isNotFound());
-        mvc.perform(postJson(path, aliceSession, csrf, "tomato-outsider",
-                "{\"targetId\":\"%s\"}".formatted(outsider))).andExpect(status().isNotFound());
-        mvc.perform(postJson("/tables/" + other + "/tomatoes", aliceSession, csrf, "tomato-not-member", atBob))
-                .andExpect(status().isNotFound());
-
-        mvc.perform(postJson(path, aliceSession, csrf, "tomato-one", atBob)).andExpect(status().isCreated());
-        mvc.perform(postJson(path, aliceSession, csrf, "tomato-one", atBob)).andExpect(status().isCreated());
-        mvc.perform(postJson(path, aliceSession, csrf, "tomato-two", atBob))
-                .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "5"));
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE event_type = 'table.tomato.thrown.v1' AND aggregate_id = ?
-                """, Integer.class, table.toString())).isEqualTo(1);
-
-        JsonNode seen = json.readTree(mvc.perform(get(path).cookie(carolSession)).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString());
-        assertThat(seen.size()).isEqualTo(1);
-        assertThat(OpenApiSchemas.load("TomatoThrow").validate(seen.get(0))).isEmpty();
-        assertThat(seen.get(0).path("throwerId").asText()).isEqualTo(alice.toString());
-        assertThat(seen.get(0).path("targetId").asText()).isEqualTo(bob.toString());
-        mvc.perform(get(path).cookie(loginAs("tomo"))).andExpect(status().isNotFound());
-
-        // Someone in a block relationship with either party doesn't see the throw, and can't be targeted.
-        jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", carol, alice);
-        assertThat(json.readTree(mvc.perform(get(path).cookie(carolSession)).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString()).size()).isZero();
-        mvc.perform(postJson(path, carolSession, csrf, "tomato-blocked",
-                "{\"targetId\":\"%s\"}".formatted(alice))).andExpect(status().isNotFound());
-
-        jdbc.update("UPDATE table_members SET can_react = false WHERE table_id = ? AND user_id = ?", table, carol);
-        mvc.perform(postJson(path, carolSession, csrf, "tomato-muted", atBob)).andExpect(status().isForbidden());
     }
 }

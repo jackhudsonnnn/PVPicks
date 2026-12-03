@@ -113,7 +113,7 @@ export function Felt({
   return (
     <div className="mx-auto flex h-full w-full max-w-3xl items-center justify-center px-8 pb-12 pt-10 [container-type:size] sm:px-14 sm:pb-16 sm:pt-14">
       <div className="felt-table relative aspect-[5/6] w-[min(100cqw,calc(100cqh*5/6))] sm:aspect-[7/5] sm:w-[min(100cqw,calc(100cqh*7/5))]">
-        <div className="felt-line absolute inset-[7%]" data-tomato-table />
+        <div className="felt-line absolute inset-[7%]" />
         <span className="pointer-events-none absolute left-1/2 top-[16%] -translate-x-1/2 font-display text-xs font-black uppercase tracking-[0.3em] text-foreground/15 sm:text-sm">
           P2Picks
         </span>
@@ -158,7 +158,6 @@ export function Felt({
         {rail.length > 0 && (
           <motion.button
             key="others"
-            data-tomato-others={JSON.stringify(rail)}
             onClick={onOpenOthers}
             className="group absolute z-10 flex w-16 flex-col items-center sm:w-20"
             style={{ x: "-50%", y: "-50%", left: `${othersPos.left}%`, top: `${othersPos.top}%` }}
@@ -206,7 +205,6 @@ function Seat({
     <button
       type="button"
       onClick={onClick}
-      data-tomato-user={id}
       className="group flex w-16 flex-col items-center sm:w-20"
       aria-label={`${name}'s profile`}
     >

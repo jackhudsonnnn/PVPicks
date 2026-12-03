@@ -1,27 +1,22 @@
 import { renderWithQuery } from "@/test/render";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getProfile } from "@/features/people/api";
 import {
   type Table,
   getMemberBalance,
-  listTomatoes,
   rotateQuickPickCode,
   searchTableMembers,
   setQuickPicksEnabled,
-  throwTomato,
-  type TomatoThrow,
 } from "./api";
 import { TableChat } from "@/features/chat/chat";
 import { HostPanel } from "@/features/tables/components/host-panel";
 import { PeersPanel } from "@/features/tables/components/peers";
 import { BalanceDialog } from "@/features/tables/components/balance-dialog";
 import { ProfileDialog } from "@/features/social/profile";
-import { TomatoLayer } from "@/features/tables/components/tomatoes";
 import { useBetActions } from "@/features/bets/actions";
 import { getChatUnread, getChatWindow, markRead } from "@/features/chat/api";
-import type { Invalidation } from "@/lib/realtime-connection";
 import { listSettlementGroups } from "@/features/settlements/api";
 import { useSocialActions } from "@/features/social/actions";
 import { getRelationships, submitReport } from "@/features/social/api";
@@ -49,13 +44,10 @@ vi.mock("@/features/settlements/api", async (importOriginal) => ({
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   searchTableMembers: vi.fn(),
-  listTomatoes: vi.fn(),
-  throwTomato: vi.fn(),
   setQuickPicksEnabled: vi.fn(),
   rotateQuickPickCode: vi.fn(),
   getMemberBalance: vi.fn(),
 }));
-const feeds = vi.hoisted(() => new Map<string, (event: Invalidation) => void>());
 vi.mock("@/features/bets/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/bets/api")>()),
   getMemberRecord: vi.fn(async () => ({ played: 0, won: 0, lost: 0, netCents: 0 })),
@@ -63,9 +55,7 @@ vi.mock("@/features/bets/api", async (importOriginal) => ({
 }));
 vi.mock("@/lib/realtime", () => ({
   useRealtimeStatus: () => "live",
-  useRealtimeFeed: (destination: string | null, listener: (event: Invalidation) => void) => {
-    if (destination) feeds.set(destination, listener);
-  },
+  useRealtimeFeed: () => {},
 }));
 
 const me = { id: "123e4567-e89b-42d3-a456-426614174000", username: "me", hue: 1 };
@@ -98,15 +88,7 @@ function Chat() {
   return <TableChat user={me} table={table} expire={expire} social={social} />;
 }
 
-function Profile({
-  onOpenChange,
-  onThrown = () => {},
-  canThrow = true,
-}: {
-  onOpenChange: (open: boolean) => void;
-  onThrown?: () => void;
-  canThrow?: boolean;
-}) {
+function Profile({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const social = useSocialActions(me.id, async () => {}, expire);
   return (
     <ProfileDialog
@@ -116,8 +98,6 @@ function Profile({
       expire={expire}
       peopleKey={peopleKey}
       social={social}
-      canThrow={canThrow}
-      onThrown={onThrown}
       onOpenBet={() => {}}
       onOpenChange={onOpenChange}
     />
@@ -143,7 +123,6 @@ function Host() {
 
 beforeEach(() => {
   localStorage.clear();
-  feeds.clear();
   vi.clearAllMocks();
   vi.mocked(getProfile).mockImplementation(async (id) => ({ id, username: "friend", hue: 2 }));
   vi.mocked(getRelationships).mockResolvedValue({
@@ -205,81 +184,6 @@ describe("reports", () => {
     expect(dialog.getByRole("button", { name: /Send report/ })).toBeDisabled();
     fireEvent.change(dialog.getByLabelText("Details"), { target: { value: "Spamming links" } });
     expect(dialog.getByRole("button", { name: /Send report/ })).toBeEnabled();
-  });
-});
-
-describe("tomatoes", () => {
-  it("throws a tomato from the profile, then clears the way to the felt", async () => {
-    vi.mocked(throwTomato).mockResolvedValue();
-    const onThrown = vi.fn();
-    wrap(<Profile onOpenChange={() => {}} onThrown={onThrown} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Throw a tomato at friend" }));
-    await waitFor(() =>
-      expect(throwTomato).toHaveBeenCalledWith(table.id, friend, expect.any(String)),
-    );
-    await waitFor(() => expect(onThrown).toHaveBeenCalled());
-  });
-
-  it("hides Throw when they aren't around the felt you can see", async () => {
-    wrap(<Profile onOpenChange={() => {}} canThrow={false} />);
-    expect(await screen.findByRole("button", { name: "Report" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Throw a tomato/ })).not.toBeInTheDocument();
-  });
-
-  it("can't throw when a host turned off your reactions", async () => {
-    const Muted = () => {
-      const social = useSocialActions(me.id, async () => {}, expire);
-      return (
-        <ProfileDialog
-          userId={friend}
-          table={{ ...table, disabledPermissions: { [me.id]: ["react"] } }}
-          user={me}
-          expire={expire}
-          peopleKey={peopleKey}
-          social={social}
-          canThrow
-          onThrown={() => {}}
-          onOpenBet={() => {}}
-          onOpenChange={() => {}}
-        />
-      );
-    };
-    wrap(<Muted />);
-    expect(await screen.findByRole("button", { name: "Throw a tomato at friend" })).toBeDisabled();
-  });
-
-  it("plays only throws that arrive while you're watching", async () => {
-    const throwAt = (id: string): TomatoThrow => ({
-      id,
-      throwerId: friend,
-      targetId: me.id,
-      thrownAt: "2026-11-13T12:00:00Z",
-    });
-    vi.mocked(listTomatoes).mockResolvedValueOnce([
-      throwAt("123e4567-e89b-42d3-a456-426614174030"),
-    ]);
-    wrap(<TomatoLayer tableId={table.id} user={me} expire={expire} peopleKey={peopleKey} />);
-    await waitFor(() => expect(listTomatoes).toHaveBeenCalledTimes(1));
-    // Let the first response land: throws already there when you open the table aren't replayed.
-    await act(async () => {
-      await vi.mocked(listTomatoes).mock.results[0]!.value;
-    });
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    vi.mocked(listTomatoes).mockResolvedValue([
-      throwAt("123e4567-e89b-42d3-a456-426614174030"),
-      throwAt("123e4567-e89b-42d3-a456-426614174031"),
-    ]);
-    act(() =>
-      feeds.get(`/user/queue/tables/${table.id}`)!({
-        eventId: "123e4567-e89b-42d3-a456-426614174099",
-        type: "tomatoes.changed",
-        schemaVersion: 1,
-        occurredAt: "2026-11-13T12:00:01Z",
-        tableId: table.id,
-      }),
-    );
-    expect(await screen.findAllByRole("status")).toHaveLength(1);
-    expect(screen.getByRole("status")).toHaveTextContent(/threw a tomato at You|Tomato splat/);
   });
 });
 

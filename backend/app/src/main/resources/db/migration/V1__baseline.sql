@@ -712,22 +712,6 @@ CREATE UNIQUE INDEX reports_one_open_per_pair ON reports USING btree (reporter_i
 CREATE INDEX reports_open_created_idx ON reports USING btree (created_at DESC) WHERE (status = 'OPEN'::text);
 CREATE INDEX reports_reporter_created_idx ON reports USING btree (reporter_id, created_at DESC);
 
--- tomato_throws
-CREATE TABLE tomato_throws (
-    id uuid NOT NULL,
-    table_id uuid NOT NULL,
-    thrower_id uuid NOT NULL,
-    target_id uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT tomato_throws_not_self CHECK ((thrower_id <> target_id)),
-    CONSTRAINT tomato_throws_pkey PRIMARY KEY (id),
-    CONSTRAINT tomato_throws_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id),
-    CONSTRAINT tomato_throws_target_id_fkey FOREIGN KEY (target_id) REFERENCES users(id),
-    CONSTRAINT tomato_throws_thrower_id_fkey FOREIGN KEY (thrower_id) REFERENCES users(id)
-);
-CREATE INDEX tomato_throws_table_created_idx ON tomato_throws USING btree (table_id, created_at DESC);
-CREATE INDEX tomato_throws_thrower_idx ON tomato_throws USING btree (thrower_id, table_id, created_at DESC);
-
 -- game_snapshots
 CREATE TABLE game_snapshots (
     id bigint GENERATED ALWAYS AS IDENTITY,

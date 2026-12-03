@@ -89,7 +89,6 @@ public class RateLimits implements WebMvcConfigurer {
             Map.entry("PUT /me/invite-preferences", "Your own setting."),
             Map.entry("POST /invites/*/respond", "Once per request; requests are capped at 100 waiting."),
             Map.entry("PUT /tables/*/last-read", "Your own read marker; idempotent."),
-            Map.entry("POST /tables/*/tomatoes", "A 5-second cooldown per thrower and table (TomatoService)."),
             Map.entry("PATCH /tables/*", "Hosts only."),
             Map.entry("DELETE /tables/*", "Hosts only, once."),
             Map.entry("PATCH /tables/*/settings", "Hosts only."),

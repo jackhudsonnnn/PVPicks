@@ -232,10 +232,9 @@ admin-only, once per item, your own setting, or a limit kept elsewhere).
 exemption, so a new endpoint has to choose. The chat writes your read position at most
 every 3 seconds, so a busy table can't spend the backstop on its own.
 
-Two limits stay in PostgreSQL because their rows are business records:
+One limit stays in PostgreSQL because its rows are business records:
 reports allow 20 new a day and one open report per person
-(`moderation/ReportService.java`), and tomatoes have a cooldown
-(`tables/TomatoService.java`). Changing the admin password shares the
+(`moderation/ReportService.java`). Changing the admin password shares the
 sign-in throttle. In the `lan` profile Caddy
 forwards the address it sees, but behind Docker Desktop on a Mac that is one
 address (`192.168.65.1`) for every phone, so per-address limits are

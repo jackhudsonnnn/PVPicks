@@ -124,13 +124,7 @@ earlier prototype (git tag `prototype-ui`).
   when the felt shows that ticket's players, otherwise a list of who didn't
   fit (`others-dialog.tsx`). The felt and the Peers tab are independent.
   Tapping a seat, or a player's picture in Details or the others list, opens
-  their profile. Its Throw (a tomato) shows only for someone seated around the
-  felt you can see: in the focused ticket (anyone at the table with no open
-  tickets), while the felt is on screen (the Table tab, or always on wide
-  screens; `seating.ts` `canThrowAt`). A tomato at someone on "+N others"
-  lands on that spot. Throwing closes the profile, Details and the ticket so
-  you watch it land; a throw already in the air finishes even if seats move or
-  you switch tabs. A side panel beside the felt from 1455px wide (the `split`
+  their profile. A side panel beside the felt from 1455px wide (the `split`
   breakpoint; tabs below that, where both get crowded) holds Chat, Peers (everyone's balance at
   the table; a name opens the profile, a balance opens a what-if dialog that
   lists that member's tickets in play with a "Win?" checkbox each, plus All win

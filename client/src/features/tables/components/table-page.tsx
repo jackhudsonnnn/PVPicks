@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { cn } from "@/lib/utils";
-import { TABLE_SPLIT, useMediaQuery } from "@/lib/use-media-query";
 import { backendErrorMessage } from "@/lib/api-client";
 import { getTable, type Table, listTableBalances } from "@/features/tables/api";
 import { BalanceDialog } from "./balance-dialog";
@@ -26,14 +25,13 @@ import type { User } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { AboutPanel, HostPanel } from "./host-panel";
 import { ProfileDialog, useSocialActions } from "@/features/social";
-import { TomatoLayer } from "./tomatoes";
 import { TableChat } from "@/features/chat";
 import { Felt } from "./felt";
 import { PeersPanel } from "./peers";
 import { userKey } from "@/lib/query-keys";
 import { useRealtimeFeed } from "@/lib/realtime";
 import { tableBetsFeed, tableViewFeed } from "@/lib/realtime-connection";
-import { arrangeSeats, canThrowAt, openBets } from "@/features/tables/seating";
+import { arrangeSeats, openBets } from "@/features/tables/seating";
 import { useTableActions } from "@/features/tables/actions";
 import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { LoadingPage } from "@/components/loading";
@@ -111,7 +109,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   const [proposing, setProposing] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [othersOpen, setOthersOpen] = useState(false);
-  const split = useMediaQuery(TABLE_SPLIT);
   const [balanceId, setBalanceId] = useState<string | null>(null);
   // A ticket's player avatars link here with ?tab=peers, even from this page's own ticket dialog.
   useEffect(() => {
@@ -215,10 +212,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   const sideTabs = tabs.filter((t) => t.id !== "table");
   // Falls back to chat if your host role changes while its tab is open.
   const view: TabId = (tab === "host" && !hosting) || (tab === "about" && hosting) ? "chat" : tab;
-  // The felt is on screen in the Table tab, and always beside the side panel on wide screens.
-  const canThrow =
-    !!profileId &&
-    canThrowAt(profileId, table.memberIds, user.id, focused, view === "table" || split);
 
   return (
     <div className="flex h-[calc(100dvh-var(--app-top-height)-var(--app-bottom-height))] min-h-0 flex-col overflow-hidden">
@@ -402,14 +395,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
         expire={expire}
         peopleKey={peopleKey}
         social={socialActions}
-        canThrow={canThrow}
-        onThrown={() => {
-          setProfileId(null);
-          setOpenId(null);
-          setOthersOpen(false);
-          setRailOpen(false);
-          clearSearch();
-        }}
         onOpenBet={openBet}
         onOpenChange={(open) => {
           if (open) return;
@@ -449,7 +434,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
         expire={expire}
         peopleKey={peopleKey}
       />
-      <TomatoLayer tableId={table.id} user={user} expire={expire} peopleKey={peopleKey} />
       <Dialog open={!!opened} onOpenChange={(open) => !open && setOpenId(null)}>
         <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto border-0 bg-transparent p-0 shadow-none">
           <DialogTitle className="sr-only">{opened?.question ?? "Ticket"}</DialogTitle>

@@ -23,7 +23,6 @@ const invalidationSchema = z.object({
     "profile.changed",
     "settlements.changed",
     "ticker.changed",
-    "tomatoes.changed",
     "balance.changed",
   ]),
   schemaVersion: z.literal(1),

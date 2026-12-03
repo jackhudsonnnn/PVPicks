@@ -45,7 +45,7 @@ public class TableAccountChanges {
 
     /**
      * The account is being deleted: it leaves every current table (its archived memberships are dropped too),
-     * pending invitations to or from it are cancelled, its tomatoes are removed, and tables it hosted are recovered.
+     * pending invitations to or from it are cancelled, and tables it hosted are recovered.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(UUID userId) {
@@ -66,7 +66,6 @@ public class TableAccountChanges {
                 UPDATE table_invites SET status = 'CANCELLED'
                 WHERE (user_id = ? OR from_id = ?) AND status = 'PENDING'
                 """, userId, userId);
-        jdbc.update("DELETE FROM tomato_throws WHERE thrower_id = ? OR target_id = ?", userId, userId);
     }
 
     private List<UUID> hostedTables(UUID userId) {

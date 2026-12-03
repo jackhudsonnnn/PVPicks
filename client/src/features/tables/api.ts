@@ -279,26 +279,6 @@ export async function rotateQuickPickCode(tableId: string, key: string): Promise
   ).code;
 }
 
-const tomatoSchema = z.object({
-  id: uuid,
-  throwerId: uuid,
-  targetId: uuid,
-  thrownAt: z.string().datetime({ offset: true }),
-});
-export type TomatoThrow = z.infer<typeof tomatoSchema>;
-
-/** Tomatoes thrown at the table in the last 30 seconds, without any involving people you're blocked with. */
-export async function listTomatoes(tableId: string, signal?: AbortSignal): Promise<TomatoThrow[]> {
-  return read(
-    await request(`${tablePath(tableId)}/tomatoes`, signal ? { signal } : undefined),
-    z.array(tomatoSchema),
-  );
-}
-
-export async function throwTomato(tableId: string, targetId: string, key: string) {
-  await mutationRequest(`${tablePath(tableId)}/tomatoes`, "POST", key, { targetId });
-}
-
 /** Members of the table whose username contains `query`, by username, 50 at a time. */
 export async function searchTableMembers(
   tableId: string,

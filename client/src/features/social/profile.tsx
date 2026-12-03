@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Ban, Flag } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,8 +17,8 @@ import { LoadMore } from "@/components/load-more";
 import { formatCents } from "@/lib/money";
 import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { BackendError, backendErrorMessage } from "@/lib/api-client";
-import { type Table, throwTomato } from "@/features/tables";
+import { backendErrorMessage } from "@/lib/api-client";
+import { type Table } from "@/features/tables";
 import { type User, PersonAvatar, usePerson } from "@/features/people";
 import { BlockDialog, ReportDialog, type SocialActions } from "./safety";
 import { userKey } from "@/lib/query-keys";
@@ -31,8 +30,8 @@ import { LoadingList } from "@/components/loading";
 type Tab = "bets" | "settlements";
 
 /**
- * Someone at this table: their record here, your receipts with them, and Report, Block or a tomato. Bets you can't
- * see yet (their Active picks) never show.
+ * Someone at this table: their record here, your receipts with them, and Report or Block. Bets you can't see yet
+ * (their Active picks) never show.
  */
 export function ProfileDialog({
   userId,
@@ -41,8 +40,6 @@ export function ProfileDialog({
   expire,
   peopleKey,
   social,
-  canThrow,
-  onThrown,
   onOpenBet,
   onOpenChange,
 }: {
@@ -52,10 +49,6 @@ export function ProfileDialog({
   expire: () => void;
   peopleKey: readonly string[];
   social: SocialActions;
-  /** Whether a tomato can fly at them right now: the felt is on screen and they're seated around it. */
-  canThrow: boolean;
-  /** After a throw: close whatever covers the felt, so you see it land. */
-  onThrown: () => void;
   onOpenBet: (betId: string) => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -124,15 +117,7 @@ export function ProfileDialog({
         </DialogHeader>
 
         {!self && userId && (
-          <SafetyButtons
-            userId={id}
-            name={name}
-            table={table}
-            user={user}
-            social={social}
-            canThrow={canThrow}
-            onThrown={onThrown}
-          />
+          <SafetyButtons userId={id} name={name} table={table} user={user} social={social} />
         )}
 
         <SegmentedTabs
@@ -227,40 +212,17 @@ function SafetyButtons({
   table,
   user,
   social,
-  canThrow,
-  onThrown,
 }: {
   userId: string;
   name: string;
   table: Table;
   user: User;
   social: SocialActions;
-  canThrow: boolean;
-  onThrown: () => void;
 }) {
   const [report, setReport] = useState(false);
   const [block, setBlock] = useState(false);
-  const [throwing, setThrowing] = useState(false);
   const relationships = useRelationships(user.id);
   const blocked = relationships.data?.blockedIds.includes(userId) ?? false;
-  const canReact = !table.disabledPermissions[user.id]?.includes("react");
-
-  async function throwOne() {
-    setThrowing(true);
-    try {
-      // A lost response just means one less tomato; a fresh key per tap is fine.
-      await throwTomato(table.id, userId, crypto.randomUUID());
-      onThrown();
-    } catch (error) {
-      toast.error(
-        error instanceof BackendError && error.status === 429
-          ? "One tomato every few seconds."
-          : backendErrorMessage(error),
-      );
-    } finally {
-      setThrowing(false);
-    }
-  }
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -270,21 +232,6 @@ function SafetyButtons({
       <Button size="sm" variant="outline" onClick={() => setBlock(true)}>
         <Ban /> {blocked ? "Unblock" : "Block"}
       </Button>
-      {canThrow && (
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`Throw a tomato at ${name}`}
-          title={canReact ? `Throw a tomato at ${name}` : "A host turned off reactions for you"}
-          disabled={!canReact || blocked || throwing}
-          onClick={() => void throwOne()}
-        >
-          <span aria-hidden="true" className="text-base leading-none">
-            🍅
-          </span>{" "}
-          Throw
-        </Button>
-      )}
       <ReportDialog
         userId={userId}
         name={name}

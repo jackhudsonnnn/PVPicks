@@ -42,7 +42,7 @@ export const PERMISSIONS: {
   {
     id: "react",
     label: "Reactions",
-    description: "React to messages and throw tomatoes.",
+    description: "React to messages.",
     icon: SmilePlus,
   },
   { id: "gifs", label: "GIFs", description: "Send GIFs.", icon: Images },

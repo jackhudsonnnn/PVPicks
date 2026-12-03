@@ -29,8 +29,8 @@ export function FactRow({ label, children }: { label: string; children: ReactNod
 }
 
 /**
- * A player's picture in Details, opening their profile on the table page (where you can also throw a tomato at
- * them). Like the byline's proposer link, it closes the ticket on the way.
+ * A player's picture in Details, opening their profile on the table page. Like the byline's proposer link, it closes
+ * the ticket on the way.
  */
 export function PlayerAvatar({
   id,

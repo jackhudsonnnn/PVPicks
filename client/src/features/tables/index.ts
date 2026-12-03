@@ -1,5 +1,5 @@
-/** Tables: table reads and actions, home, the sidebar list, the table page with its panels, archives and tomatoes. Other code imports this feature only from here. */
-export { canBetAt, listTables, throwTomato } from "./api";
+/** Tables: table reads and actions, home, the sidebar list, the table page with its panels and archives. Other code imports this feature only from here. */
+export { canBetAt, listTables } from "./api";
 export type { Table, TableRef, TableSummary } from "./api";
 export { ArchivedTable } from "./components/archives";
 export { HomePage } from "./components/home";

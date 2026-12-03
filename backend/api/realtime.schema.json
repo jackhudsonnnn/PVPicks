@@ -26,7 +26,6 @@
         "profile.changed",
         "settlements.changed",
         "ticker.changed",
-        "tomatoes.changed",
         "balance.changed"
       ]
     },
@@ -91,8 +90,7 @@
           "type": {
             "enum": [
               "bets.changed",
-              "table.changed",
-              "tomatoes.changed"
+              "table.changed"
             ]
           }
         },

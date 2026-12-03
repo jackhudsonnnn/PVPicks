@@ -19,7 +19,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 - Client `npm test`: 301 passed, 3 skipped. Lint: 0 errors, 4 `react-refresh` warnings. `tsc --noEmit` is clean.
 - No test was failing before I started.
 
-**After all changes:** the backend gives 446 tests (443 plus 3 new), 2 skipped, 0 failed. The client gives 302 passed (1 new) and 3 skipped. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
+**After all changes:** the backend gives 444 tests (443, plus 3 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 295 passed (301, plus 1 new, minus the 7 tomato tests) and 3 skipped. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
 
 **The codebase was already in good shape.** It had been through two security audit passes (`audit.md`, 2026-12-02 and 2026-12-03) with every finding fixed or deliberately deferred. Comments avoid repeating numbers that could drift, and it has no TODOs, no commented-out code and no restating comments. The finding counts are low because few real issues remained, not because areas were skipped. I've reported nothing speculative to fill the table.
 
@@ -53,6 +53,43 @@ The new vulnerabilities below (VULN-3 to VULN-5) were in areas the earlier audit
 - No dynamic testing against a running stack. The dev database MCP server failed to connect during this session.
 - I didn't check the `Standings` change (`DEDUP-2`) in a browser. The rendered markup is the same before and after, and the new unit test pins it.
 - I checked the documentation by machine for file, class and `Class.method` references, configuration keys and numeric limits. I did not read all 45 doc pages line by line.
+
+## Feature removal: tomatoes
+
+The owner asked for the tomato feature to be removed completely before the MVP. It was a member throwing an animated tomato at another member's seat on the felt. This is a deliberate change in behavior. It touched 33 files: 819 lines removed and 31 added.
+
+**Removed:**
+
+- **Backend:** the endpoints `GET` and `POST /tables/{id}/tomatoes` (`TomatoController` and `TomatoService`). Also the `tomato_throws` table and its indexes in `V1__baseline.sql`, the `TABLE_TOMATO_THROWN` outbox event, the `tomatoes.changed` invalidation and its route in `RealtimeConsumer`, the `RateLimits.EXEMPT` entry, and the step in account deletion that deleted a user's throws.
+- **Contract:** both operations and the `TomatoThrow` schema in `openapi.yaml`, the "tomatoes" item in the account-deletion description, and `tomatoes.changed` in both places in `realtime.schema.json`.
+- **Client:**
+  - the `TomatoLayer` animation (`tomatoes.tsx`), `tomato-model.ts`, `listTomatoes` and `throwTomato`, and the barrel export;
+  - in the profile, the Throw button and the `canThrow`/`onThrown` props, plus the `toast` and `BackendError` imports only the button used;
+  - `canThrowAt` in `seating.ts`, and the `data-tomato-*` attributes on the felt that only the animation read;
+  - `tomatoes.changed` in the realtime enum.
+- **Easy to overlook:**
+  - `TABLE_SPLIT` and the `useMediaQuery` call on the table page existed only to tell whether the felt was on screen for a throw. The CSS `split` breakpoint stays, because the layout uses it.
+  - The Reactions permission's description no longer says "and throw tomatoes".
+  - Comments in `details-parts.tsx` and `app.test.tsx` mentioned throwing.
+  - `table-page.test.tsx` was left with an unused `act` import and a `feeds` map that only the tomato test read.
+- **Docs:** `backend.md`, `frontend.md` (the Throw paragraph), `kafka-redis.md` (the cooldown), `realtime-contract.md`, `domain-rules.md` (account deletion and the test name) and `status.md`.
+
+**Kept on purpose:** the `can_react` member permission. Chat reactions use it too.
+
+**Tests.** I removed the 9 tests that covered only this feature, as the brief allows for removed behavior:
+
+- `ReportsAndTomatoesIntegrationTest.tomatoesReachMembersRespectPermissionsBlocksAndCooldown`;
+- `RealtimeConsumerTest.tomatoThrowsInvalidateTheTableViewNamingOnlyTheTable`;
+- the 4 tests in `table-page.test.tsx` `describe("tomatoes")`;
+- the 3 tests in `seating.test.ts` `describe("canThrowAt")`.
+
+The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unchanged apart from four imports that are now unused. A repo-wide `git grep -i tomato` now finds nothing outside this report.
+
+**Not done:**
+
+- **Wipe.** `V1__baseline.sql` changed, so an existing dev or LAN database fails Flyway validation until it's wiped (`docker compose down -v`). I haven't wiped anything.
+- **Old LAN dumps.** The ones in `recordings/lan/` still contain `tomato_throws` rows. They're historical snapshots, so I left them.
+- **Browser.** I didn't check the profile dialog in a browser.
 
 ## Findings
 

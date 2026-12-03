@@ -16,8 +16,8 @@ import { getChatUnread, getChatWindow } from "@/features/chat/api";
 import { getDemo, getDevSports } from "@/features/devdata/api";
 import { getAppMode } from "@/lib/app-mode-api";
 
-// Several components may listen to one destination (the table view feed carries table and tomato changes), so keep
-// each component's latest listener.
+// Several components may listen to one destination (the table view feed, for one), so keep each component's latest
+// listener.
 const feeds = vi.hoisted(() => new Map<string, Map<unknown, (event: Invalidation) => void>>());
 vi.mock("@/lib/realtime", async () => {
   const { useRef } = await import("react");

@@ -53,7 +53,6 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   built.
 - Chat: paged history, text and GIFs, polls (hosts can turn them off per
   table or per member), reactions, unread position, bet and settlement cards.
-  Live tomatoes.
 
 **Betting and settle-ups**
 

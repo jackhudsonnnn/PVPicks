@@ -557,70 +557,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /tables/{tableId}/tomatoes:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-    get:
-      operationId: listRecentTomatoes
-      summary: Tomatoes thrown at the table in the last 30 seconds
-      description: >-
-        For animating throws after a tomatoes.changed invalidation. Requires
-        current membership of a non-archived table. Throws involving anyone
-        the caller is in a block relationship with (either direction) are
-        omitted.
-      responses:
-        '200':
-          description: Recent throws, oldest first.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TomatoThrow'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      operationId: throwTomato
-      summary: Throw a tomato at another member
-      description: >-
-        A playful effect every member sees; it never changes points or files
-        a report. Requires the caller's reaction permission. The target must
-        be another active current member with no block relationship with the
-        caller in either direction (otherwise 404). One throw per thrower per
-        table every 5 seconds (429 with Retry-After).
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [targetId]
-              properties:
-                targetId:
-                  type: string
-                  format: uuid
-      responses:
-        '201':
-          description: Thrown.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/RateLimited'
   /tables/{tableId}/balances:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -3095,7 +3031,7 @@ paths:
         table points, or have open receipts. Deletion removes personal data
         (profile, relationships, invite preferences, chat text and GIFs,
         reactions, read positions, feedback, debt cap, memberships and
-        invitations, tomatoes) and turns the account into "Deleted user", which
+        invitations) and turns the account into "Deleted user", which
         bets, the ledger and receipts keep referencing. Moderation records are
         kept. Tables you hosted pass to their earliest-joined active member, or
         are archived if nobody active is left. Ends every session and clears the
@@ -4804,23 +4740,6 @@ components:
             $ref: '#/components/schemas/Bet'
         nextCursor:
           type: [string, 'null']
-    TomatoThrow:
-      type: object
-      additionalProperties: false
-      required: [id, throwerId, targetId, thrownAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        throwerId:
-          type: string
-          format: uuid
-        targetId:
-          type: string
-          format: uuid
-        thrownAt:
-          type: string
-          format: date-time
     TableBalance:
       type: object
       additionalProperties: false
