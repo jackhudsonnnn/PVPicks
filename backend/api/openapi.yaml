@@ -281,7 +281,7 @@ paths:
       operationId: updateMyProfile
       summary: Change the current user's display profile
       description: >-
-        Dev implementation. Normalize the username before validation and
+        Normalize the username before validation and
         comparison; a taken name returns 409 with code username_taken. A rename
         releases the old username and changes future login, but does not revoke
         existing sessions or rewrite historical free-text chat. A matching retry
@@ -441,8 +441,8 @@ paths:
       operationId: proposeBet
       summary: Propose a bet at a table
       description: >-
-        Dev implementation for U2Pick and every sports mode except
-        choose_their_fate. Sports modes send gameId and includesOvertime
+        Proposes a U2Pick, a sports bet (every sports mode except
+        choose_their_fate) or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime
         (default true; ignored by scorcerer) and a config: score modes
         config.line in half points (the total for total_disaster, the home
         team's spread for give_and_take); player modes config.stat (a key
@@ -717,7 +717,6 @@ paths:
     put:
       operationId: putMyPick
       summary: Add or change the current user's pick
-      description: Dev implementation.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -748,7 +747,6 @@ paths:
     delete:
       operationId: clearMyPick
       summary: Clear the current user's guess
-      description: Dev implementation.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1038,7 +1036,7 @@ paths:
       operationId: settleCustomBet
       summary: Call the result of a U2Pick bet
       description: >-
-        Dev implementation for U2Pick.
+        U2Pick only.
         Only a settler authorized by the proposal may call a pending original
         U2Pick. Game bets are settled exclusively by the sports feed.
       parameters:
@@ -1075,7 +1073,7 @@ paths:
       operationId: overrideSportsBet
       summary: A host washes a sports bet or sets its result
       description: >-
-        Dev implementation for the score modes. A current host may wash
+        Sports bets. A current host may wash
         (winningChoice null) or set the result to one of the bet's choices
         while it is Active (it locks first), Pending, or resolved with the
         table's points not yet settled (409 points_settled after). A
@@ -1210,7 +1208,7 @@ paths:
       operationId: listMyTableArchives
       summary: List the caller's available table chat archives
       description: >-
-        Dev implementation. An active user sees archives for tables where they
+        An active user sees archives for tables where they
         were a member at deletion, for 90 days (2160 hours) after deletion.
         Expiry removes access and listing, but does not delete retained data.
       responses:
@@ -1295,7 +1293,7 @@ paths:
       operationId: deleteTable
       summary: Delete an eligible table
       description: >-
-        Dev implementation. Only a host may delete a table. Active or Pending bets and resolved
+        Only a host may delete a table. Active or Pending bets and resolved
         non-4fun bets whose points have not been settled prevent deletion.
         The table is removed from normal active-table views; its chat remains
         read-only for members at deletion, subject to block filtering and
@@ -1489,7 +1487,7 @@ paths:
       operationId: removeTableMember
       summary: Remove another member
       description: >-
-        Dev implementation. A current host may remove another current member,
+        A current host may remove another current member,
         including a frozen member, but must first demote another host. Removal
         is blocked while any table bet is Active or Pending, or any resolved
         non-4fun bet awaits points settlement. A 409 with code
@@ -1622,7 +1620,7 @@ paths:
       operationId: enableQuickPickSharing
       summary: Enable sharing using the table's existing code
       description: >-
-        Dev implementation; requires a current host and Quick Picks enabled.
+        Requires a current host and Quick Picks enabled.
         Matching retries recheck access and do not reapply. Changes write
         neutral chat and internal outbox events; no event delivery exists.
       parameters:
@@ -1644,7 +1642,7 @@ paths:
       operationId: disableQuickPickSharing
       summary: Disable sharing without deleting the table's code
       description: >-
-        Dev implementation; current hosts can disable sharing. Existing
+        Current hosts can disable sharing. Existing
         subscribers are disconnected; existing copies and the code remain.
         Authorized matching retries do not reapply.
       parameters:
@@ -1669,7 +1667,7 @@ paths:
       operationId: rotateQuickPickCode
       summary: Rotate a table's code and disconnect old subscribers
       description: >-
-        Dev implementation; current hosts can rotate whether or not sharing
+        Current hosts can rotate whether or not sharing
         is enabled. Incoming subscriptions are disconnected and copies remain.
         A matching retry rechecks host access and returns the current code,
         without rotating again. Historical codes are not permanently reserved;
@@ -2068,7 +2066,7 @@ paths:
       operationId: settleTablePoints
       summary: Settle a table's resolved balances through the host
       description: >-
-        Dev implementation. A matching retry requires current host
+        A matching retry requires current host
         authorization and returns the settlement with current receipt statuses.
         Creates a separate settlement with immutable payer, payee and amount
         identities. The server atomically settles eligible results, creates
@@ -2232,7 +2230,6 @@ paths:
       operationId: listSettlementGroups
       summary: Get the current user's settle-up groups
       description: >-
-        Dev implementation.
         Everyone the caller has open receipts with, or a sent settle still
         inside its reject window (either direction). If any open group net
         exceeds the signed 64-bit range, the entire response fails with 409
@@ -2262,7 +2259,6 @@ paths:
       operationId: getSettlementReview
       summary: Read the caller's balance-change warning for one person
       description: >-
-        Dev implementation.
         Accessible only to a direct receipt party, including after all receipts
         close. A null revision means there is no unreviewed warning. This read
         is independent of group net size.
@@ -2286,7 +2282,6 @@ paths:
       operationId: acknowledgeSettlementReview
       summary: Acknowledge the caller's current balance-change warning
       description: >-
-        Dev implementation.
         Acknowledges only the caller's warning at the supplied revision.
         A changed warning returns 409 with code stale_review; a matching retry
         never acknowledges a newer warning.
@@ -2324,7 +2319,7 @@ paths:
       operationId: setQuickPicksEnabled
       summary: Enable or disable Quick Picks at a table
       description: >-
-        Dev implementation; a current host can enable or disable Quick Picks.
+        A current host can enable or disable Quick Picks.
         Enabling also enables sharing with the existing code. Disabling stops
         sharing, disconnects subscribers to this table, and
         removes this table's subscriptions to other sources. It does not
@@ -2758,7 +2753,7 @@ paths:
       operationId: submitReport
       summary: Submit a report for the moderation queue
       description: >-
-        Dev implementation. The target must be another player. tableId must be
+        The target must be another player. tableId must be
         a non-archived table the caller is a member of; messageId requires
         tableId and must be a text or GIF message the target wrote there (its
         content is kept with the report). One open report per caller per
@@ -2841,7 +2836,6 @@ paths:
       operationId: getUserSettlementHistory
       summary: Read authorized settlement receipts for a user
       description: >-
-        Dev implementation.
         Your receipts with this person, including archived-table history,
         optionally at one table. Every open (unpaid) receipt comes in full,
         newest first; closed ones (paid) come newest first, 20 at
@@ -2945,7 +2939,7 @@ paths:
       operationId: getTicker
       summary: Get the sports-only ticker snapshot
       description: >-
-        Dev implementation. Return games scheduled on the current America/New_York calendar date
+        Return games scheduled on the current America/New_York calendar date
         plus any live games scheduled on an earlier date. Include each game
         once, with live games first, then scheduled start and game ID ascending.
         No bet, participant, table or financial data is included. Clients
