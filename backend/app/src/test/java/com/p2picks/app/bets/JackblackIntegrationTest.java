@@ -346,6 +346,18 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void onlyTheTableLearnsAGameExistsFromAMove() throws Exception {
+        Player pat = player("pat"), watcher = player("wat"), outsider = player("out");
+        UUID table = table(pat, watcher);
+        table(outsider);
+        UUID bet = proposed(propose(pat, table, Map.of()));
+        // Watching at the table isn't playing; to anyone else the game is the 404 an unknown bet gets.
+        assertThat(act(watcher, bet, "stand").getStatus()).isEqualTo(403);
+        assertThat(act(outsider, bet, "stand").getStatus()).isEqualTo(404);
+        assertThat(act(outsider, UUID.randomUUID(), "stand").getStatus()).isEqualTo(404);
+    }
+
+    @Test
     void theProposersPlayerRangeCapsJoinsAndWashesAShortGame() throws Exception {
         Player pat = player("pat"), ann = player("ann"), bob = player("bob");
         UUID table = table(pat, ann, bob);

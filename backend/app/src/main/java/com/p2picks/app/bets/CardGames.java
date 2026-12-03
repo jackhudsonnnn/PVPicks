@@ -261,8 +261,12 @@ class CardGames {
         UUID userId = UUID.fromString(jwt.getSubject());
         List<UUID> players = players(betId);
         if (!players.contains(userId)) {
-            return jdbc.queryForList("SELECT id FROM bets WHERE id = ?", UUID.class, betId).isEmpty()
-                    ? Outcome.NOT_FOUND : Outcome.FORBIDDEN;
+            // Someone watching at the table isn't playing; to anyone else the game doesn't exist (a 404, like reads).
+            return Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM bets b JOIN tables t ON t.id = b.table_id AND t.archived_at IS NULL
+                                   JOIN table_members m ON m.table_id = b.table_id AND m.user_id = ?
+                                   WHERE b.id = ?)
+                    """, Boolean.class, userId, betId)) ? Outcome.FORBIDDEN : Outcome.NOT_FOUND;
         }
         Bet bet = lockGame(mode, betId, players);
         if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
