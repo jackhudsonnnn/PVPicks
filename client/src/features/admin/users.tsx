@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { auditLabel } from "./audit-log";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { PageEdge } from "@/components/client-pages";
 import { LoadingList } from "@/components/loading";
@@ -99,15 +100,7 @@ function AuditLog({ user, onOpenPlayer }: { user: User; onOpenPlayer: (id: strin
                 size="sm"
                 onOpen={() => onOpenPlayer(entry.subjectId)}
               />
-              <p className="line-clamp-2 text-muted-foreground">
-                {entry.action === "view_user" ? (
-                  "Audit opened"
-                ) : (
-                  <>
-                    Searched “<span className="text-foreground">{entry.query ?? ""}</span>”
-                  </>
-                )}
-              </p>
+              <p className="line-clamp-2 text-muted-foreground">{auditLabel(entry)}</p>
               <p
                 className="mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground"
                 title={stamp(entry.at)}

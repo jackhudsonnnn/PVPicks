@@ -151,6 +151,8 @@ CREATE TABLE auth_sessions (
     CONSTRAINT auth_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
 );
 CREATE INDEX auth_sessions_user_id_idx ON auth_sessions USING btree (user_id);
+-- Old sessions are deleted by expiry (security.SessionCleanup).
+CREATE INDEX auth_sessions_expires_idx ON auth_sessions USING btree (expires_at);
 
 -- blocks
 CREATE TABLE blocks (
@@ -596,6 +598,8 @@ CREATE TABLE http_idempotency (
     CONSTRAINT http_idempotency_pkey PRIMARY KEY (user_id, key_digest),
     CONSTRAINT http_idempotency_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
 );
+-- Old retry records are deleted by age (common.IdempotencyCleanup).
+CREATE INDEX http_idempotency_created_idx ON http_idempotency USING btree (created_at);
 
 -- http_idempotency_key_guard
 CREATE TABLE http_idempotency_key_guard (
@@ -837,7 +841,7 @@ CREATE TABLE admin_audit_log (
     subject_id uuid NOT NULL,
     query text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT admin_audit_log_action_check CHECK ((action = ANY (ARRAY['view_user'::text, 'search_activity'::text]))),
+    CONSTRAINT admin_audit_log_action_check CHECK ((action = ANY (ARRAY['view_user'::text, 'search_activity'::text, 'view_activity'::text, 'create_player'::text, 'reveal_code'::text, 'rotate_code'::text, 'delete_player'::text, 'clear_lockout'::text, 'unfreeze'::text, 'clear_strikes'::text, 'strike_report'::text, 'dismiss_report'::text]))),
     CONSTRAINT admin_audit_log_query_check CHECK (((query IS NULL) OR (char_length(query) <= 200))),
     CONSTRAINT admin_audit_log_pkey PRIMARY KEY (id),
     CONSTRAINT admin_audit_log_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES users(id),

@@ -39,8 +39,8 @@ const PICK_NOTES = [
 const SPORTS_NOTES = [
   ...PICK_NOTES,
   "Picks lock when the window ends, or at the game's start if that comes first.",
-  "Results come from the live feed about 20 minutes after Final, so stat corrections land first. A host can override any result until points are settled.",
-  "Canceled or postponed games wash.",
+  "Results come from the live feed about 20 minutes after Final, so stat corrections land first. A host can override any result until points are settled, even on a bet they're in.",
+  "Canceled or postponed games wash, and so does a game the live feed shows over by a few seconds after lock: its result may have been known before lock.",
 ];
 
 const CARD_NOTES = [
@@ -89,6 +89,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     ],
     notes: [
       ...SPORTS_NOTES,
+      "A target the live feed shows reached by a few seconds after lock washes: it may have been reached just before lock.",
       "If either player reaches the target before picks lock, it washes.",
       "If both first reach it in the same feed update, it washes.",
     ],
@@ -143,6 +144,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     ],
     notes: [
       ...SPORTS_NOTES,
+      "The next score counts from a few seconds after lock, once the live feed has caught up, so a score made just before lock doesn't decide it.",
       "Safeties and other 2-point plays (NFL) and free throws (NBA) don't count.",
       "If two different scores land between feed updates, or the stats can't tell which play scored, it washes.",
     ],
@@ -176,6 +178,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     ],
     notes: [
       ...SPORTS_NOTES,
+      "A line the live feed shows reached by a few seconds after lock washes: it may have been reached just before lock.",
       "On a live game the line has to be above the current combined score, and if the score passes it before picks lock, it washes.",
       "With Overtime counts off, it's the score at the end of regulation.",
     ],
@@ -234,6 +237,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     ],
     notes: [
       ...SPORTS_NOTES,
+      "A line the live feed shows reached by a few seconds after lock washes: it may have been reached just before lock.",
       "If the player passes the line before picks lock, it washes; so does the player not playing.",
       "With Overtime counts off, it's the total at the end of regulation.",
     ],
@@ -267,6 +271,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       ...PICK_NOTES,
       "If nobody picked the winning option (possible with three or more), it washes.",
       "If nobody calls the result within 7 days of lock, it washes.",
+      "With Anyone or Me, the person calling can be in the pot and call their own bet. Choose Non-participants or Hosts for a neutral call.",
     ],
     examples: [
       {
@@ -287,12 +292,12 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
   jackblack: {
     how: [
       'Each player deals once, and every hand plays against that round\'s dealer, not a pot. "Run it back" at the end starts another game.',
-      "Players go one at a time, as at a casino, starting left of the dealer: hit, stand, double or split, each card dealt at once and every hand face up. The dealer rotates, so everyone acts first and last equally often. If your decision timer runs out, that hand stands.",
+      "Players go one at a time, as at a card table, starting left of the dealer: hit, stand, double or split, each card dealt at once and every hand face up. The dealer rotates, so everyone acts first and last equally often. If your decision timer runs out, that hand stands.",
       "Each round gets a fresh shoe of 1 to 8 decks, its size drawn at random and kept hidden until the game is over.",
     ],
     notes: [
       ...CARD_NOTES,
-      "Hands pay 1:1, a natural pays 3:2 or 6:5 (rounded down), a push pays nothing. Soft 17 stands; a dealer natural ends the round.",
+      "Hands win 1:1, a natural wins 3:2 or 6:5 (rounded down), a push is even. Soft 17 stands; a dealer natural ends the round.",
       "Your worst case is held against your points limit while the game is on. Anyone who can't cover it at the deal is dropped.",
       "Fewer players than the minimum when joining closes and the game is called off.",
     ],
@@ -301,15 +306,15 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
         title: "Three players",
         setup: ["3 players (3 rounds)", "Ante 1.00"],
         story:
-          "Round 1, Ann deals: Ben stands on 20 against her 19, Cal busts. Ann pays Ben 1.00 and takes Cal's 1.00, then Ben and Cal each deal a round.",
+          "Round 1, Ann deals: Ben stands on 20 against her 19, Cal busts. Ben gets 1.00 from Ann and Ann takes Cal's 1.00, then Ben and Cal each deal a round.",
         result:
           "Each player's results add up over the three rounds; the totals always sum to zero.",
       },
       {
         title: "A natural at 3:2",
-        setup: ["Ante 2.00", "Blackjack pays 3:2"],
+        setup: ["Ante 2.00", "A natural wins 3:2"],
         story: "Dee is dealt A♠ K♥ while Eli deals and has no natural.",
-        result: "Dee's natural pays 3.00 right away; Eli −3.00 for that hand.",
+        result: "Dee's natural wins 3.00 right away; Eli −3.00 for that hand.",
       },
       {
         title: "Not enough joined",

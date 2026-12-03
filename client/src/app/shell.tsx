@@ -231,7 +231,7 @@ export function AppShell({
             <LiveStatus />
           </div>
           <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-            Your balance across every table and open settle-ups. Points have no cash value.
+            Your balance across every table and open settle-ups. Points are only a score.
           </p>
           <p className="mt-2 truncate text-xs text-muted-foreground">
             Signed in as {user.username}

@@ -101,6 +101,16 @@ class BallDontLieFeedTest {
     }
 
     @Test
+    void readsAResponseOnlyUpToItsCap() throws Exception {
+        byte[] atCap = new byte[BallDontLieFeed.MAX_RESPONSE_BYTES];
+        java.util.Arrays.fill(atCap, (byte) ' ');
+        assertThat(BallDontLieFeed.readCapped(new java.io.ByteArrayInputStream(atCap))).hasSize(atCap.length);
+        byte[] over = java.util.Arrays.copyOf(atCap, atCap.length + 1);
+        assertThatThrownBy(() -> BallDontLieFeed.readCapped(new java.io.ByteArrayInputStream(over)))
+                .isInstanceOf(java.io.IOException.class).hasMessageContaining("over");
+    }
+
+    @Test
     void skipsGamesItCannotReadAndClassifiesConservatively() throws Exception {
         assertThat(BallDontLieFeed.nba(json("{\"id\": 1, \"status\": \"Final\"}"))).as("no start or teams").isNull();
         assertThat(BallDontLieFeed.classify("not started", 0)).isEqualTo(GameStatus.SCHEDULED);

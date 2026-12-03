@@ -42,14 +42,17 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
 @Configuration(proxyBeanMethods = false)
 class SessionSecurity {
 
-    static final String ISSUER = "p2picks-dev";
+    /** The token issuer, one per mode, so a token minted in one mode never validates in another. */
+    static String issuer(AppMode mode) {
+        return "p2picks-" + mode.id();
+    }
     private static final OAuth2Error INVALID_SESSION = new OAuth2Error("invalid_token", "Invalid session", null);
 
     @Bean
-    SecretKey jwtKey(@Value("${PVPICKS_DEV_JWT_SECRET}") String encoded) {
+    SecretKey jwtKey(@Value("${PVPICKS_SESSION_SECRET}") String encoded) {
         byte[] key = Base64.getDecoder().decode(encoded);
         if (key.length < 32) {
-            throw new IllegalArgumentException("PVPICKS_DEV_JWT_SECRET must encode at least 32 bytes");
+            throw new IllegalArgumentException("PVPICKS_SESSION_SECRET must encode at least 32 bytes");
         }
         return new SecretKeySpec(key, "HmacSHA256");
     }
@@ -60,7 +63,7 @@ class SessionSecurity {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtKey, JdbcTemplate jdbc) {
+    JwtDecoder jwtDecoder(SecretKey jwtKey, JdbcTemplate jdbc, AppMode mode) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtKey).macAlgorithm(MacAlgorithm.HS256).build();
         OAuth2TokenValidator<Jwt> sessionValidator = jwt -> {
             UUID sessionId;
@@ -84,7 +87,7 @@ class SessionSecurity {
                     : OAuth2TokenValidatorResult.failure(INVALID_SESSION);
         };
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(ISSUER), sessionValidator));
+                new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(issuer(mode)), sessionValidator));
         return decoder;
     }
 
@@ -143,8 +146,15 @@ class SessionSecurity {
                                         isActiveRole(authentication.get(), jdbc, "ADMIN")))
                                 .requestMatchers("/docs", "/docs/**", "/dev/**").denyAll();
                     }
+                    if (codeSignIn(mode)) {
+                        authorize.requestMatchers(HttpMethod.POST, "/auth/code").permitAll();
+                    } else {
+                        // Short codes are for LAN parties only; the internet-facing production host never takes them
+                        // (owner decision, 2026-12-02).
+                        authorize.requestMatchers("/auth/code").denyAll();
+                    }
                     authorize.requestMatchers(HttpMethod.GET, "/auth/csrf", "/actuator/health", "/config").permitAll()
-                            .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/code").permitAll()
+                            .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                             .requestMatchers(HttpMethod.POST, "/auth/password").authenticated()
                             .requestMatchers(HttpMethod.GET, "/me").authenticated()
                             .requestMatchers(HttpMethod.HEAD, "/me").authenticated()
@@ -173,6 +183,14 @@ class SessionSecurity {
                             response.getWriter().write("{\"code\":\"forbidden\",\"message\":\"Request forbidden.\"}");
                         }));
         return http.build();
+    }
+
+    /**
+     * Whether players may sign in with a sign-in code: on the LAN (and in dev, which tests it), never in production,
+     * where 4-character codes would face the whole internet.
+     */
+    static boolean codeSignIn(AppMode mode) {
+        return mode == AppMode.DEV || mode == AppMode.LAN;
     }
 
     private static boolean isDocs(jakarta.servlet.http.HttpServletRequest request) {

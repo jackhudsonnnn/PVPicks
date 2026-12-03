@@ -24,9 +24,13 @@ class PasswordService {
 
     /** Checks the policy first so a weak new password doesn't count as a failed attempt. */
     Optional<String> problem(Jwt jwt, String password) {
-        String username = jdbc.query("SELECT username::text FROM users WHERE id = ?",
+        return PasswordPolicy.problem(username(jwt), password);
+    }
+
+    /** The signed-in account's username, or null when it has none (deleted). */
+    String username(Jwt jwt) {
+        return jdbc.query("SELECT username::text FROM users WHERE id = ?",
                 rs -> rs.next() ? rs.getString(1) : null, UUID.fromString(jwt.getSubject()));
-        return PasswordPolicy.problem(username, password);
     }
 
     @Transactional

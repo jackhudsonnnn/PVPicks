@@ -23,7 +23,7 @@ https://nba.balldontlie.io and https://nfl.balldontlie.io; check before buying):
 |---|---|---|---|
 | Free | $0 | 5 requests/min | Teams, players, games and scores |
 | All-Star | $9.99/month or $95.90/year | 60 requests/min | Player game stats (real time during games), active players, injuries; NFL also team and season stats, standings and snap counts |
-| GOAT | $39.99/month or $383.90/year | 600 requests/min | Box scores, advanced stats, play-by-play, betting odds, sportsbook player props, lineups; NFL team rosters |
+| GOAT | $39.99/month or $383.90/year | 600 requests/min | Box scores, advanced stats, play-by-play, betting odds, market player props, lineups; NFL team rosters |
 | All-Access | $2,879.90/year, all leagues | 600 requests/min | Everything, plus webhooks |
 
 The GOAT 7-day trial is limited to 5 requests a minute.
@@ -34,7 +34,7 @@ Decided 2026-11-13: All-Star for both NBA and NFL, upgrading as the app grows.
 Until it is bought, development runs on a GOAT trial (all endpoints, 5
 requests a minute, 7 days); nothing may depend on GOAT-only endpoints. All-Star
 covers game results and player props, including live prop progress during a
-game, and injuries for proposal warnings. GOAT is the upgrade for sportsbook
+game, and injuries for proposal warnings. GOAT is the upgrade for market
 lines and odds, play-by-play bet types and higher request rates. On All-Star,
 NFL rosters must be derived from players' team fields, because the NFL Team
 Roster endpoint is GOAT-only; this needs checking against real responses.
@@ -125,4 +125,4 @@ tested against real recorded games instead of guesses. Replay only reproduces
 what was polled: at one poll a minute it misses changes in between, which is
 fine for status and score lifecycles but not for order-dependent play-by-play
 modes. Those need a richer source before they can settle automatically.
-Player modes add a paid-plan dependency per league, starting with All-Star.
+Player modes add a subscription-plan dependency per league, starting with All-Star.

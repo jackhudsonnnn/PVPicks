@@ -29,7 +29,8 @@ class UserLookupController {
                     WHERE session.id = ? AND u.id = ? AND session.revoked_at IS NULL
                       AND session.expires_at > now() AND u.status = 'ACTIVE'
                 ), target AS MATERIALIZED (
-                    SELECT u.* FROM users u WHERE u.id = ?
+                    -- Players only: an admin's id answers like an unknown one.
+                    SELECT u.* FROM users u WHERE u.id = ? AND u.role = 'PLAYER'
                 ), accessible_tables AS MATERIALIZED (
                     SELECT t.id, t.archived_at
                     FROM viewer JOIN table_members m ON m.user_id = viewer.id

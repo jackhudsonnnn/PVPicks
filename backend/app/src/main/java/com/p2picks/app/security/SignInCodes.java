@@ -29,9 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
  * (owner decision, 2026-11-17). The code stays the same until an admin rotates it, which also ends every session
  * of that player.
  *
- * <p>Short codes rely on the sign-in throttle ({@link LoginThrottle#blockedCode}). Codes are stored as an HMAC for
- * lookup and AES-GCM encrypted for the admin's view, with keys derived from the session secret; changing that
- * secret makes every code unreadable, and {@link #issueMissing} then gives each player a new one.
+ * <p>Short codes rely on the sign-in throttle ({@link LoginThrottle#attemptCode}). Codes are stored as an HMAC for
+ * lookup and AES-GCM encrypted for the admin's view, with keys derived from their own secret ({@code
+ * PVPICKS_CODE_SECRET}, separate from the session key); changing it makes every code unreadable, and {@link
+ * #issueMissing} then gives each player a new one.
  */
 @Component
 public class SignInCodes {
@@ -46,9 +47,10 @@ public class SignInCodes {
     private final byte[] lookupKey;
     private final SecretKeySpec sealKey;
 
-    public SignInCodes(JdbcTemplate jdbc, @Value("${PVPICKS_DEV_JWT_SECRET}") String secret) {
+    public SignInCodes(JdbcTemplate jdbc, @Value("${PVPICKS_CODE_SECRET}") String secret) {
         this.jdbc = jdbc;
         byte[] root = Base64.getDecoder().decode(secret);
+        if (root.length < 32) throw new IllegalArgumentException("PVPICKS_CODE_SECRET must encode at least 32 bytes");
         this.lookupKey = hmac(root, "p2picks sign-in code lookup");
         this.sealKey = new SecretKeySpec(hmac(root, "p2picks sign-in code seal"), "AES");
     }
@@ -114,7 +116,7 @@ public class SignInCodes {
         try {
             return Optional.of(open(sealed.getFirst()));
         } catch (GeneralSecurityException unreadable) {
-            log.warn("Sign-in code for {} can't be read (session secret changed?)", playerId);
+            log.warn("Sign-in code for {} can't be read (code secret changed?)", playerId);
             return Optional.empty();
         }
     }

@@ -34,11 +34,11 @@ public class IdempotencyGuard {
     private final JdbcTemplate jdbc;
     private final SecretKeySpec secret;
 
-    public IdempotencyGuard(JdbcTemplate jdbc, @Value("${PVPICKS_DEV_IDEMPOTENCY_SECRET}") String encoded) {
+    public IdempotencyGuard(JdbcTemplate jdbc, @Value("${PVPICKS_IDEMPOTENCY_SECRET}") String encoded) {
         this.jdbc = jdbc;
         byte[] bytes = Base64.getDecoder().decode(encoded);
         if (bytes.length < 32) {
-            throw new IllegalArgumentException("PVPICKS_DEV_IDEMPOTENCY_SECRET must encode at least 32 bytes");
+            throw new IllegalArgumentException("PVPICKS_IDEMPOTENCY_SECRET must encode at least 32 bytes");
         }
         secret = new SecretKeySpec(bytes, "HmacSHA256");
     }

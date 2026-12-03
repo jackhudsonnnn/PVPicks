@@ -21,9 +21,11 @@ public class SportsResolutionService {
     private final GameLookup games;
     private final BetResolutionWriter writer;
     private final PlayerStatsLookup stats;
+    private final LiveBetWindow window;
 
     SportsResolutionService(JdbcTemplate jdbc, SportsBetLoader loader, GameLookup games, BetResolutionWriter writer,
-            PlayerStatsLookup stats) {
+            PlayerStatsLookup stats, LiveBetWindow window) {
+        this.window = window;
         this.jdbc = jdbc;
         this.loader = loader;
         this.games = games;
@@ -31,11 +33,53 @@ public class SportsResolutionService {
         this.stats = stats;
     }
 
-    /** The automatic result for a bet's terms, with the no-result wash once the wait has gone on too long. */
+    /**
+     * The automatic result for a bet's terms, with the no-result wash once the wait has gone on too long. The bet
+     * counts from its start, a moment after lock ({@link LiveBetWindow}): nothing is decided before then, a line already
+     * reached by then washes, and Scorcerer's starting point moves there.
+     */
     private SportsOutcome.Result decide(SportsOutcome.Terms terms, String gameId, Instant now) {
         GameLookup.Game game = games.find(gameId).orElse(null);
-        return SportsOutcome.orNoResult(decideMode(terms, game, gameId, now), game, terms.lockedAt(), now);
+        Instant start = window.start(terms.lockedAt());
+        if (start != null && now.isBefore(start)) {
+            Instant suspendedSince = game == null ? null : games.suspendedSince(game.id());
+            SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);
+            return interrupted != null ? interrupted : new SportsOutcome.Result.Wait();
+        }
+        if (start != null && game != null && LiveBetWindow.endedByStart(game.finalAt(),
+                terms.includesOvertime() ? null : stats.overtimeStart(gameId), terms.includesOvertime(), start)) {
+            return new SportsOutcome.Result.Wash(LiveBetWindow.GAME_ENDED_AROUND_LOCK);
+        }
+        if (start != null && game != null) {
+            Integer combined = terms.mode().equals("total_disaster")
+                    ? combinedAt(gameId, start, terms.includesOvertime()) : null;
+            var around = LiveBetWindow.reachedAroundLock(terms, combined,
+                    // At or before the start, as Scorcerer's baseline counts (the database keeps microseconds).
+                    player -> stats.valueBefore(gameId, player, terms.stat(), start.plusNanos(1_000)));
+            if (around.isPresent()) return new SportsOutcome.Result.Wash(around.get());
+        }
+        SportsOutcome.Terms counted = start == null ? terms : new SportsOutcome.Terms(terms.mode(), terms.line(),
+                terms.includesOvertime(), terms.choices(), terms.stat(), terms.players(), start);
+        return SportsOutcome.orNoResult(decideMode(counted, game, gameId, now), game, terms.lockedAt(), now);
     }
+
+    /**
+     * The combined score the feed showed at {@code at} (0 before any score). Null with overtime off once regulation
+     * was over by then: that total was final before lock, and the lock wash judged it.
+     */
+    private Integer combinedAt(String gameId, Instant at, boolean includesOvertime) {
+        PlayerStatsLookup.ScoreUpdate last = null;
+        for (PlayerStatsLookup.ScoreUpdate update : stats.scores(gameId)) {
+            if (update.observedAt().isAfter(at)) break;
+            last = update;
+        }
+        if (last == null) return 0;
+        if (!includesOvertime && last.period() != null && last.period() > REGULATION_PERIODS) return null;
+        return last.home() + last.away();
+    }
+
+    /** Quarters in an NBA or NFL game; a later period is overtime. */
+    private static final int REGULATION_PERIODS = 4;
 
     /** The automatic result for a bet's terms: score modes, player modes or Scorcerer. */
     private SportsOutcome.Result decideMode(SportsOutcome.Terms terms, GameLookup.Game game, String gameId,

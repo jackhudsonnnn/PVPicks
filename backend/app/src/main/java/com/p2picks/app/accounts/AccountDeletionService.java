@@ -1,5 +1,6 @@
 package com.p2picks.app.accounts;
 
+import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.bets.AccountBetWashes;
 import com.p2picks.app.bets.BetAccountChecks;
 import com.p2picks.app.chat.ChatAccountCleanup;
@@ -44,11 +45,13 @@ class AccountDeletionService {
     private final SocialAccountCleanup social;
     private final FeedbackAccountCleanup feedback;
     private final AccountBetWashes washes;
+    private final AdminAuditLog auditLog;
 
     AccountDeletionService(JdbcTemplate jdbc, MutationAuthentication authentication, SignInCodes codes,
             AccountStatus status, BetAccountChecks bets, SettlementAccountChanges settlement,
             TableAccountChanges tables, ChatAccountCleanup chat, SocialAccountCleanup social,
-            FeedbackAccountCleanup feedback, AccountBetWashes washes) {
+            FeedbackAccountCleanup feedback, AccountBetWashes washes, AdminAuditLog auditLog) {
+        this.auditLog = auditLog;
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.codes = codes;
@@ -107,6 +110,8 @@ class AccountDeletionService {
         // Locked after the bets: their order puts users first, and this row is already locked if they had any.
         jdbc.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, player);
         erase(player);
+        // In the same transaction, so the deletion and its audit entry commit together or not at all.
+        auditLog.record(adminJwt, AdminAuditLog.Action.DELETE_PLAYER, player, washed + " open bets washed");
         authentication.requireUnexpired(adminJwt);
         return new AdminResult(Outcome.DELETED, washed);
     }

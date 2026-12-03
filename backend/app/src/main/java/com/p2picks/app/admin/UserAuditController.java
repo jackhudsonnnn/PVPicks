@@ -2,6 +2,7 @@ package com.p2picks.app.admin;
 
 import static com.p2picks.app.common.ApiErrors.error;
 
+import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.common.PageCursor;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -23,14 +24,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * A player's audit and their writing, for admins. Opening an audit and searching inside one are recorded in
- * {@code admin_audit_log} (once per admin, player and search per {@link #LOG_QUIET_MINUTES} minutes, so
- * refreshes don't flood it); {@code GET /admin/audit-log} lists the log, for everyone or
- * one player ({@code subject}).
+ * A player's audit and their writing, for admins. Every opening of an audit and every read or search of their
+ * writing is recorded in {@code admin_audit_log} ({@link AdminAuditLog}); {@code GET /admin/audit-log} lists the log,
+ * for everyone or one player ({@code subject}).
  */
 @RestController
 class UserAuditController {
-    static final int LOG_QUIET_MINUTES = 10;
     static final int LOG_PAGE = 50;
     private static final Set<String> KINDS = Set.of("message", "poll", "bet");
 
@@ -40,17 +39,19 @@ class UserAuditController {
 
     private final UserAudit audits;
     private final JdbcTemplate jdbc;
+    private final AdminAuditLog auditLog;
 
-    UserAuditController(UserAudit audits, JdbcTemplate jdbc) {
+    UserAuditController(UserAudit audits, JdbcTemplate jdbc, AdminAuditLog auditLog) {
         this.audits = audits;
         this.jdbc = jdbc;
+        this.auditLog = auditLog;
     }
 
     @GetMapping("/admin/users/{userId}/audit")
     ResponseEntity<?> audit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
         if (!audits.exists(userId)) return error(404, "not_found", "No such player.");
         // Logged before the audit loads, so its "Audited by" list (the log filtered to this player) includes this view.
-        log(jwt, "view_user", userId, null);
+        auditLog.record(jwt, AdminAuditLog.Action.VIEW_USER, userId);
         var audit = audits.audit(userId);
         if (audit.isEmpty()) return error(404, "not_found", "No such player.");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(audit.get());
@@ -69,7 +70,9 @@ class UserAuditController {
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
             return error(400, "bad_request", "Invalid cursor.");
         }
-        if (q != null && !q.isBlank() && cursor == null) log(jwt, "search_activity", userId, q.trim());
+        // Every page read is recorded: a search with its words, otherwise the filter (if any).
+        if (q != null && !q.isBlank()) auditLog.record(jwt, AdminAuditLog.Action.SEARCH_ACTIVITY, userId, q.trim());
+        else auditLog.record(jwt, AdminAuditLog.Action.VIEW_ACTIVITY, userId, kind);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
     }
 
@@ -108,19 +111,5 @@ class UserAuditController {
         body.put("items", items);
         body.put("nextCursor", next);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
-    }
-
-    /** Records an audit unless this admin recorded the same one in the last few minutes. */
-    private void log(Jwt jwt, String action, UUID subjectId, String query) {
-        UUID adminId = UUID.fromString(jwt.getSubject());
-        jdbc.update("""
-                INSERT INTO admin_audit_log (id, admin_id, action, subject_id, query)
-                SELECT ?, ?, ?, ?, ?
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM admin_audit_log
-                    WHERE admin_id = ? AND action = ? AND subject_id = ? AND query IS NOT DISTINCT FROM ?
-                      AND created_at > now() - make_interval(mins => ?))
-                """, UUID.randomUUID(), adminId, action, subjectId, query, adminId, action, subjectId, query,
-                LOG_QUIET_MINUTES);
     }
 }

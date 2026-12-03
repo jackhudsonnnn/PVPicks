@@ -54,6 +54,11 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL,
                     password_hash = NULL WHERE id = ?
                 """, users.get(22));
+        // Sorts after find_54, so it would land on the second page if search showed admins.
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, password_hash, role, status)
+                VALUES (?, 'find_admin', 4, ?, 'ADMIN', 'ACTIVE')
+                """, UUID.randomUUID(), hash);
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?), (?, ?)",
                 viewer, users.get(20), users.get(21), viewer);
 
@@ -79,6 +84,9 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(empty.path("items").isEmpty()).isTrue();
         assertThat(empty.path("nextCursor").isNull()).isTrue();
+        JsonNode admins = json.readTree(mvc.perform(get("/users").cookie(session).param("query", "find_adm"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(admins.path("items").isEmpty()).as("admins never show up in player search").isTrue();
         String cursor = page.path("nextCursor").asText();
         assertThat(cursor).isNotBlank();
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", viewer, users.get(53));
@@ -200,6 +208,14 @@ class UserIntegrationTest extends IntegrationTestSupport {
                     .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
             assertThat(hidden).isEqualTo(missing);
         }
+        // Unrelated and unblocked, which shows any player; an admin answers like an unknown id.
+        UUID admin = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, password_hash, role, status)
+                VALUES (?, 'lkadmin', 4, ?, 'ADMIN', 'ACTIVE')
+                """, admin, hash);
+        assertThat(mvc.perform(get("/users/" + admin).cookie(session)).andExpect(status().isNotFound())
+                .andReturn().getResponse().getContentAsString()).isEqualTo(missing);
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", active, ids.get("lkshared"));
         mvc.perform(get("/users/" + ids.get("lkshared")).cookie(session)).andExpect(status().isNotFound());
         jdbc.update("UPDATE tables SET archived_at = now() - interval '91 days' WHERE id = ?", archive);

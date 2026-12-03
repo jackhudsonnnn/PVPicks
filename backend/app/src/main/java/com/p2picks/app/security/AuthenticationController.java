@@ -3,6 +3,7 @@ package com.p2picks.app.security;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.p2picks.app.common.AppMode;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,10 +33,14 @@ class AuthenticationController {
     private final LoginThrottle throttle;
     private final SessionCookies cookies;
     private final SignInCodes codes;
+    private final boolean codeSignIn;
+    private final KnownDevices devices;
 
     AuthenticationController(Sessions sessions, CsrfTokenRepository csrfTokens, JdbcTemplate jdbc,
-            LoginThrottle throttle, SessionCookies cookies, SignInCodes codes) {
+            LoginThrottle throttle, SessionCookies cookies, SignInCodes codes, AppMode mode, KnownDevices devices) {
         this.codes = codes;
+        this.devices = devices;
+        this.codeSignIn = SessionSecurity.codeSignIn(mode);
         this.sessions = sessions;
         this.csrfTokens = csrfTokens;
         this.jdbc = jdbc;
@@ -60,7 +65,13 @@ class AuthenticationController {
                 .map(Cookie::getValue).findFirst().orElse(null);
         String username = input.path("username").textValue();
         String address = request.getRemoteAddr();
-        if (throttle.blocked(username, address)) {
+        // Counted before the password is checked, so simultaneous guesses can't all slip past; taken back below if right.
+        // A device this admin has signed in on before counts on its own budget, so strangers can't lock it out.
+        UUID admin = request.getCookies() == null ? null : adminNamed(username);
+        LoginThrottle.Attempt attempt = devices.device(request, admin)
+                .map(throttle::attemptFromDevice)
+                .orElseGet(() -> throttle.attempt(username, address));
+        if (attempt.refused()) {
             return ResponseEntity.status(429).header(HttpHeaders.RETRY_AFTER,
                             Long.toString(throttle.window().toSeconds()))
                     .cacheControl(CacheControl.noStore())
@@ -72,25 +83,27 @@ class AuthenticationController {
             token = sessions.login(username, input.path("password").textValue(), previousToken);
         } catch (Sessions.Frozen frozen) {
             // The password was right; a frozen account is not a guessing attempt.
+            throttle.notAGuess(attempt);
             return error(403, "account_frozen", "This account is frozen.");
         }
-        if (token == null) {
-            throttle.failed(username, address);
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
-        }
-        throttle.succeeded(username);
+        if (token == null) return error(401, "unauthorized", "Authentication required or credentials invalid.");
+        throttle.succeeded(attempt);
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie(token, Duration.ofHours(8)));
+        UUID signedIn = adminNamed(username);
+        if (signedIn != null) response.addHeader(HttpHeaders.SET_COOKIE, devices.issue(signedIn));
         csrfTokens.saveToken(null, request, response);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     /**
      * A player signs in with their code, typed or opened from their QR link ({@code /signin#CODE}). Wrong codes
-     * count against the address ({@link LoginThrottle#blockedCode}); a frozen account answers 403 only for a right
-     * code.
+     * count against the player and the address ({@link LoginThrottle#attemptCode}); a frozen account answers 403 only
+     * for a right code.
      */
     @PostMapping("/auth/code")
     ResponseEntity<?> code(@RequestBody JsonNode input, HttpServletRequest request, HttpServletResponse response) {
+        // Also refused by the security rules; checked here too, so production can never sign in with a code.
+        if (!codeSignIn) return error(404, "not_found", "Not found.");
         // Typed: {username, code}. A QR link: {player, code}, the player's id, so a rename doesn't break the photo.
         boolean typed = input.path("username").isTextual();
         boolean scanned = input.path("player").isTextual();
@@ -102,7 +115,11 @@ class AuthenticationController {
         LoginThrottle.CodeSubject subject = player != null ? LoginThrottle.CodeSubject.of(player)
                 : LoginThrottle.CodeSubject.named(typed ? input.path("username").textValue() : "");
         String address = request.getRemoteAddr();
-        if (throttle.blockedCode(subject, address)) {
+        // Counted before the code is checked, so simultaneous guesses can't all slip past; taken back below if right.
+        LoginThrottle.Attempt attempt = devices.device(request, player)
+                .map(device -> throttle.attemptCodeFromDevice(player, device))
+                .orElseGet(() -> throttle.attemptCode(subject, address));
+        if (attempt.refused()) {
             return ResponseEntity.status(429).header(HttpHeaders.RETRY_AFTER,
                             Long.toString(throttle.window().toSeconds()))
                     .cacheControl(CacheControl.noStore())
@@ -111,7 +128,6 @@ class AuthenticationController {
         }
         // An unknown username and a wrong code get the same answer, so sign-in doesn't reveal who exists.
         if (player == null || !codes.matches(player, input.path("code").textValue())) {
-            throttle.failedCode(subject, address);
             return error(401, "invalid_code", "That username and code don't match. Check them with the admin.");
         }
         Cookie[] cookies = request.getCookies();
@@ -122,13 +138,23 @@ class AuthenticationController {
         try {
             token = sessions.signInWithoutPassword(player, previousToken);
         } catch (Sessions.Frozen frozen) {
+            throttle.notAGuess(attempt);
             return error(403, "account_frozen", "This account is frozen.");
         }
         if (token == null) return error(401, "invalid_code", "That username and code don't match. Check them with the admin.");
-        throttle.codeSucceeded(player);
+        throttle.succeeded(attempt);
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie(token, Duration.ofHours(8)));
+        response.addHeader(HttpHeaders.SET_COOKIE, devices.issue(player));
         csrfTokens.saveToken(null, request, response);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    /** The admin with this username (case and spaces ignored, as sign-in does), or null. */
+    private UUID adminNamed(String username) {
+        String name = com.p2picks.app.common.PostgresText.trim(username).toLowerCase(java.util.Locale.ROOT);
+        return jdbc.query("""
+                SELECT id FROM users WHERE username = ?::citext AND role = 'ADMIN' AND status IN ('ACTIVE', 'FROZEN')
+                """, rs -> rs.next() ? rs.getObject("id", UUID.class) : null, name);
     }
 
     private static UUID parseId(String value) {

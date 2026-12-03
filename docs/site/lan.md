@@ -57,7 +57,11 @@ certificate profile; Tailscale would make every guest install an app.
   command (README).
 - Caddy (`infra/caddy/Caddyfile`) serves that certificate, redirects HTTP to
   HTTPS and adds HSTS, `nosniff`, `X-Frame-Options: DENY` and
-  `Referrer-Policy: no-referrer`.
+  `Referrer-Policy: no-referrer`, a `Permissions-Policy` turning off the
+  camera, microphone and location, and a `Content-Security-Policy` in
+  report-only mode (enforcing it needs nonces for the SSR client's inline
+  scripts; see the roadmap). It caps request bodies at 128 KiB, the
+  backend's own limit, so nothing upstream reads more than that.
 - **Risk to check in the dry run:** some routers and DNS resolvers refuse
   public names that point at private addresses (DNS-rebinding protection).
   If a phone can't resolve the name, add a local DNS entry on the router.
@@ -150,18 +154,25 @@ the code. Only the admin has a password.
   codes per address (`PVPICKS_LOGIN_THROTTLE_CODES_PER_ADDRESS`) stops
   spraying many usernames; behind Docker Desktop every phone shares one
   address, so that one is party-wide and set high enough that honest typos
-  never reach it. Because a guess must match the named player's own code,
-  10 tries per 15 minutes leaves a guesser centuries from a code.
-- **Lockouts.** Anyone who knows a username can lock that player out. The
+  never reach it. A guess must match the named player's own code (one of
+  about 923,000), so 10 tries per 15 minutes gives a guesser about 0.03%
+  over a whole night; an even chance would take about 1.3 years. That's why
+  codes are for LAN only. The throttle keeps counting if Redis goes down
+  (see [Kafka & Redis](/kafka-redis)).
+- **Lockouts.** Anyone who knows a username can lock that player out on
+  phones that haven't signed in as them before; a phone that has keeps its
+  own budget ([known devices](/kafka-redis)). The
   admin sees locked players as a red banner on Users and a **Locked out**
   chip on their card, each with **Unlock**; Perf shows the counts and
   **Clear all** (`GET`/`DELETE /admin/sign-in-lockout`, `DELETE
   /admin/sign-in-lockout/players/{playerId}`).
 - **Storage.** `sign_in_codes` keeps an HMAC of each code for lookup
   and an AES-GCM encrypted copy for the admin's view; both keys derive from
-  the session signing key (`.env.lan.auth`), so a database copy alone
-  reveals no codes. Changing that key makes every code unreadable, and the
-  backend then issues every player a new one on start.
+  their own secret (`PVPICKS_CODE_SECRET` in `.env.lan.auth`, separate from
+  the session signing key), so a database copy alone reveals no codes, and
+  rotating the session key leaves codes alone. Changing the code secret makes
+  every code unreadable, and the backend then issues every player a new one
+  on start.
 - **Admin password rules** (NIST SP 800-63B, `security.PasswordPolicy`):
   12 to 64 characters and at most 72 bytes (BCrypt's limit), no required
   character mixes, not containing the username, not on the bundled

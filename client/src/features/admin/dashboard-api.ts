@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AUDIT_ACTIONS } from "./audit-log";
 import { csrf, idSchema, read, request } from "@/lib/api-client";
 import { page, withCursor, type AdminPage } from "./api";
 
@@ -161,7 +162,7 @@ const logEntry = z.object({
   adminId: idSchema,
   adminName: z.string().nullable(),
   adminHue: z.number().int().min(1).max(5).nullable(),
-  action: z.enum(["view_user", "search_activity"]),
+  action: z.enum(AUDIT_ACTIONS),
   subjectId: idSchema,
   subjectName: z.string().nullable(),
   subjectHue: z.number().int().min(1).max(5).nullable(),

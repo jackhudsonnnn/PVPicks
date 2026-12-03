@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -245,6 +246,91 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 String.class, bet);
     }
 
+    @Autowired
+    private SportsBetLoader betLoader;
+
+    @Autowired
+    private com.p2picks.app.sports.GameLookup gameLookup;
+
+    @Autowired
+    private BetResolutionWriter resolutionWriter;
+
+    @Autowired
+    private com.p2picks.app.sports.PlayerStatsLookup playerStats;
+
+    private java.time.Instant lockedAt(UUID bet) {
+        return jdbc.queryForObject("SELECT locked_at FROM bets WHERE id = ?", java.sql.Timestamp.class, bet).toInstant();
+    }
+
+    @Test
+    void aLineFirstSeenJustAfterLockWashesAndOneCrossedLaterCounts() throws Exception {
+        seed("lw", Instant.now().minusSeconds(1800));
+        jdbc.update("UPDATE games SET status = 'LIVE' WHERE id = ?", gameId);
+        // On a team no test game plays, so other tests' rosters don't pick them up; their stats tie them to this game.
+        player("NBA-lw1", "Cal", "Cole", "LAL");
+        points("NBA-lw1", 20, Instant.now().minusSeconds(1200));
+        Cookie aliceSession = loginAs("lwa");
+        Csrf csrf = csrf();
+        // The LAN plan: scores every 15 s, stats every 3 s, multiplier 1, so bets count from 15 s after lock.
+        SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), Duration.ofSeconds(3), 1));
+        var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        java.util.function.BiFunction<UUID, Instant, SportsResolutionService.Outcome> windowed =
+                (bet, now) -> inTransaction.execute(status -> service.resolve(bet, now));
+
+        UUID early = propose(aliceSession, csrf, "prop_hunt",
+                "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-lw1\"]}", 201);
+        picks(early, "Over 24.5", "Under 24.5");
+        locks.lock(early);
+        assertThat(state(early)).isEqualTo("PENDING:");
+        // A basket made a moment before lock, first seen by the feed 5 s after it.
+        points("NBA-lw1", 25, lockedAt(early).plusSeconds(5));
+        assertThat(windowed.apply(early, lockedAt(early).plusSeconds(10)))
+                .as("nothing is decided inside the window").isEqualTo(SportsResolutionService.Outcome.WAITING);
+        assertThat(windowed.apply(early, lockedAt(early).plusSeconds(16)))
+                .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        assertThat(state(early)).isEqualTo("WASHED:" + LiveBetWindow.LINE_AROUND_LOCK);
+
+        UUID later = propose(aliceSession, csrf, "prop_hunt",
+                "{\"line\":29.5,\"stat\":\"points\",\"players\":[\"NBA-lw1\"]}", 201);
+        picks(later, "Over 29.5", "Under 29.5");
+        locks.lock(later);
+        points("NBA-lw1", 30, lockedAt(later).plusSeconds(20));
+        assertThat(windowed.apply(later, lockedAt(later).plusSeconds(25)))
+                .as("crossed after the window: no wash; Prop Hunt waits for the final").isEqualTo(
+                        SportsResolutionService.Outcome.WAITING);
+        // The game ends well after the window, so it settles rather than washing as "Game ended around lock".
+        Instant finalAt = lockedAt(later).plusSeconds(60);
+        finishGame(100, 90, finalAt);
+        assertThat(windowed.apply(later, finalAt.plus(SportsOutcome.GRACE).plusSeconds(1)))
+                .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        assertThat(state(later)).as("a normal win").isEqualTo("SETTLED:Over 29.5");
+    }
+
+    @Test
+    void aGameTheFeedShowsOverByTheStartWashesWhateverTheSide() throws Exception {
+        seed("ge", Instant.now().minusSeconds(1800));
+        jdbc.update("UPDATE games SET status = 'LIVE', home_score = 98, away_score = 90 WHERE id = ?", gameId);
+        Cookie aliceSession = loginAs("gea");
+        Csrf csrf = csrf();
+        SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), Duration.ofSeconds(3), 1));
+        var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        UUID spread = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
+                csrf, proposal("give_and_take", "-4.5"))).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString()).path("id").asText());
+        JsonNode choices = json.readTree(jdbc.queryForObject("SELECT choices::text FROM bets WHERE id = ?",
+                String.class, spread));
+        picks(spread, choices.get(0).asText(), choices.get(1).asText());
+        locks.lock(spread);
+        // The buzzer went a moment before lock; the feed shows Final 5 s after it. Someone who saw it knows the margin.
+        finishGame(100, 90, lockedAt(spread).plusSeconds(5));
+        SportsResolutionService.Outcome outcome =
+                inTransaction.execute(status -> service.resolve(spread, lockedAt(spread).plusSeconds(16)));
+        assertThat(outcome).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        assertThat(state(spread)).isEqualTo("WASHED:" + LiveBetWindow.GAME_ENDED_AROUND_LOCK);
+    }
+
     @Test
     void playerModesProposeFromTheGamesPlayersWashAtLockAndResolveFromStoredStats() throws Exception {
         seed("pm", Instant.now().minusSeconds(1800));
@@ -322,6 +408,9 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         picks(either, "Ann Archer", "Ben Baker");
         locks.lock(either);
         points("NBA-pm1", 40, Instant.now());
+        // Backdated so the grace has passed: the bet locked an hour ago, and the game ended after that (a game the feed
+        // shows over by the bet's start washes instead).
+        jdbc.update("UPDATE bets SET locked_at = now() - interval '1 hour' WHERE id = ?", either);
         finishGame(110, 100, Instant.now().minus(SportsOutcome.GRACE).minusSeconds(1));
         JsonNode eitherLive = json.readTree(mvc.perform(get("/bets/" + either + "/live").cookie(aliceSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

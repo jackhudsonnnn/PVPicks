@@ -1,6 +1,7 @@
 package com.p2picks.app.moderation;
 
 import com.p2picks.app.accounts.AccountStatus;
+import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.PageCursor;
 import com.p2picks.app.security.MutationAuthentication;
@@ -35,13 +36,15 @@ class ModerationService {
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
     private final AccountStatus accounts;
+    private final AdminAuditLog auditLog;
 
     ModerationService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            AccountStatus accounts) {
+            AccountStatus accounts, AdminAuditLog auditLog) {
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
         this.accounts = accounts;
+        this.auditLog = auditLog;
     }
 
     /** Reports newest first, {@link #PAGE} at a time; open ones only unless `all`. Throws on a bad cursor. */
@@ -128,9 +131,13 @@ class ModerationService {
     public Outcome dismiss(Jwt jwt, UUID reportId, String key) {
         Outcome start = begin(jwt, key, "moderation.report.dismiss.v1", reportId.toString());
         if (start != null) return start;
-        int changed = jdbc.update("UPDATE reports SET status = 'DISMISSED' WHERE id = ? AND status = 'OPEN'",
-                reportId);
-        if (changed == 1) return Outcome.UPDATED;
+        List<UUID> targets = jdbc.query(
+                "UPDATE reports SET status = 'DISMISSED' WHERE id = ? AND status = 'OPEN' RETURNING target_id",
+                (rs, row) -> rs.getObject("target_id", UUID.class), reportId);
+        if (!targets.isEmpty()) {
+            auditLog.record(jwt, AdminAuditLog.Action.DISMISS_REPORT, targets.getFirst(), "report " + reportId);
+            return Outcome.UPDATED;
+        }
         return exists(reportId) ? Outcome.ALREADY_HANDLED : Outcome.NOT_FOUND;
     }
 
@@ -152,6 +159,8 @@ class ModerationService {
                 RETURNING strike_count
                 """, Integer.class, target, STRIKES_TO_FREEZE);
         boolean frozen = strikes != null && strikes >= STRIKES_TO_FREEZE && accounts.freeze(target);
+        auditLog.record(jwt, AdminAuditLog.Action.STRIKE_REPORT, target,
+                "report " + reportId + (frozen ? ", frozen" : ""));
         return new StrikeResult(Outcome.UPDATED, strikes == null ? 0 : strikes, frozen);
     }
 
@@ -160,7 +169,9 @@ class ModerationService {
         Outcome start = begin(jwt, key, "moderation.user.unfreeze.v1", userId.toString());
         if (start != null) return start;
         if (!lockPlayer(userId)) return Outcome.NOT_FOUND;
-        return accounts.unfreeze(userId) ? Outcome.UPDATED : Outcome.ALREADY_HANDLED;
+        if (!accounts.unfreeze(userId)) return Outcome.ALREADY_HANDLED;
+        auditLog.record(jwt, AdminAuditLog.Action.UNFREEZE, userId);
+        return Outcome.UPDATED;
     }
 
     @Transactional
@@ -169,6 +180,7 @@ class ModerationService {
         if (start != null) return start;
         if (!lockPlayer(userId)) return Outcome.NOT_FOUND;
         jdbc.update("UPDATE admin_user_flags SET strike_count = 0 WHERE user_id = ?", userId);
+        auditLog.record(jwt, AdminAuditLog.Action.CLEAR_STRIKES, userId);
         return Outcome.UPDATED;
     }
 

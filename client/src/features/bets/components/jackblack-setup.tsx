@@ -27,10 +27,10 @@ export function JackblackSetup({
   return (
     <>
       <Section label="Game">
-        <Field label="Blackjack pays">
+        <Field label="A natural wins">
           <SegmentedTabs<JackblackRules["blackjackPays"]>
             size="sm"
-            ariaLabel="Blackjack pays"
+            ariaLabel="A natural wins"
             tabs={[
               { id: "3:2", label: "3:2" },
               { id: "6:5", label: "6:5" },

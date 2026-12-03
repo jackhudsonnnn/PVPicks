@@ -10,7 +10,7 @@ and the edge cases they handle. All of it is implemented.
 BallDontLie serves per-player game stats for both leagues on the **All-Star**
 plan ($9.99/month per league), which the project has for the NBA and the NFL
 (bought after the GOAT trial, 2026-11). The stats update during games, so they work
-for live bets. GOAT is needed only for play-by-play, sportsbook odds and
+for live bets. GOAT is needed only for play-by-play, market odds and
 player props, and advanced stats. Choose Their Fate (how a drive ends) has
 an All-Star design for the NFL (below), but it stays "Coming soon" until
 turnovers on downs can be detected.
@@ -23,7 +23,9 @@ and `PVPICKS_SPORTS_STATS_INTERVAL=PT3S` in `.env.lan`): about 8 score and 20
 stats requests a minute, within All-Star's 60 with room for manual checks.
 Dev's defaults stay at 5 requests a minute (`PT60S` and `PT20S`), so a dev
 stack sharing the key doesn't eat into a party's budget. Set the two
-intervals in `infra/compose/.env` to poll faster in dev.
+intervals in `infra/compose/.env` to poll faster in dev. The slower of the two,
+times `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (default 1), is how long after lock
+a sports bet starts counting (15 s on the LAN plan, 60 s in dev).
 
 | League | Endpoint | Rows |
 |---|---|---|
@@ -184,7 +186,7 @@ players; two players with the same name are told apart by team.
 | Either Or | The two players | After Final plus the 20-minute grace: whoever has more | Tie; a player didn't play |
 | Prop Hunt | Over / Under the line | After Final plus the grace | The line must start above the player's number, and passing it before lock washes; push on a whole line; didn't play |
 | King Of The Hill | The two players, then Neither | As soon as someone reaches the target (mid-game); Neither after Final plus the grace | The target must start above both; reaching it before lock washes; both reaching it in the same update; didn't play (for Neither) |
-| Scorcerer | Away big, away small, home big, home small (NFL touchdown and field goal, NBA 3 and 2), No more scores | When the first such score after lock shows in the team totals (and they explain the score); No more scores after Final plus the grace | Two different scores first seen together; stats behind the score at lock while the score moves again; totals that still don't explain the score after the grace (see below) |
+| Scorcerer | Away big, away small, home big, home small (NFL touchdown and field goal, NBA 3 and 2), No more scores | When the first such score after the bet's start (a moment after lock) shows in the team totals (and they explain the score); No more scores after Final plus the grace | Two different scores first seen together; stats behind the score at the start while the score moves again; totals that still don't explain the score after the grace (see below) |
 
 **Overtime counts** off: values are the last observed before the game was
 first seen in overtime, and a target reached in overtime doesn't count.
@@ -223,14 +225,17 @@ team, from team totals of player stats, and uses the score to check them.
     0 to 4. That leaves room for up to two 2-point plays, which the feed
     doesn't report.
   - NBA: 3, 2 and 1 per free throw must add up to the score exactly.
-- **Baseline.** The totals at lock must explain the score at lock. If the
-  stats were behind, later observations may catch up while the score stands
-  still. If the score moves again first, the bet washes.
+- **Baseline.** Taken at the bet's start, a moment after lock
+  ([Live bets start after lock](/reference/domain-rules#live-bets-start-after-lock)),
+  so a score the feed first shows just after lock doesn't count. The totals
+  then must explain the score then. If the stats were behind, later
+  observations may catch up while the score stands still. If the score moves
+  again first, the bet washes.
 - **Next score.** The first observation after the baseline where any of the
   four counts rises (either team's big or small score) decides it, once the
   latest totals explain the latest score (until then it waits). Everything
   else is skipped: extra points, two-point conversions, defensive returns,
-  safeties, free throws, and an NFL try that lands after lock for a
+  safeties, free throws, and an NFL try that lands after the start for a
   touchdown before it. Nothing by Final means No more scores, after the grace
   period.
 - **Wash.** "Couldn't tell the scoring play" when two different counts first

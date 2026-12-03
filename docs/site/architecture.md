@@ -81,7 +81,7 @@ inside one transaction (for example, `users` joins settlements and chat, and
 checks atomic. Before a module is extracted, replace those joins with calls to
 the owning module and revisit the transaction boundaries.
 
-The shared kernel is a plain Java library containing exact integer-cent money.
+The shared kernel is a plain Java library containing exact integer-cent amounts (`Money`).
 
 The dev HTTP filter checks the current account role: admin accounts cannot call
 player APIs, and players cannot call admin APIs. Both can use session endpoints;
@@ -114,7 +114,8 @@ How code is split (owner decision, 2026-11-18: reuse as much as possible):
   depend on them; they hook in through events (`accounts.PlayerCreated`) or
   small server-side APIs (`tables.TableProvisioning`, `social.Friendships`).
 - **Where shared code must differ**, it asks for the `AppMode` bean:
-  `security.SessionSecurity` (dev opens `/dev/**` and the handbook; LAN and prod keep the handbook for admins) and
+  `security.SessionSecurity` (dev opens `/dev/**` and the handbook; LAN and prod keep the handbook for admins;
+  only dev and LAN take sign-in codes, so the internet-facing production host never serves `/auth/code`) and
   `security.OriginFilter` (dev wants an HTTP loopback origin, LAN an HTTPS
   one).
 - **Settings** that only tune behavior (intervals, throttles, cookie
@@ -126,9 +127,9 @@ How code is split (owner decision, 2026-11-18: reuse as much as possible):
 
 ## Shared betting and mode boundaries
 
-U2Pick and sports bets share table authorization, pick privacy, debt-cap
-checks, locking, payout, ledger and points settlement.
-The payout and table-settlement calculators are exposed through their modules'
+U2Pick and sports bets share table authorization, pick privacy, points-limit
+checks, locking, pot splitting, ledger and points settlement.
+The pot (`PayoutCalculator`) and table-settlement calculators are exposed through their modules'
 named APIs so both paths can use the same cent-safe rules. They do not perform
 authorization, database writes or event delivery.
 
@@ -159,7 +160,8 @@ sequenceDiagram
 ```
 
 Selected mutations implement this pattern; it is not universal. Retry records
-are not pruned and key rotation/recovery are unresolved. Future debt-affecting
+are deleted after 7 days (`common.IdempotencyCleanup`, `pvpicks.idempotency.retention`);
+key rotation/recovery are unresolved. Future balance-affecting
 writers must acquire affected user rows in PostgreSQL UUID order before table,
 bet, ledger, or receipt locks. See the [domain rules](/reference/domain-rules)
 for operation-specific invariants.

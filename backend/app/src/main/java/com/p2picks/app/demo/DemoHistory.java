@@ -229,7 +229,14 @@ public class DemoHistory {
                     else u2pickBets.add(new UUID[] {bet, table.host()});
                 }
                 if (game != null) finish(game);
-                for (UUID bet : sportsBets) sportsResults.resolve(bet, now);
+                for (UUID bet : sportsBets) {
+                    // As of an hour after the bet locked (or the run's clock, if later): its game is long over, and
+                    // that's well past the window after lock in which nothing is decided (bets.LiveBetWindow).
+                    Timestamp lockedAt = jdbc.queryForObject("SELECT locked_at FROM bets WHERE id = ?",
+                            Timestamp.class, bet);
+                    Instant after = lockedAt == null ? now : lockedAt.toInstant().plus(Duration.ofHours(1));
+                    sportsResults.resolve(bet, after.isAfter(now) ? after : now);
+                }
                 for (UUID[] bet : u2pickBets) resolveU2Pick(bet[0], bet[1]);
                 if (user.equals(DemoWorld.PRO)) {
                     for (int t = 0; t < open.size(); t++) {

@@ -78,13 +78,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "P2Picks | Free-to-play picks with friends" },
       {
         name: "description",
-        content: "Free-to-play NFL and NBA picks with your friends. Points only, no cash value.",
+        content: "Free-to-play NFL and NBA picks with your friends. Points only, just for fun.",
       },
       { name: "author", content: "Jack Hudson" },
       { property: "og:title", content: "P2Picks | Free-to-play picks with friends" },
       {
         property: "og:description",
-        content: "Free-to-play NFL and NBA picks with your friends. Points only, no cash value.",
+        content: "Free-to-play NFL and NBA picks with your friends. Points only, just for fun.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.AppMode;
 import com.p2picks.app.common.PostgresText;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -30,8 +31,10 @@ class Sessions {
     private final JwtEncoder encoder;
     private final JwtDecoder decoder;
     private final String dummyHash;
+    private final String issuer;
 
-    Sessions(JdbcTemplate jdbc, PasswordEncoder passwords, JwtEncoder encoder, JwtDecoder decoder) {
+    Sessions(JdbcTemplate jdbc, PasswordEncoder passwords, JwtEncoder encoder, JwtDecoder decoder, AppMode mode) {
+        this.issuer = SessionSecurity.issuer(mode);
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.encoder = encoder;
@@ -110,7 +113,7 @@ class Sessions {
         Instant expiresAt = issuedAt.plus(8, ChronoUnit.HOURS);
         jdbc.update("INSERT INTO auth_sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
                 sessionId, accountId, java.sql.Timestamp.from(issuedAt), java.sql.Timestamp.from(expiresAt));
-        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(SessionSecurity.ISSUER)
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(issuer)
                 .subject(accountId.toString()).id(sessionId.toString())
                 .issuedAt(issuedAt).expiresAt(expiresAt).build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))

@@ -32,6 +32,8 @@ export function CodeLinkSignIn({ onDone }: { onDone: (user: CurrentUser) => Prom
   useEffect(() => {
     if (!link || started.current) return;
     started.current = true;
+    // The code is read; take it out of the address bar now, so a failed sign-in doesn't leave it on a borrowed phone.
+    window.history.replaceState(null, "", "/signin");
     void signInWithCode({ player: link.player }, link.code)
       .then(async (user) => {
         window.history.replaceState(null, "", "/");

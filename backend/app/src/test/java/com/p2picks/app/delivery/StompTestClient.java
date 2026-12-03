@@ -79,6 +79,10 @@ final class StompTestClient {
     }
 
     void disconnect() {
-        if (session.isConnected()) session.disconnect();
+        try {
+            if (session.isConnected()) session.disconnect();
+        } catch (org.springframework.messaging.MessageDeliveryException alreadyClosed) {
+            // The server closed it between the check and the DISCONNECT (after refusing it, as some tests expect).
+        }
     }
 }

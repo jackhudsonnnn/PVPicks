@@ -115,11 +115,11 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         // The audit never names a pick, so an Active bet's choice can't leak.
         assertThat(audit.toString()).doesNotContain("\"choice\"");
 
-        // Opening it again right away isn't logged twice.
+        // Every opening is logged, even right after another (owner decision, 2026-12-02: a complete trail).
         read(get("/admin/users/" + player + "/audit"), admin);
-        assertThat(logged(player, "view_user")).isEqualTo(1);
+        assertThat(logged(player, "view_user")).isEqualTo(2);
 
-        // Searches escape LIKE wildcards and are logged; paging further isn't.
+        // Searches escape LIKE wildcards and are logged, as is every other read of their writing.
         JsonNode found = read(get("/admin/users/" + player + "/activity").param("q", "50%"), admin);
         assertThat(found.path("items")).hasSize(1);
         assertThat(found.at("/items/0/text").asText()).contains("50% line");
@@ -132,6 +132,11 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         assertThat(bets.path("items")).isEmpty();
         JsonNode everything = read(get("/admin/users/" + player + "/activity"), admin);
         assertThat(everything.path("items")).hasSize(3);
+        assertThat(logged(player, "search_activity")).isEqualTo(2);
+        assertThat(logged(player, "view_activity")).as("the bet filter and the plain read").isEqualTo(2);
+        assertThat(jdbc.queryForList("""
+                SELECT query FROM admin_audit_log WHERE subject_id = ? AND action = 'view_activity' AND query IS NOT NULL
+                """, String.class, player)).containsExactly("bet");
 
         JsonNode log = read(get("/admin/audit-log"), admin);
         assertThat(log.path("items").findValuesAsText("subjectName")).contains("aud_p");

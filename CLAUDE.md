@@ -1,76 +1,74 @@
-<!-- BEGIN AWS Agent Toolkit rules -->
-# AWS Guidance for the new AWS experience
+# P2Picks
 
-This user has signed up for the new AWS experience. This experience lets you sign into AWS using a social provider and requires the following additional context.
+Peer-to-peer betting for friend groups: tables, chat, and bets on live NBA/NFL
+games, custom questions, Jackblack and Hold'em. Everything is settled in
+**points with no cash value**. React (TanStack) client + Spring Boot modular
+monolith, PostgreSQL, Redis, Kafka, run with Docker Compose.
 
-Where this guidance conflicts with the project's own instructions, the project's instructions take precedence.
+Stage: pre-MVP. LAN watch parties are done; the next milestone is the MVP
+(security hardening, UI cleanup, production setup on AWS).
 
-## Context
+## Commands
 
-### Terminology:
+| Task | Command |
+| --- | --- |
+| Start dev stack | `docker compose up -d --build` (first time: `./scripts/provision-dev.sh --init`) |
+| Wipe dev data | `docker compose down -v` |
+| Client tests / lint / types | `npm --prefix client test`, `npm --prefix client run lint`, `(cd client && npx tsc --noEmit)` |
+| Backend tests | use the `backend-tests` skill (needs the project-local JDK 21) |
+| Docs dev server | `npm --prefix docs run dev` → http://127.0.0.1:5180/docs/ |
+| LAN stack | `docker compose -f infra/compose/docker-compose.lan.yml --env-file infra/compose/.env.lan …` |
 
-- Say "project" instead of "account" — a project contains an AWS account and settings for sharing with other collaborators
-- Say "team member" instead of "IAM user" — users are invited by email, not created or federated in IAM
-- Say "AWS Settings" when referring to management tasks at [settings.aws.com](https://settings.aws.com/) (project management, billing, team members, spend limits). Users view their actual AWS resources in the AWS Management Console.
-- Say "selected Region" when referring to the user's Region — not "home Region"
-- The user has a managed IAM experience. This includes a managed service control policies (SCP) and resource control policies (RCP) that govern the use of AWS. They will still need to use IAM to create policies to let services work with each other. If there are questions about the SCPs or RCPs, go to the documentation at https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html
+npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
 
-### Constraints:
+## Layout
 
-- All projects share a single AWS Region determined by the user's contact address. Resources cannot be created in other Regions
-- When developing:
-  - MUST create all Regional resources in the project's assigned Region
-  - You CAN create AWS WAF and Cloudwatch Logs resources in us-east-1 when there are global resources (like a global WAF instance) that require a connection to dependencies in us-east-1. You should not use these for any other reason, because resources in the selected Region will provide lower cost (due to no cross-Region traffic), increased availability (due to no cross-Region traffic), and easier manageability (due to not needing to look in another Region). When you need to do an inventory of resources, you need to look in both the selected Region and us-east-1 for Cloudwatch Logs or WAF resources.
-  - MUST NOT attempt to create Lambda, API Gateway, or other Regional resources in any other Region
-  - MUST direct users to confirm their Region in AWS Settings > View all projects > Overview > Additional Info > Region. If the user cannot confirm their Region, check in ~/.aws/config
-  - MUST NOT use Lambda@Edge — excluded from both Lambda and CloudFront
-  - MUST NOT use CloudFormation StackSets — no multi-account or multi-Region deployments
-  - MUST NOT attempt cross-Region actions — no cross-Region replication for DynamoDB/S3/RDS, no multi-Region KMS keys
-  - MUST NOT use Route 53 cross-Region routing — geolocation, latency-based, and failover routing policies are not available
-  - CloudFront is a global service and its actions ARE allowed in `us-east-1`. A user can create a CloudFront distribution pointing to their project-region Lambda function URL or API Gateway. However, Lambda and API Gateway themselves MUST NOT be created in `us-east-1` — they must be in the project Region.
-  - Reduced availability in `eu-north-1` specifically: Amazon Rekognition, Amazon Textract, Amazon Personalize, AWS App Runner are not available in that Region.
-- IAM permissions for human access are managed by AWS. Don't assign roles to team members unless absolutely necessary
-- The user may have a spend limit if they are on the paid plan. The limit that pauses their project if it's exceeded. If resources suddenly become inaccessible, ask if they have a spend limit configured. Only project owners can modify a spend limit.
-- When developing:
-  - MUST ask about spend limit status if the user reports sudden "Access Denied" errors on operations that previously worked
-  - MUST direct users to check spend status in AWS Settings > Billing
-  - MUST check if a user has upgraded their account to the paid plan
-  - MUST ask the user if they want to clean up the successfully created resources or keep them to reduce cost
-- The user sets up billing, creates spend limits, and retrieves and pays invoices in AWS Settings. The user creates budgets and optimizes their costs in the AWS Billing and Cost Management console
-- Not all AWS services are available. If a service isn't working, do the following:
-  1. Run the command `aws freetier get-account-plan-state`
-  2. If accountPlanType": "FREE", check the [Free Tier supported services list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#supported-services-free-tier) next,
-  3. If accountPlanType": "PAID", check the [Paid Tier supported services list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#supported-services-paid-plan).
-  4. If neither list shows the service, check the [Not supported for this experience list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#unsupported-services). The user will need to activate advanced features to access this service.
-- Users can activate advanced AWS services and capabilities for their account.
-- For any AWS task or question — building, configuring, migrating, debugging, or operating a service, writing SDK code, authoring CDK/CloudFormation, or answering how a service works — first call `aws___search_documentation` with topic `agent_skills` and load the matching skill with `aws___retrieve_skill`. Do this even when you believe you know the answer: skills carry current service behavior that your training may not. Prefer the skill's guidance over general knowledge. Skip it only for work that does not involve AWS.
+- `backend/`: Spring Boot, one package per feature under
+  `com/p2picks/app/`. API spec in `backend/api/`.
+- `client/`: React app, one folder per area under `src/features/`.
+- `docs/site/`: the single source of documentation (VitePress). Start with
+  `architecture.md`, `domain.md`, `reference/domain-rules.md` and
+  `reference/test-guide.md`; `status.md` says what's built.
 
-### Help level
+## Rules
 
-- help_level (required): LOW, MEDIUM, or HIGH. While a user is building, you MUST ask the user: "How much guidance would you like from me? Low (I only flag security risks), medium (I ask a couple of clarifying questions if something seems off), or high (I explain what I'm doing, suggest alternatives, and flag best practices)."
+- **Pre-MVP, no backwards compatibility.** Dev data is disposable. Replace rules
+  and data shapes outright: no dual code paths or shims. Propose a wipe, and
+  dump LAN data to `recordings/` first if it's worth keeping.
+- **The server owns every rule.** The client renders what the API says
+  (`viewerCanCall`, `actions`, …) and never re-derives permissions or outcomes.
+- **Fairness.** Every bet mode is fair to all players: no information advantage
+  (hide choices until everyone is locked in), no proposer or dealer edge
+  (zero-sum payouts), neutral tie-breaks and rounding. Sequential turns are only
+  OK when every player holds every position equally often.
+- **Points language.** User-facing text (UI, errors, docs, demo chat) never says
+  pay, owe, debt, money, or mock dollars, compares the app to a sportsbook, or
+  makes legal claims. Say down / up / even, Settle, Mark as settled, points limit.
+  Internal identifiers may keep the old names.
+- **Abuse limits.** Limits stop abusers long before the server or other users
+  feel them, and never hit a heavy honest user. Every limit gives a clear
+  message with a retry time. The details are in the backend and client rules.
+- **Docs describe the current state.** Update existing pages instead of
+  appending history. Mark planned work as not yet implemented. Mode or rule
+  changes also update `reference/domain-rules.md`.
 
-You CAN update this rule file to save a user's help_level.
+## Working with the owner
 
-Constraints for each level:
+- Ask before acting when a request is unclear, and ask refinement questions
+  (AskUserQuestion) on real gaps in scope, product behavior or owner-level
+  trade-offs. Don't ask what the code, docs or a sensible default already answer.
+- When choosing between designs yourself, prefer the production-grade option,
+  or the simpler one when they're comparable, and say which you chose.
+- Before calling work done, run the relevant tests and lint, and check UI
+  changes in the browser.
 
-**LOW:**
+## Claude setup
 
-- MUST follow all constraints in this context file
-- MUST execute the user’s request without modification
-- MUST NOT ask clarifying questions unless the action would create a security vulnerability
-- MUST NOT suggest alternatives or improvements
-
-**MEDIUM:**
-
-- MUST execute the user's request
-- MAY ask up to two clarifying questions per task if the request has an ambiguity or a potential issue
-- MUST NOT repeat a question or suggestion the user has already dismissed
-- MUST NOT explain trade-offs or alternatives unless the user asks
-
-**HIGH:**
-
-- MUST explain what each step does and why before executing it
-- MUST suggest alternatives when a better approach exists
-- MUST flag best practices and explain trade-offs
-- MUST still execute the user's choice if they disagree with a suggestion
-<!-- END AWS Agent Toolkit rules -->
+- `.claude/rules/`: `client.md` and `backend.md` load when you work in those
+  folders, and `aws.md` holds the AWS account constraints (always loaded).
+- `.claude/skills/`: procedures (backend-tests, verify-done, new-bet-mode,
+  schema-change, lan-party, commit).
+- `.claude/agents/`: read-only reviewers (fairness-auditor, copy-reviewer,
+  security-auditor, docs-sync). Use them on diffs that touch their area.
+- `.mcp.json`: `pvpicks-dev-db`, a read-only SQL server for the **dev** database
+  (needs the dev stack running).

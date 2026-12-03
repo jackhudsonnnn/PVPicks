@@ -3,6 +3,7 @@ package com.p2picks.app.accounts;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -28,10 +29,12 @@ import org.springframework.web.bind.annotation.RestController;
 class AdminPlayerController {
     private final PlayerProvisioning players;
     private final AccountDeletionService deletion;
+    private final AdminAuditLog auditLog;
 
-    AdminPlayerController(PlayerProvisioning players, AccountDeletionService deletion) {
+    AdminPlayerController(PlayerProvisioning players, AccountDeletionService deletion, AdminAuditLog auditLog) {
         this.players = players;
         this.deletion = deletion;
+        this.auditLog = auditLog;
     }
 
     @GetMapping("/admin/players")
@@ -54,17 +57,18 @@ class AdminPlayerController {
         if (!input.isObject() || input.size() != 1 || !input.path("username").isTextual()) {
             return error(400, "bad_request", "A username is required.");
         }
-        return respond(() -> players.create(jwt, input.path("username").textValue()));
+        return respond(jwt, null, null, () -> players.create(jwt, input.path("username").textValue()));
     }
 
+    /** Shows a player's live code, which is enough to sign in as them: every look is in the audit log. */
     @GetMapping("/admin/players/{playerId}/code")
-    ResponseEntity<?> code(@PathVariable UUID playerId) {
-        return respond(() -> players.reveal(playerId));
+    ResponseEntity<?> code(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID playerId) {
+        return respond(jwt, AdminAuditLog.Action.REVEAL_CODE, playerId, () -> players.reveal(playerId));
     }
 
     @PostMapping("/admin/players/{playerId}/code")
     ResponseEntity<?> rotate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID playerId) {
-        return respond(() -> players.rotate(jwt, playerId));
+        return respond(jwt, null, playerId, () -> players.rotate(jwt, playerId));
     }
 
     /**
@@ -86,9 +90,17 @@ class AdminPlayerController {
         }
     }
 
-    private ResponseEntity<?> respond(java.util.function.Supplier<PlayerProvisioning.Result> action) {
+    /**
+     * Answers a provisioning result. A read ({@code audited}: showing a code) is recorded here before it's returned,
+     * so a failed record returns nothing; actions are recorded inside their own transactions.
+     */
+    private ResponseEntity<?> respond(Jwt jwt, AdminAuditLog.Action audited, UUID playerId,
+            java.util.function.Supplier<PlayerProvisioning.Result> action) {
         try {
             PlayerProvisioning.Result result = action.get();
+            if (audited != null && result instanceof PlayerProvisioning.Result.Code) {
+                auditLog.record(jwt, audited, playerId);
+            }
             if (result instanceof PlayerProvisioning.Result.Done done) {
                 Map<String, Object> body = new LinkedHashMap<>();
                 body.put("id", done.created().id());

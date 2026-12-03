@@ -64,6 +64,69 @@ class SignInCodeIntegrationTest extends IntegrationTestSupport {
         return json.readTree(send(post("/admin/players"), admin, Map.of("username", username)).getContentAsString());
     }
 
+    private java.util.List<String> audited(UUID player) {
+        return jdbc.queryForList("SELECT action FROM admin_audit_log WHERE subject_id = ? ORDER BY created_at",
+                String.class, player);
+    }
+
+    @Test
+    void everyAdminActionOnAPlayersAccountIsAudited() throws Exception {
+        Cookie admin = admin();
+        UUID player = UUID.fromString(create(admin, name("aud")).path("id").asText());
+        assertThat(send(get("/admin/players/" + player + "/code"), admin, Map.of()).getStatus()).isEqualTo(200);
+        assertThat(send(get("/admin/players/" + player + "/code"), admin, Map.of()).getStatus()).isEqualTo(200);
+        assertThat(send(post("/admin/players/" + player + "/code"), admin, Map.of()).getStatus()).isEqualTo(200);
+        assertThat(send(delete("/admin/sign-in-lockout/players/" + player), admin, Map.of()).getStatus())
+                .isEqualTo(204);
+        assertThat(send(delete("/admin/players/" + player), admin, Map.of()).getStatus()).isEqualTo(200);
+        assertThat(audited(player)).as("each look at the code too: a code is the account").containsExactly(
+                "create_player", "reveal_code", "reveal_code", "rotate_code", "clear_lockout", "delete_player");
+        assertThat(send(get("/admin/players/" + UUID.randomUUID() + "/code"), admin, Map.of()).getStatus())
+                .as("nothing to show, nothing logged").isEqualTo(404);
+    }
+
+    @Test
+    void aDeviceThatSignedInBeforeIsntLockedOutByStrangersWrongCodes() throws Exception {
+        Cookie admin = admin();
+        JsonNode created = create(admin, name("dev"));
+        UUID player = UUID.fromString(created.path("id").asText());
+        String code = created.path("code").asText();
+        Cookie device = scanned(player, code).getCookie("known_device");
+        assertThat(device).as("a right code marks the browser as a known device").isNotNull();
+        assertThat(device.isHttpOnly()).isTrue();
+
+        String wrong = code.equals("AAAA") ? "BBBB" : "AAAA";
+        for (int i = 0; i < 10; i++) assertThat(scanned(player, wrong).getStatus()).isEqualTo(401);
+        assertThat(scanned(player, code).getStatus()).as("strangers have locked the player").isEqualTo(429);
+        assertThat(send(post("/auth/code"), device, Map.of("player", player.toString(), "code", code)).getStatus())
+                .as("but not the device that signed in before").isEqualTo(204);
+
+        for (int i = 0; i < 10; i++) {
+            assertThat(send(post("/auth/code"), device, Map.of("player", player.toString(), "code", wrong))
+                    .getStatus()).isEqualTo(401);
+        }
+        assertThat(send(post("/auth/code"), device, Map.of("player", player.toString(), "code", code)).getStatus())
+                .as("the device has its own budget, not none").isEqualTo(429);
+        JsonNode lockouts = json.readTree(mvc.perform(get("/admin/sign-in-lockout").cookie(admin))
+                .andReturn().getResponse().getContentAsString());
+        JsonNode row = null;
+        for (JsonNode entry : lockouts.path("players")) if (entry.path("id").asText().equals(player.toString())) row = entry;
+        assertThat(row).as("the admin sees the player, device counters included").isNotNull();
+        assertThat(row.path("wrongCodes").asInt()).isEqualTo(10);
+
+        assertThat(send(delete("/admin/sign-in-lockout/players/" + player), admin, Map.of()).getStatus())
+                .isEqualTo(204);
+        assertThat(send(post("/auth/code"), device, Map.of("player", player.toString(), "code", code)).getStatus())
+                .as("Unlock clears the device's counter too").isEqualTo(204);
+
+        String rotated = json.readTree(send(post("/admin/players/" + player + "/code"), admin, Map.of())
+                .getContentAsString()).path("code").asText();
+        String wrongNow = rotated.equals("AAAA") ? "BBBB" : "AAAA";
+        for (int i = 0; i < 10; i++) scanned(player, wrongNow);
+        assertThat(send(post("/auth/code"), device, Map.of("player", player.toString(), "code", rotated)).getStatus())
+                .as("a rotated code voids the old device cookie: it's locked like anyone").isEqualTo(429);
+    }
+
     @Test
     void anAdminCreatedPlayerSignsInWithUsernameAndCodeAndNeverAPassword() throws Exception {
         Cookie admin = admin();

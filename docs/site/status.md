@@ -14,7 +14,10 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   checks. Failed sign-ins are throttled per account name and per address
   (Redis), and wrong sign-in codes per address. Chat, bets, search, follows, feedback, reports, tables and
   realtime subscriptions are rate limited, and every write counts toward a
-  120-a-minute ceiling per account.
+  120-a-minute ceiling per account, every read toward 1,200. Request bodies
+  over 128 KB are refused. Rate limits and the sign-in throttle keep working
+  from memory if Redis goes down. A browser that signed in before can't be
+  locked out by strangers' wrong guesses (known-device cookies).
 - Accounts from the admin: each player has a 4-character sign-in code shown
   as a QR code on their admin card (blurred until shown, rotatable, which
   signs them out). Players have no password; only the admin does. No
@@ -64,7 +67,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   decided), and hosts can wash or set a result until points are settled.
 - Jackblack (replaced Blackjack): everyone who joins deals once,
   in a random order, and banks that round against the rest. Players act in
-  turn from the dealer's left, as at a casino, each move dealt at once with its
+  turn from the dealer's left, as at a card table, each move dealt at once with its
   own timer; the round's dealer flips, hits and stands with one button, and each
   player's worst case is held against their points limit. Hosts choose who
   can propose it. It's played on the ticket, every seat's cards face up for
@@ -75,7 +78,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   The proposer sets the players range; hosts choose who can propose it (see
   the domain rules, "Hold'em"). A finished card game offers "Run it back":
   the same game again with a 30-second join window.
-- Payouts: winners split the losers' pot and leftover cents go to winners at
+- Splitting the pot: winners split the losers' pot and leftover cents go to winners at
   random. Every mode follows the fairness rule (domain rules, "Fairness").
 - Wash triggers at lock (nobody picked, everyone on one option, a line or
   target already reached) and at resolution (nobody picked the winner, ties,
@@ -83,7 +86,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 - Ledger, host points settlement, receipts, and settles: pick receipts with
   someone and settle them (rejectable for 48 hours) or mark them as settled,
   with private balance-change reviews and a 3-a-day limit per pair. Points
-  have no cash value; the copy never mentions paying.
+  are only a score, and the copy says down, up, Settle and Mark as settled.
 
 **Sports data**
 

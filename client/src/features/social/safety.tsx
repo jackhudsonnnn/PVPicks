@@ -147,7 +147,7 @@ export function ReportDialog({
                 <div className="space-y-1.5 rounded-lg border border-invite/50 bg-invite/10 px-3 py-2.5 text-xs leading-relaxed">
                   <p className="font-semibold">Settlement disputes are handled privately.</p>
                   <p className="text-muted-foreground">
-                    Points have no cash value and P2Picks can't make anyone settle, so sort it out
+                    Points are only a score and P2Picks can't make anyone settle, so sort it out
                     with {name} or your table's host. Report only if it turns into harassment or
                     pressure.
                   </p>

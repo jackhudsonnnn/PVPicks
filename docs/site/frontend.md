@@ -96,8 +96,8 @@ earlier prototype (git tag `prototype-ui`).
       out", or "Choose receipts to settle."). The selection's net decides
       the button: **Settle X** when you're down (they can reject it for 48
       hours), or **Mark X as settled** (or **Settle even**) when you're up or
-      even. It asks to confirm. There is no Forgive, and nothing mentions
-      paying: points have no cash value.
+      even. It asks to confirm. There is no Forgive, and the copy only says
+      down, up and settled: points are only a score.
     - **History:** every settle, newest first, a page at a time: who settled
       or marked as settled how much, over how many receipts, and whether it
       was rejected or can still be. The other person gets **Reject** on a settle
@@ -319,7 +319,7 @@ earlier prototype (git tag `prototype-ui`).
   (also your sign-in name), avatar color and points limit, which can only change
   while you're not down (players have no password), and a Display tab (theme, text size, motion, 24-hour
   clock) saved on this device.
-- **How to play:** the game modes, bet lifecycle and payout rules, and a
+- **How to play:** the game modes, bet lifecycle and pot rules, and a
   feedback form that sends to the backend.
 - **Admin:** an admin account sees only the admin workspace (Users, Reports,
   Perf, Sports); see [Admin dashboard](/admin).

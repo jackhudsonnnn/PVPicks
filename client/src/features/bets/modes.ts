@@ -105,7 +105,7 @@ export const MODES: ModeDef[] = [
     name: "Jackblack",
     tagline: "Everyone takes a turn dealing",
     description:
-      "Blackjack where the deal goes round the table: everyone who joins banks a round against the rest, in a random order. Players act in turn from the dealer's left, as at a casino.",
+      "Blackjack where the deal goes round the table: everyone who joins banks a round against the rest, in a random order. Players act in turn from the dealer's left, as at a card table.",
     icon: Spade,
     cardGame: "jackblack",
   },
