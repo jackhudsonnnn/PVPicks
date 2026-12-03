@@ -90,7 +90,7 @@ cover.
   worker and its recovery; integration tests turn the worker off and lock
   bets explicitly. `settlement.SettlementGroupControllerTest` checks the
   pending-review list's identity rules and contract.
-- Plain unit tests cover the pure payout and U2Pick settler (`bets`) and debt
+- Plain unit tests cover the pure pot split and U2Pick settler (`bets`) and points-down
   and table-settlement (`settlement`) calculators; `shared/kernel` tests cover
   `Money`.
 - `ModuleArchitectureTest` verifies the Modulith modules, their declared
@@ -121,7 +121,7 @@ server authorization, concurrency, persistence, retry safety and financial
 invariants when integrating each workflow. In particular:
 
 - Exercise sports-feed validation, freshness, chronology, overtime and result
-  handling independently from shared payout and settlement rules.
+  handling independently from shared pot and settlement rules.
 - Test Quick Pick subscription authorization, non-chaining, source result
   propagation and host wash when those flows are implemented.
 - Cover account deletion, host handoff, tombstoned identities and cleanup when

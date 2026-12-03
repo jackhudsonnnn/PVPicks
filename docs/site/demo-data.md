@@ -74,7 +74,7 @@ variation from a fixed seed, so a reset rebuilds the same world.
 | Chat | `messagesPerHour` | 0.5 | Messages in each of their tables while online. |
 | | `gifChance`, `reactionChance` | 0.15, 0.2 | GIFs instead of text; reacting to messages. |
 | | `trashTalkChance` | 0.3 | A canned line after a win or loss. |
-| Money and activity | `settleStyle` | `PROMPT` | `PROMPT`, `SLOW`, `LENIENT` or `REJECTS` when settling up. |
+| Settling and activity | `settleStyle` | `PROMPT` | `PROMPT`, `SLOW`, `LENIENT` or `REJECTS` when settling up. |
 | | `activeHours` | all day | When they act (New York time; the same start and end means all day). |
 | | `onlineChance` | 0.9 | Share of their active hours they're actually around. |
 
@@ -124,7 +124,7 @@ random source, so adding them left the rest of the world exactly as it was.
 `demo/DemoBots.java` wakes every `pvpicks.demo.bots.tick` (5 s) and lets
 demo users act through the same services real requests use. Each bot signs in
 for a real session (`PasswordlessSignIn.session`), so every rule applies to
-it: pick windows, permissions, blocks, invite preferences, debt caps and
+it: pick windows, permissions, blocks, invite preferences, points limits and
 settle-up reviews. Online status comes from `activeHours` and `onlineChance`,
 and holds for 15-minute stretches. Decisions are made once per thing (a bet,
 a follow, an invitation) and carried out after the bot's reaction delay. What
@@ -141,7 +141,7 @@ they do:
 | Someone follows them (after the bots started) | Follow (`followBackChance`) | Anywhere |
 | An invitation | Accept (`inviteAcceptChance`) or decline | Anywhere |
 | Now and then | Follow someone (`followsPerDay`): other demo users, sometimes the pro | Anywhere |
-| Open receipts with someone | Settle them all when down (`PROMPT` within minutes, `SLOW` and `REJECTS` within hours), mark an even pair as settled, and sometimes mark what's owed to them as settled (`LENIENT`). A `REJECTS` bot sometimes rejects a settle a few minutes in. | Anywhere |
+| Open receipts with someone | Settle them all when down (`PROMPT` within minutes, `SLOW` and `REJECTS` within hours), mark an even pair as settled, and sometimes mark what they're up as settled (`LENIENT`). A `REJECTS` bot sometimes rejects a settle a few minutes in. | Anywhere |
 
 The seeded world stays as seeded: follows that existed before the bots
 started never get followed back, and newbie only gets bots if you put him in
@@ -192,7 +192,7 @@ Chat positions and receipt lines are normally immutable, so their guards are
 off only inside the backdating transaction. Ledger and settlement rows keep
 the time of the reset (nothing shows them).
 
-The main accounts and everyone in their tables have no debt cap, so a losing
+The main accounts and everyone in their tables have no points limit, so a losing
 streak can't stop the story. One main account's history never includes
 another's picks, which keeps intermediate's short. A reset takes about 15
 seconds.

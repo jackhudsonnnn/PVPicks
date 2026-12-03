@@ -23,19 +23,19 @@ export const SECTIONS = [
   { id: "quick-picks", label: "Quick Picks" },
   { id: "safety", label: "Safety and reports" },
   { id: "feedback", label: "Feedback" },
-  { id: "money", label: "How we make money" },
+  { id: "support", label: "How P2Picks keeps running" },
 ];
 
-export const MONEY_POINTS = [
+export const POINTS_FACTS = [
   {
     icon: Trophy,
     title: "Free to play",
-    text: "No sign-up fee and no subscription. Points are a scorecard for bragging rights: they can't be bought, sold, cashed out or traded for anything.",
+    text: "No sign-up fee and no subscription. Points are a scorecard for bragging rights: they can't be bought, sold, redeemed or traded for anything.",
   },
   {
     icon: Ban,
-    title: "No cash value",
-    text: "Points aren't money and don't stand for money. Don't use P2Picks to track real-money bets. Settle-ups only clear points.",
+    title: "Just a score",
+    text: "Points only keep score here and don't stand for anything else. Don't use P2Picks to track bets made outside the app. Settle-ups only clear points.",
   },
   {
     icon: ShieldCheck,
@@ -53,12 +53,12 @@ export const SOCIAL_POINTS = [
   {
     icon: Scale,
     title: "Nobody has an edge",
-    text: "Every player gets the same rules. Hosts run the table but never get a better payout, and neither do we.",
+    text: "Every player gets the same rules. Hosts run the table but never get better odds or a bigger share, and neither do we.",
   },
   {
     icon: Handshake,
     title: "Good sports",
-    text: "Settling up only clears points between you and a friend. Nobody owes anything outside the game.",
+    text: "Settling up only clears points between you and a friend. Nothing carries over outside the game.",
   },
 ];
 

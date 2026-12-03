@@ -29,13 +29,13 @@ backend/
       tables/             create, profile, settings, members, hosts, permissions,
                           Quick Pick controls, archives, reads, tomatoes
       chat/               message windows, sending, reactions, read state
-      bets/               U2Pick proposal/pick/lock/resolution, payout and settler
+      bets/               U2Pick proposal/pick/lock/resolution, pot split and settler
                           rules, bet reads (per table and GET /me/bets), table
                           balances, lock worker; sports modes; the card games
                           (CardGames: seats, storage, locking, the move frame
-                          and payout, shared by Jackblack and Hold'em)
-      settlement/         points settlement, receipts, reviews, debt and debt cap,
-                          settlement and debt calculators
+                          and results, shared by Jackblack and Hold'em)
+      settlement/         points settlement, receipts, reviews, points down and limit,
+                          settlement and points-down calculators
       sports/             sports feed (BallDontLie), game history, players and
                           player stats, GET /ticker, the admin sports explorer
       delivery/           outbox relay to Kafka and cleanup, realtime consumer and
@@ -72,7 +72,7 @@ for example `tables` may use `chat`, `settlement`, `common` and `security`.
 - Record events with `common.Outbox` and an `OutboxEvent` constant, and add chat
   messages from other modules with `chat.ChatMessageWriter`. A test fails if any
   other class writes the `outbox` or `chat_messages` tables directly.
-- The payout, U2Pick settler, debt and table-settlement calculators are pure
+- The pot, U2Pick settler, points-down and table-settlement calculators are pure
   Java: no Spring, JDBC or other modules.
 - `ModuleArchitectureTest` enforces all of this; `MODULES.verify()` names the
   offending class when a rule is broken. When adding a module, create its
@@ -258,7 +258,7 @@ keys. To try it on this Mac before the domain exists, set
 The schema does not enforce every invariant; transactional writers must:
 
 - acquire affected user rows in UUID order before table, bet, ledger or receipt
-  locks when reading or changing debt;
+  locks when reading or changing what a user is down;
 - preserve host continuity and invitation eligibility (host, follow, block and
   preference rules) when adding members or invitations;
 - normalize usernames or cast parameters to `citext`, because JDBC binds

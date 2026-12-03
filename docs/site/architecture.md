@@ -81,7 +81,7 @@ inside one transaction (for example, `users` joins settlements and chat, and
 checks atomic. Before a module is extracted, replace those joins with calls to
 the owning module and revisit the transaction boundaries.
 
-The shared kernel is a plain Java library containing exact integer-cent money.
+The shared kernel is a plain Java library containing exact integer-cent amounts (`Money`).
 
 The dev HTTP filter checks the current account role: admin accounts cannot call
 player APIs, and players cannot call admin APIs. Both can use session endpoints;
@@ -127,9 +127,9 @@ How code is split (owner decision, 2026-11-18: reuse as much as possible):
 
 ## Shared betting and mode boundaries
 
-U2Pick and sports bets share table authorization, pick privacy, debt-cap
-checks, locking, payout, ledger and points settlement.
-The payout and table-settlement calculators are exposed through their modules'
+U2Pick and sports bets share table authorization, pick privacy, points-limit
+checks, locking, pot splitting, ledger and points settlement.
+The pot (`PayoutCalculator`) and table-settlement calculators are exposed through their modules'
 named APIs so both paths can use the same cent-safe rules. They do not perform
 authorization, database writes or event delivery.
 

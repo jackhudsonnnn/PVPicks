@@ -352,3 +352,181 @@ The other ~190 files. Suggested next 20:
 - **Sports feed parsing:** `BallDontLieFeed`, which handles untrusted provider input.
 - **Client:** route guards.
 - **Dependencies:** a Gradle dependency advisory check, which isn't wired up yet.
+
+---
+
+# Pass 2: the next 20 files (game logic, points, membership, feed)
+
+2026-12-03 · read-only review, nothing changed · pass 1's fixes are assumed in place
+
+Pass 1 covered the doors (sign-in, sessions, limits, the edge). Pass 2 covers what happens once someone is inside:
+the code that moves points, decides results, deals cards and admits people to tables. The bar here is **fairness and
+integrity** as much as security: a bug means cheating, a wrong balance or a hidden card shown early.
+
+**Verified by running code** (the containers are down, so no live stack): the slow `BigDecimal` path in P2-QW2 (an
+exponent of 300,000 took 24 s) and that the backend's Jackson version can't deliver such a number today.
+
+Backend paths are under `backend/app/src/main/java/com/p2picks/app/`.
+
+## The next 20 files, and why
+
+| # | File | Why it's in the top 20 | Result |
+|---|---|---|---|
+| 1 | [bets/PayoutCalculator.java](backend/app/src/main/java/com/p2picks/app/bets/PayoutCalculator.java) | Every U2Pick and sports payout. A bug here creates or destroys points. | Sound: zero-sum (winners split exactly what losers put in), leftover cents in a bet-seeded order, duplicates and unknown choices refused. |
+| 2 | [bets/U2PickResolutionService.java](backend/app/src/main/java/com/p2picks/app/bets/U2PickResolutionService.java) (+ `U2PickSettler`) | Who may call a U2Pick result, the moment points move. | Secure: every affected user locked, settler rule enforced, replays safe. Fairness question D3. |
+| 3 | [bets/BetProposalWriter.java](backend/app/src/main/java/com/p2picks/app/bets/BetProposalWriter.java) | Every bet's creation: membership, mode gates, points limit, deadline. | Sound: locks and rechecks, per-mode gates, points limit, deadline from the database clock. |
+| 4 | [bets/BetMutationController.java](backend/app/src/main/java/com/p2picks/app/bets/BetMutationController.java) | The entry point for every bet write; parses wagers, windows, lines. | Sound: strict integer typing and server-side bounds. See P2-QW2 for `line`. |
+| 5 | [bets/BetLockService.java](backend/app/src/main/java/com/p2picks/app/bets/BetLockService.java) | The moment picks become visible; drops ineligible picks; lock washes. | Sound: database clock, re-checks each picker (status, permission, points limit) under lock. |
+| 6 | [bets/HostOverrideService.java](backend/app/src/main/java/com/p2picks/app/bets/HostOverrideService.java) | The only manual way to set a sports result. | Secure: hosts only, sports only, until points settle, recorded and posted in chat. Fairness question D3. |
+| 7 | [bets/CardGames.java](backend/app/src/main/java/com/p2picks/app/bets/CardGames.java) | The card games' shared frame: seats, worst-case holds, every move, the payout. | Sound frame (locked, idempotent, timer before late taps). **P2-QW1**: payouts aren't checked for zero-sum. |
+| 8 | [bets/HoldemGame.java](backend/app/src/main/java/com/p2picks/app/bets/HoldemGame.java) | Move validation, side pots, ties. A gap lets someone act out of turn or bet chips they lack. | Sound: turn enforced, raises clamped to the stack, side pots and odd chips correct, one hand per seat with a shuffled order. |
+| 9 | [bets/JackblackGame.java](backend/app/src/main/java/com/p2picks/app/bets/JackblackGame.java) | A player deals and banks the round; any dealer choice would be an edge. | Sound: the dealer's moves are forced (hit under 17, then stand). |
+| 10 | [bets/CardShuffle.java](backend/app/src/main/java/com/p2picks/app/bets/CardShuffle.java) (+ the Hold'em/Jackblack views) | The shuffle's secrecy and auditability; what each viewer sees. | Sound: `SecureRandom` 32-byte seeds, committed up front, revealed after the game. The bots' card reads are dev-only. |
+| 11 | [bets/SportsProposalService.java](backend/app/src/main/java/com/p2picks/app/bets/SportsProposalService.java) | Live-game bets built from the feed's current state. | **P2-CR1** (feed-lag courtsiding); P2-QW2. |
+| 12 | [sports/BallDontLieFeed.java](backend/app/src/main/java/com/p2picks/app/sports/BallDontLieFeed.java) (+ `FeedRecorder`) | The one outside data source; it decides sports results. | Sound parsing, timeouts, capped paging, safe file names. P2-QW3 (no response size cap). |
+| 13 | [settlement/TablePointsSettlementService.java](backend/app/src/main/java/com/p2picks/app/settlement/TablePointsSettlementService.java) | A host turns a table's results into receipts between people. | Sound: hosts only, every party locked, eligible bets re-checked, exact big-integer totals. |
+| 14 | [tables/TableHostService.java](backend/app/src/main/java/com/p2picks/app/tables/TableHostService.java) | Promoting and demoting hosts, who hold the table's powers. | Sound: hosts only; the last active host can't be demoted. |
+| 15 | [tables/TableMemberRemovalService.java](backend/app/src/main/java/com/p2picks/app/tables/TableMemberRemovalService.java) | Removing someone, which could strand their points. | Sound: hosts only, never another host, never while bets are unsettled. |
+| 16 | [social/InvitationResponseService.java](backend/app/src/main/java/com/p2picks/app/social/InvitationResponseService.java) | The way into a table. | Sound: only the invitee can answer; blocks, preferences and limits re-checked under lock. |
+| 17 | [moderation/ReportService.java](backend/app/src/main/java/com/p2picks/app/moderation/ReportService.java) | Reports copy a message into the admin's view. | Sound: you can only attach a message from a table you're in, written by the person you report. |
+| 18 | [chat/ChatWindowService.java](backend/app/src/main/java/com/p2picks/app/chat/ChatWindowService.java) (+ `ChatVisibility`) | Who reads a table's chat. | Sound: members only (former members for 90 days after a table is deleted); blocked authors hidden. |
+| 19 | [chat/PollService.java](backend/app/src/main/java/com/p2picks/app/chat/PollService.java) + [tables/TomatoService.java](backend/app/src/main/java/com/p2picks/app/tables/TomatoService.java) | Other member writes that reach everyone. | Sound: membership, table switches and permissions, blocks, cooldown. |
+| 20 | [sports/AdminSportsController.java](backend/app/src/main/java/com/p2picks/app/sports/AdminSportsController.java) + a sweep of every SQL string built with `formatted()` | Free-form admin filters; string-built SQL is where injection hides. | Sound: everything interpolated is a code constant or an enum; request values are always bound parameters. |
+
+Also checked and sound: quick-pick share codes (shown to hosts only; nothing looks a table up by code yet).
+
+---
+
+## Pass 2 quick wins
+
+### P2-QW1 · Medium · Card-game payouts aren't checked to add up to zero
+
+**Status: fixed 2026-12-03.** `CardGames.payoutProblem` checks results before the ledger: zero-sum, seated players only, no loss beyond the worst case held. Otherwise the game washes ("The game's results didn't add up") and an error is logged. Both worst-case formulas were confirmed as true upper bounds first, and the Hold'em and Jackblack integration tests still pay out normally (`CardGamePayoutCheckTest`).
+
+**Where:** [bets/CardGames.java:329](backend/app/src/main/java/com/p2picks/app/bets/CardGames.java#L329) (`settle`)
+
+Each player's final result goes straight into the ledger. Reading the engines, their results add up to zero by
+construction (Hold'em redistributes its pots; Jackblack's dealer takes the opposite of every hand), but nothing
+enforces it: a future bug in Hold'em or Jackblack (a side-pot or rounding slip) would silently create or destroy
+points, and they'd flow into balances and receipts.
+
+**Fix:** before writing the ledger, refuse results whose sum isn't zero, or where any player loses more than the
+worst case held against their points limit (throw, so the transaction rolls back and the game stays Pending for a
+host to look at). One loop, plus a test with a rigged engine.
+
+### P2-QW2 · Low · A sports line is divided before its range is checked (latent, not reachable today)
+
+**Status: fixed 2026-12-03.** A magnitude check (|line| ≤ 1000) runs before any arithmetic; `SportsProposalLineTest` refuses `1e300000` well inside a 1-second limit.
+
+**Where:** [bets/SportsProposalService.java:63](backend/app/src/main/java/com/p2picks/app/bets/SportsProposalService.java#L63)
+
+`line.remainder(BigDecimal.ONE)` runs before the range checks below it. On a huge exponent it does an enormous
+division: measured with the project's JDK, `1e100000` took 2.7 s and `1e300000` took 24 s. **It isn't reachable
+today**: the backend's Jackson (2.21) reads such a number as a double, which overflows and fails cleanly (verified),
+and integer literals are capped at 1,000 digits. It becomes a one-request CPU denial-of-service the day anyone turns on
+`USE_BIG_DECIMAL_FOR_FLOATS`.
+
+**Fix:** check the range (and reject a scale below, say, -3) first, then the half-point rule.
+
+### P2-QW3 · Low · Feed responses have no size cap
+
+**Status: fixed 2026-12-03.** Responses are read through a 10 MB cap (about nine times the largest real one); HTTP errors, including 429, behave as before (`BallDontLieFeedTest`).
+
+**Where:** [sports/BallDontLieFeed.java:161](backend/app/src/main/java/com/p2picks/app/sports/BallDontLieFeed.java#L161)
+
+The body is read whole into a string. The provider is trusted and reached over TLS, so this needs a provider fault or
+compromise to matter, but a multi-gigabyte reply would exhaust the backend's memory.
+
+**Fix:** read through a size-limited stream (a few MB, far above a real page of 100 games or stat lines).
+
+### P2-QW4 · Low · Nothing scans the backend's dependencies for known vulnerabilities
+
+**Status: added 2026-12-03.** `.github/dependabot.yml`: weekly updates for Gradle (`/backend`), npm (`/client`, `/docs`) and GitHub Actions, minor and patch bumps grouped. It takes effect once pushed; turn on "Dependabot alerts" and "security updates" in the repository's Settings → Code security for vulnerability fixes.
+
+`npm audit` covers the client (0 issues in pass 1); the Gradle side has no check, and the repo has GitHub workflows
+already. **Fix:** add Dependabot (Gradle, npm and GitHub Actions) or the OWASP dependency-check Gradle plugin to CI.
+
+---
+
+## Pass 2 critical
+
+### P2-CR1 · High (fairness) · Live-game bets can be won by whoever sees the game before the feed does
+
+**Where:** the "next score" baseline at lock ([docs: Player stats](docs/site/player-stats.md), "Baseline"), and the
+"line must be above the current score" checks at
+[bets/SportsProposalService.java:146-149, 171-172](backend/app/src/main/java/com/p2picks/app/bets/SportsProposalService.java#L146)
+and the matching lock washes.
+
+Every live-game check uses the **feed's** state, which trails the real game: the LAN polls every 15 s, the provider
+adds its own delay, and `pvpicks.sports.freshness` lets a feed up to 3 minutes old count as current. Anyone watching
+a faster picture (the TV at a watch party, a phone stream) can bet on something that has already happened:
+
+- **Scorcerer ("next score"):** the home team scores on TV. Before the feed shows it, someone proposes "next basket",
+  picks home, and lets a 30-second window lock. The basket reaches the feed after lock, so it counts as the *next*
+  score, and the informed player wins.
+- **Over/under (Total Disaster, Prop Hunt, King of the Hill):** the server only accepts lines above the *feed's*
+  current number, so a line the real game already passed is accepted and Over is a sure thing.
+
+This breaks the fairness rule (no information advantage), and it's the classic exploit of live betting
+("courtsiding").
+
+**Fix (needs your call on the delay):** start live bets after the feed has caught up, not at lock.
+- Take the baseline from the first feed observation at least **D seconds after lock** (D ≥ poll interval + provider
+  delay; 60–90 s on the LAN plan). Anything that happened before lock is then inside the baseline and can't win.
+- At that same point, wash any line bet whose line was already reached ("Line reached before the bet began").
+- Refuse proposals on live games while the feed is older than D, instead of the 3-minute freshness.
+- Tell players on the ticket: "Counts from about 90 s after lock."
+
+**Refined plan (owner decisions, 2026-12-03).** The open window is fine as it is; only the seconds around lock
+matter, so the delay is short and tied to polling:
+- **Delay** = `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (default 1) × the slower of the score and stats polls: 15 s on
+  the LAN plan today, 5 s if polling drops to 5 s, 30 s with a multiplier of 2. The provider's own lag sits on top of
+  polling; if late-arriving events still decide tickets, raise the multiplier.
+- **Next score (Scorcerer):** the starting point becomes the last observation at or before lock + delay. A score the
+  feed first shows inside the window doesn't count; the next one decides. No new wash.
+- **Line bets (Total Disaster, Prop Hunt, King of the Hill):** the "line already reached" check also runs at lock +
+  delay, from the stored snapshot history. Reached by then means a wash: "Line reached around lock".
+- **Players** are told in each live mode's (i) info, not on tickets.
+
+**Status: fixed 2026-12-03 (as refined).** `bets.LiveBetWindow` sets the delay; `SportsResolutionService` decides
+nothing before the start, washes lines and targets reached by then, and moves Scorcerer's baseline to the start. The
+setting is `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` in both profiles. The sports (i) info has one new line, and the domain
+rules have a "Live bets start after lock" section. Tests:
+- `LiveBetWindowTest`: the delay math and the line and target checks;
+- `ScorcererOutcomeTest`: a 3 first seen 5 s after lock wins when counted from lock, and doesn't count from the start;
+- `SportsBetIntegrationTest`: a Prop Hunt line first seen 5 s after lock waits, then washes; one crossed after the
+  window settles normally at the final.
+
+After the fairness review (owner decision, 2026-12-03), a game the feed shows over by the start washes too, whatever the
+mode or side ("Game ended around lock"; with overtime off, regulation over). That closes the same lag for spreads,
+Either/Or and the Under side of line bets, and covers a game that ended while picks were open. Each live mode's (i) now
+says what applies to it rather than one shared line. Test: a spread whose game ends 5 s after lock washes.
+
+---
+
+## Pass 2 decisions for you
+
+**D3 · Result calls by people in the pot.** Two transparent, opt-in powers let an interested party decide a result:
+- U2Pick's **"Me"** and **"Anyone"** settler rules
+  ([bets/U2PickSettler.java:13](backend/app/src/main/java/com/p2picks/app/bets/U2PickSettler.java#L13)) let someone who
+  picked call the result in their own favor. The rule is shown before anyone joins.
+- A **host who played** a sports bet can override its result
+  ([bets/HostOverrideService.java:68](backend/app/src/main/java/com/p2picks/app/bets/HostOverrideService.java#L68)). It's
+  recorded and posted in chat.
+
+Among friends, visible and accountable, that's a reasonable trust model. With strangers in production it's a proposer
+or host edge. Options:
+- keep both as they are (trust model; say so in the mode info);
+- in production, allow only callers outside the pot (the existing "Non-participants" rule) and bar hosts from
+  overriding bets they're in, unless every other host is in it too;
+- add a dispute step: a called result waits a short window during which any participant can flag it to the hosts.
+
+Status: decided 2026-12-03, keep as is. Among friends this is the trust model. U2Pick's (i) now says that with Anyone or
+Me the caller can be in the pot and call their own bet (Non-participants or Hosts give a neutral call), and the sports
+(i) says a host can override even a bet they're in. Revisit for production with strangers.
+
+## Pass 2 not covered
+
+Bet and settle-up *read* paths beyond the bet projection (pass 1), `BetResolutionWriter` and sports resolution
+(`SportsOutcome`, `PlayerOutcome`, `ScorcererOutcome`) line by line, Quick Pick subscriptions (not built), the demo
+and dev-data modules (dev only), and client route guards (the server enforces every rule).

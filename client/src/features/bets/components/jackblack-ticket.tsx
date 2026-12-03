@@ -425,7 +425,7 @@ export function JackblackTicket({
         {preview ? (
           <p className="text-sm text-ticket-muted">
             Everyone who joins deals once, in a random order, and banks that round against the rest.
-            Players act in turn from the dealer's left, as at a casino.
+            Players act in turn from the dealer's left, as at a card table.
           </p>
         ) : !game ? (
           <Felt

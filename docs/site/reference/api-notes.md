@@ -158,9 +158,9 @@ destinations.
   player stats by New York day; read-only.
 - Dev `GET /me/debt-cap` reads the saved setting and default. Dev
   `GET /me/debt` reads current table exposure and open receipt nets in one
-  database snapshot. Dev `PUT /me/debt-cap` requires zero debt and whole-point
+  database snapshot. Dev `PUT /me/debt-cap` requires being down nothing and whole-point
   limits; retry protection preserves a committed outcome. Proposal, pick and
-  lock enforce caps; debt reads have no realtime invalidation.
+  lock enforce limits; points-down reads have no realtime invalidation.
 - Dev `GET`/`PUT /me/invite-preferences` read or replace the caller's policy.
   Defaults are friends `open` and following `request`; updates cancel
   ineligible pending invitations. Dev invitation responses enforce current
@@ -179,7 +179,7 @@ destinations.
   and selection plus the aggregate pick count; locked reads reveal picks. Current
   pick storage is plaintext and accessible to an operator with infrastructure access.
 - HTTP idempotency has a draft minimum 24-hour per-user guarantee, independent
-  of event-consumer markers. The dev invite-preference PUT, debt-cap PUT,
+  of event-consumer markers. The dev invite-preference PUT, points-limit PUT (`/me/debt-cap`),
   feedback POST, invitation response
   POST, follow/block POST/DELETE, reaction PUT/DELETE, chat POST, last-read PUT
   member-permission PUT, host PUT/DELETE, bet proposal,
@@ -249,7 +249,7 @@ destinations.
 
 - `GET /users/{id}/settlements?tableId=&cursor=`: your receipts with one
   person, `{open, closed, nextCursor}`. Every open receipt comes in full (you
-  need them all to settle); closed ones (paid) page 20 at a time,
+  need them all to settle); closed ones (settled) page 20 at a time,
   and a cursor's page has no open ones.
 - `EndpointCoverageTest` keeps the contract honest: every served endpoint is
   in `openapi.yaml`, and every operation there is served except the planned

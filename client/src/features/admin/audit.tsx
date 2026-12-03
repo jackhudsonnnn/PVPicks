@@ -212,7 +212,7 @@ function Headline({ audit }: { audit: UserAudit }) {
       <Stat
         label="Settled"
         value={points(money.paidCents + money.collectedCents)}
-        hint={`paid ${points(money.paidCents)} · got ${points(money.collectedCents)}`}
+        hint={`gave ${points(money.paidCents)} · got ${points(money.collectedCents)}`}
       />
       <Stat
         label="Rejected sends"

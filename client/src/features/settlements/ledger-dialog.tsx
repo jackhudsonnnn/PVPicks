@@ -48,7 +48,7 @@ interface LedgerProps {
 }
 
 /**
- * The ledger with one person (domain rules, "Settle-ups"). Points have no cash value. Settle: pick open receipts
+ * The ledger with one person (domain rules, "Settle-ups"). Points are only a score. Settle: pick open receipts
  * and settle them (you're down on the net; they can reject it for 48 hours) or mark them as settled (you're up, or
  * it's even; final). History: every settle, newest first.
  */

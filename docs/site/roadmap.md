@@ -91,10 +91,10 @@ tracks, in parallel where they can be:
   until turnovers on downs can be detected
   ([Player stats](/player-stats#choose-their-fate-from-team-totals-design-blocked)).
 - Quick Pick subscriptions and copying results between tables, with
-  end-to-end debt-cap enforcement across copies.
+  end-to-end points-limit enforcement across copies.
 - Maybe: a host setting for who may override sports results; showing
   host-changed outcomes in the settlement message.
-- Every mode reuses the shared pick, privacy, cap, lock, payout and
+- Every mode reuses the shared pick, privacy, limit, lock, pot-splitting and
   settlement transactions; only the feed supplies sports outcomes.
 
 **Sports data**

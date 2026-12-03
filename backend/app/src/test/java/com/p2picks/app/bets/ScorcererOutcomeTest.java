@@ -168,6 +168,25 @@ class ScorcererOutcomeTest {
     }
 
     @Test
+    void aBasketFirstSeenInsideTheWindowAfterLockCountsAsBeforeTheBet() {
+        // BOS hit a 3 a moment before lock, but the feed first shows it 5 s after; then NYK scores a 2.
+        Feed late = nbaAtLock().score(5, 13, 8).stats(6, 3, 2, 0, 1, 2, 1)
+                .score(60, 13, 10).stats(70, 3, 2, 0, 1, 3, 1);
+        ScoreUpdate last = late.scores.getLast();
+        GameLookup.Game game = new GameLookup.Game("NBA-1", League.NBA, GameStatus.LIVE, null,
+                LOCK.minusSeconds(3600), null, new GameLookup.Team("BOS", last.home(), List.of()),
+                new GameLookup.Team("NYK", last.away(), List.of()));
+        Instant live = LOCK.plusSeconds(600);
+        assertThat(ScorcererOutcome.decide(NBA, game, null, live, late.scores, late.totals))
+                .as("counted from lock, someone who saw the 3 first wins").isEqualTo(new SportsOutcome.Result.Winner("BOS 3"));
+        // The resolver counts from lock plus the window (LiveBetWindow), so the 3 is part of the starting point.
+        SportsOutcome.Terms started = new SportsOutcome.Terms("scorcerer", null, true, NBA.choices(), null, List.of(),
+                LOCK.plusSeconds(15));
+        assertThat(ScorcererOutcome.decide(started, game, null, live, late.scores, late.totals))
+                .isEqualTo(new SportsOutcome.Result.Winner("NYK 2"));
+    }
+
+    @Test
     void nbaTwoBasketsOfDifferentKindsInOneUpdateWash() {
         Feed tangled = nbaAtLock().score(30, 12, 11).stats(40, 2, 3, 0, 2, 2, 1);
         assertThat(nba(tangled, GameStatus.LIVE, LOCK.plusSeconds(600))).isEqualTo(WASH);

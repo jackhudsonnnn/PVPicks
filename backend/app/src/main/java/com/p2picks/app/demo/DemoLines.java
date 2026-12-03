@@ -19,7 +19,7 @@ final class DemoLines {
 
     static final List<String> WIN = List.of(
             "too easy", "run it back 😎", "never in doubt", "keep 'em coming", "thanks for the points",
-            "I told you", "another one", "cash it");
+            "I told you", "another one", "book it");
 
     static final List<String> LOSS = List.of(
             "rigged", "I'll get it back", "that one hurt", "never again (until tomorrow)", "unreal",

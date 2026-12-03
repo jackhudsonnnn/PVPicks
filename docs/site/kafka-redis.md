@@ -7,7 +7,7 @@ production deployment with a few backend instances. Each item is marked
 
 The ground rules don't change: PostgreSQL is authoritative, Kafka carries
 committed events (ADR 0002), and Redis is disposable (ADR 0003). Nothing here
-moves money, picks, debt or sessions out of PostgreSQL.
+moves points, picks, limits or sessions out of PostgreSQL.
 
 ## Where things stand
 
@@ -46,7 +46,7 @@ needs the answer, or the effect must commit atomically with the change.
 
 | Flow | Treat as | Reason |
 |---|---|---|
-| Proposals, picks, locks, results, ledger, points settlement, receipts | Request, one PostgreSQL transaction | Debt caps, payouts and ledger must commit together (ADR 0001) |
+| Proposals, picks, locks, results, ledger, points settlement, receipts | Request, one PostgreSQL transaction | Points limits, results and ledger must commit together (ADR 0001) |
 | Bet and settlement cards posted to chat (`chat.ChatMessageWriter`) | Same transaction | The card must exist exactly when the bet or settlement does |
 | Account freeze and deletion (`accounts.AccountDeletionService`) | Request | The cleanup across modules must be all or nothing |
 | Login, logout, idempotency claims | Request | The caller needs the result; ADR 0003 keeps the records in PostgreSQL |
@@ -256,9 +256,9 @@ like the ticker's:
 
 Do not cache these:
 
-- **Debt for cap checks** (`settlement/DebtQuery.java`, used by
+- **Points down for limit checks** (`settlement/DebtQuery.java`, used by
   `BetPickService` and the proposal services). It runs inside the
-  transaction that enforces the cap. A stale value breaks the rule.
+  transaction that enforces the limit. A stale value breaks the rule.
 - **Chat windows and Home previews** (`chat/ChatWindowService.java`,
   `ChatPreviewService.java`). They are filtered per viewer by blocks, so hit
   rates are low and a mistake leaks a blocked user's message. The existing
@@ -351,7 +351,7 @@ Planned, before production. **Recommendation: don't route logs or metrics
 through Kafka.** At this size, Micrometer metrics and OpenTelemetry (OTLP) to
 a collector and the hosting provider's log and metrics service (for example
 CloudWatch) cost less to run. They also come with dashboards and alarms.
-Kafka as a log bus pays off only when many independent consumers need the
+Kafka as a log bus is worth it only when many independent consumers need the
 raw log stream.
 
 What to measure, with where it comes from:
@@ -377,7 +377,7 @@ remaining gaps.
 |---|---|---|
 | CDC (Debezium) instead of polling | The outbox relay already publishes committed changes. No database-to-database sync exists; the sports feed is an external API, which CDC can't capture. | Keep the polling relay: 500 ms latency and one indexed query. Revisit CDC if outbox throughput reaches thousands of events a second, or commit-order delivery is needed for gap detection (on the roadmap). Note that a stalled connector holds a replication slot and grows the WAL. |
 | Redis session store | Sessions are signed JWT cookies plus `auth_sessions` rows. The app is already stateless across instances (CSRF uses a cookie repository; there is no `HttpSession`). Revocation is checked in the same SQL as each read. | Keep PostgreSQL (ADR 0003). Caching validity in Redis would delay revocation by the cache's lifetime. |
-| Redis locks (`SET NX`) for critical sections | Money paths lock user rows in UUID order, then table, bet, ledger and receipt rows, in PostgreSQL. | Keep the row locks: they are atomic with the writes, and a Redis lock has no fencing. Use Redis leases only for job scheduling (#3). |
+| Redis locks (`SET NX`) for critical sections | Points paths lock user rows in UUID order, then table, bet, ledger and receipt rows, in PostgreSQL. | Keep the row locks: they are atomic with the writes, and a Redis lock has no fencing. Use Redis leases only for job scheduling (#3). |
 | Redis sorted sets for leaderboards | The only ranking is the Peers panel sorting a table's balances in the browser (`client/src/features/tables/components/peers.tsx`), over one table's members. | `ORDER BY` or a client sort is enough. Use a ZSET, rebuilt from the ledger, only if cross-table or global rankings become a product feature. |
 | Redis idempotency records | `common/IdempotencyGuard.java` keeps keys in PostgreSQL, atomically with the mutation. | ADR 0003 requires PostgreSQL as the record. A Redis copy would add nothing. |
 | Kafka between modules | The modules share one process and, where needed, one transaction (ADR 0001). | Add events only where the caller doesn't need the result (#6). Revisit when a module is extracted. |

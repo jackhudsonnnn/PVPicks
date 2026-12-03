@@ -158,7 +158,13 @@ class BallDontLieFeed implements GameFeed {
     private JsonNode get(League league, String endpoint, UriComponentsBuilder uri) throws FeedUnavailable {
         var target = uri.encode().build().toUri();
         try {
-            String body = http.get().uri(target).header("Authorization", apiKey).retrieve().body(String.class);
+            String body = http.get().uri(target).header("Authorization", apiKey).exchange((request, response) -> {
+                if (response.getStatusCode().isError()) {
+                    throw new RestClientResponseException("BallDontLie returned HTTP " + response.getStatusCode().value(),
+                            response.getStatusCode(), response.getStatusText(), response.getHeaders(), null, null);
+                }
+                return readCapped(response.getBody());
+            });
             recorder.record(league, endpoint, target.getRawQuery(), 200, body);
             return json.readTree(body == null ? "{}" : body);
         } catch (RestClientResponseException exception) {
@@ -167,6 +173,21 @@ class BallDontLieFeed implements GameFeed {
         } catch (RestClientException | java.io.IOException exception) {
             throw new FeedUnavailable("BallDontLie could not be read", false, exception);
         }
+    }
+
+    /**
+     * The most of one response the feed reads: about nine times the largest real one (a page of stat lines or props is
+     * around 1 MB), so a faulty or hostile provider can't fill the backend's memory.
+     */
+    static final int MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+    static String readCapped(java.io.InputStream body) throws java.io.IOException {
+        if (body == null) return null;
+        byte[] bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1);
+        if (bytes.length > MAX_RESPONSE_BYTES) {
+            throw new java.io.IOException("BallDontLie response is over " + MAX_RESPONSE_BYTES + " bytes");
+        }
+        return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /** NBA games: {@code datetime} is the start; {@code status} is "Final", a period label, or the start time. */

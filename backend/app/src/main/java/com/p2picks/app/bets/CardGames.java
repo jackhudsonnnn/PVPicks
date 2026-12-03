@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.LongFunction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
@@ -32,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 class CardGames {
+    private static final Logger log = LoggerFactory.getLogger(CardGames.class);
     public enum Outcome { DONE, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
 
     /** Something the game's state doesn't allow right now (409); the message is shown to the player. */
@@ -325,8 +328,20 @@ class CardGames {
         if (game.over()) settle(bet, game.results());
     }
 
-    /** Pays the finished game: each player's result, zero-sum (nothing for 4fun). */
+    /**
+     * Pays the finished game: each player's result, zero-sum (nothing for 4fun). Results that don't add up to zero, or
+     * that take more from someone than the worst case held against their points limit, would create or destroy points:
+     * the game washes instead (nobody wins or loses) and the error is logged for a look at the engine.
+     */
     private void settle(Bet bet, Map<UUID, Long> results) {
+        String problem = bet.forFun() ? null : payoutProblem(results, heldRisk(bet.id()));
+        if (problem != null) {
+            log.error("Card game {} washed instead of paid: {}", bet.id(), problem);
+            resolutions.apply(new BetResolutionWriter.LockedBet(bet.id(), bet.tableId(), 0, false, List.of(),
+                    List.of()), null, UNPAYABLE, null, false);
+            jdbc.update("UPDATE card_games SET next_deadline = NULL WHERE bet_id = ?", bet.id());
+            return;
+        }
         if (jdbc.update("""
                 UPDATE bets SET status = 'SETTLED', closed_at = clock_timestamp(), version = version + 1
                 WHERE id = ? AND status = 'PENDING'
@@ -344,6 +359,40 @@ class CardGames {
         }
         jdbc.update("UPDATE card_games SET next_deadline = NULL WHERE bet_id = ?", bet.id());
         outbox.append(OutboxEvent.BET_RESOLVED, bet.id(), Map.of("tableId", bet.tableId(), "betId", bet.id()));
+    }
+
+    /** The wash reason when a finished game's results can't be paid (see {@link #payoutProblem}). */
+    static final String UNPAYABLE = "The game's results didn't add up";
+
+    /**
+     * Why these results can't be paid, or null when they can: they must add up to zero, belong to seated players, and
+     * take no more from anyone than the worst case held for them ({@code held}, cents by player).
+     */
+    static String payoutProblem(Map<UUID, Long> results, Map<UUID, Long> held) {
+        long sum = 0;
+        for (Map.Entry<UUID, Long> entry : results.entrySet()) {
+            Long risk = held.get(entry.getKey());
+            if (risk == null) return "a result for someone not seated (" + entry.getKey() + ")";
+            if (entry.getValue() < 0 && -entry.getValue() > risk) {
+                return entry.getKey() + " would lose " + -entry.getValue() + ", more than the " + risk + " held";
+            }
+            try {
+                sum = Math.addExact(sum, entry.getValue());
+            } catch (ArithmeticException overflow) {
+                return "results overflow";
+            }
+        }
+        return sum == 0 ? null : "results add up to " + sum + ", not zero";
+    }
+
+    /** Each seated player's held worst case, in cents. */
+    private Map<UUID, Long> heldRisk(UUID betId) {
+        Map<UUID, Long> held = new java.util.HashMap<>();
+        jdbc.query("SELECT user_id, risk_cents FROM card_players WHERE bet_id = ?",
+                rs -> {
+                    held.put(rs.getObject("user_id", UUID.class), rs.getLong("risk_cents"));
+                }, betId);
+        return held;
     }
 
     // ----- Locks -----

@@ -16,6 +16,10 @@ pvpicks:
     enabled: ${PVPICKS_OUTBOX_CLEANUP_ENABLED:true}
     retention: ${PVPICKS_OUTBOX_RETENTION:P7D}
   sports:
+    # Sports bets count from a moment after lock: the slower of the score and stats polls times this (security audit
+    # P2-CR1). The feed trails the game, so a score made just before lock can arrive just after it; raise this if
+    # late-arriving plays still decide tickets.
+    lock-delay-multiplier: ${PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER:1}
     # Without a key the feed is not polled and the ticker reports itself unavailable.
     balldontlie:
       api-key: ${PVPICKS_BALLDONTLIE_API_KEY:}

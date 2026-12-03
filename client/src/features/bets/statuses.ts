@@ -34,7 +34,7 @@ export const STATUSES: Record<Bet["status"], StatusInfo> = {
   SETTLED: {
     id: "resolved",
     label: "Resolved",
-    hint: "A winning choice was called + payouts.",
+    hint: "A winning choice was called and results are in.",
     explainer:
       "A winning choice emerges. Losers' pot is split evenly among the winners when a host settles the table's points.",
   },

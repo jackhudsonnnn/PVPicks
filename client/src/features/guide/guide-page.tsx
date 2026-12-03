@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 import {
   SECTIONS,
-  MONEY_POINTS,
+  POINTS_FACTS,
   SOCIAL_POINTS,
   SETTLE_POINTS,
   QUICK_PICK_POINTS,
@@ -89,7 +89,7 @@ export function HowToPlay({ feedback }: { feedback: React.ReactNode }) {
         </nav>
       </div>
 
-      {/* Lifecycle, with the payout example as the last step's explainer */}
+      {/* Lifecycle, with the pot example as the last step's explainer */}
       <section id="lifecycle" className="scroll-mt-20 space-y-5">
         <h2 className="text-4xl font-black uppercase">Bet lifecycle</h2>
         <CardRow label="Bet lifecycle" as="ol">
@@ -109,7 +109,7 @@ export function HowToPlay({ feedback }: { feedback: React.ReactNode }) {
         <div className="grid gap-6 rounded-2xl border bg-surface p-6 md:grid-cols-[1fr_auto_1fr] md:items-center md:p-8">
           <div>
             <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-primary">
-              Pooled payout
+              Pooled pot
             </p>
             <h3 className="mt-2 text-4xl font-black uppercase leading-none">The losers' pot</h3>
             <p className="mt-3 text-sm text-muted-foreground">
@@ -149,7 +149,7 @@ export function HowToPlay({ feedback }: { feedback: React.ReactNode }) {
 
       {feedback}
 
-      <MoneySection />
+      <SupportSection />
     </div>
   );
 }
@@ -195,8 +195,9 @@ function SettlingUpSection() {
         <h2 className="mt-1 text-4xl font-black uppercase leading-none">Settling up</h2>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
           Settle-ups clear the points between you and a friend after a host settles a table. Points
-          have no cash value, so there's nothing to collect. If you disagree about a result, talk it
-          out or bring in the host. Only report it if it turns into harassment or pressure.
+          are only a score, so clearing them is all a settle-up does. If you disagree about a
+          result, talk it out or bring in the host. Only report it if it turns into harassment or
+          pressure.
         </p>
       </div>
       <IconCards items={SETTLE_POINTS} label="Settling up" />
@@ -310,17 +311,19 @@ function IconCards({
   );
 }
 
-function MoneySection() {
+function SupportSection() {
   const [patreonOpen, setPatreonOpen] = useState(false);
   return (
-    <section id="money" className="scroll-mt-20 space-y-5">
+    <section id="support" className="scroll-mt-20 space-y-5">
       <div>
         <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-primary">
           Profit-free
         </p>
-        <h2 className="mt-1 text-4xl font-black uppercase leading-none">How we make money</h2>
+        <h2 className="mt-1 text-4xl font-black uppercase leading-none">
+          How P2Picks keeps running
+        </h2>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          P2Picks is free, and points have no cash value. It's kept running by people who choose to
+          P2Picks is free, and points are only a score. It's kept running by people who choose to
           chip in.
         </p>
         <p className="mt-3 max-w-2xl rounded-lg border-l-2 border-primary bg-surface px-4 py-3 text-sm font-semibold leading-relaxed">
@@ -330,7 +333,7 @@ function MoneySection() {
       </div>
 
       <CardRow label="About points">
-        {MONEY_POINTS.map(({ icon: Icon, title, text }) => (
+        {POINTS_FACTS.map(({ icon: Icon, title, text }) => (
           <div key={title} className={cn(CARD, "rounded-xl border bg-surface p-5")}>
             <div className="flex items-center gap-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
@@ -361,8 +364,8 @@ function MoneySection() {
       <div className="flex gap-4 rounded-xl border border-dashed p-5">
         <HeartHandshake className="size-5 shrink-0 text-muted-foreground" />
         <p className="text-sm text-muted-foreground">
-          Points have no cash value and can't be bought, sold or redeemed. Play with people you
-          trust, and take a break when it stops being fun.
+          Points are only a score and can't be bought, sold or redeemed. Play with people you trust,
+          and take a break when it stops being fun.
         </p>
       </div>
 

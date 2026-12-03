@@ -25,7 +25,7 @@ means mutual follows, not people you already share a table with.
 
 ## Bets and balances
 
-- Money is integer cents; completed ledger writes must balance to zero.
+- Points are integer cents; completed ledger writes must balance to zero.
 - `No guess` is not a wager; a sports choice named `Pass` is a real choice.
 - A bet is Active while accepting picks, Pending after lock, then Settled or
   Washed. Proposal does not automatically join.
@@ -36,8 +36,8 @@ means mutual follows, not people you already share a table with.
 - Winners split the losers' pot; cents that don't divide go one each to
   winners at random. Every mode is fair to everyone in it: no information
   advantage, no edge for the proposer or dealer, neutral ties.
-- The points limit (debt cap in code) is off by default; changing it requires zero debt. Proposal, pick
-  and lock transactions enforce the cap.
+- The points limit (`debt_caps` in code) is off by default; changing it requires being down nothing. Proposal, pick
+  and lock transactions enforce the limit.
 
 Every mode but Choose Their Fate is available over HTTP and in the frontend:
 U2Pick, the score modes, the player modes, Scorcerer and Jackblack, with points
@@ -50,8 +50,8 @@ in the domain rules ("Wash triggers").
   ties without a tie choice, suspensions longer than 48 hours and player props
   for players who did not play wash automatically; a Final settles after a
   short grace period, and an outage never settles anything.
-- **Hosts have the final say.** They are trusted by the table and facilitate
-  the money exchange, so any host may wash a sports bet or set its result,
+- **Hosts have the final say.** They are trusted by the table and run
+  its settle-ups, so any host may wash a sports bet or set its result,
   without giving a reason, until the table's points are settled, even on bets
   they joined. Overrides apply immediately, are announced in chat and can
   overrule an automatic wash or correct an earlier result. After points
@@ -83,7 +83,7 @@ ids in the paths are discarded and nothing is tied to the account.
 - Table deletion has the same unsettled-bet gate. Members at deletion can find
   their read-only chat archive for 90 days; afterward it is hidden but its
   data remains pending a separate deletion policy. Open receipts continue
-  counting toward debt and can still be settled.
+  counting toward points down and can still be settled.
 - Betting switches affect future proposals and Quick Pick fan-out, not existing
   bets. U2Pick proposal enforces them; fan-out remains planned.
 - Enabling Quick Picks enables sharing. Disabling it disconnects incoming and

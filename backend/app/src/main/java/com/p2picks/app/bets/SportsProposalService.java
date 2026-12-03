@@ -34,6 +34,8 @@ public class SportsProposalService {
             "king_of_the_hill", SCORCERER);
     private static final String OPERATION = "bet.sports.propose.v1";
     private static final BigDecimal HALF = new BigDecimal("0.5");
+    /** Above every mode's largest line or target (999.5). */
+    private static final BigDecimal MAX_LINE = new BigDecimal("1000");
 
     /**
      * A sports proposal. {@code line} is the total or spread (score modes), the stat line (Prop Hunt) or the target
@@ -59,6 +61,9 @@ public class SportsProposalService {
             boolean needsLine = !mode.equals("either_or") && !mode.equals(SCORCERER);
             if (needsLine != (line != null)) throw new IllegalArgumentException("Line mismatch");
             if (line != null) {
+                // First, a magnitude check (cheap at any size): every mode's line is under 1000, and the arithmetic
+                // below costs time that grows with a number's exponent (1e300000 takes seconds).
+                if (line.abs().compareTo(MAX_LINE) > 0) throw new IllegalArgumentException("Line out of range");
                 // Lines end in .5, so they never push (owner decision, 2026-11-22). Targets are whole numbers.
                 if (!mode.equals("king_of_the_hill") && line.remainder(BigDecimal.ONE).abs().compareTo(HALF) != 0) {
                     throw new IllegalArgumentException("Line must end in .5");
