@@ -10,16 +10,22 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /** The Redis limiter against the test Redis, and the interceptor's matching, keys and 429 response. */
 class RateLimitsIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private RateLimiter limiter;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
 
     @AfterEach
     void clearSecurity() {
@@ -91,6 +97,72 @@ class RateLimitsIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aRuleCountsTheRouteARequestReachesHoweverItsPathIsSpelled() throws Exception {
+        RateLimits.Interceptor interceptor = new RateLimits.Interceptor(limiter,
+                List.of(new RateLimits.Rule("test.route." + UUID.randomUUID(), Set.of("POST"), "/tables/*/messages", 2,
+                        Duration.ofMinutes(1))));
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("t")
+                .header("alg", "HS256").subject(UUID.randomUUID().toString()).build()));
+        assertThat(interceptor.preHandle(routed("POST", "/tables/" + UUID.randomUUID() + "/messages"),
+                new MockHttpServletResponse(), null)).isTrue();
+        // MVC routes on the decoded path: %6D is "m", so these reach the chat send handler too.
+        assertThat(interceptor.preHandle(routed("POST", "/tables/" + UUID.randomUUID() + "/%6Dessages"),
+                new MockHttpServletResponse(), null)).isTrue();
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(routed("POST", "/tables/" + UUID.randomUUID() + "/%6d%65ssages"), limited,
+                null)).as("an encoded spelling spends the route's budget").isFalse();
+        assertThat(limited.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void headSpendsTheBudgetOfTheGetItRuns() throws Exception {
+        RateLimits.Interceptor interceptor = new RateLimits.Interceptor(limiter,
+                List.of(new RateLimits.Rule("test.head." + UUID.randomUUID(), Set.of("GET"), "/users", 1,
+                        Duration.ofMinutes(1))));
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("t")
+                .header("alg", "HS256").subject(UUID.randomUUID().toString()).build()));
+        assertThat(interceptor.preHandle(routed("GET", "/users"), new MockHttpServletResponse(), null)).isTrue();
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(routed("HEAD", "/users"), limited, null))
+                .as("HEAD runs the GET handler, so it can't search for free").isFalse();
+        assertThat(limited.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void withoutARouteTheDecodedPathIsMatched() throws Exception {
+        RateLimits.Interceptor interceptor = new RateLimits.Interceptor(limiter,
+                List.of(new RateLimits.Rule("test.decoded." + UUID.randomUUID(), Set.of("GET"), "/users", 1,
+                        Duration.ofMinutes(1))));
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("t")
+                .header("alg", "HS256").subject(UUID.randomUUID().toString()).build()));
+        assertThat(interceptor.preHandle(request("GET", "/users"), new MockHttpServletResponse(), null)).isTrue();
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request("GET", "/%75sers"), limited, null)).isFalse();
+        assertThat(limited.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void readsHaveABackstopOfTheirOwn() throws Exception {
+        String bucket = "test.reads." + UUID.randomUUID();
+        RateLimits.Interceptor interceptor = new RateLimits.Interceptor(limiter, List.of(), List.of(
+                new RateLimits.Rule(bucket + ".writes", Set.of("POST"), "/**", 100, Duration.ofMinutes(1)),
+                new RateLimits.Rule(bucket, Set.of("GET"), "/**", 3, Duration.ofMinutes(1))));
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("t")
+                .header("alg", "HS256").subject(UUID.randomUUID().toString()).build()));
+        String table = "/tables/" + UUID.randomUUID();
+        assertThat(interceptor.preHandle(request("GET", table), new MockHttpServletResponse(), null)).isTrue();
+        assertThat(interceptor.preHandle(request("HEAD", table), new MockHttpServletResponse(), null))
+                .as("HEAD runs the GET handler, so it counts as a read").isTrue();
+        assertThat(interceptor.preHandle(request("POST", table + "/messages"), new MockHttpServletResponse(), null))
+                .as("writes have their own backstop").isTrue();
+        assertThat(interceptor.preHandle(request("GET", "/me/bets"), new MockHttpServletResponse(), null)).isTrue();
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request("GET", table), limited, null)).isFalse();
+        assertThat(limited.getStatus()).isEqualTo(429);
+        assertThat(RateLimits.READ_BACKSTOP.limit()).isEqualTo(RateLimits.READS_PER_MINUTE);
+    }
+
+    @Test
     void creatingTablesAndAddingMembersArePaced() throws Exception {
         RateLimits.Interceptor interceptor = new RateLimits.Interceptor(limiter, RateLimits.RULES);
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("t")
@@ -119,6 +191,13 @@ class RateLimitsIntegrationTest extends IntegrationTestSupport {
     void everyRuleCoversARealRoute() {
         assertThat(RateLimits.RULES).allSatisfy(rule -> assertThat(rule.limit()).isPositive());
         assertThat(RateLimits.RULES).extracting(RateLimits.Rule::bucket).doesNotHaveDuplicates();
+    }
+
+    /** A request as the dispatcher sees it after routing: MVC has matched it and recorded the route's pattern. */
+    private MockHttpServletRequest routed(String method, String path) throws Exception {
+        MockHttpServletRequest request = request(method, path);
+        assertThat(mappings.getHandler(request)).as("MVC routes " + method + " " + path).isNotNull();
+        return request;
     }
 
     private static MockHttpServletRequest request(String method, String path) {

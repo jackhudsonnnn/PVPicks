@@ -1,5 +1,6 @@
 package com.p2picks.app.accounts;
 
+import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.PageCursor;
 import com.p2picks.app.common.PostgresText;
@@ -50,9 +51,11 @@ class PlayerProvisioning {
     private final MutationAuthentication authentication;
     private final SignInCodes codes;
     private final ApplicationEventPublisher events;
+    private final AdminAuditLog auditLog;
 
     PlayerProvisioning(JdbcTemplate jdbc, MutationAuthentication authentication, SignInCodes codes,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, AdminAuditLog auditLog) {
+        this.auditLog = auditLog;
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.codes = codes;
@@ -111,6 +114,8 @@ class PlayerProvisioning {
                 """, id, username, ThreadLocalRandom.current().nextInt(1, 6), SignInCodes.NO_PASSWORD);
         if (inserted == 0) return new Result.Taken();
         String code = codes.rotate(id, admin(jwt));
+        // In the same transaction, so the player and the audit entry commit together or not at all.
+        auditLog.record(jwt, AdminAuditLog.Action.CREATE_PLAYER, id);
         events.publishEvent(new PlayerCreated(id, username));
         authentication.requireUnexpired(jwt);
         return new Result.Done(new Created(id, username, code));
@@ -122,6 +127,7 @@ class PlayerProvisioning {
         if (!authentication.lockActive(jwt)) return new Result.Unauthorized();
         if (!lockPlayer(playerId)) return new Result.NotFound();
         String code = codes.rotate(playerId, admin(jwt));
+        auditLog.record(jwt, AdminAuditLog.Action.ROTATE_CODE, playerId);
         authentication.requireUnexpired(jwt);
         return new Result.Code(code);
     }

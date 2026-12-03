@@ -8,6 +8,10 @@ destinations.
 
 ## By area
 
+- Every request: bodies over 128 KB (`pvpicks.request-body-limit`) get 413
+  `payload_too_large` before any other check, signed in or not. The largest
+  real request is a few tens of KB. On LAN, Caddy caps bodies at the same
+  size.
 - Authentication: the eight-hour cookie session, CSRF flow, login,
   logout and `/me`. Failed logins are throttled (429 `rate_limited` with
   `Retry-After`); the passwordless demo sign-in is not. In dev, `/dev/demo/accounts` and `/dev/demo/sign-in` sign
@@ -25,7 +29,11 @@ destinations.
   link (4-character codes; 10 wrong codes per player per 15 minutes, with a
   per-address backstop; admins unlock with `DELETE
   /admin/sign-in-lockout[/players/{id}]`) and have no password; `POST /auth/login` and `POST
-  /auth/password` are for admins only. Production sign-up (probably Google
+  /auth/password` are for admins only. Code sign-in exists in dev and LAN
+  only; production answers it 404. A right password or code also sets the
+  HttpOnly `known_device` cookie, so that browser's later attempts count on
+  their own budget. Showing or rotating a code is written to the admin
+  audit log. Production sign-up (probably Google
   sign-in) and refresh tokens are still to be designed; LAN TLS is Caddy's
   (see [LAN watch party](/lan#accounts-and-sign-in-codes)).
 - Initial state and read APIs for tables, users, bets, games, follows, blocks,

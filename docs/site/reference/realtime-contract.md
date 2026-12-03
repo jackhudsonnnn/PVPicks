@@ -13,7 +13,9 @@ interrupted.
   allowed `Origin` (`PVPICKS_DEV_ORIGIN`). It must also carry the CSRF cookie;
   the STOMP `CONNECT` frame must carry the matching token from `/auth/csrf` in
   its `X-CSRF-TOKEN` header. Credentials and tokens never go in a URL. An
-  authenticated handshake alone does not authorize a subscription.
+  authenticated handshake alone does not authorize a subscription. One
+  account holds at most 10 open connections per server (a phone and a laptop
+  with a few tabs each); an 11th is closed as soon as it opens.
 - Expiry, logout, account freeze or deletion ends access: every delivery
   rechecks the login session in PostgreSQL, and a sweep every 15 seconds closes
   connections whose session is no longer valid. Revocation does not depend on

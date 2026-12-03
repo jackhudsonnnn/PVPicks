@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.AdminAuditLog;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -7,7 +8,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,7 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
  * Wrong sign-in codes, for admins: which players are close to (or in) their lockout, and clearing it. Ten wrong codes
  * against one player lock that player (QR included) for the window; anyone who knows a username can cause that, so
  * the admin can unlock them at once. The address backstop is shared by the whole party behind Docker Desktop (docs:
- * LAN watch party). Admin only, under {@code /admin/**}.
+ * LAN watch party). Works while Redis is down too, from this server's outage counters ({@link LoginThrottle}). Admin
+ * only, under {@code /admin/**}.
  */
 @RestController
 class SignInLockoutController {
@@ -36,20 +37,17 @@ class SignInLockoutController {
 
     private final LoginThrottle throttle;
     private final JdbcTemplate jdbc;
+    private final AdminAuditLog auditLog;
 
-    SignInLockoutController(LoginThrottle throttle, JdbcTemplate jdbc) {
+    SignInLockoutController(LoginThrottle throttle, JdbcTemplate jdbc, AdminAuditLog auditLog) {
         this.throttle = throttle;
         this.jdbc = jdbc;
+        this.auditLog = auditLog;
     }
 
     @GetMapping("/admin/sign-in-lockout")
     ResponseEntity<?> status() {
-        LoginThrottle.CodeLockouts lockouts;
-        try {
-            lockouts = throttle.codeLockouts();
-        } catch (DataAccessException unavailable) {
-            return unavailable();
-        }
+        LoginThrottle.CodeLockouts lockouts = throttle.codeLockouts();
         Map<UUID, Object[]> names = new HashMap<>();
         List<UUID> ids = lockouts.players().stream().map(LoginThrottle.PlayerCounter::player).toList();
         if (!ids.isEmpty()) {
@@ -75,30 +73,20 @@ class SignInLockoutController {
     /** Clears every wrong-code counter: all players, unknown names and the address backstop. */
     @DeleteMapping("/admin/sign-in-lockout")
     ResponseEntity<?> clearAll(@AuthenticationPrincipal Jwt jwt) {
-        try {
-            int cleared = throttle.clearCodeLockouts();
-            log.info("Admin {} cleared every sign-in code lockout ({} counters)", jwt.getSubject(), cleared);
-            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-        } catch (DataAccessException unavailable) {
-            return unavailable();
-        }
+        int cleared = throttle.clearCodeLockouts();
+        log.info("Admin {} cleared every sign-in code lockout ({} counters)", jwt.getSubject(), cleared);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     /** Clears one player's wrong codes, so they can sign in straight away. */
     @DeleteMapping("/admin/sign-in-lockout/players/{playerId}")
     ResponseEntity<?> clearPlayer(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID playerId) {
-        try {
-            throttle.clearCodeLockout(playerId);
-            log.info("Admin {} cleared the sign-in code lockout of {}", jwt.getSubject(), playerId);
-            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-        } catch (DataAccessException unavailable) {
-            return unavailable();
+        throttle.clearCodeLockout(playerId);
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", Boolean.class,
+                playerId))) {
+            auditLog.record(jwt, AdminAuditLog.Action.CLEAR_LOCKOUT, playerId);
         }
-    }
-
-    /** Redis is down: the throttle is failing open, so there's nothing to show or clear. */
-    private static ResponseEntity<?> unavailable() {
-        return ResponseEntity.status(503).cacheControl(CacheControl.noStore())
-                .body(Map.of("code", "unavailable", "message", "The sign-in throttle (Redis) is unavailable."));
+        log.info("Admin {} cleared the sign-in code lockout of {}", jwt.getSubject(), playerId);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 }

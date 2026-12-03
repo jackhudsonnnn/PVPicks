@@ -139,6 +139,10 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNoContent());
         loginAs("mlhost");
         assertThat(role(host)).isEqualTo("HOST");
+        // Each decision is in the admin audit log; the refused second strike on a dismissed report isn't.
+        assertThat(jdbc.queryForList("SELECT action FROM admin_audit_log WHERE subject_id = ? ORDER BY created_at",
+                String.class, host)).containsExactly("dismiss_report", "strike_report", "strike_report",
+                "strike_report", "clear_strikes", "unfreeze");
     }
 
     @Test

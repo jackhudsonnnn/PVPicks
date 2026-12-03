@@ -16,12 +16,24 @@
 	tls {$PVPICKS_LAN_TLS}
 	encode zstd gzip
 
+	# Bodies up to 128 KiB (413 above), the backend's own cap (pvpicks.request-body-limit): change both together.
+	# Real requests stay under ~30 KB, so this only stops a phone from making the backend read megabytes.
+	request_body {
+		max_size 128KiB
+	}
+
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		# QR sign-in links carry the code in the fragment, which browsers never send; this keeps the path private too.
 		Referrer-Policy "no-referrer"
+		# No feature uses the camera, microphone or location (the clipboard stays allowed for copying codes and IDs).
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		# The policy to enforce once it reports clean: report-only for now, because the SSR client inlines its hydration
+		# scripts (enforcing needs a nonce per page). Violations show in the browser console. GIFs come from Tenor and
+		# GIPHY, fonts from Google Fonts; the API and WebSocket are same-origin.
+		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://media.giphy.com https://media.tenor.com; media-src 'self' https://media.giphy.com https://media.tenor.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
 

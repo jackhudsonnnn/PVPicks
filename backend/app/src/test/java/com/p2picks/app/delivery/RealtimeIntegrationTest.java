@@ -110,6 +110,15 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void anAccountHoldsAtMostTenOpenConnections() throws Exception {
+        Cookie session = loginAs("rm" + suffix);
+        for (int i = 0; i < RealtimeSessions.SOCKETS_PER_ACCOUNT; i++) connect(session);
+        assertThatThrownBy(() -> connect(session)).as("the 11th is closed before it connects")
+                .isInstanceOf(Exception.class);
+        assertThat(connect("rh" + suffix).ended).as("other accounts are unaffected").isNotDone();
+    }
+
+    @Test
     void connectionsRequireCsrfOnConnectAndTheAllowedOrigin() throws Exception {
         Cookie session = loginAs("rm" + suffix);
         Csrf csrf = csrf();

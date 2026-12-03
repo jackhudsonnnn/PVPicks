@@ -55,8 +55,9 @@ class AdminHealthIntegrationTest {
         registry.add("pvpicks.outbox-cleanup.enabled", () -> "false");
         // Never call the real sports provider from tests, even if a key is exported in the shell.
         registry.add("pvpicks.sports.balldontlie.api-key", () -> "");
-        registry.add("PVPICKS_DEV_JWT_SECRET", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
-        registry.add("PVPICKS_DEV_IDEMPOTENCY_SECRET", () -> "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=");
+        registry.add("PVPICKS_SESSION_SECRET", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        registry.add("PVPICKS_CODE_SECRET", () -> "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA=");
+        registry.add("PVPICKS_IDEMPOTENCY_SECRET", () -> "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=");
     }
 
     @Autowired private JdbcTemplate jdbc;

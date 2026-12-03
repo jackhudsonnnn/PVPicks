@@ -3,6 +3,10 @@ spring:
     name: p2picks
   flyway:
     enabled: false
+  servlet:
+    # No endpoint takes uploads; off, so nothing parses multipart bodies (and writes them to temp files) before sign-in.
+    multipart:
+      enabled: false
   modulith:
     # Each com.p2picks.app package with an @ApplicationModule package-info is a module.
     detection-strategy: explicitly-annotated
@@ -13,6 +17,11 @@ spring:
         max.block.ms: 5000
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
+
+pvpicks:
+  # The largest request body accepted (common.RequestBodyLimit; 413 above it). Real requests stay under ~30 KB. Caddy
+  # caps bodies at the same size (infra/caddy/Caddyfile): change both together.
+  request-body-limit: 128KB
 
 management:
   endpoints:

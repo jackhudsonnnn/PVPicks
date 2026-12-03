@@ -29,6 +29,14 @@ class RealtimeSessions {
     private final RealtimeAccess access;
     private final Map<String, WebSocketSession> sockets = new ConcurrentHashMap<>();
     private final Map<String, Jwt> logins = new ConcurrentHashMap<>();
+    /** Socket ID to the account that opened it (its handshake's sign-in). */
+    private final Map<String, String> accounts = new ConcurrentHashMap<>();
+
+    /**
+     * Open sockets one account may hold on this instance: a phone and a laptop with a few tabs each. Every socket holds
+     * buffers and joins the sweep's query, so a script can't open thousands.
+     */
+    static final int SOCKETS_PER_ACCOUNT = 10;
 
     RealtimeSessions(RealtimeAccess access) {
         this.access = access;
@@ -40,12 +48,17 @@ class RealtimeSessions {
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
                 sockets.put(session.getId(), session);
                 super.afterConnectionEstablished(session);
+                String account = session.getPrincipal() == null ? null : session.getPrincipal().getName();
+                if (!admit(session.getId(), account)) {
+                    session.close(CloseStatus.POLICY_VIOLATION.withReason("Too many open connections"));
+                }
             }
 
             @Override
             public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
                 sockets.remove(session.getId());
                 logins.remove(session.getId());
+                accounts.remove(session.getId());
                 super.afterConnectionClosed(session, status);
             }
         };
@@ -53,6 +66,18 @@ class RealtimeSessions {
 
     void connected(String socketId, Jwt login) {
         logins.put(socketId, login);
+    }
+
+    /**
+     * Whether the account may hold one more socket on this instance. Counted from the handshake's sign-in, so sockets
+     * that never send CONNECT count too.
+     */
+    private synchronized boolean admit(String socketId, String account) {
+        if (account == null) return true;
+        long open = accounts.values().stream().filter(account::equals).count();
+        if (open >= SOCKETS_PER_ACCOUNT) return false;
+        accounts.put(socketId, account);
+        return true;
     }
 
     /** The subset of the given sockets whose login is still valid; invalid ones are closed. */

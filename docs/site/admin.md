@@ -43,7 +43,7 @@ From here an admin can:
 Players scan the QR code or type their username and code to sign in, and may photograph it to get back in later. See
 [LAN watch party](/lan#accounts-and-sign-in-codes) for how codes are stored and throttled.
 
-The audit log is every audit any admin opened and every search they ran, newest first. Picking a player (from
+The audit log is everything any admin saw of a player's private writing or did to their account, newest first. Picking a player (from
 either row) opens their **audit** underneath. Both rows load 50 more as you scroll toward the end.
 
 The audit shows:
@@ -58,7 +58,7 @@ The audit shows:
 | Moderation | Report counts and the 10 most recent reports against them and by them, read-only. Names open that player's audit, and **Open Reports** goes to the queue. |
 | People | Friends, following, followers, blocking, blocked by. |
 | Tables | Each current table: role, joined, members, and their messages, polls, bets, picks and net points there. Also how many deleted tables they were in. |
-| Audited by | Collapsed by default; opening it loads every admin audit and search of this player, newest first, 50 at a time (the audit log filtered to them). Placed above the writing search, which can run long. |
+| Audited by | Collapsed by default; opening it loads everything any admin saw of or did to this player, newest first, 50 at a time (the audit log filtered to them). Placed above the writing search, which can run long. |
 | What they wrote | Keyword search over their chat messages and GIFs, polls (question and options) and the bets they proposed (question and choices). Filter by kind, 30 at a time, matches highlighted. |
 
 **Win rate** is won ÷ (won + lost) on settled bets with points. Washed bets and 4fun bets are shown separately
@@ -68,9 +68,12 @@ and left out of the rate.
 until they lock, the same rule players live under (see the [domain rules](/reference/domain-rules)). The bets a
 player proposed are public in their table as soon as they're proposed, so those count.
 
-**Logging.** Opening an audit, and every search inside one (the first page of a search, not "Load more"), is
-written to `admin_audit_log`. The same admin, player and search are logged at most once per 10 minutes, so
-refreshes don't flood the log.
+**Logging.** Every read of a player's private writing and every action on their account is written to
+`admin_audit_log` (`common.AdminAuditLog`), unthrottled: the admin's power to moderate comes with a complete
+trail (owner decision, 2026-12-02). That covers opening an audit, every page of their writing (a search with its
+words, otherwise the filter), creating the player, showing or rotating their sign-in code (a code is the account),
+clearing their lockout, deleting them, and each report decision, strike-clearing and unfreeze. Clearing every
+lockout at once isn't tied to one player, so it goes to the server log only.
 
 ## Reports
 

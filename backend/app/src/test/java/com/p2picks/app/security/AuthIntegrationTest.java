@@ -33,10 +33,10 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         assertThat(signIn(name, "wrong", home).getStatus()).isEqualTo(401);
         assertThat(signIn(name, "a secure test password", home).getStatus())
                 .as("a success clears the account's failures").isEqualTo(204);
-        for (int i = 0; i < 9; i++) throttle.failed(name, home);
+        for (int i = 0; i < 9; i++) throttle.attempt(name, home);
         assertThat(signIn(name, "a secure test password", home).getStatus()).isEqualTo(204);
 
-        for (int i = 0; i < 10; i++) throttle.failed(" " + name.toUpperCase() + " ", home);
+        for (int i = 0; i < 10; i++) throttle.attempt(" " + name.toUpperCase() + " ", home);
         var blocked = signIn(name, "a secure test password", elsewhere);
         assertThat(blocked.getStatus()).as("the account limit applies from any address").isEqualTo(429);
         assertThat(blocked.getHeader("Retry-After")).isEqualTo("900");
@@ -48,7 +48,7 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 1, ?, 'ADMIN', 'ACTIVE')",
                 UUID.randomUUID(), other, passwords.encode("a secure test password"));
         assertThat(signIn(other, "a secure test password", home).getStatus()).isEqualTo(204);
-        for (int i = 0; i < 50; i++) throttle.failed("spray" + i, home);
+        for (int i = 0; i < 50; i++) throttle.attempt("spray" + i, home);
         assertThat(signIn(other, "a secure test password", home).getStatus())
                 .as("the address limit applies to every account").isEqualTo(429);
         assertThat(signIn(other, "a secure test password", elsewhere).getStatus()).isEqualTo(204);
@@ -56,8 +56,38 @@ class AuthIntegrationTest extends IntegrationTestSupport {
 
     private org.springframework.mock.web.MockHttpServletResponse signIn(String username, String password, String address)
             throws Exception {
+        return signIn(username, password, address, null);
+    }
+
+    @Test
+    void anAdminsKnownDeviceIsntLockedOutByStrangersWrongPasswords() throws Exception {
+        String name = "kd" + Long.toString(java.util.concurrent.ThreadLocalRandom.current().nextLong(1L << 30), 36);
+        jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 1, ?, 'ADMIN', 'ACTIVE')",
+                UUID.randomUUID(), name, passwords.encode("a secure test password"));
+        String address = "198.51.100." + java.util.concurrent.ThreadLocalRandom.current().nextInt(1, 255);
+        var first = signIn(name, "a secure test password", address);
+        assertThat(first.getStatus()).isEqualTo(204);
+        jakarta.servlet.http.Cookie device = first.getCookie("known_device");
+        assertThat(device).isNotNull();
+
+        String stranger = "203.0.113." + java.util.concurrent.ThreadLocalRandom.current().nextInt(1, 255);
+        for (int i = 0; i < 10; i++) assertThat(signIn(name, "guess " + i, stranger).getStatus()).isEqualTo(401);
+        assertThat(signIn(name, "a secure test password", address).getStatus())
+                .as("the name is locked for anyone without the device").isEqualTo(429);
+        assertThat(signIn(name, "a secure test password", address, device).getStatus())
+                .as("the admin's own browser still gets in").isEqualTo(204);
+        jakarta.servlet.http.Cookie forged = new jakarta.servlet.http.Cookie("known_device",
+                device.getValue().substring(0, device.getValue().length() - 2) + "AA");
+        assertThat(signIn(name, "a secure test password", address, forged).getStatus())
+                .as("a tampered cookie is no device").isEqualTo(429);
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse signIn(String username, String password, String address,
+            jakarta.servlet.http.Cookie device) throws Exception {
         Csrf csrf = csrf();
-        return mvc.perform(post("/auth/login").header("Origin", "http://127.0.0.1:8080")
+        var login = post("/auth/login");
+        if (device != null) login.cookie(device);
+        return mvc.perform(login.header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", csrf.token()).cookie(csrf.cookie())
                         .with(request -> {
                             request.setRemoteAddr(address);

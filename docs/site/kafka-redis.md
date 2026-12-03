@@ -62,13 +62,18 @@ needs the answer, or the effect must commit atomically with the change.
 `security.LoginThrottle`, called from `AuthenticationController.login` (admin
 passwords) and `.code` (player sign-in codes).
 
-Only failed sign-ins count, so legitimate users are never slowed down. By
-default, 10 failures for one account name or 50 from one client address,
+Only wrong guesses stay counted, so legitimate users are never slowed down.
+By default, 10 failures for one account name or 50 from one client address,
 within 15 minutes, block further attempts for that name or address until the
 window ends. Blocked attempts get 429 `rate_limited` with `Retry-After`, even
-with the right password. A success clears the account name's count. Counters
-use one atomic Lua `INCR`+`PEXPIRE`, and keys hold a SHA-256 of the name or
-address. Configure with `PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT`,
+with the right password, and don't add to the count. Each attempt is counted
+before its password or code is checked, in one atomic Lua script that checks
+both limits, increments both counters and starts a window with its first
+count, so simultaneous guesses can't all slip past the check. A right one is
+then taken back: the account's or player's count is cleared and the
+address's refunded. So is one that wasn't a guess (a frozen account's right
+password, or an admin password change refused for a weak new password).
+Keys hold a SHA-256 of the name or address. Configure with `PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT`,
 `PVPICKS_LOGIN_THROTTLE_PER_ADDRESS` and `PVPICKS_LOGIN_THROTTLE_WINDOW`.
 Wrong sign-in codes count per player, keyed by the player's id (or a hash of
 the typed name when it matches nobody), 10 per window
@@ -78,15 +83,44 @@ player's count. Admins list the counters and clear one player or all with
 `GET`/`DELETE /admin/sign-in-lockout` and `DELETE
 /admin/sign-in-lockout/players/{playerId}`.
 
-**Why Redis.** Counters with expiry, shared by every instance, written on the
-failure path only, with no PostgreSQL write amplification.
+**Why Redis.** Counters with expiry, shared by every instance, written once
+per sign-in attempt (twice for a right one), with no PostgreSQL write
+amplification. The scripts touch two keys at once (the account or player,
+and the address), so production Redis must run with cluster mode off: a
+cluster refuses them, and every instance would fall back to its own memory
+counts. Admin password changes count against the same username key as
+sign-in.
 
-**When Redis is down.** The throttle fails open and logs a warning. Sign-in
-still works against PostgreSQL, with BCrypt as the remaining brake.
+**When Redis is down.** The throttle doesn't fail open: a sign-in code is
+checked with one fast HMAC, with no slow hash to brake a guesser. Failures
+are counted in the server's memory instead (`security.LocalCounters`), with
+the same keys, limits and windows, and a warning is logged. After a Redis
+error, sign-in skips Redis for 5 seconds, so an outage doesn't cost a
+command timeout per attempt. A key's Redis and memory counts add up, so
+failures counted during an outage still hold after it. The admin's lockout
+list and **Unlock** keep working from those counters. The memory table holds
+at most 50,000 counters; if a flood of new names fills it with live ones, a
+name without a counter is refused instead of let through uncounted. Filling
+it takes hundreds of addresses. With more than one backend instance, each
+counts its own during an outage, and the admin sees and clears only the one
+that answers.
+
+**Known devices.** A right password or code also sets a signed, HttpOnly
+`known_device` cookie (90 days) naming the account and a random device id
+(`security.KnownDevices`, OWASP's device cookies). Attempts carrying a valid
+one for the same account count on that device's own budget (the same
+limits), not the account name's and address's. So strangers' wrong guesses,
+which lock the name for everyone else, can't lock out a browser that signed
+in before. The cookie is no credential: it only picks the counter, and a
+stolen one buys a guesser only its own small budget. It fingerprints the
+account's current code rotation or password, so rotating a code or changing
+a password voids every cookie issued before (the admin's own browser gets a
+fresh one after a password change). A player's device counters are filed
+under them: the admin's lockout list shows them and **Unlock** clears them.
 
 **Known limits.**
 - The per-account limit lets someone lock a known username out for 15
-  minutes.
+  minutes on any browser that hasn't signed in to it before.
 - The address is `getRemoteAddr()`. Behind the dev Compose Vite proxy every
   browser shares one address. The `lan` profile trusts Caddy's forwarded
   headers (`server.forward-headers-strategy: native`), so there it sees each
@@ -150,8 +184,18 @@ fast, disposable home anyway.
 `common.RateLimits`, a `HandlerInterceptor` with per-route budgets per
 account (per address before sign-in), plus one backstop: every write
 (`POST`, `PUT`, `PATCH`, `DELETE`) counts toward 120 a minute per account,
-whatever its own rule. Over a limit: 429 `rate_limited` with `Retry-After`. Like the login throttle, it fails open when Redis is
-down. `pvpicks.rate-limits.enabled=false` turns it off; the shared
+whatever its own rule. Over a limit: 429 `rate_limited` with `Retry-After`.
+Rules match the route Spring routed the request to (path variables as `*`),
+not the raw URI, so spelling a path differently (`/%75sers` for `/users`)
+can't dodge a rule. `HEAD` runs the `GET` handler, so it spends the `GET`
+budget. Every read (`GET`, and `HEAD`) also counts toward 1,200 a minute per
+account (`READ_BACKSTOP`); the busiest honest use measured was about 320.
+When Redis fails, each instance counts in its own memory with the same rules
+(limits loosen by the number of instances instead of vanishing), and skips
+Redis for 5 seconds after an error so an outage doesn't add a timeout to
+every request. If that memory table ever fills, new subjects are let
+through: these limits guard load, not credentials.
+`pvpicks.rate-limits.enabled=false` turns it off; the shared
 integration-test context does, and `RateLimitsIntegrationTest` tests the
 limits directly.
 
@@ -173,6 +217,7 @@ limits directly.
 | Member search | `GET /tables/*/members` | 60 a minute |
 | WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 120 a minute, refused before the authorization queries |
 | Every write (backstop) | `POST`/`PUT`/`PATCH`/`DELETE /**` | 120 a minute |
+| Every read (backstop) | `GET`/`HEAD /**` | 1,200 a minute |
 
 Write endpoints without a rule of their own are listed in
 `RateLimits.EXEMPT`, each with the reason the backstop is enough (host- or

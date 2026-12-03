@@ -18,7 +18,21 @@ cover.
   - `security.AuthIntegrationTest`: login, CSRF/origin, session expiry,
     role-based route access and the failed sign-in throttle.
     `security.LanSecurityTest`: the lan profile's HTTPS origin and Secure
-    cookies.
+    cookies. `security.LoginThrottleIntegrationTest` runs the throttle's
+    Redis scripts with small limits: 64 simultaneous attempts get exactly
+    the limit through, and right attempts are taken back.
+    `security.LoginThrottleOutageTest` points the throttle at a Redis port
+    nothing listens on, or one that times out: attempts still count and
+    block, and the admin can still list and unlock.
+    `security.LocalCountersTest` covers those in-memory counters on a
+    hand-moved clock, simultaneous attempts included.
+    `security.KnownDevicesTest` covers known-device cookies and that only dev
+    and LAN take sign-in codes; `AuthIntegrationTest` and
+    `accounts.SignInCodeIntegrationTest` show a known device getting in while
+    strangers' wrong guesses lock the name. `common.RateLimiterOutageTest`
+    keeps request limits counting in memory while Redis times out.
+    `common.IdempotencyCleanupIntegrationTest` and
+    `security.SessionCleanupIntegrationTest` cover the daily retention jobs.
   - `admin.AdminDashboardIntegrationTest`: player audits (Active bets left
     out of counts, logging, keyword search), player search, the feedback
     inbox, server and browser timings, and the sports explorer.
@@ -31,7 +45,10 @@ cover.
     unlock), and that only admins have passwords. `loginAs` signs players in
     with their id and code, and admins with the test password.
   - `common.RateLimitsIntegrationTest`: the Redis limiter, the per-route
-    interceptor and the write backstop. `EndpointCoverageTest` checks every
+    interceptor (including encoded spellings of a route) and the write
+    backstop. `common.RequestBodyLimitIntegrationTest` sends real HTTP to
+    the test server: bodies over the cap get 413, declared or chunked, and a
+    chunked body within it still reaches the endpoint. `EndpointCoverageTest` checks every
     served endpoint against `openapi.yaml` and every write endpoint against
     the rate rules or `RateLimits.EXEMPT`. The shared context turns rate limits off
     (`pvpicks.rate-limits.enabled=false`), so feature tests aren't limited.

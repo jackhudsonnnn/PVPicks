@@ -460,6 +460,17 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         MvcResult absent = mvc.perform(socialRequest(HttpMethod.POST, "/follows/", UUID.randomUUID(),
                 otherSession, csrf, "follow")).andExpect(status().isNotFound()).andReturn();
         assertThat(denied.getResponse().getContentAsString()).isEqualTo(absent.getResponse().getContentAsString());
+        // Admins can't play, so they're no follow or block target: their id answers like an unknown one.
+        UUID admin = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, password_hash, role, status)
+                VALUES (?, 'social_admin', 4, '!unset', 'ADMIN', 'ACTIVE')
+                """, admin);
+        assertThat(mvc.perform(socialRequest(HttpMethod.POST, "/follows/", admin, otherSession, csrf, "follow-admin"))
+                .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString())
+                .isEqualTo(absent.getResponse().getContentAsString());
+        mvc.perform(socialRequest(HttpMethod.POST, "/blocks/", admin, otherSession, csrf, "block-admin"))
+                .andExpect(status().isNotFound());
         mvc.perform(socialRequest(HttpMethod.POST, "/follows/", other, session, csrf, "follow"))
                 .andExpect(status().isNotFound());
         mvc.perform(socialRequest(HttpMethod.POST, "/blocks/", user, otherSession, csrf, "reverse"))

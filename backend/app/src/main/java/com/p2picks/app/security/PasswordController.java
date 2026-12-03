@@ -23,38 +23,56 @@ import org.springframework.web.bind.annotation.RestController;
 class PasswordController {
     private final PasswordService passwords;
     private final LoginThrottle throttle;
-    PasswordController(PasswordService passwords, LoginThrottle throttle) {
+    private final KnownDevices devices;
+    PasswordController(PasswordService passwords, LoginThrottle throttle, KnownDevices devices) {
         this.passwords = passwords;
         this.throttle = throttle;
+        this.devices = devices;
     }
 
     @PostMapping("/auth/password")
     ResponseEntity<?> change(@AuthenticationPrincipal Jwt jwt, @RequestBody JsonNode input,
-            HttpServletRequest request) {
+            HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response) {
         if (!input.isObject() || input.size() != 2 || !input.path("currentPassword").isTextual()
                 || !input.path("newPassword").isTextual()) {
             return error(400, "bad_request", "The current and new passwords are required.");
         }
-        String account = jwt.getSubject();
+        // The username, as /auth/login counts it, so a stolen admin session doesn't get a second guess budget here.
+        String username = passwords.username(jwt);
+        String account = username == null ? jwt.getSubject() : username;
         String address = request.getRemoteAddr();
-        if (throttle.blocked(account, address)) return rateLimited();
+        // Counted before the current password is checked; only a wrong one stays counted.
+        // From a known device of this admin, its own budget, so strangers' wrong sign-ins can't block the change.
+        LoginThrottle.Attempt attempt = devices.device(request, java.util.UUID.fromString(jwt.getSubject()))
+                .map(throttle::attemptFromDevice).orElseGet(() -> throttle.attempt(account, address));
+        if (attempt.refused()) return rateLimited();
         Optional<String> problem = passwords.problem(jwt, input.path("newPassword").textValue());
-        if (problem.isPresent()) return error(400, "weak_password", problem.get());
+        if (problem.isPresent()) {
+            throttle.notAGuess(attempt);
+            return error(400, "weak_password", problem.get());
+        }
         try {
             return switch (passwords.change(jwt, input.path("currentPassword").textValue(),
                     input.path("newPassword").textValue())) {
                 case CHANGED -> {
-                    throttle.succeeded(account);
+                    throttle.succeeded(attempt);
+                    // The new password voids this browser's known-device cookie (it fingerprints the password): renew it.
+                    response.addHeader(HttpHeaders.SET_COOKIE,
+                            devices.issue(java.util.UUID.fromString(jwt.getSubject())));
                     yield ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
                 }
-                case WRONG_PASSWORD -> {
-                    throttle.failed(account, address);
-                    yield error(403, "wrong_password", "Your current password isn't right.");
+                case WRONG_PASSWORD -> error(403, "wrong_password", "Your current password isn't right.");
+                case NOT_ADMIN -> {
+                    throttle.notAGuess(attempt);
+                    yield error(403, "not_admin", "Players sign in with a code and have no password.");
                 }
-                case NOT_ADMIN -> error(403, "not_admin", "Players sign in with a code and have no password.");
-                case UNAUTHORIZED -> error(401, "unauthorized", "Authentication required or credentials invalid.");
+                case UNAUTHORIZED -> {
+                    throttle.notAGuess(attempt);
+                    yield error(401, "unauthorized", "Authentication required or credentials invalid.");
+                }
             };
         } catch (MutationAuthentication.ExpiredSession expired) {
+            throttle.notAGuess(attempt);
             return error(401, "unauthorized", "Authentication required or credentials invalid.");
         }
     }

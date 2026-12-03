@@ -37,8 +37,8 @@ fi
 if [[ ! -e "$secret" ]]; then
     tmp="$(mktemp "$root/infra/compose/.env.auth.XXXXXXXX")"
     trap 'rm -f "$tmp"' EXIT
-    value="$(openssl rand -base64 32)"
-    printf 'PVPICKS_DEV_JWT_SECRET=%s\n' "$value" > "$tmp"
+    printf 'PVPICKS_SESSION_SECRET=%s\nPVPICKS_CODE_SECRET=%s\n' "$(openssl rand -base64 32)" \
+        "$(openssl rand -base64 32)" > "$tmp"
     ln "$tmp" "$secret"
     rm "$tmp"
     trap - EXIT
@@ -48,7 +48,7 @@ if [[ ! -e "$retry_secret" ]]; then
     tmp="$(mktemp "$root/infra/compose/.env.idempotency.XXXXXXXX")"
     trap 'rm -f "$tmp"' EXIT
     value="$(openssl rand -base64 32)"
-    printf 'PVPICKS_DEV_IDEMPOTENCY_SECRET=%s\n' "$value" > "$tmp"
+    printf 'PVPICKS_IDEMPOTENCY_SECRET=%s\n' "$value" > "$tmp"
     ln "$tmp" "$retry_secret"
     rm "$tmp"
     trap - EXIT

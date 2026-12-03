@@ -19,6 +19,8 @@ info:
     obtained from GET /auth/csrf, and an allowed Origin. Invalid or missing
     CSRF protection returns 403 before performing the operation. The CSRF
     requirement is not yet enumerated on every draft operation below.
+    Request bodies over 128 KB are refused with 413 payload_too_large before
+    any other check.
     Admin audit views must not expose ACTIVE participation, picks or
     user-specific participation-derived counts. Admin accounts cannot access
     player APIs; login, logout and GET /me remain available. Picks are revealed
@@ -3935,8 +3937,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/Unavailable'
     delete:
       operationId: clearSignInLockouts
       summary: Clear every wrong-code counter (players, unknown names, addresses)
@@ -3950,8 +3950,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/Unavailable'
   /admin/sign-in-lockout/players/{playerId}:
     delete:
       operationId: clearPlayerSignInLockout
@@ -3972,8 +3970,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/Unavailable'
   /admin/feedback:
     get:
       operationId: listFeedback
@@ -6418,7 +6414,7 @@ components:
         adminName: {type: [string, 'null']}
         adminHue: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Avatar color; null for a deleted account.}
         subjectHue: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Avatar color; null for a deleted account.}
-        action: {type: string, enum: [view_user, search_activity]}
+        action: {type: string, enum: [view_user, search_activity, view_activity, create_player, reveal_code, rotate_code, delete_player, clear_lockout, unfreeze, clear_strikes, strike_report, dismiss_report]}
         subjectId: {type: string, format: uuid}
         subjectName: {type: [string, 'null']}
         query: {type: [string, 'null']}

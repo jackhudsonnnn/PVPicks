@@ -14,7 +14,10 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   checks. Failed sign-ins are throttled per account name and per address
   (Redis), and wrong sign-in codes per address. Chat, bets, search, follows, feedback, reports, tables and
   realtime subscriptions are rate limited, and every write counts toward a
-  120-a-minute ceiling per account.
+  120-a-minute ceiling per account, every read toward 1,200. Request bodies
+  over 128 KB are refused. Rate limits and the sign-in throttle keep working
+  from memory if Redis goes down. A browser that signed in before can't be
+  locked out by strangers' wrong guesses (known-device cookies).
 - Accounts from the admin: each player has a 4-character sign-in code shown
   as a QR code on their admin card (blurred until shown, rotatable, which
   signs them out). Players have no password; only the admin does. No

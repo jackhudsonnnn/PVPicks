@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { auditPhrase } from "./audit-log";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, Copy, Eye, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -659,7 +660,7 @@ function ViewsList({ user, playerId }: { user: User; playerId: string }) {
         <li key={view.id} className="flex flex-wrap justify-between gap-2 py-1.5">
           <span>
             <NameTag name={view.adminName} hue={view.adminHue} fallback="A deleted admin" />{" "}
-            {view.action === "view_user" ? "opened the audit" : `searched “${view.query ?? ""}”`}
+            {auditPhrase(view)}
           </span>
           <span className="text-xs text-muted-foreground">{stamp(view.at)}</span>
         </li>

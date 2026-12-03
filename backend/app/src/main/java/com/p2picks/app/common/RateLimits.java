@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.Authentication;
@@ -14,14 +15,16 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.util.UrlPathHelper;
 
 /**
  * Per-account limits on the endpoints people could spam (Kafka & Redis, item 4): chat, reactions, polls,
  * proposals, picks, search, follows, blocks, feedback, reports, creating tables, adding members and member search.
  * On top of those, every write (POST, PUT, PATCH, DELETE) counts toward one {@link #WRITES_PER_MINUTE} budget per
- * account ({@link #BACKSTOP}). Write endpoints without a rule of their own are listed in {@link #EXEMPT} with the
+ * account ({@link #BACKSTOP}), and every read toward {@link #READ_BACKSTOP}. Write endpoints without a rule of their own are listed in {@link #EXEMPT} with the
  * reason; a test fails when a new one is neither. Signed-out requests count by address. Over a limit, the request
  * gets 429 {@code rate_limited} with Retry-After. {@code pvpicks.rate-limits.enabled=false} turns them off (the
  * shared integration-test context does, and tests the limits directly). Sign-in has its own throttle.
@@ -63,6 +66,13 @@ public class RateLimits implements WebMvcConfigurer {
     static final Set<String> WRITES = Set.of("POST", "PUT", "PATCH", "DELETE");
     /** Every write, whatever its own rule: a ceiling no honest client reaches. */
     public static final Rule BACKSTOP = new Rule("writes", WRITES, "/**", WRITES_PER_MINUTE, MINUTE);
+
+    /**
+     * Every read (GET, and HEAD, which runs the GET handler), per account: a ceiling no honest client reaches. The
+     * busiest measured was about 320 a minute (one person, several tabs); a script hammering reads stops here.
+     */
+    public static final int READS_PER_MINUTE = 1200;
+    public static final Rule READ_BACKSTOP = new Rule("reads", Set.of("GET"), "/**", READS_PER_MINUTE, MINUTE);
 
     /**
      * Write endpoints ("METHOD pattern", {@code *} for a path variable) without a rule of their own, and why the
@@ -121,41 +131,65 @@ public class RateLimits implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        if (enabled) registry.addInterceptor(new Interceptor(limiter, RULES, BACKSTOP));
+        if (enabled) registry.addInterceptor(new Interceptor(limiter, RULES, List.of(BACKSTOP, READ_BACKSTOP)));
     }
 
-    /** Checks each request against the first matching rule, then against the backstop (when there is one). */
+    /** Checks each request against the first matching rule, then against every backstop that matches it. */
     public static final class Interceptor implements HandlerInterceptor {
         private static final AntPathMatcher PATHS = new AntPathMatcher();
+        private static final Pattern VARIABLE = Pattern.compile("\\{[^}]+}");
         private final RateLimiter limiter;
         private final List<Rule> rules;
-        private final Rule backstop;
+        private final List<Rule> backstops;
 
         public Interceptor(RateLimiter limiter, List<Rule> rules) {
-            this(limiter, rules, null);
+            this(limiter, rules, List.of());
         }
 
         public Interceptor(RateLimiter limiter, List<Rule> rules, Rule backstop) {
+            this(limiter, rules, List.of(backstop));
+        }
+
+        public Interceptor(RateLimiter limiter, List<Rule> rules, List<Rule> backstops) {
             this.limiter = limiter;
             this.rules = rules;
-            this.backstop = backstop;
+            this.backstops = backstops;
         }
 
         @Override
         public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
                 throws IOException {
-            String path = request.getRequestURI().substring(request.getContextPath().length());
+            String path = route(request);
             for (Rule rule : rules) {
                 if (!matches(rule, request.getMethod(), path)) continue;
                 if (!allowed(rule, request, response)) return false;
                 break;
             }
-            return backstop == null || !matches(backstop, request.getMethod(), path)
-                    || allowed(backstop, request, response);
+            for (Rule backstop : backstops) {
+                if (matches(backstop, request.getMethod(), path) && !allowed(backstop, request, response)) return false;
+            }
+            return true;
         }
 
         static boolean matches(Rule rule, String method, String path) {
-            return rule.methods().contains(method) && PATHS.match(rule.pattern(), path);
+            // MVC answers HEAD with the GET handler (the whole query runs, only the body is dropped), so it spends GET's
+            // budget.
+            String routed = "HEAD".equals(method) ? "GET" : method;
+            return rule.methods().contains(routed) && PATHS.match(rule.pattern(), path);
+        }
+
+        /**
+         * The route the request reached, path variables as {@code *} ({@code /tables/{tableId}/messages} becomes
+         * {@code /tables/*}{@code /messages}), the form rules are written in and {@code EndpointCoverageTest}
+         * checks. Rules match the route Spring chose, never the raw URI: MVC routes on the decoded path, so
+         * {@code /%75sers} reaches {@code /users} and would otherwise skip its rule. Without a matched pattern
+         * (nothing routed it), the decoded path.
+         */
+        static String route(HttpServletRequest request) {
+            if (request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE) instanceof String pattern) {
+                return VARIABLE.matcher(pattern).replaceAll("*");
+            }
+            return UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         }
 
         private boolean allowed(Rule rule, HttpServletRequest request, HttpServletResponse response)

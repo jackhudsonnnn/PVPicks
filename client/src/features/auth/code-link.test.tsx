@@ -35,6 +35,14 @@ describe("QR sign-in link", () => {
     vi.mocked(signInWithCode).mockRejectedValue(new BackendError("x", 401));
     render(<CodeLinkSignIn onDone={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("no longer works");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("clears the code from the address bar before signing in", () => {
+    vi.mocked(signInWithCode).mockReturnValue(new Promise(() => {}));
+    render(<CodeLinkSignIn onDone={vi.fn()} />);
+    expect(signInWithCode).toHaveBeenCalled();
+    expect(window.location.hash).toBe("");
   });
 
   it("refuses an old code-only link without calling the server", async () => {

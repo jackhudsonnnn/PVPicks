@@ -44,7 +44,19 @@ tracks, in parallel where they can be:
   deleting an account already end every session.
 - Picks are stored in plaintext.
 - A security review of the production profile before launch: headers,
-  cookies, origins, secrets and exposed routes, like the LAN review.
+  cookies, origins, secrets and exposed routes, like the LAN review. The
+  2026-12-02 audit (`audit.md`) fixed what it could ahead of prod; two items
+  wait for the production setup:
+  - Enforce the Content-Security-Policy. Caddy sends it report-only today,
+    because the SSR client inlines its hydration scripts; enforcing needs a
+    nonce per page.
+  - Decide which proxy is trusted for client addresses once the AWS chain is
+    chosen (load balancer → Caddy → backend, or load balancer → backend): set
+    Caddy's `trusted_proxies` to the VPC range and Tomcat's
+    `server.tomcat.remoteip.internal-proxies` to exactly the proxy in front,
+    and test that a forged `X-Forwarded-For` doesn't change the address the
+    throttles see. Production Redis must run with cluster mode off (the
+    sign-in throttle's scripts touch two keys) and must not evict rate keys.
 
 **UI cleanup** (owner's list to come).
 
@@ -53,8 +65,9 @@ tracks, in parallel where they can be:
 - Hosting in the AWS project (selected Region), with HTTPS on the project's
   domain. Players sign in with Google; LAN's sign-in codes stay for local
   events.
-- Backups, restore drills and retention for retry records, audit data,
-  archives and outbox markers.
+- Backups, restore drills and retention for audit data, archives and outbox
+  markers. Retry records (7 days) and ended sessions (30 days) are already
+  cleaned up daily.
 - Observability: metrics and logs through OpenTelemetry (not Kafka),
   consumer lag and a Kafka check in the admin Perf tab
   ([Kafka & Redis](/kafka-redis), item 5). The Perf tab's own timings

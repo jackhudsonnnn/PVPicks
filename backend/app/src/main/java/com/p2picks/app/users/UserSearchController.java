@@ -58,7 +58,8 @@ class UserSearchController {
                 LEFT JOIN LATERAL (
                     SELECT u.id, u.username::text AS username, u.hue
                     FROM users u
-                    WHERE u.id <> viewer.id AND u.status <> 'DELETED'
+                    -- Players only: admins can't play, and their username is half of the admin sign-in.
+                    WHERE u.id <> viewer.id AND u.status <> 'DELETED' AND u.role = 'PLAYER'
                       AND strpos(u.username::text, ?) > 0
                       AND u.username::text COLLATE "C" > ? COLLATE "C"
                       AND NOT EXISTS (

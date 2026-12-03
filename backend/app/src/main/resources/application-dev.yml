@@ -2,7 +2,8 @@ server:
   address: 127.0.0.1
 
 pvpicks:
-  # Failed password sign-ins per account name and per client address before 429 (Redis; fails open).
+  # Failed password sign-ins per account name and per client address before 429 (Redis; counted in memory while
+  # Redis is down).
   login-throttle:
     per-account: ${PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT:10}
     per-address: ${PVPICKS_LOGIN_THROTTLE_PER_ADDRESS:50}

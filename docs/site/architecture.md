@@ -114,7 +114,8 @@ How code is split (owner decision, 2026-11-18: reuse as much as possible):
   depend on them; they hook in through events (`accounts.PlayerCreated`) or
   small server-side APIs (`tables.TableProvisioning`, `social.Friendships`).
 - **Where shared code must differ**, it asks for the `AppMode` bean:
-  `security.SessionSecurity` (dev opens `/dev/**` and the handbook; LAN and prod keep the handbook for admins) and
+  `security.SessionSecurity` (dev opens `/dev/**` and the handbook; LAN and prod keep the handbook for admins;
+  only dev and LAN take sign-in codes, so the internet-facing production host never serves `/auth/code`) and
   `security.OriginFilter` (dev wants an HTTP loopback origin, LAN an HTTPS
   one).
 - **Settings** that only tune behavior (intervals, throttles, cookie
@@ -159,7 +160,8 @@ sequenceDiagram
 ```
 
 Selected mutations implement this pattern; it is not universal. Retry records
-are not pruned and key rotation/recovery are unresolved. Future debt-affecting
+are deleted after 7 days (`common.IdempotencyCleanup`, `pvpicks.idempotency.retention`);
+key rotation/recovery are unresolved. Future balance-affecting
 writers must acquire affected user rows in PostgreSQL UUID order before table,
 bet, ledger, or receipt locks. See the [domain rules](/reference/domain-rules)
 for operation-specific invariants.

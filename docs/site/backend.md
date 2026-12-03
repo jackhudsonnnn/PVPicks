@@ -155,8 +155,8 @@ backend (serving these docs at `/docs/`) and the client. Run
 ### Run outside Compose
 
 Run `./gradlew :app:bootRun --args='--spring.profiles.active=dev'` with
-`PVPICKS_DEV_JWT_SECRET` (from `.env.auth`), `PVPICKS_DEV_IDEMPOTENCY_SECRET`
-(from `.env.idempotency`), `PVPICKS_DATASOURCE_URL`, `PVPICKS_DB_USER`,
+`PVPICKS_SESSION_SECRET` and `PVPICKS_CODE_SECRET` (from `.env.auth`),
+`PVPICKS_IDEMPOTENCY_SECRET` (from `.env.idempotency`), `PVPICKS_DATASOURCE_URL`, `PVPICKS_DB_USER`,
 `PVPICKS_DB_PASSWORD`, `PVPICKS_REDIS_HOST` and
 `PVPICKS_KAFKA_BOOTSTRAP_SERVERS`. Compose does not publish the service ports.
 For a browser origin other than `http://127.0.0.1:8080`, set
@@ -211,7 +211,11 @@ keys. To try it on this Mac before the domain exists, set
   `PVPICKS_OUTBOX_RELAY_ENABLED=false` turns it off. Realtime delivery needs Kafka; without it the
   app still runs and clients fall back to refreshing on demand. A daily job
   also deletes published outbox rows older than `PVPICKS_OUTBOX_RETENTION`
-  (default `P7D`); `PVPICKS_OUTBOX_CLEANUP_ENABLED=false` turns it off.
+  (default `P7D`); `PVPICKS_OUTBOX_CLEANUP_ENABLED=false` turns it off. Daily
+  jobs also delete retry records older than 7 days
+  (`pvpicks.idempotency.retention`) and sign-in sessions that ended over 30
+  days ago (`pvpicks.sessions.retention`), keeping each account's newest for
+  the admin audit's "last sign-in".
 - The sports feed calls BallDontLie only when `PVPICKS_BALLDONTLIE_API_KEY` is
   set (keep it in the ignored `infra/compose/.env` or the shell, never in
   source). It polls every `PVPICKS_SPORTS_POLL_INTERVAL` (default `PT60S`, one

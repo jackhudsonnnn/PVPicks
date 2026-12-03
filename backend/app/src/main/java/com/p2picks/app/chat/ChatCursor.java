@@ -24,7 +24,7 @@ class ChatCursor {
     private final SecretKeySpec key;
     private final SecureRandom random = new SecureRandom();
 
-    ChatCursor(@Value("${PVPICKS_DEV_IDEMPOTENCY_SECRET}") String encoded) {
+    ChatCursor(@Value("${PVPICKS_IDEMPOTENCY_SECRET}") String encoded) {
         byte[] secret = Base64.getDecoder().decode(encoded);
         if (secret.length < 32) throw new IllegalArgumentException("Idempotency secret must encode at least 32 bytes");
         try {

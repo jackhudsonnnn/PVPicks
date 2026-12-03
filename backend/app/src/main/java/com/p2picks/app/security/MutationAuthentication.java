@@ -42,10 +42,10 @@ public class MutationAuthentication {
     public PairStatus lockActivePair(Jwt jwt, UUID targetId) {
         UUID userId = UUID.fromString(jwt.getSubject());
         UUID sessionId = UUID.fromString(jwt.getId());
-        List<UserStatus> users = jdbc.query("""
-                SELECT id, status FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE
-                """, (rs, row) -> new UserStatus(rs.getObject("id", UUID.class), rs.getString("status")),
-                userId, targetId);
+        List<PairUser> users = jdbc.query("""
+                SELECT id, status, role = 'PLAYER' AS player FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE
+                """, (rs, row) -> new PairUser(rs.getObject("id", UUID.class), rs.getString("status"),
+                        rs.getBoolean("player")), userId, targetId);
         boolean active = users.stream().anyMatch(user -> user.id().equals(userId) && user.status().equals("ACTIVE"));
         if (!active || jdbc.query("""
                 SELECT id FROM auth_sessions
@@ -53,8 +53,9 @@ public class MutationAuthentication {
                 """, (rs, row) -> rs.getObject("id", UUID.class), sessionId, userId).isEmpty()) {
             return PairStatus.UNAUTHORIZED;
         }
-        return users.stream().anyMatch(user -> user.id().equals(targetId) && !user.status().equals("DELETED"))
-                ? PairStatus.AVAILABLE : PairStatus.TARGET_UNAVAILABLE;
+        // Every pair action is between players (follows, blocks, invitations, table roles): an admin is no target.
+        return users.stream().anyMatch(user -> user.id().equals(targetId) && user.player()
+                && !user.status().equals("DELETED")) ? PairStatus.AVAILABLE : PairStatus.TARGET_UNAVAILABLE;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -92,4 +93,6 @@ public class MutationAuthentication {
     }
 
     private record UserStatus(UUID id, String status) {}
+
+    private record PairUser(UUID id, String status, boolean player) {}
 }
