@@ -45,7 +45,7 @@ tracks, in parallel where they can be:
 - Picks are stored in plaintext.
 - A security review of the production profile before launch: headers,
   cookies, origins, secrets and exposed routes, like the LAN review. The
-  2026-12-02 audit (`audit.md`) fixed what it could ahead of prod; two items
+  December 2026 security audits fixed what they could ahead of prod; two items
   wait for the production setup:
   - Enforce the Content-Security-Policy. Caddy sends it report-only today,
     because the SSR client inlines its hydration scripts; enforcing needs a
