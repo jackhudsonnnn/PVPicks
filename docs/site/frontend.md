@@ -379,7 +379,8 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
   - `sports`: the score strip;
   - `preferences`: including display settings;
   - `guide`: How to play and feedback;
-  - `admin`.
+  - `admin`;
+  - `devdata`: the Dev page (dev backend only): demo reset and dev sports data.
 
   Files are flat, named for what they hold (`api.ts`, `actions.ts`, `rules.ts`,
   `*-model.ts`, one file per screen or panel), with their tests beside them.
