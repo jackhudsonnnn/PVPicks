@@ -207,6 +207,11 @@ limits directly.
 | Reactions | `PUT`/`DELETE /messages/*/reaction` | 60 a minute |
 | Bet proposals | `POST /tables/*/bets` | 10 a minute |
 | Picks | `PUT`/`DELETE /bets/*/pick` | 30 a minute |
+| Jackblack and Hold'em seats | `PUT`/`DELETE /bets/*/jackblack/seat`, `/bets/*/holdem/seat` | 30 a minute each |
+| Jackblack moves | `POST /bets/*/jackblack/actions` | 60 a minute |
+| Hold'em moves | `POST /bets/*/holdem/actions` | 120 a minute |
+| Card-game rematches | `POST /bets/*/rematch` | 10 a minute |
+| GIF favorites | `PUT`/`DELETE /me/gif-favorites/*` | 60 a minute |
 | User search | `GET /users` | 30 a minute |
 | Follows, blocks | `POST`/`DELETE /follows/*`, `/blocks/*` | 30 a minute each |
 | Feedback | `POST /feedback` | 5 an hour |
