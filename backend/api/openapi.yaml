@@ -888,9 +888,10 @@ paths:
         proposes the same game again (same rules and stakes) with a 30-second
         join window, the caller in it; later calls join that one rematch.
         Like any game it washes at the deal with fewer than its minimum
-        players. 409 rematch_refused when the game isn't over or its rematch
-        has started; 409 debt_cap_exceeded when your points limit can't cover
-        it.
+        players. 404 unless you're a current member of the game's table, so
+        nobody else learns anything about the game. 409 rematch_refused when
+        the game isn't over or its rematch has started; 409 debt_cap_exceeded
+        when your points limit can't cover it.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:

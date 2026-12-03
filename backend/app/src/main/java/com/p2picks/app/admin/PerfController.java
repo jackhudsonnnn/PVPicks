@@ -11,11 +11,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -77,7 +80,7 @@ class PerfController {
      * contentful paint), the last two under the app route such as {@code /tables/$tableId}.
      */
     @PostMapping("/perf")
-    ResponseEntity<?> report(@RequestBody(required = false) Samples body) {
+    ResponseEntity<?> report(@AuthenticationPrincipal Jwt jwt, @RequestBody(required = false) Samples body) {
         if (body == null || body.samples() == null || body.samples().size() > MAX_SAMPLES) {
             return error(400, "bad_request", "Send 0–" + MAX_SAMPLES + " samples.");
         }
@@ -98,8 +101,8 @@ class PerfController {
                 }
                 case "page", "lcp" -> {
                     if (sample.path() == null || !PAGE.matcher(sample.path()).matches()) continue;
-                    recorder.record(PerfRecorder.Source.CLIENT, sample.kind().toUpperCase(), sample.path(), 200,
-                            sample.ms());
+                    recorder.recordPage(UUID.fromString(jwt.getSubject()), sample.kind().toUpperCase(),
+                            sample.path(), sample.ms());
                 }
                 default -> { }
             }

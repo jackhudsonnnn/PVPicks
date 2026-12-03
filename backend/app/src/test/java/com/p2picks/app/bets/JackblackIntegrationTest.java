@@ -330,6 +330,22 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void someoneNotAtTheTableLearnsNothingFromARematch() throws Exception {
+        Player pat = player("pat"), ann = player("ann"), outsider = player("out");
+        UUID table = table(pat, ann);
+        table(outsider, player("own"));
+        UUID bet = proposed(propose(pat, table, Map.of()));
+        // Running, finished, then already run back: always the 404 an unknown bet gets.
+        assertThat(send(post("/bets/{id}/rematch", bet), outsider, null).getStatus()).isEqualTo(404);
+        deal(bet, stacked());
+        assertThat(send(post("/bets/{id}/rematch", bet), outsider, null).getStatus()).isEqualTo(404);
+        assertThat(send(post("/bets/{id}/rematch", bet), ann, null).getStatus()).isEqualTo(201);
+        assertThat(send(post("/bets/{id}/rematch", bet), outsider, null).getStatus()).isEqualTo(404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bets WHERE rematch_of = ?", Integer.class, bet))
+                .isEqualTo(1);
+    }
+
+    @Test
     void theProposersPlayerRangeCapsJoinsAndWashesAShortGame() throws Exception {
         Player pat = player("pat"), ann = player("ann"), bob = player("bob");
         UUID table = table(pat, ann, bob);

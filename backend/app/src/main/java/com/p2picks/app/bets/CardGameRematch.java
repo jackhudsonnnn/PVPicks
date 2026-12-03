@@ -42,18 +42,21 @@ public class CardGameRematch {
 
     @Transactional
     public Result runItBack(Jwt jwt, UUID betId, String key) throws Exception {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        // Only a current member of the game's table learns anything about it: to anyone else it's a 404, like a read.
         List<Source> sources = jdbc.query("""
-                SELECT table_id, mode, status, wager_cents, is_4fun, config::text AS config FROM bets
-                WHERE id = ? AND mode IN ('jackblack', 'holdem')
+                SELECT b.table_id, b.mode, b.status, b.wager_cents, b.is_4fun, b.config::text AS config FROM bets b
+                JOIN tables t ON t.id = b.table_id AND t.archived_at IS NULL
+                JOIN table_members m ON m.table_id = b.table_id AND m.user_id = ?
+                WHERE b.id = ? AND b.mode IN ('jackblack', 'holdem')
                 """, (rs, row) -> new Source(rs.getObject("table_id", UUID.class), rs.getString("mode"),
                         rs.getString("status"), rs.getLong("wager_cents"), rs.getBoolean("is_4fun"),
-                        rs.getString("config")), betId);
+                        rs.getString("config")), userId, betId);
         if (sources.isEmpty()) return new Result(CardGames.Outcome.NOT_FOUND, null, false);
         Source source = sources.getFirst();
         if (!source.status().equals("SETTLED") && !source.status().equals("WASHED")) {
             throw new CardGames.Refused("This game isn't over yet.");
         }
-        UUID userId = UUID.fromString(jwt.getSubject());
         List<Rematch> rematches = jdbc.query("SELECT id, status FROM bets WHERE rematch_of = ?",
                 (rs, row) -> new Rematch(rs.getObject("id", UUID.class), rs.getString("status")), betId);
         if (!rematches.isEmpty()) {

@@ -9,8 +9,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,12 +23,17 @@ import org.springframework.stereotype.Component;
  * Collects request timings in memory, one accumulator per minute, source, method and route, and writes finished
  * minutes to {@code perf_minutes} (adding to a row another instance already wrote). Rows older than
  * {@link #RETENTION} are deleted. Each minute holds at most {@link #MAX_KEYS} routes per source, so a client
- * reporting junk can't grow the table without bound; extra routes in that minute are dropped.
+ * reporting junk can't grow the table without bound; extra routes in that minute are dropped. Browser page and LCP
+ * routes are free text, so they have a budget of their own ({@link #MAX_PAGE_KEYS}, far above the app's 10 routes)
+ * and each player may add at most {@link #MAX_PAGE_KEYS_PER_PLAYER} of them a minute: one player's junk can't crowd
+ * out API timings, nor fill the page budget alone.
  */
 @Component
 class PerfRecorder {
     static final Duration RETENTION = Duration.ofDays(7);
     static final int MAX_KEYS = 300;
+    static final int MAX_PAGE_KEYS = 60;
+    static final int MAX_PAGE_KEYS_PER_PLAYER = 10;
     private static final Logger log = LoggerFactory.getLogger(PerfRecorder.class);
 
     enum Source { SERVER, CLIENT }
@@ -66,14 +73,28 @@ class PerfRecorder {
     /** Records one request. {@code status} is the HTTP status (0 when the client got no response). */
     void record(Source source, String method, String route, int status, long ms) {
         Instant minute = clock.instant().truncatedTo(ChronoUnit.MINUTES);
-        Key key = new Key(minute, source, method, route);
+        add(new Key(minute, source, method, route), status, ms, () -> claim(minute + "|" + source, MAX_KEYS));
+    }
+
+    /** Records a browser page or LCP timing ({@code kind} is PAGE or LCP) under the app route the player reported. */
+    void recordPage(UUID player, String kind, String route, long ms) {
+        Instant minute = clock.instant().truncatedTo(ChronoUnit.MINUTES);
+        add(new Key(minute, Source.CLIENT, kind, route), 200, ms,
+                () -> claim(minute + "|" + player, MAX_PAGE_KEYS_PER_PLAYER) && claim(minute + "|page", MAX_PAGE_KEYS));
+    }
+
+    private void add(Key key, int status, long ms, BooleanSupplier newKeyAllowed) {
         Totals totals = open.get(key);
         if (totals == null) {
-            AtomicInteger count = keysPerMinute.computeIfAbsent(minute + "|" + source, ignored -> new AtomicInteger());
-            if (count.incrementAndGet() > MAX_KEYS) return;
+            if (!newKeyAllowed.getAsBoolean()) return;
             totals = open.computeIfAbsent(key, ignored -> new Totals());
         }
         totals.add(status, Math.max(0, ms));
+    }
+
+    /** Takes one new route from a minute's budget. */
+    private boolean claim(String budget, int max) {
+        return keysPerMinute.computeIfAbsent(budget, ignored -> new AtomicInteger()).incrementAndGet() <= max;
     }
 
     /** Writes every finished minute. */

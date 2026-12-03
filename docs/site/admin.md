@@ -132,7 +132,9 @@ How the numbers are kept:
 - **Storage.** `admin.PerfRecorder` adds samples up per minute, source, method and route. It writes finished
   minutes to `perf_minutes` (adding to a row another instance wrote) and deletes rows older than 7 days. Each row
   holds a latency histogram (bounds 5 ms to 10 s), so percentiles are estimates accurate to the bucket.
-- **Bounds.** Each minute keeps at most 300 routes per source, so junk reports can't grow the table. A demo reset
+- **Bounds.** Each minute keeps at most 300 routes per source, so junk reports can't grow the table. Browser page
+  and LCP routes are free text, so they get their own 60 a minute, and each player can add at most 10 of them a
+  minute: one player's junk can't crowd out API timings or fill the page budget alone. A demo reset
   keeps `perf_minutes`.
 
 ## Sports
