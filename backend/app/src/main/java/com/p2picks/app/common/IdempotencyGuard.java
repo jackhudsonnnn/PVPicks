@@ -15,6 +15,21 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+/**
+ * Makes a mutation safe to retry. The client sends an {@code Idempotency-Key}; inside the mutation's own transaction
+ * the service calls {@link #claim} before doing anything:
+ * <ul>
+ *   <li>{@link Claim#NEW}: first use of the key; do the work (and {@link #saveResponseReference} or
+ *       {@link #saveResponseData} if a replay must return what was created).</li>
+ *   <li>{@link Claim#REPLAY}: the same user already sent this exact request with this key; answer as before, without
+ *       doing it again ({@link #responseReference} / {@link #responseData}).</li>
+ *   <li>{@link Claim#CONFLICT}: the key was used for a different request; answer 409.</li>
+ * </ul>
+ * The claim commits or rolls back with the work, so a failed attempt leaves the key free; a service that refuses a
+ * NEW request but still commits calls {@link #discardNewClaim}. Keys and requests are stored only as HMACs under
+ * {@code PVPICKS_IDEMPOTENCY_SECRET}; a verifier row refuses every claim if that secret changes (rotation is
+ * unresolved, see Architecture). Records are deleted after 7 days ({@link IdempotencyCleanup}).
+ */
 public class IdempotencyGuard {
     public enum Claim { NEW, REPLAY, CONFLICT }
     public enum SuccessStatus {
@@ -27,6 +42,7 @@ public class IdempotencyGuard {
         }
     }
 
+    /** A key is 1–255 characters; controllers answer 400 otherwise. */
     public static boolean validKey(String key) {
         return key != null && !key.isEmpty() && key.codePointCount(0, key.length()) <= 255;
     }
@@ -48,6 +64,11 @@ public class IdempotencyGuard {
         return claim(userId, key, operation, canonicalRequest, SuccessStatus.NO_CONTENT);
     }
 
+    /**
+     * Claims {@code key} for this user. {@code operation} names the action (versioned, e.g. {@code
+     * "table.quickpicks.change.v1"}) and {@code canonicalRequest} is everything that makes two requests the same one;
+     * both must match for a REPLAY. {@code responseStatus} is the success status a replay answers with.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public Claim claim(
             UUID userId, String key, String operation, String canonicalRequest, SuccessStatus responseStatus) {
