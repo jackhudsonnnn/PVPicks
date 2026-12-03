@@ -1830,11 +1830,11 @@ paths:
       operationId: sendChatMessage
       summary: Send a text or GIF to a table
       description: >-
-        Dev requires current membership in a non-archived table and the
-        relevant text or GIF permission. Text is trimmed as in the prototype,
-        must be valid PostgreSQL text and contain 1–2000 Unicode code points
-        after trimming. GIF IDs are restricted to the current prototype
-        catalog. A matching retry rechecks authentication, membership,
+        Requires current membership in a non-archived table and the
+        relevant text or GIF permission. Text is trimmed of JavaScript
+        whitespace (as String.prototype.trim does), must be valid PostgreSQL
+        text and contain 1–2000 Unicode code points after trimming. GIF IDs
+        must be in the server's GIF catalog (GET /gifs). A matching retry rechecks authentication, membership,
         permission and unchanged message content, then returns the original
         201 representation without creating another message. It does not
         include later reactions. A removed or changed message, missing table
