@@ -42,6 +42,12 @@
 		reverse_proxy backend:8080
 	}
 
+	# Health is for the container's own check (127.0.0.1:8080 inside it). From outside it would be an unthrottled,
+	# signed-out way to make the backend query PostgreSQL and Redis.
+	handle /api/actuator* {
+		respond 404
+	}
+
 	handle_path /api/* {
 		# Caddy replaces any X-Forwarded-For a phone sends, so the backend's throttle sees real addresses.
 		reverse_proxy backend:8080
