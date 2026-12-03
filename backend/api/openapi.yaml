@@ -1330,8 +1330,8 @@ paths:
         proposals and Quick Pick fan-out, not existing bets. Actual changes
         create neutral system chat notices and internal outbox events. An
         unchanged value is a no-op. A matching retry rechecks host access and
-        returns the current table without reapplying earlier values. Proposal
-        and Quick Pick services are not implemented yet.
+        returns the current table without reapplying earlier values. Quick Pick
+        fan-out (subscriptions) is not implemented yet.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1496,7 +1496,7 @@ paths:
         Records and receipts remain, pending invitations involving the target
         are cancelled, and their chat read position is retained. Matching
         retries recheck actor access and do not remove a subsequently readded
-        member. The outbox event is internal and delivery is not implemented.
+        member. Members' live views are updated through the realtime feed.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -2427,8 +2427,9 @@ paths:
       summary: Block a user
       description: >-
         Blocking is private. It removes follows and cancels pending invitations
-        in both directions. Follow attempts are blocked; future invitation
-        services must also enforce the block. Chat filtering is not implemented.
+        in both directions. Follows, table requests and invitation responses
+        enforce the block, and the blocker no longer sees the blocked player's
+        chat messages.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
