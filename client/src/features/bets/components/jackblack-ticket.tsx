@@ -35,6 +35,7 @@ import {
   PlayerName,
   Tile,
   TimerRing,
+  Standings,
   RunItBack,
 } from "./card-ticket-shell";
 
@@ -172,23 +173,7 @@ function PeopleRow({
       </FeltRow>
     );
   }
-  if (game.phase === "done") {
-    const totals = Object.entries(game.totals ?? {}).sort(([, a], [, b]) => b - a);
-    return (
-      <FeltRow label="Standings">
-        {totals.map(([id, cents]) => (
-          <Tile
-            key={id}
-            id={id}
-            line={cents === 0 ? "Even" : signed(cents)}
-            tone={cents > 0 ? "win" : cents < 0 ? "loss" : "muted"}
-            highlight={id === user.id}
-            {...people}
-          />
-        ))}
-      </FeltRow>
-    );
-  }
+  if (game.phase === "done") return <Standings totals={game.totals} {...people} />;
   if (game.phase === "results") {
     const round = game.history?.at(-1);
     if (!round) return null;

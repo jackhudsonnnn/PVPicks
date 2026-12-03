@@ -3,7 +3,7 @@ import { motion, useReducedMotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type User, PersonAvatar, usePerson } from "@/features/people";
-import { cardFace } from "@/features/bets/cards";
+import { cardFace, signed } from "@/features/bets/cards";
 import { useNow } from "@/lib/use-now";
 import { formatClock, type ticketStatus } from "@/features/bets/ticket-model";
 import { StatusBadge } from "./status-badge";
@@ -265,6 +265,28 @@ export function Tile({
         {line}
       </span>
     </li>
+  );
+}
+
+/** The people row once a game is over: everyone's total, best first. */
+export function Standings({
+  totals,
+  ...people
+}: People & { totals: Record<string, number> | undefined }) {
+  const ranked = Object.entries(totals ?? {}).sort(([, a], [, b]) => b - a);
+  return (
+    <FeltRow label="Standings">
+      {ranked.map(([id, cents]) => (
+        <Tile
+          key={id}
+          id={id}
+          line={cents === 0 ? "Even" : signed(cents)}
+          tone={cents > 0 ? "win" : cents < 0 ? "loss" : "muted"}
+          highlight={id === people.user.id}
+          {...people}
+        />
+      ))}
+    </FeltRow>
   );
 }
 
