@@ -6,7 +6,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 
 | Category | Found | Fixed | Reported only |
 |---|---|---|---|
-| Vulnerabilities (`VULN`) | 5 | 4 | 1 |
+| Vulnerabilities (`VULN`) | 7 | 6 | 1 |
 | Duplicate code (`DEDUP`) | 2 | 2 | 0 |
 | Missing documentation (`DOC-ADD`) | 1 | 1 | 0 |
 | Unneeded documentation (`DOC-DEL`) | 2 | 2 | 0 |
@@ -41,8 +41,6 @@ The new vulnerabilities below (VULN-3 to VULN-5) were in areas the earlier audit
 - **The card-game "Players" row** (waiting phase) is nearly the same in both tickets, but each builds its player list with a different function (`holdemPlayers` and `playersOf`). Sharing it would couple the two games' models for 9 lines.
 - **`AuditAction` and `ButtonProps`** are exported but used only inside their own files. `ButtonProps` follows the shadcn/ui convention. Both are harmless.
 - **The 4 existing ESLint `react-refresh` warnings** are out of scope.
-- **Rematch reads a bet before checking membership** (Info). `CardGameRematch.runItBack` loads the source bet by id alone. Someone who isn't at the table gets "This game isn't over yet." or "The rematch has already started." (409) instead of the 404 every other read gives. So anyone holding a bet id learns whether that game is over. Nothing is written: `propose` and `join` both check membership. Bet ids are random UUIDs that only reach a table's members, so I left it.
-- **The perf key budget** (Low). `PerfRecorder` keeps at most 300 routes per minute per instance across *all* clients. One player sending 100 made-up page routes per call can fill the minute and crowd out real page and LCP timings, and can report fake `api` timings and statuses. This only affects how trustworthy the admin's Perf tab is, so I reported it rather than redesigning the telemetry.
 - **CR4** (which proxy the client address is trusted from) was deferred by the owner to the production setup, as `audit.md` records.
 
 **Known limitations:**
@@ -172,6 +170,39 @@ The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unch
   - `/api/actuator/health`, `/api/actuator`, `/api/%61ctuator/health` and `/api//actuator/health` all return 404;
   - `/api/users` and `/docs/` are still proxied (502 there, since no backend was running).
 - **Commit:** `377e0a6`
+
+### VULN-6: A rematch told anyone with a bet id whether the game was over
+
+- **Category:** Vulnerability (information exposure across tables)
+- **Location:** `backend/app/src/main/java/com/p2picks/app/bets/CardGameRematch.java` (`runItBack`)
+- **Description:** The rematch loaded the source bet by id alone and checked its status before any membership check. Someone who isn't at the table got different answers: 409 "This game isn't over yet." or "The rematch has already started.", or 404 only for an unknown bet. So anyone holding a bet id could watch another table's game progress. Every other read answers 404 here.
+- **Evidence:** In the new test, an outsider's call returned 409 where 404 was expected before the fix (`expected: 404 but was: 409`). Nothing was written either way: `propose` and `join` both check membership.
+- **Severity:** Info/Low. Bet ids are random UUIDs that only reach a table's members, so an attacker needs a leaked id. CWE-203 (observable response discrepancy).
+- **Confidence:** High
+- **Action taken:** Fixed. The bet lookup now joins the caller's membership of the bet's non-archived table, so a non-member gets the same 404 as an unknown bet before any status is checked. The spec's description says so.
+- **Verification:** `JackblackIntegrationTest.someoneNotAtTheTableLearnsNothingFromARematch` checks for 404 while the game runs, after it ends, and after it has been run back. The existing rematch tests still pass.
+- **Commit:** `7356efc`
+
+### VULN-7: One player could crowd every other timing out of the admin's Perf tab
+
+- **Category:** Vulnerability (shared-budget exhaustion)
+- **Location:** `backend/app/src/main/java/com/p2picks/app/admin/PerfRecorder.java`, `PerfController.report`
+- **Description:** `PerfRecorder` kept at most 300 routes per minute per source, shared by every client. Browser `page` and `lcp` routes are free text (any path matching the pattern), so one signed-in player sending 100 made-up page routes per call could take the whole minute's budget. Real page, LCP and API timings from everyone else were then dropped, which blinds the admin during an incident.
+- **Evidence:** In the old code, the budget key was `minute|CLIENT` for every client sample and the cap was 300. `POST /perf` allows 10 calls of 100 samples a minute, which is 1,000 routes.
+- **Severity:** Low. It hides monitoring data, and nothing else is affected. CWE-770.
+- **Confidence:** High
+- **Action taken:** Fixed.
+  - Page and LCP routes have their own budget of 60 a minute. The app has 10 routes, so honest reports use about 20 keys.
+  - Each player can add at most 10 new page routes a minute. Routes already kept still count new timings.
+  - API samples keep the 300 budget. They can only be the server's real routes, so junk can't reach them.
+  - Clients can still report made-up timings for real routes. That's inherent to browser telemetry, and the admin docs say samples come from browsers.
+- **Verification:** New `PerfRecorderTest`:
+  - one player's 1,000 junk routes keep only 10;
+  - a second player's routes and all 300 API routes are still kept;
+  - 20 players together stop at 60.
+
+  `AdminDashboardIntegrationTest` (the perf tests included) and `EndpointCoverageTest` pass.
+- **Commit:** `7356efc`
 
 ### DEDUP-1: The same 401 response is written out about 80 times across 42 controllers
 
