@@ -88,8 +88,9 @@ cover.
   test lets the bots act on the shared database at a clock-dependent moment.
 - `bets.BetLockWorkerTest` and `bets.BetLockSchedulingTest` cover the lock
   worker and its recovery; integration tests turn the worker off and lock
-  bets explicitly. `settlement.SettlementGroupControllerTest` checks the
-  pending-review list's identity rules and contract.
+  bets explicitly. `settlement.SettleIntegrationTest` covers sends and
+  rejections, Mark as settled, the daily send cap, balance reviews (private to
+  the pair) and the settle-groups list.
 - Plain unit tests cover the pure pot split and U2Pick settler (`bets`) and points-down
   and table-settlement (`settlement`) calculators; `shared/kernel` tests cover
   `Money`.
