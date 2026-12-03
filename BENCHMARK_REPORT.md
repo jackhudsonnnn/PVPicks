@@ -8,9 +8,9 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 |---|---|---|---|
 | Vulnerabilities (`VULN`) | 5 | 4 | 1 |
 | Duplicate code (`DEDUP`) | 2 | 2 | 0 |
-| Missing documentation (`DOC-ADD`) | 0 | 0 | 0 |
-| Unneeded documentation (`DOC-DEL`) | 0 | 0 | 0 |
-| Doc/code mismatches (`MISMATCH`) | 4 | 4 (doc side) | 0 |
+| Missing documentation (`DOC-ADD`) | 1 | 1 | 0 |
+| Unneeded documentation (`DOC-DEL`) | 2 | 2 | 0 |
+| Doc/code mismatches (`MISMATCH`) | 7 | 7 (doc side) | 0 |
 | Unused code (`DEAD`) | 2 | 2 | 0 |
 
 **Baseline, before any change (`462986c`):**
@@ -206,6 +206,90 @@ The new vulnerabilities below (VULN-3 to VULN-5) were in areas the earlier audit
 - **Action taken:** Fixed on the docs side: "who's in is public from the start … never anyone else's pick", and "(planned)" is removed.
 - **Verification:** Docs only.
 - **Commit:** `20aa95a`
+
+### MISMATCH-5: The API spec's header said most operations were unimplemented
+
+- **Category:** Doc/code mismatch (the docs were wrong)
+- **Location:** `backend/api/openapi.yaml:5-17` (`info.description`)
+- **Description:** The header listed a subset of features ("Dev implements authentication, … receipt, group and balance-change-review reads and actions") and said "Other operations remain unimplemented". It also said "In dev, browser requests are same-origin", as if that applied to dev alone. Card games, sports, admin, moderation, social writes and more are all served, on LAN too. Anyone reading the contract would think most of it was aspirational.
+- **Evidence:** `EndpointCoverageTest.everyEndpointIsInTheContractAndEveryOperationIsServed` checks both directions. Every served endpoint is in the spec, and exactly three spec operations aren't served (`PLANNED`): Quick Pick subscribe and unsubscribe, and `POST /bets/{betId}/wash`.
+- **Severity:** Low
+- **Confidence:** High
+- **Action taken:** Fixed on the docs side. The header says every served endpoint is described here, names the three planned operations, and says requests are same-origin in dev and on LAN.
+- **Verification:** The YAML parses. The backend suite (which loads the spec) passes.
+- **Commit:** `e77c158`
+
+### MISMATCH-6: The API spec still said built features were "not implemented"
+
+- **Category:** Doc/code mismatch (the docs were wrong)
+- **Location:** `backend/api/openapi.yaml` (the table settings update, member removal and block descriptions)
+- **Description:** Three descriptions claimed things were missing that exist:
+  - "Proposal and Quick Pick services are not implemented yet": proposals are built (`BetProposalWriter`); only Quick Pick fan-out isn't.
+  - Member removal: "delivery is not implemented". `RealtimeConsumer` delivers `TABLE_MEMBER_REMOVED`.
+  - Blocks: "future invitation services must also enforce the block. Chat filtering is not implemented." `InvitationResponseService` and `TableCreationService` enforce blocks, and `ChatVisibility.VISIBLE` hides a blocked player's messages from the blocker.
+- **Evidence:** Each class was read at the line that does it. A fourth claim ("personal settlement-history actions are not implemented") was left alone, because it's too vague to check.
+- **Severity:** Low
+- **Confidence:** High
+- **Action taken:** Fixed on the docs side.
+- **Verification:** The YAML parses. `EndpointCoverageTest` passes.
+- **Commit:** `c026956`
+
+### MISMATCH-7: The frontend guide's list of feature folders left one out
+
+- **Category:** Doc/code mismatch (the docs were wrong)
+- **Location:** `docs/site/frontend.md:371-382`
+- **Description:** The guide says "one folder per product area" and lists them. `client/src/features/devdata` (the Dev page) was missing.
+- **Evidence:** I compared `ls client/src/features` with the list. Every other folder is listed, and every listed folder exists.
+- **Severity:** Info
+- **Confidence:** High
+- **Action taken:** Fixed on the docs side by adding the folder to the list.
+- **Verification:** Docs only.
+- **Commit:** `d81a618`
+
+### DOC-ADD-1: `IdempotencyGuard` had no documentation
+
+- **Category:** Missing documentation
+- **Location:** `backend/app/src/main/java/com/p2picks/app/common/IdempotencyGuard.java`
+- **Description:** This is the public API every mutation service calls inside its transaction (about 40 callers), and it had no comments at all. The contract isn't obvious from the code:
+  - what NEW, REPLAY and CONFLICT ask of the caller;
+  - when to call `discardNewClaim` (a refusal that still commits other changes);
+  - what `operation` and `canonicalRequest` must contain for a retry to count as the same request;
+  - that a verifier row refuses *every* write if `PVPICKS_IDEMPOTENCY_SECRET` changes.
+- **Evidence:** The class, `validKey` and `claim` had no Javadoc. I read the `discardNewClaim` callers (`TableCreationService`, `BetProposalWriter`, `InvitationResponseService`) to describe its use accurately.
+- **Severity:** Low
+- **Confidence:** High
+- **Action taken:** Added Javadoc to the class, `validKey` and `claim`. No code changed.
+- **Verification:** `:app:compileJava` passes.
+- **Commit:** `4ba90ac`
+
+### DOC-DEL-1: Twenty "Dev implementation" markers in the API spec
+
+- **Category:** Unneeded documentation (obsolete and misleading)
+- **Location:** `backend/api/openapi.yaml`, 20 operation descriptions (for example `updateProfile`, `proposeBet`, `putMyPick`, `clearMyPick`, `overrideSportsBet`, the Quick Pick and receipt operations, `GET /ticker`)
+- **Description:** The marker dates from when the spec separated built operations from planned ones. Every one of these operations is now served in dev and on LAN, so the marker only suggested they were dev-only. Two bare `description: Dev implementation.` lines said nothing else. Three markers also carried a scope that had gone stale:
+  - `proposeBet` "for U2Pick and every sports mode except choose_their_fate" left out Jackblack and Hold'em, which go through the same endpoint (`BetMutationController:61-75`);
+  - `overrideSportsBet` "for the score modes" is wrong, because `HostOverrideService:68` accepts every sports mode.
+- **Evidence:** `EndpointCoverageTest` (as in MISMATCH-5). The scopes were checked against `BetMutationController`, `ModeController`, `SportsProposalService.MODES` and `HostOverrideService`.
+- **Severity:** Info
+- **Confidence:** High
+- **Action taken:** Removed the markers. The three scoped ones now state the true scope.
+- **Verification:** The YAML parses, and the backend suite passes.
+- **Commit:** `5a2277e`
+
+### DOC-DEL-2: References to the removed prototype client
+
+- **Category:** Unneeded documentation (obsolete)
+- **Location:** `backend/api/openapi.yaml` (`sendChatMessage`), `backend/app/src/main/java/com/p2picks/app/bets/PayoutCalculator.java:114`
+- **Description:** The prototype client was removed; `docs/site/frontend.md` points to the `prototype-ui` tag. Three places still relied on it:
+  - the chat spec said text is trimmed "as in the prototype" and GIF ids are restricted to "the current prototype catalog";
+  - it also opened with "Dev requires", although the rule holds in every mode;
+  - the payout shuffle's comment said it "matches the prototype". That no longer explains why it must not change.
+- **Evidence:** `PostgresText.trim` uses JavaScript whitespace rules. `ChatSendController` checks GIF ids against `GifCatalog`, which `GET /gifs` serves. `BetResolutionWriter.apply` re-runs `PayoutCalculator.settle` on a correction, so the seeded order has to stay the same.
+- **Severity:** Info
+- **Confidence:** High
+- **Action taken:** Fixed. The spec states the actual trimming and catalog rules. The comment now gives the real reason: a corrected result recomputes the payout, and the leftover cents must go to the same winners.
+- **Verification:** The YAML parses, and the backend suite passes.
+- **Commit:** `e409d48`
 
 ### DEAD-1: `DebtCalculator.requireNonnegative` is never called
 
