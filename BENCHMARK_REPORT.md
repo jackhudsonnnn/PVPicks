@@ -6,7 +6,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 
 | Category | Found | Fixed | Reported only |
 |---|---|---|---|
-| Vulnerabilities (`VULN`) | 2 | 1 | 1 |
+| Vulnerabilities (`VULN`) | 5 | 4 | 1 |
 | Duplicate code (`DEDUP`) | 2 | 2 | 0 |
 | Missing documentation (`DOC-ADD`) | 0 | 0 | 0 |
 | Unneeded documentation (`DOC-DEL`) | 0 | 0 | 0 |
@@ -23,6 +23,15 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 
 **The codebase was already in good shape.** It had been through two security audit passes (`audit.md`, 2026-12-02 and 2026-12-03) with every finding fixed or deliberately deferred. Comments avoid repeating numbers that could drift, and it has no TODOs, no commented-out code and no restating comments. The finding counts are low because few real issues remained, not because areas were skipped. I've reported nothing speculative to fill the table.
 
+**Earlier audits.** `audit.md` (passes 1 and 2) was used as a work list. Every fixed item was re-checked against the code and its cited test:
+
+- **Pass 1:** QW1 (route-pattern matching), QW2 (body filter; no `GET` handler reads a body), QW3/QW11 (`LoginThrottle*Test`), QW4 (`role = 'PLAYER'` in both lookups), QW5 (`admin_audit_log_action_check`), QW6 (Caddy headers), QW7, QW8 (`READ_BACKSTOP`), QW9 (`replaceState` before the request), QW10 (split secrets in the provisioning scripts), CR1 (`codeSignIn`), CR2 (`KnownDevicesTest`), CR3 (memory fallback) and CR5 (cleanup jobs).
+- **Pass 2:** P2-QW1–4 and P2-CR1.
+- **Open items:** CR4 and the CSP enforcement wait for production and are in `docs/site/roadmap.md`. The owner's decisions D1–D3 stand.
+- **The file:** it was then deleted, as the owner asked, and the roadmap now refers to "the December 2026 security audits" instead (`dcb656c`).
+
+The new vulnerabilities below (VULN-3 to VULN-5) were in areas the earlier audits didn't cover.
+
 **Found but deliberately not changed:**
 
 - **`VULN-2`:** the provisioning scripts pass the generated database password to `sed` as an argument. See its entry for why I left it.
@@ -32,11 +41,13 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 - **The card-game "Players" row** (waiting phase) is nearly the same in both tickets, but each builds its player list with a different function (`holdemPlayers` and `playersOf`). Sharing it would couple the two games' models for 9 lines.
 - **`AuditAction` and `ButtonProps`** are exported but used only inside their own files. `ButtonProps` follows the shadcn/ui convention. Both are harmless.
 - **The 4 existing ESLint `react-refresh` warnings** are out of scope.
+- **The perf key budget** (Low). `PerfRecorder` keeps at most 300 routes per minute per instance across *all* clients. One player sending 100 made-up page routes per call can fill the minute and crowd out real page and LCP timings, and can report fake `api` timings and statuses. This only affects how trustworthy the admin's Perf tab is, so I reported it rather than redesigning the telemetry.
 - **CR4** (which proxy the client address is trusted from) was deferred by the owner to the production setup, as `audit.md` records.
 
 **Known limitations:**
 
-- I didn't re-audit the 20 files the earlier audit reviewed in depth. I only spot-checked its conclusions: the route map, the rate-limit rules and the SQL built from fragments.
+- For the 40 files the earlier audits reviewed in depth, I verified each fix and its test rather than re-reading every line. My own attacker review covered the rest of the surface: everything a signed-out client can reach, read endpoints that take another person's id, the table write services, the WebSocket inbound path, `POST /perf`, the Caddy edge, the GitHub workflows and the scripts.
+- I didn't run a load test. VULN-3 was confirmed with an integration test, and VULN-4 and VULN-5 from the code plus tests (VULN-5 also with a throwaway Caddy), not by flooding a live stack.
 - I didn't trace business logic for race conditions service by service. The audit had already covered the row-locked paths (settle, picks, card games).
 - No dynamic testing against a running stack. The dev database MCP server failed to connect during this session.
 - I didn't check the `Standings` change (`DEDUP-2`) in a browser. The rendered markup is the same before and after, and the new unit test pins it.
@@ -67,6 +78,58 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 - **Action taken:** Reported only. It runs once per machine, the database listens on loopback, and the password is visible through Docker by design anyway. A fix would add no real protection.
 - **Verification:** None needed.
 - **Commit:** None
+
+### VULN-3: Any player could fill the database and the log with page routes of unbounded length (`POST /perf`)
+
+- **Category:** Vulnerability (uncontrolled resource consumption)
+- **Location:** `backend/app/src/main/java/com/p2picks/app/admin/PerfController.java:34` (the `PAGE` pattern, before the fix); `PerfRecorder.java` (`write`, and the warning in `flushBefore`); `V1__baseline.sql` (`perf_minutes.route text`, no length check)
+- **Description:** `page` and `lcp` samples are filed under a route the client sends. `PerfRoutes` keeps `api` samples to real routes, and its Javadoc says this "keeps client reports from inventing routes". But page routes were only checked against `^/([a-z0-9-]+|\$[a-zA-Z]+)?(/…){0,4}$`, which puts no limit on a segment's length.
+  - **Stored:** any route up to PostgreSQL's index-row limit (about 2.7 KB) goes into `perf_minutes` and is kept for 7 days. With the 300-routes-per-minute cap, that's roughly 1 GB a day.
+  - **Logged:** a longer route fails the unique index on insert, and the warning `Dropped perf bucket {}` writes the whole key, route included, to the log. One request body (128 KB) is enough.
+- **Evidence:** a signed-in player sends `POST /perf` with `{"samples":[{"kind":"lcp","path":"/a/zzzz…(41+ chars)","ms":1}, …]}` 10 times a minute (the endpoint's limit), using a new route in each sample. The new test `perfDropsPageRoutesWithOversizedSegments` failed before the fix: `"LCP /a/zzzz…"` was stored and listed in the admin report.
+- **Severity:** Medium. Any signed-in player can do it, and it grows disk and log usage steadily. CWE-400 / CWE-770.
+- **Confidence:** High
+- **Action taken:** Fixed. Each segment is now limited to 40 characters. The longest real segment is 11 (`preferences`), and ids arrive as `$id`. The API spec already says invalid samples are skipped.
+- **Verification:** The new test passes, and so do all 6 tests in `AdminDashboardIntegrationTest`, including the existing `perfRecordsServerAndBrowserTimingsByRoute`. The full backend suite passes.
+- **Commit:** `08887d5`
+
+### VULN-4: One LAN guest could stop everyone else at the party signing in
+
+- **Category:** Vulnerability (denial of service through a shared limit)
+- **Location:** `backend/app/src/main/java/com/p2picks/app/security/AuthenticationController.java:120-122`, `LoginThrottle.java` (`attemptCode`), `common/RateLimits.java` (`BACKSTOP`, `READ_BACKSTOP`, and `subject()` for signed-out requests)
+- **Description:** Behind Docker Desktop on the host Mac, every phone reaches the backend as `192.168.65.1`. That's documented in `application-lan.yml` and `kafka-redis.md`, and LAN parties run on that Mac. Every limit keyed by address was therefore shared by the whole party. Known devices are exempt (CR2), but a phone signing in for the first time could be blocked in two ways:
+  1. **The shared wrong-code budget:** 100 wrong codes per 15 minutes per address. A guest sends 100 wrong codes, to any made-up names, and from then on every new sign-in at the party gets 429 "Too many wrong codes" for 15 minutes. Keeping it up costs one request every 9 seconds.
+  2. **The signed-out request backstops:** 120 writes and 1,200 reads a minute per address. About 20 `GET /config` a second use up the read budget, after which `GET /auth/csrf`, which every sign-in needs first, returns 429 for everyone.
+- **Evidence:** I traced it in the code: `AuthenticationController.code`, then `LoginThrottle.attemptCode(subject, address)`, which refuses when either counter is full. `RateLimits.Interceptor.subject()` uses `address:<remoteAddr>` for anyone signed out. The two new tests failed before the change, or wouldn't compile without it.
+- **Severity:** Medium. A guest at the party could do it, and it affects everyone joining. CWE-400 / CWE-770.
+- **Confidence:** High
+- **Action taken:** Fixed, using the owner's chosen option ("exempt sign-in").
+  - **Real players:** a code attempt for a real player counts only against that player's own budget (`LoginThrottle.attemptPlayerCode`). It still counts toward the address, but the address limit never refuses it. The address backstop keeps refusing made-up names, which keeps random-name floods from creating Redis keys.
+  - **Sign-in calls:** signed-out `GET /auth/csrf`, `GET /config`, `POST /auth/login` and `POST /auth/code` skip the request backstops (`RateLimits.SIGN_IN`). The sign-in throttle limits them instead.
+  - **Docs:** `lan.md`, `kafka-redis.md`, `api-notes.md` and the `application-lan.yml` comment are updated.
+- **Trade-offs, stated for the owner:**
+  - **Spraying gets cheaper:** someone guessing across real players now gets 10 tries per player per window instead of 100 in total. For a single player the odds are unchanged (about 0.03% a night). Spraying 20 players all night raises the chance of getting *someone's* code to about 0.7%, up from about 0.35%. It's also noisy: every player sprayed shows up in the admin's lockout list.
+  - **A username oracle:** once the address backstop is spent, a made-up name gets 429 where a real name gets "doesn't match". At a party, everyone already sees the names.
+  - **The lasting fix** is giving the backend each phone's real address, through Caddy on host networking or running Caddy natively. That belongs with CR4.
+- **Verification:**
+  - New `RateLimitsIntegrationTest.signingInNeverSpendsTheSharedAddressBackstops`: with backstop limits of 1, three rounds of every sign-in call pass while signed out, and a second signed-out `POST /auth/logout` is still refused.
+  - New `LoginThrottleIntegrationTest.aSpentAddressNeverStopsARealPlayerSigningIn`.
+  - All 45 rate-limit and security tests pass, including the existing ones, unchanged. The full backend suite passes.
+- **Commit:** `a03f16a`
+
+### VULN-5: The actuator was reachable from the party Wi-Fi, signed out and outside every rate limit
+
+- **Category:** Vulnerability (unnecessary exposure; defence in depth)
+- **Location:** `infra/caddy/Caddyfile:45` (`handle_path /api/*` proxied everything, `/api/actuator/health` included)
+- **Description:** `GET /api/actuator/health` was open to anyone. Actuator endpoints sit outside the MVC rate-limit interceptor, and each call checks PostgreSQL and Redis, so it was a signed-out way to make the backend do database work at whatever rate a client could send. Only the containers' own health checks use it, and they call `127.0.0.1:8080` from inside.
+- **Evidence:** I found every user of the endpoint (the Compose health checks only). `management.endpoints.web.exposure.include: health` shows it's exposed, and Caddy routed `/api/*` to the backend.
+- **Severity:** Low. It shows no details (`show-details: never`), so this is only extra load. CWE-770.
+- **Confidence:** High
+- **Action taken:** Fixed. Caddy answers 404 for `/api/actuator*`.
+- **Verification:** I ran the real Caddyfile in a throwaway `caddy:2.10.2-alpine` with `tls internal`:
+  - `/api/actuator/health`, `/api/actuator`, `/api/%61ctuator/health` and `/api//actuator/health` all return 404;
+  - `/api/users` and `/docs/` are still proxied (502 there, since no backend was running).
+- **Commit:** `377e0a6`
 
 ### DEDUP-1: The same 401 response is written out about 80 times across 42 controllers
 
@@ -169,3 +232,13 @@ These are listed so reviewers can see what was covered:
   - Every export is used, some only by tests, which is legitimate.
   - Every dependency is imported or is a peer dependency of `@lovable.dev/vite-tanstack-config`.
 - **Backend dead code:** every class is referenced or registered by Spring (controllers, `@Component`, filters, beans, implementations of a list-injected interface such as `ScoreLockRules`).
+- **Attacker review (round 2):**
+  - **Read endpoints that take another person's id** (`/users/{id}`, `/users/{id}/settlements`, `/people/{id}/settles`, `/tables/{t}/members/{u}/bets`) are scoped to the viewer or their shared tables, and their page sizes are bounded.
+  - **Table write services** (quick picks, settings, profile, archive) lock the member row and check `HOST`.
+  - **WebSocket:** a repeated CONNECT on an open socket costs no query, SEND is refused, frames are capped at 16 KB, and there are 10 sockets per account.
+  - **Chat input:** reactions accept one RGI emoji, and polls are bounded.
+  - **Usernames** are `[a-z0-9_]{3,15}`.
+  - **The slur filter's regexes** have no nested quantifiers, so there's no catastrophic backtracking.
+  - **Jackson** has no default typing.
+  - **No secrets in logs.**
+  - **LAN compose** publishes only 443.
