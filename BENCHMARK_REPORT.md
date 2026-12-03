@@ -6,20 +6,20 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 
 | Category | Found | Fixed | Reported only |
 |---|---|---|---|
-| Vulnerabilities (`VULN`) | 7 | 6 | 1 |
+| Vulnerabilities (`VULN`) | 9 | 8 | 1 |
 | Duplicate code (`DEDUP`) | 2 | 2 | 0 |
 | Missing documentation (`DOC-ADD`) | 1 | 1 | 0 |
 | Unneeded documentation (`DOC-DEL`) | 2 | 2 | 0 |
-| Doc/code mismatches (`MISMATCH`) | 7 | 7 (doc side) | 0 |
+| Doc/code mismatches (`MISMATCH`) | 8 | 8 (7 doc side, 1 code side) | 0 |
 | Unused code (`DEAD`) | 2 | 2 | 0 |
 
 **Baseline, before any change (`462986c`):**
 
 - Backend `./gradlew test -PdocsPrebuilt=true`: 443 tests, 2 skipped, 0 failed.
 - Client `npm test`: 301 passed, 3 skipped. Lint: 0 errors, 4 `react-refresh` warnings. `tsc --noEmit` is clean.
-- No test was failing before I started.
+- No test failed in my baseline runs. Later, `RealtimeConsumerTest.privateSettlementChangesReachOnlyTheTwoPartiesWithoutAmounts` failed once at random. It was already flaky before my changes; see "Existing test changed" below.
 
-**After all changes:** the backend gives 444 tests (443, plus 3 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 295 passed (301, plus 1 new, minus the 7 tomato tests) and 3 skipped. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
+**After all changes:** the backend gives 451 tests (443, plus 10 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 295 passed (301, plus 1 new, minus the 7 tomato tests) and 3 skipped. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
 
 **The codebase was already in good shape.** It had been through two security audit passes (`audit.md`, 2026-12-02 and 2026-12-03) with every finding fixed or deliberately deferred. Comments avoid repeating numbers that could drift, and it has no TODOs, no commented-out code and no restating comments. The finding counts are low because few real issues remained, not because areas were skipped. I've reported nothing speculative to fill the table.
 
@@ -43,12 +43,16 @@ The new vulnerabilities below (VULN-3 to VULN-5) were in areas the earlier audit
 - **The 4 existing ESLint `react-refresh` warnings** are out of scope.
 - **CR4** (which proxy the client address is trusted from) was deferred by the owner to the production setup, as `audit.md` records.
 
+**Existing test changed (justified):**
+
+- **`RealtimeConsumerTest`** checked that the amount `100` appears nowhere in the serialized invalidation, but that JSON includes an `eventId` derived from `UUID.randomUUID()`. A random UUID contains "100" in about 1 run in 140, and one run failed on `b102e86e-9100-…`. The test was wrong, not the code. The check now removes `eventId` before the substring test, and the amount still can't appear in any other field. I reran it three times, all green. Commit `a07a784`.
+
 **Known limitations:**
 
 - For the 40 files the earlier audits reviewed in depth, I verified each fix and its test rather than re-reading every line. My own attacker review covered the rest of the surface: everything a signed-out client can reach, read endpoints that take another person's id, the table write services, the WebSocket inbound path, `POST /perf`, the Caddy edge, the GitHub workflows and the scripts.
 - I didn't run a load test. VULN-3 was confirmed with an integration test, and VULN-4 and VULN-5 from the code plus tests (VULN-5 also with a throwaway Caddy), not by flooding a live stack.
-- I didn't trace business logic for race conditions service by service. The audit had already covered the row-locked paths (settle, picks, card games).
-- No dynamic testing against a running stack. The dev database MCP server failed to connect during this session.
+- **Race conditions.** I checked every limit enforced by counting rows, plus the points limit, for the lock it runs under (round 5). I didn't stress them with concurrent load against the live stack.
+- **Dynamic testing.** I ran it against the dev stack (round 5), through the Vite proxy as the browser does, signed in as a demo player. It didn't cover the LAN stack behind Caddy; Caddy was tested separately for VULN-5. The dev database MCP server never connected, so I read the database with `psql` in the container.
 - I didn't check the `Standings` change (`DEDUP-2`) in a browser. The rendered markup is the same before and after, and the new unit test pins it.
 - I checked the documentation by machine for file, class and `Class.method` references, configuration keys and numeric limits. I did not read all 45 doc pages line by line.
 
@@ -85,12 +89,12 @@ The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unch
 
 **Checked afterwards:**
 
+- **LAN database.** It was already empty (no tables; this morning's dump in `recordings/lan/` holds the last party), and I wiped it with `down -v`. I also deleted two orphan volumes, `compose_pgdata` and `compose_kafkadata`, after starting Postgres on a copy to read them: they held only old demo data (203 demo players, last active November 20) under a project name no longer used.
 - **Dev database.** Wiped (`docker compose down -v`) and rebuilt. `V1` migrated cleanly, `tomato_throws` doesn't exist, and the demo world seeded.
 - **Browser.** Headless Chrome at 1440×900 and 390×844, signed in as the demo `pro`. Another member's profile (opened from Peers) shows only Report, Block and Close. No Throw button, no 🍅 and no "tomato" text appears, and the console has no errors besides the expected signed-out `GET /api/me` 401.
 
 **Not done:**
 
-- **LAN database.** I didn't wipe it. It needs `docker compose down -v` on the LAN stack before its next start.
 - **Old LAN dumps.** The ones in `recordings/lan/` still contain `tomato_throws` rows. They're historical snapshots, so I left them.
 
 ## Findings
@@ -203,6 +207,35 @@ The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unch
 
   `AdminDashboardIntegrationTest` (the perf tests included) and `EndpointCoverageTest` pass.
 - **Commit:** `7356efc`
+
+### VULN-8: A move on a card game told anyone with a bet id that the game existed
+
+- **Category:** Vulnerability (information exposure across tables)
+- **Location:** `backend/app/src/main/java/com/p2picks/app/bets/CardGames.java` (`act`)
+- **Description:** A Jackblack or Hold'em move from someone not playing returned 403 when the bet existed and 404 when it didn't. Anyone could therefore confirm another table's game id. This is the same class as VULN-6, through a different endpoint.
+- **Evidence:** Found in the live pass. As `newbie` against `pro`'s table: `POST /bets/{hold'em id}/holdem/actions` returned 403, and the same call with a random UUID returned 404.
+- **Severity:** Info/Low. Ids only reach a table's members. CWE-203.
+- **Confidence:** High
+- **Action taken:** Fixed. A non-player who is a current member of the game's table still gets 403 (they're watching). Anyone else gets the 404 an unknown bet gets.
+- **Verification:**
+  - `JackblackIntegrationTest.onlyTheTableLearnsAGameExistsFromAMove`: watcher 403, outsider 404, unknown id 404.
+  - Live on the rebuilt stack: the outsider's Hold'em move now returns 404.
+- **Commit:** `e4b64e9`
+
+### VULN-9: A malformed `Origin` on the WebSocket handshake logged a full stack trace per request
+
+- **Category:** Vulnerability (log flooding)
+- **Location:** `backend/app/src/main/java/com/p2picks/app/security/OriginFilter.java`. Spring's `OriginHandshakeInterceptor` throws `InvalidUrlException: Bad authority`.
+- **Description:** `OriginFilter` only checked writes, so a WebSocket handshake (a `GET`) reached Spring's handshake handler. A malformed `Origin` header made that handler throw, and each such request logged about 80 lines at ERROR level. Any signed-in player could send about 1,200 a minute (the read backstop), filling logs and burying real errors.
+- **Evidence:** Found by accident in the live pass, when a shell quoting mistake sent `Origin: https://evil.example yes`. The backend log showed `HandshakeFailureException` / `InvalidUrlException: Bad authority` with full stack traces.
+- **Severity:** Low. It needs a session, and it only affects log volume and the signal-to-noise of real errors. CWE-779 (logging of excessive data).
+- **Confidence:** High
+- **Action taken:** Fixed. `OriginFilter` treats a WebSocket upgrade like a write, so any `Origin` other than the allowed one, malformed or missing, gets the usual 403 JSON before Spring parses it. Plain reads are unaffected. Spring's own origin check stays behind it.
+- **Verification:**
+  - `LanSecurityTest.webSocketHandshakesNeedTheOriginToo`: allowed origin passes; foreign, malformed and missing origins get 403; a plain GET is unaffected.
+  - `RealtimeIntegrationTest` (CSRF, origin, revocation over a real socket) still passes.
+  - Live: the malformed handshake is refused, with 0 exception lines in the log afterwards.
+- **Commit:** `98a2fe5`
 
 ### DEDUP-1: The same 401 response is written out about 80 times across 42 controllers
 
@@ -318,6 +351,40 @@ The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unch
 - **Verification:** Docs only.
 - **Commit:** `d81a618`
 
+### MISMATCH-8: Framework request errors reached signed-in players as 401 "Authentication required"
+
+- **Category:** Doc/code mismatch, code side wrong (a bug)
+- **Location:** `backend/app/src/main/java/com/p2picks/app/security/SessionSecurity.java` (authorization rules), plus the missing handler `common/FrameworkErrors.java`
+- **Description:** The spec documents 400 `BadRequest` and 404 `NotFound` with the `{code, message}` body. Instead, every error Spring raises itself went to the servlet's `/error` dispatch:
+  - malformed JSON;
+  - an id that isn't a UUID;
+  - a missing required query parameter;
+  - an unknown path (including the three planned endpoints);
+  - the wrong method.
+
+  The session filter doesn't run again on that dispatch, so `anyRequest()` saw an anonymous request and answered **401 "Authentication required or credentials invalid."** Unhandled server exceptions took the same path, so a real 500 also surfaced as 401.
+
+  The client treats any 401 as an expired session (`useExpireOnUnauthorized`), so such a request dropped the player to "Your session expired. Please sign in again." The admin's Perf tab also counted these as 401s instead of 4xx/5xx, hiding server errors.
+- **Evidence:** Found in the live pass. Signed in as `newbie` on the dev stack:
+  - `GET /tables/{id}/members` without `q` returned 401;
+  - `GET /bets/not-a-uuid` returned 401;
+  - `PUT /me/debt-cap` with `{not json` returned 401;
+  - `GET /no-such-endpoint` returned 401;
+  - `DELETE /me` returned 401;
+  - `GET /me` was still 200 afterwards.
+
+  The existing MockMvc tests couldn't catch it, because MockMvc never runs the error dispatch.
+- **Severity:** Medium as a bug: it signs players out of the app, and it hides 5xx errors from monitoring. As security, it's monitoring-related only. CWE-755.
+- **Confidence:** High
+- **Action taken:** Fixed in code, because the spec and the client both describe the intended behavior.
+  - `FrameworkErrors` (a `ResponseEntityExceptionHandler`) answers Spring MVC's standard exceptions inside the request, with their real status and the spec's body (`bad_request`, `not_found`, `method_not_allowed`, …), keeping headers such as `Allow`.
+  - Security now permits the `ERROR` dispatcher type, so anything left keeps its real status. A request to `/error` itself is still a normal request and still needs a session.
+- **Verification:**
+  - `FrameworkErrorsIntegrationTest` runs over the real server: four error statuses with the `Error` schema, `Allow: GET` on the 405, and the player still signed in. Signed-out requests still get 401, `/error` included.
+  - Without the fix, the signed-in test fails with the 401 body.
+  - Live: 400/400/400/404/405 with the API body, and the planned `wash` endpoint now returns 404.
+- **Commit:** `372ad52`
+
 ### DOC-ADD-1: `IdempotencyGuard` had no documentation
 
 - **Category:** Missing documentation
@@ -425,3 +492,33 @@ These are listed so reviewers can see what was covered:
   - **`BetLiveStats`:** game numbers only, no picks.
   - **`TableBalanceController`:** members only.
   - **Hold'em and Jackblack moves:** they go through `CardGames`, which pass 2 reviewed.
+- **Live attack pass (round 5)**, on the dev stack, as `newbie` against `pro`'s table (51 members, live bets, a Hold'em game, an invite, a settle):
+  - **Reads:** every `GET` in the spec (59) with the victim's ids, signed in and signed out. Every table, bet, chat, balance, settle and invite read gave 404 to the outsider and 401 signed out. Every `/admin/*` gave 403 to a player. `/users/{id}/settlements` returns only your own receipts with that person.
+  - **Writes:** 40 write calls (34, plus 6 retried with corrected bodies after input validation stopped them), covering every operation that takes another table's, bet's, message's, settle's or invite's id:
+    - proposing, picking, seating, moves, rematch, settle, override;
+    - table profile, settings, members, hosts and permissions;
+    - quick picks, chat, polls, votes, reactions, settle-points, settle reject, review acknowledge;
+    - accepting someone else's invite, read marker, deleting the table.
+
+    All were refused, and a `psql` snapshot of the victim's table, members, bets, invite, settle and the attacker's picks, reactions and seats was identical before and after.
+  - **Realtime:**
+    - subscribing to another table's view, chat and bets feeds, or to the raw `/queue/...` broker destination, is refused;
+    - a handshake from a foreign origin is refused;
+    - a `CONNECT` without the CSRF token is refused.
+  - **Limits and headers:**
+    - `POST /perf` allows 10 calls and then returns 429 with `Retry-After` and the documented message;
+    - API responses carry `Cache-Control: no-store`, `nosniff` and `X-Frame-Options: DENY`;
+    - the CSRF cookie is HttpOnly and SameSite=Strict (Secure on LAN).
+  - **Dev-only surface:** `/dev/**` is open signed out in dev by design and `denyAll` in every other mode (`SessionSecurity`).
+- **Client (round 5):**
+  - no `dangerouslySetInnerHTML`, `innerHTML`, `eval` or computed navigation;
+  - the only user-supplied link (feedback, admin-only) must start with `http(s)://` on the server, and React 19 blocks `javascript:` URLs as well;
+  - chat GIFs are catalog ids resolved by the server, so a sender can't choose an image URL;
+  - the session is an HttpOnly cookie, and `localStorage` holds only per-user pending-retry intents and settings;
+  - sign-in codes in QR links are cleared from the address bar with `replaceState`;
+  - no third-party scripts and no production source maps, and the dev server is bound to loopback on the host.
+- **Races (round 5):**
+  - every count-based limit runs under the lock it relies on: tables per player, members per table, waiting requests, GIF favorites and reports a day all count under the account row lock and, for tables, the table row lock;
+  - the points limit is always checked with the user row locked (picks, proposals, seats);
+  - the card-game deal locks every player in id order, then the table, bet and game, and re-checks that the player set didn't change;
+  - settles lock their lines in id order.
