@@ -10,7 +10,8 @@ interrupted.
 
 - The WebSocket handshake goes through the normal HTTP security chain: it
   needs an active player's HttpOnly session cookie and must come from the
-  allowed `Origin` (`PVPICKS_DEV_ORIGIN`). It must also carry the CSRF cookie;
+  allowed `Origin` (`PVPICKS_DEV_ORIGIN`); `security.OriginFilter` answers
+  any other, or a malformed one, with 403. It must also carry the CSRF cookie;
   the STOMP `CONNECT` frame must carry the matching token from `/auth/csrf` in
   its `X-CSRF-TOKEN` header. Credentials and tokens never go in a URL. An
   authenticated handshake alone does not authorize a subscription. One
