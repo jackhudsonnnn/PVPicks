@@ -23,8 +23,8 @@ npm --prefix docs run build
 ```
 
 All documentation lives in this site (`docs/site/`): guides, the backend and
-frontend pages, references and ADRs. The only other Markdown files are the root
-`README.md` (quick start) and the `AGENTS.md` instructions for coding agents.
+frontend pages, references and ADRs. Outside it are the root `README.md` (quick
+start) and the instructions for coding agents (`CLAUDE.md` and `.claude/`).
 
 The backend image builds the site and serves it at `/docs/`
 (`http://127.0.0.1:8080/docs/` with the default port), so `docker compose up

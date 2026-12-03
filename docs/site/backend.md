@@ -193,7 +193,7 @@ keys. To try it on this Mac before the domain exists, set
 ## Safety
 
 - Startup applies pending Flyway migrations. The dev environment is local and
-  disposable (see the root `AGENTS.md`), so resetting it is fine; any future shared or
+  disposable (see the root `CLAUDE.md`), so resetting it is fine; any future shared or
   production database needs backups and approval first. Flyway does not
   baseline an existing nonempty schema.
 - The schema is one file, `V1__baseline.sql` (V1–V47 squashed 2026-11-23).
