@@ -30,8 +30,13 @@ import org.springframework.web.bind.annotation.RestController;
 class PerfController {
     static final int MAX_SAMPLES = 100;
     private static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
-    /** A client page route such as {@code /tables/$tableId}: lowercase segments and {@code $name} placeholders. */
-    private static final Pattern PAGE = Pattern.compile("^/([a-z0-9-]+|\\$[a-zA-Z]+)?(/([a-z0-9-]+|\\$[a-zA-Z]+)){0,4}$");
+    /**
+     * A client page route such as {@code /tables/$tableId}: up to five lowercase segments or {@code $name}
+     * placeholders. Segments are capped at 40 characters (real ones are under 12; ids arrive as {@code $id}), so a
+     * client can't store or log long junk routes.
+     */
+    private static final Pattern PAGE =
+            Pattern.compile("^/([a-z0-9-]{1,40}|\\$[a-zA-Z]{1,40})?(/([a-z0-9-]{1,40}|\\$[a-zA-Z]{1,40})){0,4}$");
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Sample(String kind, String method, String path, Integer status, Long ms) {}
