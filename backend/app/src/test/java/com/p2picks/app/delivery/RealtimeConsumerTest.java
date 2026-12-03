@@ -102,7 +102,10 @@ class RealtimeConsumerTest {
                 Map.of("userId", PAYER, "otherUserId", PAYEE, "beforeCents", 100, "afterCents", -25));
         assertThat(routes).extracting(RealtimeConsumer.Route::userId).containsExactlyInAnyOrder(PAYER, PAYEE);
         for (RealtimeConsumer.Route route : routes) {
-            assertThat(JSON.valueToTree(route.invalidation()).toString())
+            com.fasterxml.jackson.databind.node.ObjectNode sent = JSON.valueToTree(route.invalidation());
+            // The eventId comes from a random event id, so it can contain "100" by chance; no amount goes there.
+            sent.remove("eventId");
+            assertThat(sent.toString())
                     .doesNotContain("100").doesNotContain("-25").doesNotContain(PAYEE.toString());
         }
         assertThat(routes(OutboxEvent.SETTLEMENT_LINE_CHANGED,
