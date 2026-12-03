@@ -45,6 +45,20 @@ class LoginThrottleIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aSpentAddressNeverStopsARealPlayerSigningIn() {
+        LoginThrottle throttle = throttle();
+        String address = address();
+        for (int i = 0; i < 5; i++) throttle.attemptCode(LoginThrottle.CodeSubject.named("nobody-" + i), address);
+        assertThat(throttle.attemptCode(LoginThrottle.CodeSubject.named("nobody-x"), address).refused())
+                .as("the address backstop still refuses unknown names").isTrue();
+        UUID player = UUID.randomUUID();
+        for (int i = 0; i < 3; i++) {
+            assertThat(throttle.attemptPlayerCode(player, address).refused()).as("a real player is not refused").isFalse();
+        }
+        assertThat(throttle.attemptPlayerCode(player, address).refused()).as("the player's own limit holds").isTrue();
+    }
+
+    @Test
     void aRightAttemptIsTakenBack() {
         LoginThrottle throttle = throttle();
         LoginThrottle.CodeSubject subject = player();

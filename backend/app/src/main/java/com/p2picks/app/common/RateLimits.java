@@ -134,7 +134,17 @@ public class RateLimits implements WebMvcConfigurer {
         if (enabled) registry.addInterceptor(new Interceptor(limiter, RULES, List.of(BACKSTOP, READ_BACKSTOP)));
     }
 
-    /** Checks each request against the first matching rule, then against every backstop that matches it. */
+    /**
+     * What a signed-out browser calls to sign in. Signed out, the backstops count per address, and on LAN every phone
+     * shares one (Docker Desktop), so one guest spending them would stop the whole party signing in. These routes skip
+     * the backstops then; the sign-in throttle ({@code security.LoginThrottle}) limits the guesses.
+     */
+    static final Set<String> SIGN_IN = Set.of("GET /auth/csrf", "GET /config", "POST /auth/login", "POST /auth/code");
+
+    /**
+     * Checks each request against the first matching rule, then against every backstop that matches it, except a
+     * signed-out {@link #SIGN_IN} request.
+     */
     public static final class Interceptor implements HandlerInterceptor {
         private static final AntPathMatcher PATHS = new AntPathMatcher();
         private static final Pattern VARIABLE = Pattern.compile("\\{[^}]+}");
@@ -165,10 +175,18 @@ public class RateLimits implements WebMvcConfigurer {
                 if (!allowed(rule, request, response)) return false;
                 break;
             }
+            if (signedOut() && SIGN_IN.contains(("HEAD".equals(request.getMethod()) ? "GET" : request.getMethod())
+                    + " " + path)) {
+                return true;
+            }
             for (Rule backstop : backstops) {
                 if (matches(backstop, request.getMethod(), path) && !allowed(backstop, request, response)) return false;
             }
             return true;
+        }
+
+        private static boolean signedOut() {
+            return !(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken);
         }
 
         static boolean matches(Rule rule, String method, String path) {

@@ -193,6 +193,26 @@ class RateLimitsIntegrationTest extends IntegrationTestSupport {
         assertThat(RateLimits.RULES).extracting(RateLimits.Rule::bucket).doesNotHaveDuplicates();
     }
 
+    @Test
+    void signingInNeverSpendsTheSharedAddressBackstops() throws Exception {
+        // On LAN every phone shares one address, so a signed-out backstop is party-wide: one guest spending it would
+        // stop everyone else from signing in. Sign-in has its own throttle (LoginThrottle) instead.
+        String bucket = "test.signin." + UUID.randomUUID();
+        RateLimits.Interceptor interceptor = new RateLimits.Interceptor(limiter, List.of(), List.of(
+                new RateLimits.Rule(bucket + ".writes", Set.of("POST"), "/**", 1, Duration.ofMinutes(1)),
+                new RateLimits.Rule(bucket + ".reads", Set.of("GET"), "/**", 1, Duration.ofMinutes(1))));
+        for (int i = 0; i < 3; i++) {
+            for (String[] call : new String[][] {{"GET", "/auth/csrf"}, {"HEAD", "/auth/csrf"}, {"GET", "/config"},
+                    {"POST", "/auth/login"}, {"POST", "/auth/code"}}) {
+                assertThat(interceptor.preHandle(routed(call[0], call[1]), new MockHttpServletResponse(), null))
+                        .as(call[0] + " " + call[1] + " signed out").isTrue();
+            }
+        }
+        assertThat(interceptor.preHandle(routed("POST", "/auth/logout"), new MockHttpServletResponse(), null)).isTrue();
+        assertThat(interceptor.preHandle(routed("POST", "/auth/logout"), new MockHttpServletResponse(), null))
+                .as("other signed-out requests still share the address's backstop").isFalse();
+    }
+
     /** A request as the dispatcher sees it after routing: MVC has matched it and recorded the route's pattern. */
     private MockHttpServletRequest routed(String method, String path) throws Exception {
         MockHttpServletRequest request = request(method, path);

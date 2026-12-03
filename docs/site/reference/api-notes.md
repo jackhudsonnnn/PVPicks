@@ -26,8 +26,8 @@ destinations.
   `GET /admin/players/{id}/code` shows the code and `POST` rotates it
   (signing the player out everywhere). Players sign in with `POST
   /auth/code`: `{username, code}` typed, or `{player, code}` from the QR
-  link (4-character codes; 10 wrong codes per player per 15 minutes, with a
-  per-address backstop; admins unlock with `DELETE
+  link (4-character codes; 10 wrong codes per player per 15 minutes, and a
+  per-address backstop for usernames that match nobody; admins unlock with `DELETE
   /admin/sign-in-lockout[/players/{id}]`) and have no password; `POST /auth/login` and `POST
   /auth/password` are for admins only. Code sign-in exists in dev and LAN
   only; production answers it 404. A right password or code also sets the

@@ -22,8 +22,8 @@ pvpicks:
     per-address: ${PVPICKS_LOGIN_THROTTLE_PER_ADDRESS:50}
     # Wrong codes per player (or unknown username) per window; the admin can unlock a player from their card.
     codes-per-player: ${PVPICKS_LOGIN_THROTTLE_CODES_PER_PLAYER:10}
-    # A backstop against spraying many usernames. Docker Desktop shows every phone as one address, so this is shared
-    # by the whole party: generous, so honest typos never reach it.
+    # A backstop against spraying made-up usernames. Docker Desktop shows every phone as one address, so this is
+    # shared by the whole party; it never refuses a real player's attempt (LoginThrottle.attemptPlayerCode).
     codes-per-address: ${PVPICKS_LOGIN_THROTTLE_CODES_PER_ADDRESS:100}
     window: ${PVPICKS_LOGIN_THROTTLE_WINDOW:PT15M}
   # The LAN admin, created on start with this password (the admin portal's password; players use sign-in codes).

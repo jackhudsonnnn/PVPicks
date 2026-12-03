@@ -152,9 +152,11 @@ the code. Only the admin has a password.
   nobody gets its own count. An unknown username and a wrong code get the
   same answer, so sign-in doesn't reveal who exists. A backstop of 100 wrong
   codes per address (`PVPICKS_LOGIN_THROTTLE_CODES_PER_ADDRESS`) stops
-  spraying many usernames; behind Docker Desktop every phone shares one
-  address, so that one is party-wide and set high enough that honest typos
-  never reach it. A guess must match the named player's own code (one of
+  spraying made-up usernames. Behind Docker Desktop every phone shares one
+  address, so it refuses only names that match nobody: a guest who spends it
+  can't stop real players signing in. Once it's spent, a made-up name gets
+  "too many wrong codes" while a real one gets "doesn't match", which shows
+  who exists to someone who already sees the party's names. A guess must match the named player's own code (one of
   about 923,000), so 10 tries per 15 minutes gives a guesser about 0.03%
   over a whole night; an even chance would take about 1.3 years. That's why
   codes are for LAN only. The throttle keeps counting if Redis goes down

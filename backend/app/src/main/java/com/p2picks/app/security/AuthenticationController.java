@@ -119,7 +119,8 @@ class AuthenticationController {
         // Counted before the code is checked, so simultaneous guesses can't all slip past; taken back below if right.
         LoginThrottle.Attempt attempt = devices.device(request, player)
                 .map(device -> throttle.attemptCodeFromDevice(player, device))
-                .orElseGet(() -> throttle.attemptCode(subject, address));
+                .orElseGet(() -> player != null ? throttle.attemptPlayerCode(player, address)
+                        : throttle.attemptCode(subject, address));
         if (attempt.refused()) {
             return ResponseEntity.status(429).header(HttpHeaders.RETRY_AFTER,
                             Long.toString(throttle.window().toSeconds()))

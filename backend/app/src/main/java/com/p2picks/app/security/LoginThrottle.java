@@ -159,6 +159,16 @@ class LoginThrottle {
     }
 
     /**
+     * A code attempt for a real player from a device that isn't one of theirs: limited by the player's own budget
+     * only. It still counts toward the address, but the address backstop never refuses it, because behind Docker
+     * Desktop every phone shares that address: one guest spending it would stop everyone else from signing in. The
+     * backstop keeps refusing unknown names ({@link #attemptCode}), which nobody needs.
+     */
+    Attempt attemptPlayerCode(UUID player, String address) {
+        return attempt(codeKey(CodeSubject.of(player)), codesPerPlayer, codeAddressKey(address), Integer.MAX_VALUE);
+    }
+
+    /**
      * An attempt from a known device of the account ({@link KnownDevices}): counted on that device's own budget (the
      * same limits, keyed by the device instead of the account name and address), so other people's wrong guesses
      * can't lock it out.

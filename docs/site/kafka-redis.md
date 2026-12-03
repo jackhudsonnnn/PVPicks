@@ -77,9 +77,10 @@ Keys hold a SHA-256 of the name or address. Configure with `PVPICKS_LOGIN_THROTT
 `PVPICKS_LOGIN_THROTTLE_PER_ADDRESS` and `PVPICKS_LOGIN_THROTTLE_WINDOW`.
 Wrong sign-in codes count per player, keyed by the player's id (or a hash of
 the typed name when it matches nobody), 10 per window
-(`PVPICKS_LOGIN_THROTTLE_CODES_PER_PLAYER`), with a per-address backstop of
-100 (`PVPICKS_LOGIN_THROTTLE_CODES_PER_ADDRESS`); a right code clears the
-player's count. Admins list the counters and clear one player or all with
+(`PVPICKS_LOGIN_THROTTLE_CODES_PER_PLAYER`); a right code clears the
+player's count. A per-address backstop of 100
+(`PVPICKS_LOGIN_THROTTLE_CODES_PER_ADDRESS`) refuses only usernames that
+match nobody, so a guest who spends it can't stop real players signing in. Admins list the counters and clear one player or all with
 `GET`/`DELETE /admin/sign-in-lockout` and `DELETE
 /admin/sign-in-lockout/players/{playerId}`.
 
@@ -238,8 +239,10 @@ reports allow 20 new a day and one open report per person
 sign-in throttle. In the `lan` profile Caddy
 forwards the address it sees, but behind Docker Desktop on a Mac that is one
 address (`192.168.65.1`) for every phone, so per-address limits are
-party-wide there, which is why sign-in codes count per player
-([LAN watch party](/lan#the-lan-profile)). In dev, every
+party-wide there. That's why sign-in codes count per player, and why
+signed-out sign-in calls (`GET /auth/csrf`, `GET /config`, `POST /auth/login`,
+`POST /auth/code`) skip the backstops: the sign-in throttle limits them
+instead ([LAN watch party](/lan#the-lan-profile)). In dev, every
 browser shares the Vite proxy's address.
 
 **Why Redis.** Limits must hold across instances. Rate-limit counters are
