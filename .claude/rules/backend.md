@@ -1,0 +1,33 @@
+---
+paths:
+  - "backend/**"
+---
+
+# Backend rules (Spring Boot modular monolith)
+
+- **Packages by feature** under `com.p2picks.app.<feature>`. Mode-only code
+  lives in `demo`, `devdata` and `lan`, switched on by a property that only
+  that mode's profile sets. Shared modules stay unaware of it and ask the
+  `AppMode` bean only where they must. Architecture: `docs/site/architecture.md`.
+- **Schema.** `V1__baseline.sql` is the only migration before the MVP. Edit it
+  in place and wipe the DBs (`schema-change` skill). Name constraints
+  explicitly (`<table>_<rule>_check`).
+- **API contract.** Every served endpoint is in `backend/api/openapi.yaml`,
+  and realtime payloads are in `backend/api/realtime.schema.json`.
+  `EndpointCoverageTest` fails on drift.
+- **Abuse limits.** Every write endpoint needs a `RateLimits` rule or a
+  `RateLimits.EXEMPT` entry with a reason. Size limits so a heavy honest user
+  never hits them (3–5× headroom over the most a person could do by hand), and
+  make them tighter for expensive, other-people-reaching or irreversible
+  actions. Every list that can grow pages on the server (cursor, 50 at a time
+  for admin). Every limit answers with a clear message and a retry time.
+  Numbers: `docs/site/kafka-redis.md`.
+- **Visibility.** Never send another player's pick before lock, their pending
+  choice, unturned or hole cards, shoe seeds or sign-in codes. List endpoints
+  return summaries, not member lists.
+- **Money math** is integer cents (the shared kernel). Leftover cents go one
+  each to winners in a bet-seeded random order.
+- **Tests.** Same package as the code. Integration tests extend
+  `IntegrationTestSupport` (one shared context, so don't change its
+  configuration in a subclass). Run them with the `backend-tests` skill.
+- **Copy.** Error messages that reach clients follow the points language.

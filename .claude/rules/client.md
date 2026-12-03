@@ -1,0 +1,38 @@
+---
+paths:
+  - "client/**"
+---
+
+# Client rules (React, TanStack Router/Query)
+
+- **By feature.** Code lives in `client/src/features/<area>`. Other code
+  imports a feature only through its `index.ts` (enforced by ESLint
+  `no-restricted-imports`). `components/` and `lib/` are shared and never
+  import features. Tests sit beside their files and may import any module
+  (mock the defining module, not the barrel). A `components/` subfolder only
+  appears past about 15 files. `routes/` are stubs. `routeTree.gen.ts` is
+  generated, so don't edit it. Details: `docs/site/frontend.md`.
+- **Render, don't decide.** Permissions and outcomes come from the API
+  (`viewerCanCall`, `viewerCanOverride`, `actions`, `blockedByReview`,
+  `GET /modes`). Never re-derive server rules on the client. Handle 401s with
+  `useExpireOnUnauthorized` and validate ids with `idSchema`.
+- **Request budget.** Never send requests in proportion to other people's
+  activity (for example, one call per incoming message). Throttle or batch
+  background calls (read markers, polling), so the user's own actions don't
+  compete with them for the 120 writes/min backstop. Long lists mount 20 at a
+  time (`useClientPages`) or page from the server.
+- **Lean forms and cards.** The proposal setup holds only controls, the
+  numbers they change (worst case, buy-in) and one-line option states. Mode
+  explanations and 2–3 examples go in `MODE_INFO` (`features/bets/mode-info.ts`),
+  which opens from the (i) beside the mode name. Card-game tickets keep one
+  fixed felt height in every phase, overflow sideways (never a vertical scroll
+  inside the card), show progress in the subtitle ("Round x / N") and put
+  secondary info in Details.
+- **Settled UI decisions.** No notifications or bell. No ticket counts.
+  Tickets open on Active. Table names are at most 14 characters. One
+  balance per table (no Settle/True variants).
+- **Copy.** All user-facing text follows the points language (see CLAUDE.md).
+- **Checks.** `npm --prefix client test`, `npm --prefix client run lint`,
+  `(cd client && npx tsc --noEmit)`. A hook auto-formats edited files with
+  Prettier and ESLint `--fix`. Check UI changes in the browser at desktop and
+  phone widths.

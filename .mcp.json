@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "pvpicks-dev-db": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [".claude/mcp/postgres-dev.sh"]
+    }
+  }
+}

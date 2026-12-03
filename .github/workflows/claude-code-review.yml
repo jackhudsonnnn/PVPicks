@@ -1,0 +1,55 @@
+# Automatic Claude review of every non-draft PR, using the project's own rules and reviewer checklists.
+# Needs the Claude GitHub App on this repo and ONE secret: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN.
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true # a new push replaces the review still running for the old one
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          use_sticky_comment: true # one summary comment, updated on each push
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request for P2Picks. Read CLAUDE.md first, then whichever of
+            .claude/rules/client.md and .claude/rules/backend.md match the changed files.
+            Get the diff with `gh pr diff ${{ github.event.pull_request.number }}`.
+
+            Apply the checklists in these reviewer files, but only to the parts of the diff they cover:
+            - .claude/agents/security-auditor.md: endpoints, auth, DTOs, realtime payloads, config, infra
+            - .claude/agents/fairness-auditor.md: bet modes, card games, payouts, locks, visibility
+            - .claude/agents/copy-reviewer.md: any user-facing text
+            - .claude/agents/docs-sync.md: behavior, API or config changes that make docs/site stale
+
+            Report real problems only: bugs, rule violations, security issues, stale docs, missing tests.
+            Don't comment on style that Prettier or ESLint already handle. Each issue gets an inline
+            comment on its line, with a concrete fix. The summary comment gives a verdict
+            (ready / needs changes), the issues ranked by severity, and what you checked and found fine.
+            If nothing is wrong, say so in two lines. Never approve or request changes formally,
+            and never push commits.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 30
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
