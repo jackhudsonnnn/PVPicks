@@ -480,7 +480,7 @@ These are listed so reviewers can see what was covered:
   - **The slur filter's regexes** have no nested quantifiers, so there's no catastrophic backtracking.
   - **Jackson** has no default typing.
   - **No secrets in logs.**
-  - **LAN compose** publishes only 443.
+  - **LAN compose** publishes 443, plus 80, which Caddy uses only to redirect to HTTPS (308, checked live).
 - **Bet and settlement writes (round 3)**, the files neither audit pass covered:
   - **`BetResolutionWriter`:** a guarded status update, and corrections add compensating ledger entries.
   - **`CardGameRematch`:** the unique index settles a double tap, which answers 409.
