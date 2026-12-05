@@ -329,8 +329,13 @@ CREATE TABLE bets (
 CREATE INDEX bets_due_to_lock_idx ON bets USING btree (locks_at, id) WHERE (status = 'ACTIVE'::text);
 CREATE UNIQUE INDEX bets_one_copy_per_source_and_table ON bets USING btree (table_id, source_bet_id) WHERE (source_bet_id IS NOT NULL);
 CREATE INDEX bets_proposer_idx ON bets USING btree (proposer_id, created_at DESC, id DESC);
-CREATE INDEX bets_table_created_idx ON bets USING btree (table_id, created_at DESC);
-CREATE INDEX bets_table_status_idx ON bets USING btree (table_id, status);
+-- Bet lists page per table, newest first (BetReadController, docs/site/adr/0007-home-feed-reads.md): each table's
+-- page is one index range, with or without a status.
+CREATE INDEX bets_table_created_idx ON bets USING btree (table_id, created_at DESC, id DESC);
+CREATE INDEX bets_table_status_created_idx ON bets USING btree (table_id, status, created_at DESC, id DESC);
+-- Sports resolution and the U2Pick time limit look only at Pending originals, a small slice of all bets.
+CREATE INDEX bets_pending_idx ON bets USING btree (mode, locked_at, id)
+    WHERE ((status = 'PENDING'::text) AND (source_bet_id IS NULL));
 -- "Run it back": a finished card game has at most one rematch.
 CREATE UNIQUE INDEX bets_one_rematch ON bets USING btree (rematch_of) WHERE (rematch_of IS NOT NULL);
 

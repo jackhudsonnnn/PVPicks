@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -211,6 +212,9 @@ class BetReadController {
         UUID userId = UUID.fromString(jwt.getSubject());
         UUID sessionId = UUID.fromString(jwt.getId());
         String order = filter.limit() == null ? "bet.created_at, bet.id" : "bet.created_at DESC, bet.id DESC";
+        // Only present when asked for: as "? IS NULL OR status = ?" a cached generic plan can't use the status index
+        // and reads every bet at each table to find a page of Active ones.
+        String status = filter.status() == null ? "" : "AND bet.status = ?::text";
         return jdbc.query("""
                 WITH viewer AS (
                     SELECT u.id FROM auth_sessions s JOIN users u ON u.id = s.user_id
@@ -275,24 +279,32 @@ class BetReadController {
                 END AS bet
                 FROM viewer
                 LEFT JOIN LATERAL (
-                    SELECT bet.* FROM bets bet
-                    JOIN tables t ON t.id = bet.table_id AND t.archived_at IS NULL
-                    JOIN table_members m ON m.table_id = t.id AND m.user_id = viewer.id
-                    WHERE (?::uuid IS NULL OR bet.table_id = ?::uuid)
-                      AND (?::uuid IS NULL OR bet.id = ?::uuid)
-                      AND (?::text IS NULL OR bet.status = ?::text)
-                      AND (NOT ?::boolean OR bet.status IN ('ACTIVE', 'PENDING')
-                           OR (bet.status = 'SETTLED' AND NOT bet.is_4fun AND bet.points_settled_at IS NULL))
-                      AND (?::uuid IS NULL OR bet.proposer_id = ?::uuid OR EXISTS (
-                           SELECT 1 FROM bet_participants involved
-                           WHERE involved.bet_id = bet.id AND involved.user_id = ?::uuid
-                             AND (bet.status <> 'ACTIVE' OR involved.user_id = viewer.id)))
-                      AND (?::timestamptz IS NULL OR (bet.created_at, bet.id) < (?::timestamptz, ?::uuid))
-                    ORDER BY %s
+                    -- A page per table, then the page across them (docs/site/adr/0007-home-feed-reads.md): each
+                    -- table reads at most `limit` rows from (table_id, [status,] created_at, id), so the cost grows
+                    -- with how many tables you're at, never with how much history they hold.
+                    SELECT bet.* FROM table_members m
+                    JOIN tables t ON t.id = m.table_id AND t.archived_at IS NULL
+                    CROSS JOIN LATERAL (
+                        SELECT bet.* FROM bets bet
+                        WHERE bet.table_id = m.table_id
+                          AND (?::uuid IS NULL OR bet.id = ?::uuid)
+                          %2$s
+                          AND (NOT ?::boolean OR bet.status IN ('ACTIVE', 'PENDING')
+                               OR (bet.status = 'SETTLED' AND NOT bet.is_4fun AND bet.points_settled_at IS NULL))
+                          AND (?::uuid IS NULL OR bet.proposer_id = ?::uuid OR EXISTS (
+                               SELECT 1 FROM bet_participants involved
+                               WHERE involved.bet_id = bet.id AND involved.user_id = ?::uuid
+                                 AND (bet.status <> 'ACTIVE' OR involved.user_id = viewer.id)))
+                          AND (?::timestamptz IS NULL OR (bet.created_at, bet.id) < (?::timestamptz, ?::uuid))
+                        ORDER BY %1$s
+                        LIMIT ?::int
+                    ) bet
+                    WHERE m.user_id = viewer.id AND (?::uuid IS NULL OR m.table_id = ?::uuid)
+                    ORDER BY %1$s
                     LIMIT ?::int
                 ) b ON true
                 LEFT JOIN picks own ON own.bet_id = b.id AND own.user_id = viewer.id
-                """.formatted(order), rs -> {
+                """.formatted(order, status), rs -> {
                     if (!rs.next()) return new ReadResult(false, false, List.of());
                     boolean accessible = rs.getBoolean("table_accessible");
                     List<JsonNode> bets = new ArrayList<>();
@@ -301,10 +313,12 @@ class BetReadController {
                         if (value != null) bets.add(parseBet(value));
                     } while (rs.next());
                     return new ReadResult(true, accessible, withCapabilities(userId, bets));
-                }, sessionId, userId, filter.tableId(), filter.tableId(), filter.tableId(), filter.betId(),
-                filter.betId(), filter.status(), filter.status(), filter.live(), filter.involving(),
-                filter.involving(), filter.involving(), filter.afterCreatedAt(), filter.afterCreatedAt(),
-                filter.afterId(), filter.limit());
+                }, Stream.of(Stream.of(sessionId, userId, filter.tableId(), filter.betId(), filter.betId()),
+                        Stream.ofNullable(filter.status()),
+                        Stream.of(filter.live(), filter.involving(), filter.involving(), filter.involving(),
+                                filter.afterCreatedAt(), filter.afterCreatedAt(), filter.afterId(), filter.limit(),
+                                filter.tableId(), filter.tableId(), filter.limit()))
+                .flatMap(args -> args).toArray());
     }
 
     private JsonNode parseBet(String value) {
@@ -344,18 +358,27 @@ class BetReadController {
      */
     private List<JsonNode> withCapabilities(UUID viewer, List<JsonNode> bets) {
         if (bets.isEmpty()) return List.of();
+        // Most rules only ask about the viewer, so the page needs their own membership at each table. Only "anyone
+        // not in the pot" also asks whether every eligible member is in, so only those tables load everyone (a
+        // page of 30 tables of 500 would otherwise read 15,000 rows for two flags).
         Set<String> tableIds = new HashSet<>();
-        bets.forEach(bet -> tableIds.add(bet.path("tableId").asText()));
+        Set<String> everyone = new HashSet<>();
+        for (JsonNode bet : bets) {
+            tableIds.add(bet.path("tableId").asText());
+            if (callable(bet) && bet.path("settledBy").asText().equalsIgnoreCase("NON_PARTICIPANTS")) {
+                everyone.add(bet.path("tableId").asText());
+            }
+        }
         Map<String, List<Member>> members = new HashMap<>();
         jdbc.query("""
                 SELECT m.table_id, m.user_id, m.role, u.status, u.role AS account_role
                 FROM table_members m JOIN users u ON u.id = m.user_id
-                WHERE m.table_id = ANY (?::uuid[])
+                WHERE m.table_id = ANY (?::uuid[]) AND (m.user_id = ? OR m.table_id = ANY (?::uuid[]))
                 """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> members
                 .computeIfAbsent(rs.getString("table_id"), ignored -> new ArrayList<>())
                 .add(new Member(rs.getObject("user_id", UUID.class), rs.getString("role").equals("HOST"),
                         rs.getString("status").equals("ACTIVE") && rs.getString("account_role").equals("PLAYER"))),
-                (Object) tableIds.toArray(String[]::new));
+                (Object) tableIds.toArray(String[]::new), viewer, (Object) everyone.toArray(String[]::new));
         List<JsonNode> result = new ArrayList<>();
         for (JsonNode bet : bets) {
             ObjectNode withFlags = ((ObjectNode) bet).deepCopy();
@@ -373,11 +396,15 @@ class BetReadController {
         return List.copyOf(result);
     }
 
+    /** A Pending U2Pick original with a settler rule: the only bets someone can call. */
+    private static boolean callable(JsonNode bet) {
+        return bet.path("modeId").asText().equals("u2pick") && !bet.has("sourceBetId")
+                && bet.path("status").asText().equals("PENDING") && bet.path("settledBy").isTextual();
+    }
+
+    /** `atTable` holds at least the viewer's own membership, and every member for the non-participants rule. */
     private static boolean canCall(JsonNode bet, UUID viewer, List<Member> atTable) {
-        if (!bet.path("modeId").asText().equals("u2pick") || bet.has("sourceBetId")
-                || !bet.path("status").asText().equals("PENDING") || !bet.path("settledBy").isTextual()) {
-            return false;
-        }
+        if (!callable(bet)) return false;
         Set<UUID> eligible = new HashSet<>();
         Set<UUID> hosts = new HashSet<>();
         for (Member member : atTable) {
