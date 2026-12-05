@@ -1,0 +1,72 @@
+package com.p2picks.app.common;
+
+import java.lang.management.ManagementFactory;
+import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * Runs a background job on one instance, at most once per interval across every instance
+ * (docs/site/performance.md, "Background jobs"). Every instance schedules the job; each tick tries to take the
+ * job's lease in {@code job_leases} until {@code now() + every}, and only the one that takes it runs. The lease is
+ * kept for the whole interval, not released after the run, so two instances ticking a moment apart can't both run
+ * it.
+ *
+ * <p>The lease is sticky: its holder renews it as soon as it runs out, and another instance takes it only once it
+ * has been out for a further interval, meaning the holder missed a run (it stopped or hung). The sports pollers keep
+ * state between runs in memory (the round-robin of games, the pause after a 429, backoff), so one instance running
+ * them keeps that state whole; a takeover starts fresh, as a restart does.
+ *
+ * <p>For jobs whose duplicates cost something: calls to the sports provider (its request budget is per account, not
+ * per instance), or sweeps over whole tables. Jobs that only touch their own instance's memory (perf flush, socket
+ * sweep), or that already share work row by row and run every second or so (outbox relay, lock and card-game
+ * workers), don't need it: a lease would add a write per tick. Times come from PostgreSQL, so clock skew between
+ * instances doesn't matter.
+ *
+ * <p>Schedule leased jobs with {@code fixedDelay} equal to the lease: the next tick then comes at least a full
+ * interval after the lease was taken. A {@code fixedRate} tick could land a moment before the lease runs out and
+ * skip every other run.
+ */
+@Component
+public class JobLeases {
+    private static final Logger log = LoggerFactory.getLogger(JobLeases.class);
+    private static final String INSTANCE = ManagementFactory.getRuntimeMXBean().getName();
+
+    private final JdbcTemplate jdbc;
+
+    public JobLeases(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** Takes or renews the job's lease for {@code every}; true if this instance may run the job now. */
+    public boolean take(String job, Duration every) {
+        return take(job, every, INSTANCE);
+    }
+
+    boolean take(String job, Duration every, String instance) {
+        double seconds = every.toMillis() / 1000.0;
+        return jdbc.update("""
+                INSERT INTO job_leases (job, leased_until, leased_by)
+                VALUES (?, now() + make_interval(secs => ?), ?)
+                ON CONFLICT (job) DO UPDATE SET leased_until = EXCLUDED.leased_until, leased_by = EXCLUDED.leased_by
+                WHERE job_leases.leased_until <= now()
+                  AND (job_leases.leased_by = EXCLUDED.leased_by
+                       OR job_leases.leased_until <= now() - make_interval(secs => ?))
+                """, job, seconds, instance, seconds) == 1;
+    }
+
+    /** Runs {@code task} if this instance takes the lease (see {@link #take}). */
+    public void runOncePer(String job, Duration every, Runnable task) {
+        boolean taken;
+        try {
+            taken = take(job, every);
+        } catch (RuntimeException exception) {
+            // The database is unreachable: the job's own queries would fail too. Try again next tick.
+            log.warn("Could not take the lease for {}", job, exception);
+            return;
+        }
+        if (taken) task.run();
+    }
+}

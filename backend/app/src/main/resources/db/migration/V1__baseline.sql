@@ -269,6 +269,16 @@ CREATE TABLE outbox (
 );
 CREATE INDEX outbox_unpublished_idx ON outbox USING btree (created_at, id) WHERE (published_at IS NULL);
 
+-- job_leases: background jobs that must run on one instance at a time and at most once per interval across all of
+-- them (common.JobLeases): the sports pollers, sweeps and cleanups.
+CREATE TABLE job_leases (
+    job text NOT NULL,
+    leased_until timestamp with time zone NOT NULL,
+    leased_by text NOT NULL,
+    CONSTRAINT job_leases_job_check CHECK ((btrim(job) <> ''::text)),
+    CONSTRAINT job_leases_pkey PRIMARY KEY (job)
+);
+
 -- bets
 CREATE TABLE bets (
     id uuid NOT NULL,
