@@ -1,7 +1,7 @@
 # ADR 0007: Bet list reads across tables
 
-- Status: accepted; the per-table page and indexes implemented 2026-12-05.
-  HTTP revalidation (ETag) is deferred; see below.
+- Status: accepted; implemented 2026-12-05 (the per-table page, indexes and
+  app-level revalidation).
 - Date: 2026-12-05
 
 ## Context
@@ -52,22 +52,30 @@ if tables per person rose by an order of magnitude.
 - A partial index, `bets_pending_idx`, covers Pending originals, so sports
   resolution and the U2Pick time limit no longer scan every bet.
 
-## Revalidation (ETag → 304): deferred
+## Revalidation (ETag → 304)
 
-The plan was to answer a repeat read that hasn't changed with `304 Not
-Modified`. It isn't built, for two reasons:
+Realtime nudges make viewers refetch, and often nothing they see changed: a
+reaction doesn't move a table's chat preview, and a bet changing at another
+table doesn't change your first page of tickets. A revalidation answers those
+refetches with `304 Not Modified` and no body.
 
-- **Privacy.** Every per-user read is `Cache-Control: no-store`, so the
-  browser never keeps it and never sends `If-None-Match`. A 304 needs `private,
-  no-cache`, which puts bet history, balances and chat in the browser's disk
-  cache, on borrowed phones at a watch party, for example.
-- **Little left to save.** A shallow ETag (hash the response) saves only
-  bytes; the server still runs the query. A deep ETag (a per-table version
-  bumped on every change) skips the query, but a missed bump shows stale
-  data, and the read side is now about tables × page size anyway.
+| Option | For | Against |
+|---|---|---|
+| F. Browser HTTP cache (`private, no-cache` plus ETag) | Standard; no client code | Stores bet history, balances and chat on disk, on borrowed phones at a watch party too; every per-user read is `no-store` for that reason |
+| G. Deep ETag from per-table versions (Redis or a column bumped on every change) | Skips the query too | A missed bump on any write path serves stale data even after a reconnect; a version row per table serializes writes at a busy table; Redis is disposable (ADR 0003) |
+| H. Body-hash ETag, revalidated by the app (chosen) | Exact by construction (304 means identical bytes); keeps `no-store`; one filter and one client function; no write-path changes | The server still runs the query and renders the body; saves transfer, parsing and rendering, not database time |
 
-Revisit if profiles show these reads dominating after the coalescing in ADR
-0006, using per-table versions in PostgreSQL rather than in Redis.
+Chosen: **H**. `common.ConditionalReads` (a `ShallowEtagHeaderFilter` that
+allows `no-store` and hashes with SHA-256) tags every successful JSON `GET`.
+`request()` in `client/src/lib/api-client.ts` remembers the last body and
+ETag of up to 300 recent GETs, in memory only, and sends `If-None-Match`. On a
+304 it hands back the remembered body. Sign-out clears it. Because the tag is
+the body's own hash, a 304 can't be stale and reveals nothing to someone who
+doesn't already hold the same bytes.
+
+G stays the upgrade path if database time per read becomes the bottleneck:
+version the few hottest reads in PostgreSQL, bumped in the same transaction
+as the outbox event that already marks each change.
 
 ## Consequences
 
@@ -77,6 +85,9 @@ Revisit if profiles show these reads dominating after the coalescing in ADR
   `docs/site/performance.md`.
 - The cost now depends on the number of tables, not history. Tables per person
   is capped at 100 (`MembershipLimits`), which is what keeps it bounded.
+- Measured with `pro` idle on Home for 90 seconds: 50 of 93 `/me/bets`
+  refetches, 31 of 39 `/me/chat/latest` and 11 of 15 Jackblack reads were 304s
+  with no body.
 - `GET /tables/{id}/bets` (one table's live bets) still returns them all.
   Unsettled points can pile up on a table, so it should page before
   production; see the status page.

@@ -44,7 +44,18 @@ rest of dev data.
 
 Each invalidation is a refetch, so the reads that follow dropped tenfold too.
 In the browser, Home also throttles refetches per query to about one a
-second, whatever number of tables report changes.
+second, whatever number of tables report changes. A bet change no longer
+refetches the "you have tickets" check once it has found one.
+
+**Revalidation** (`pro` idle on Home for 90 seconds, real demo traffic): of
+the refetches realtime set off, these came back `304` with no body because
+nothing the viewer sees had changed:
+
+| Read | 304 | 200 |
+|---|---|---|
+| `/me/bets` | 50 | 43 |
+| `/me/chat/latest` | 31 | 8 |
+| `/bets/{id}/jackblack` | 11 | 4 |
 
 **Bet list query at the cap** (`EXPLAIN ANALYZE` in Postgres, warm cache):
 
@@ -87,8 +98,6 @@ Found while measuring, in rough order of impact:
   (`pg_try_advisory_lock`) so one instance runs it.
 - **No query statistics.** Turn on `pg_stat_statements` in prod so slow
   queries show up by shape, next to the admin dashboard's per-route timings.
-- **HTTP revalidation (ETag → 304)** is deferred; ADR 0007 says why
-  (`no-store` on private reads).
 - **Audience queries on every instance.** Each instance looks up a table's
   members for each event, even with none of them connected; see
   [Kafka & Redis](/kafka-redis#realtime-fan-out-stays-a-broadcast).

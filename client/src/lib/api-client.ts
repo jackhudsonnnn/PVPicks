@@ -30,22 +30,53 @@ export function isUnauthorized(error: unknown): error is BackendError {
   return error instanceof BackendError && error.status === 401;
 }
 
+/**
+ * The last body of each recent GET and its ETag, in memory only (reads are `no-store`, so the browser keeps nothing
+ * on disk). A refetch sends `If-None-Match`; the server answers 304 when the body would be identical, and
+ * `request()` hands back the remembered one. Cleared on sign-out (`forgetReads`). ADR 0007.
+ */
+const remembered = new Map<string, { etag: string; text: string }>();
+const REMEMBER_READS = 300;
+const REMEMBER_BYTES = 512 * 1024;
+
+/** Drops every remembered read: the next request for each is a full one. */
+export function forgetReads() {
+  remembered.clear();
+}
+
 export async function request(path: string, init?: RequestInit): Promise<Response> {
   const started = performance.now();
+  const method = init?.method ?? "GET";
+  const prior = method === "GET" ? remembered.get(path) : undefined;
+  let headers = init?.headers;
+  if (prior) {
+    headers = new Headers(init?.headers);
+    headers.set("If-None-Match", prior.etag);
+  }
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       ...init,
+      ...(headers ? { headers } : {}),
       credentials: "same-origin",
       cache: "no-store",
     });
   } catch (error) {
     // An aborted request (a query cancelled on navigation) isn't a failure worth reporting.
     if (!(error instanceof DOMException && error.name === "AbortError"))
-      recordApiCall(init?.method ?? "GET", path, 0, performance.now() - started);
+      recordApiCall(method, path, 0, performance.now() - started);
     throw error;
   }
-  recordApiCall(init?.method ?? "GET", path, response.status, performance.now() - started);
+  recordApiCall(method, path, response.status, performance.now() - started);
+  if (response.status === 304 && prior) {
+    // Most recently used last, so the oldest is the one dropped.
+    remembered.delete(path);
+    remembered.set(path, prior);
+    return new Response(prior.text, {
+      status: 200,
+      headers: { "Content-Type": "application/json", ETag: prior.etag },
+    });
+  }
   if (!response.ok) {
     let code: string | undefined;
     let detail: string | undefined;
@@ -66,6 +97,16 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
       }
     }
     throw new BackendError("Backend request failed.", response.status, code, detail, body);
+  }
+  const etag = response.headers.get("ETag");
+  if (method === "GET" && etag) {
+    const text = await response.text();
+    remembered.delete(path);
+    if (text.length <= REMEMBER_BYTES) {
+      remembered.set(path, { etag, text });
+      if (remembered.size > REMEMBER_READS) remembered.delete(remembered.keys().next().value!);
+    }
+    return new Response(text, { status: response.status, headers: response.headers });
   }
   return response;
 }

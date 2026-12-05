@@ -334,7 +334,10 @@ your tables on the personal feed (`PersonalUpdates` in `app/app.tsx`); only an
 open table page subscribes to that table's own feeds. Realtime refetches of one
 query run at most about once a second (`lib/invalidate-soon.ts`, leading and
 trailing), because a busy evening can bring several events a second for the
-same list (ADR 0006). It refetches everything after each (re)connect,
+same list (ADR 0006). `request()` (`lib/api-client.ts`) revalidates GETs:
+it remembers each recent response's body and ETag in memory, sends
+`If-None-Match`, and reuses the body on a `304` (ADR 0007); sign-out clears
+it. It refetches everything after each (re)connect,
 reconnects with backoff, drops duplicate invalidations per feed, and checks the
 session when the socket closes. The STOMP client resets its backoff on every CONNECTED, so
 `RealtimeConnection` adds its own: after connections keep ending within 30

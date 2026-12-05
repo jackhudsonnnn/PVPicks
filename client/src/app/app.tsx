@@ -3,7 +3,7 @@ import { startPerfReporting } from "@/lib/perf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { backendErrorMessage, isUnauthorized } from "@/lib/api-client";
+import { backendErrorMessage, forgetReads, isUnauthorized } from "@/lib/api-client";
 import {
   CodeLinkSignIn,
   currentUser,
@@ -19,7 +19,7 @@ import { AppShell } from "./shell";
 import { resetDemo, useDevAvailable } from "@/features/devdata";
 import { DevLinks } from "./dev-links";
 import { Logo } from "@/components/logo";
-import { TicketsPage } from "@/features/bets";
+import { staleAfterBetChange, TicketsPage } from "@/features/bets";
 import { RealtimeProvider, useRealtimeFeed } from "@/lib/realtime";
 import { personalFeed } from "@/lib/realtime-connection";
 import { useInvalidateSoon } from "@/lib/invalidate-soon";
@@ -95,6 +95,7 @@ export function App() {
     if (!signedOut) return;
     void queryClient.cancelQueries({ queryKey: tablesKey });
     queryClient.removeQueries({ queryKey: tablesKey });
+    forgetReads();
   }, [signedOut, queryClient]);
 
   // Browser timings for the admin Perf tab, sent only while someone is signed in.
@@ -120,6 +121,7 @@ export function App() {
     await queryClient.cancelQueries({ queryKey: sessionKey });
     await queryClient.cancelQueries({ queryKey: tablesKey });
     queryClient.removeQueries({ queryKey: tablesKey });
+    forgetReads();
     queryClient.setQueryData(sessionKey, user);
     setNotice(null);
   }
@@ -339,15 +341,16 @@ function PersonalUpdates({ user }: { user: User }) {
   useRealtimeFeed(personalFeed, (event) => {
     if (event.type === "bet.changed" || event.type === "bets.changed") {
       // Home's tickets, in-play tables and the Tickets page all live under "my-bets".
-      invalidateSoon(userKey(user.id, "my-bets"));
+      invalidateSoon(userKey(user.id, "my-bets"), staleAfterBetChange);
     } else if (event.type === "chat.changed") {
       invalidateSoon(chatPreviewsKey(user.id));
     } else if (event.type === "invitations.changed") {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "invites"] });
     } else if (event.type === "tables.changed") {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "list"] });
-      // Joining, leaving or a deleted table changes which tables your balance sums.
+      // Joining, leaving or a deleted table changes which tables your balance sums and whose tickets you see.
       void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
+      void queryClient.invalidateQueries({ queryKey: userKey(user.id, "my-bets") });
     } else if (event.type === "balance.changed") {
       void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
     } else if (event.type === "profile.changed" && event.resourceId) {

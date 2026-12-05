@@ -1,4 +1,9 @@
-import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import {
+  useQueryClient,
+  type InvalidateQueryFilters,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 
 /** How often a realtime burst may refetch one query (docs/site/adr/0006-realtime-fan-out.md). */
 export const INVALIDATE_WINDOW_MS = 1000;
@@ -47,7 +52,10 @@ const throttles = new WeakMap<QueryClient, KeyedThrottle>();
  * feed, so a busy evening can bring several events a second for the same list; this refetches it about once a
  * second instead.
  */
-export function useInvalidateSoon(): (queryKey: QueryKey) => void {
+export function useInvalidateSoon(): (
+  queryKey: QueryKey,
+  predicate?: InvalidateQueryFilters["predicate"],
+) => void {
   const queryClient = useQueryClient();
   let throttle = throttles.get(queryClient);
   if (!throttle) {
@@ -55,6 +63,9 @@ export function useInvalidateSoon(): (queryKey: QueryKey) => void {
     throttles.set(queryClient, throttle);
   }
   const shared = throttle;
-  return (queryKey) =>
-    shared.run(JSON.stringify(queryKey), () => void queryClient.invalidateQueries({ queryKey }));
+  return (queryKey, predicate) =>
+    shared.run(
+      JSON.stringify(queryKey),
+      () => void queryClient.invalidateQueries({ queryKey, ...(predicate ? { predicate } : {}) }),
+    );
 }

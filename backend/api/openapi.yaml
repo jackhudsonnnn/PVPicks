@@ -17,6 +17,10 @@ info:
     requirement is not yet enumerated on every draft operation below.
     Request bodies over 128 KB are refused with 413 payload_too_large before
     any other check.
+    Every successful JSON GET carries a strong ETag (a hash of the body).
+    Sending it back in If-None-Match returns 304 with no body when the body
+    would be identical. Responses stay Cache-Control no-store, so only the
+    app revalidates (it keeps the last body in memory); browsers store nothing.
     Admin audit views must not expose ACTIVE participation, picks or
     user-specific participation-derived counts. Admin accounts cannot access
     player APIs; login, logout and GET /me remain available. Picks are revealed
