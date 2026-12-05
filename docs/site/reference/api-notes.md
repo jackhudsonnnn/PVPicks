@@ -125,7 +125,10 @@ destinations.
   shared current membership, unexpired archive membership, direct receipts,
   or identities referenced by accessible historical chat. Unavailable
   identities return the same 404. Deleted accounts keep their authorized
-  historical identity as `Deleted user`.
+  historical identity as `Deleted user`. `GET /profiles?ids=` resolves up to
+  50 people by the same rule in one call (one query, `UserLookupController`),
+  leaving out the ones a single lookup would 404; the client batches the
+  lookups one screen asks for. 120 calls a minute.
 - Dev host PUT/DELETE clears restrictions on promotion, cancels the demoted
   host's pending invitations and requires another active host for demotion.
   Attributed host-change chat resolves current usernames at read time and

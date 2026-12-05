@@ -76,8 +76,6 @@ tracks, in parallel where they can be:
   player stats from the provider into the admin sports explorer, season by
   season. It's slow (a season may take a day at the provider's rate limits),
   so it runs in the background and resumes where it stopped.
-- More than one backend instance: one runner per scheduled job and a shared
-  sports-feed request budget in Redis (item 3).
 - Event-driven sports resolution, then the production partition count and
   topics split by domain (items 6–7).
 - Make the sports plan a per-league setting that drives poll rate,

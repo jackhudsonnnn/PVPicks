@@ -25,8 +25,9 @@ flowchart LR
   backend, client, PostgreSQL, Redis and Kafka stay on the Compose network.
 - It's a separate Compose project, `pvpicks-lan` (`infra/compose/docker-compose.lan.yml`),
   with its own volumes and keys, so it never touches dev data.
-- One backend instance, so the multi-instance work (one runner per scheduled
-  job, a shared feed budget) isn't needed.
+- One backend instance. The leased background jobs (the sports polls, sports
+  resolution, U2Pick expiry) still take their `job_leases` lease, which a
+  single instance always holds ([Performance](/performance#background-jobs)).
 - Real NBA and NFL games only: the demo world, bots, DEV games and Dev page
   are off.
 - In scope: U2Pick, Total Disaster, Give And Take, Either Or, Prop Hunt, King

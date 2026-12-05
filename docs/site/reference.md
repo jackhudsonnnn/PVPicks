@@ -18,4 +18,6 @@ it includes planned operations, so it isn't proof an endpoint exists.
 - [0003 Redis as cache only](/adr/0003-redis-cache-only)
 - [0004 Sports feed](/adr/0004-sports-feed)
 - [0005 Sports data model, ingestion and replay](/adr/0005-sports-data-model)
+- [0006 Realtime fan-out](/adr/0006-realtime-fan-out)
+- [0007 Bet list reads](/adr/0007-home-feed-reads)
 - [ADR template](/adr/0000-template)

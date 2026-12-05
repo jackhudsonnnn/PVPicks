@@ -88,7 +88,15 @@ cover.
   test lets the bots act on the shared database at a clock-dependent moment.
 - `bets.BetLockWorkerTest` and `bets.BetLockSchedulingTest` cover the lock
   worker and its recovery; integration tests turn the worker off and lock
-  bets explicitly. `settlement.SettleIntegrationTest` covers sends and
+  bets explicitly. `bets.MyBetsAndBalancesIntegrationTest` covers balances,
+  the cross-table bet pages and a table's live list (capped at the newest 30
+  results awaiting points, with `GET /tables/{id}/points-settlement` counting
+  all of them).
+- `common.JobLeasesIntegrationTest`: one run per interval across instances;
+  the holder renews its lease, and another instance takes over only after a
+  missed interval. `common.ConditionalReadsIntegrationTest`: an unchanged
+  read revalidates to `304` with no body and stays `no-store`; refusals carry
+  no `ETag`. `settlement.SettleIntegrationTest` covers sends and
   rejections, Mark as settled, the daily send cap, balance reviews (private to
   the pair) and the settle-groups list.
 - Plain unit tests cover the pure pot split and U2Pick settler (`bets`) and points-down
@@ -110,7 +118,11 @@ cover.
   events reach which feeds, amount-free envelopes, stable event IDs) and
   `RealtimeIntegrationTest` (a real STOMP client: CSRF on CONNECT, origin,
   member-only and own-feed subscriptions, rejected SEND, delivery rechecks after
-  removal, session revocation, private settlement delivery). Integration tests
+  removal, session revocation, private settlement delivery, table changes
+  mirrored to members' personal feed with a burst arriving as one or two),
+  `RealtimeCoalescerTest` (the one-second leading and trailing window per table
+  feed; changes to different bets fold into `bets.changed`) and
+  `SubscriptionLimitTest` (the subscription cap). Integration tests
   turn off the scheduled relay and call it directly, and read the topic from the
   earliest offset so the consumer cannot miss an event while joining.
 - Contract tests validate draft OpenAPI and realtime shapes; they do not imply

@@ -88,6 +88,7 @@ as the outbox event that already marks each change.
 - Measured with `pro` idle on Home for 90 seconds: 50 of 93 `/me/bets`
   refetches, 31 of 39 `/me/chat/latest` and 11 of 15 Jackblack reads were 304s
   with no body.
-- `GET /tables/{id}/bets` (one table's live bets) still returns them all.
-  Unsettled points can pile up on a table, so it should page before
-  production; see the status page.
+- `GET /tables/{id}/bets` (one table's live bets) is bounded too: Active and
+  Pending bets plus the newest 30 resolved bets awaiting points settlement;
+  the Host panel counts all of them with `GET /tables/{id}/points-settlement`
+  (see `docs/site/performance.md`).

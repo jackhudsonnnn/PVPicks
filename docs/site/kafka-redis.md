@@ -17,10 +17,12 @@ moves points, picks, limits or sessions out of PostgreSQL.
   event in its own consumer group and turns it into WebSocket invalidations.
 - **Redis** backs the login throttle and the ticker cache (both below). It is
   not used for delivery, sessions, locks or idempotency.
-- **Background work** is `@Scheduled` polling on every instance: the outbox
-  relay (500 ms), the lock worker (5 s), sports resolution (30 s), the
-  scores poller (60 s), the stats poller (20 s), the realtime session sweep
-  (15 s), outbox cleanup (daily) and, in dev, the demo bots and games.
+- **Background work** is `@Scheduled` polling: the outbox relay (500 ms),
+  the lock worker (5 s), sports resolution (30 s), the scores poller (60 s),
+  the stats poller (20 s), the realtime session sweep (15 s), outbox cleanup
+  (daily) and, in dev, the demo bots and games. The scores and stats pollers,
+  sports resolution and U2Pick expiry run on one instance at a time under a
+  PostgreSQL lease (item 3); the rest run on every instance.
 
 ## Priorities
 
@@ -28,7 +30,7 @@ moves points, picks, limits or sessions out of PostgreSQL.
 |---|---|---|---|---|
 | 1 | Throttle failed sign-ins | Redis | **Built** | Each attempt costs a BCrypt-12 hash; there was no limit on password guessing |
 | 2 | Cache the ticker | Redis | **Built** | Every client refetches the same query on each feed change |
-| 3 | One runner per scheduled job, shared feed budget | Redis | Planned: before a second instance | Two instances double BallDontLie calls against a 5-a-minute plan |
+| 3 | One runner per costly scheduled job | PostgreSQL lease | **Built** | Two instances would double BallDontLie calls against a 5-a-minute plan |
 | 4 | Rate limits on public and chatty endpoints | Redis | **Built** | Chat, search, feedback and proposals had no limit |
 | 5 | Metrics, logs and outbox/consumer lag | OpenTelemetry, not Kafka | Planned: before production | No visibility into relay lag or worker failures |
 | 6 | Event-driven sports resolution | Kafka | Planned | Replaces a 30-second scan of every pending sports bet |
@@ -145,39 +147,38 @@ alone: feed freshness (the 503) and the New York date. On any Redis error it
 reads PostgreSQL directly. Writes to `games` that bypass `GameSync` (only
 tests do this) must call `TickerCache.invalidate()`.
 
-### 3. One runner per scheduled job — Planned, before a second instance
+### 3. One runner per costly scheduled job — Built
 
-Files: `sports/SportsConfiguration.java`, `sports/GamePoller.java`,
-`sports/StatsPoller.java`, `bets/BetLockScheduling.java`,
-`delivery/DeliveryConfiguration.java`, `demo/DemoBots.java`,
-`demo/DemoGames.java`.
+Files: `common/JobLeases.java`, `sports/SportsConfiguration.java`,
+`bets/BetLockScheduling.java`; table `job_leases`.
 
-Every instance runs every `@Scheduled` job. Database correctness already
+Every instance schedules every `@Scheduled` job. Database correctness
 survives this: the relay uses `FOR UPDATE SKIP LOCKED`, and locking and
-resolution take row locks. Two other things don't:
+resolution take row locks. What doesn't survive it is cost:
+`GamePoller` and `StatsPoller` spend a provider plan that allows 5 requests
+a minute per account, and keep state between runs in memory (backoff,
+`lastFetched`, `pausedUntil`, the active-player cursor).
 
-- **The provider budget.** `GamePoller` and `StatsPoller` each assume they
-  are the only caller. Two instances make twice the requests against a plan
-  that allows 5 a minute, and both get rate limited. Their state is also
-  in memory per instance (`backoff`, `lastFetched`, `pausedUntil`, the
-  active-player cursor), so the instances don't share backoff or fairness.
-- **Duplicate work.** Two lock workers or two resolution workers contend for
-  the same rows. Two demo bot loops double the bot activity.
+So the scores poll, the stats poll, sports resolution and U2Pick expiry each
+run under a lease: a row in `job_leases` taken with one
+`INSERT … ON CONFLICT DO UPDATE … WHERE` until `now() + interval`. Only the
+instance that gets it runs the job. The lease is sticky: the holder renews
+it, and another instance takes over only after the holder has missed a whole
+interval. One instance therefore runs each poller, and its in-memory state
+stays whole; a takeover starts fresh, as a restart does. Details and the job
+list: [Performance](/performance#background-jobs).
 
-**Refactor.** Wrap each job in a lease,
-`SET job:<name> <instance> NX PX <interval>`, for example with ShedLock's
-Redis provider. Move the pollers'
-state into a Redis hash, so a different instance can pick up the next run.
-Put the provider calls behind one shared token bucket (a Lua script over a
-Redis key), so every instance spends one budget. Keep
-`RealtimeSessions.sweep` per instance; it closes that instance's own
-sockets.
+The outbox relay, lock worker and card-game worker share work row by row
+and run every few seconds, so they stay on every instance (a lease would add
+a write per tick). `RealtimeSessions.sweep` and the perf flush stay per
+instance; they act on that instance's own sockets and memory. In dev, the
+demo bots and games are dev-only and run on the one dev instance.
 
-**Why Redis is acceptable here.** The lease protects budget and efficiency,
-not correctness. If Redis is lost, two runners may overlap and the row
-locks still prevent double effects. PostgreSQL advisory locks would work
-for the lease alone; Redis wins because the pollers' shared state needs a
-fast, disposable home anyway.
+**Why PostgreSQL, not Redis.** The lease protects budget and efficiency, not
+correctness, and both would work. PostgreSQL is already required, its
+`now()` is one clock for every instance, and Redis stays a disposable cache
+(ADR 0003). The sticky lease makes moving the pollers' state out of memory
+unnecessary.
 
 ### 4. Rate limits on public and chatty endpoints — Built
 
@@ -214,6 +215,7 @@ limits directly.
 | Card-game rematches | `POST /bets/*/rematch` | 10 a minute |
 | GIF favorites | `PUT`/`DELETE /me/gif-favorites/*` | 60 a minute |
 | User search | `GET /users` | 30 a minute |
+| Profiles by id | `GET /profiles` | 120 a minute, up to 50 people each (a screen of people is one or two calls) |
 | Follows, blocks | `POST`/`DELETE /follows/*`, `/blocks/*` | 30 a minute each |
 | Feedback | `POST /feedback` | 5 an hour |
 | Reports | `POST /reports` | 10 an hour |
@@ -279,7 +281,7 @@ Do not cache these:
 Files: `bets/SportsResolutionWorker.java`, `bets/BetLockScheduling.java`,
 `sports/GameSync.java`, `sports/StatsSync.java`, `common/OutboxEvent.java`.
 
-**Today.** Every 30 seconds, on every instance, the worker loads up to 500
+**Today.** Every 30 seconds, on one instance (item 3), the worker loads up to 500
 pending sports bets and runs `SportsResolutionService.resolve` on each one,
 whether or not its game changed. `GameSync` emits one
 `sports.games.changed` per league per poll, with only a count. `StatsSync`
@@ -332,8 +334,8 @@ File: `delivery/DeliveryConfiguration.java` (`partitions(3)`).
   `p2picks.sports.raw.v1` (keyed by league and endpoint, with long retention)
   makes them replayable from any instance. It also lets parsing and storage
   (`GameSync`, `StatsSync`) become a consumer that can be re-run after a
-  parser fix. Worth it once more than one instance polls, or recordings are
-  needed outside a laptop.
+  parser fix. Worth it once a takeover must not lose the pollers' in-memory
+  state, or recordings are needed outside a laptop.
 - **Analytics and audit.** The outbox stream already holds every committed
   domain event. A separate consumer group can sink it to a warehouse or
   audit store without touching the request path. Events already carry IDs,

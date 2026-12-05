@@ -135,10 +135,8 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   downs; see [Player stats](/player-stats#choose-their-fate-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
-- Scale work found but not done: `GET /tables/{id}/bets` returns a table's
-  live bets without paging (unsettled points can pile up); profiles load one
-  request per person (about 50 on Home); scheduled workers run on every
-  instance; `pg_stat_statements` is off (see
+- Scale work found but not done: `pg_stat_statements` is off, and every
+  instance looks up a table's audience for each realtime event (see
   [Performance](/performance#not-done-yet)).
 - Production: hosting, backups, observability and Google sign-in for
   players (the MVP milestone, with more security hardening and UI cleanup;

@@ -133,8 +133,10 @@ earlier prototype (git tag `prototype-ui`).
   have up to 500 people, so Peers, the members list and the followers to add
   mount 20 rows at a time as you scroll. A Peers search asks the server for
   members whose username matches (`GET /tables/{id}/members?q=`), 50 at a
-  time, so only those rows load. The page loads only the table's live bets; older
-  ones load when opened. Tapping a person
+  time, so only those rows load. The page loads only the table's live bets
+  (Active, Pending and the newest 30 results awaiting points); older ones load
+  when opened. The Host panel's count of results waiting for points
+  settlement comes from the server (`GET /tables/{id}/points-settlement`). Tapping a person
   shows their record at the table (computed by the server) and their bets
   there, newest first, a page at a time, and your receipts with them at that
   table: every open one, then closed ones 20 at a time.
@@ -345,6 +347,11 @@ seconds of connecting, it waits 2, 4, 8… up to 30 seconds, and after an
 `ERROR` with `retry-after` it waits that long. Without this, a refused
 subscription made it reconnect, and refetch every view, once a second. The header shows "Live" or "Reconnecting…". Messages never carry
 picks or amounts; the views always reload from HTTP.
+
+Profiles load in batches: the lookups one render asks for (every avatar and
+name on Home, say) go out together as one `GET /profiles?ids=…`, up to 50
+people each (`features/people/api.ts`). A single lookup uses
+`GET /users/{id}`.
 
 Every mutation sends an `Idempotency-Key`. When an outcome is unknown (for
 example, a lost response), the action and its key are saved per user in
