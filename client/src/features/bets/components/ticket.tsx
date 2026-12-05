@@ -27,12 +27,13 @@ import { isScoreMode, scoreLine } from "@/features/bets/sports-model";
 import {
   activeHint,
   choiceTallies,
-  formatClock,
   myResultCents,
   potCents,
   secondsLeft,
   ticketStatus,
+  windowLeft,
 } from "@/features/bets/ticket-model";
+import { Countdown, PickFuse } from "./countdown";
 import { OutcomeMenu, SettlerLabel, SettlerWho } from "./outcome-menu";
 import { JackblackTicket } from "./jackblack-ticket";
 import { HoldemTicket } from "./holdem-ticket";
@@ -108,15 +109,7 @@ function PickTicket({
             </p>
             <StatusBadge status={status} />
             {status === "active" && (
-              <span
-                className={cn(
-                  "scoreboard text-lg leading-none",
-                  left <= 15 ? "text-loss" : "text-ticket-foreground",
-                )}
-                aria-label="Time left to change your pick"
-              >
-                {formatClock(Math.max(0, left))}
-              </span>
+              <Countdown seconds={left} label="Time left to change your pick" className="text-lg" />
             )}
           </div>
           <p className="mt-1 line-clamp-2 break-words font-mono text-[11px] leading-tight text-ticket-muted">
@@ -135,7 +128,10 @@ function PickTicket({
         </div>
       </header>
 
-      <div className="perforation mx-4" />
+      <PickFuse
+        left={status === "active" && !preview ? windowLeft(bet, now) : null}
+        seconds={left}
+      />
 
       <div className="space-y-4 px-4 pb-4 pt-4">
         <h3 className="break-words font-display text-2xl font-bold leading-tight">

@@ -160,8 +160,14 @@ earlier prototype (git tag `prototype-ui`).
   proposer's avatar and name (opening their profile at that table,
   `?profile=<id>`); the time is in Details. The footer shows the table's emoji
   and name (linking to it) beside the wager and the participants (the pot
-  once it shows), on every ticket. Clocks stop at 0:00 when time runs out
-  rather than switching to a word.
+  once it shows), on every ticket. While picks (or joins) are open, the clock
+  beside the mode name rolls only the digits that change, turns red for the
+  last 15 seconds and gives each of the last 10 a small beat, and the
+  perforation doubles as a fuse: its lit dashes are the share of the pick
+  window left, with a spark burning toward the left notch
+  (`bets/components/countdown.tsx`). Clocks stop at 0:00 when time runs out
+  rather than switching to a word. The reduced-motion setting keeps the
+  colors and drops the movement.
 - **Ticket Details** (`bets/components/bet-details.tsx`): the timeline, the
   Bet facts, then for sports bets **Live stats**: the game's score and clock,
   and each number the mode follows with what it was when the bet was

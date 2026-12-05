@@ -8,7 +8,8 @@ import { useNow } from "@/lib/use-now";
 import type { Bet } from "@/features/bets/api";
 import { canBetAt, type Table, type TableSummary } from "@/features/tables";
 import { type User, PersonAvatar, usePerson } from "@/features/people";
-import { formatClock, secondsLeft, ticketStatus } from "@/features/bets/ticket-model";
+import { formatClock, secondsLeft, ticketStatus, windowLeft } from "@/features/bets/ticket-model";
+import { PickFuse } from "./countdown";
 import {
   STREET_LABEL,
   holdemPlayers,
@@ -379,7 +380,10 @@ export function HoldemTicket({
         progress={`Hand ${hand} / ${hands}`}
       />
 
-      <div className="perforation mx-4" />
+      <PickFuse
+        left={status === "active" && !preview ? windowLeft(bet, now) : null}
+        seconds={left}
+      />
 
       <div className="space-y-4 px-4 pb-4 pt-4">
         <TicketByline bet={bet} table={table} {...people} preview={preview} />

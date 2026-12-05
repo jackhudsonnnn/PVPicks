@@ -11,6 +11,7 @@ import {
   u2pickBlock,
   secondsLeft,
   ticketStatus,
+  windowLeft,
 } from "./ticket-model";
 
 const me = "123e4567-e89b-42d3-a456-426614174000";
@@ -64,6 +65,16 @@ describe("ticket model", () => {
     expect(formatClock(7509)).toBe("2:05:09");
     expect(formatClock(30 * 86_400 + 4 * 3600)).toBe("30d 4h");
     expect(secondsLeft(active, Date.parse("2026-11-13T12:05:00Z"))).toBe(0);
+  });
+
+  it("measures the share of the pick window still to run, for the fuse", () => {
+    const opened = Date.parse(active.createdAt);
+    const locks = Date.parse(active.locksAt);
+    expect(windowLeft(active, opened)).toBe(1);
+    expect(windowLeft(active, opened + (locks - opened) / 4)).toBeCloseTo(0.75);
+    expect(windowLeft(active, locks + 1000)).toBe(0);
+    expect(windowLeft(active, opened - 5000)).toBe(1);
+    expect(windowLeft({ ...active, createdAt: active.locksAt }, opened)).toBe(0);
   });
 
   it("keeps picks and the pot private until lock", () => {

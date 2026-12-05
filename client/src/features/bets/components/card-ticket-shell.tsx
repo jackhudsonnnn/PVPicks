@@ -7,6 +7,7 @@ import { cardFace, signed } from "@/features/bets/cards";
 import { useNow } from "@/lib/use-now";
 import { formatClock, type ticketStatus } from "@/features/bets/ticket-model";
 import { StatusBadge } from "./status-badge";
+import { Countdown } from "./countdown";
 
 /**
  * The frame both card-game tickets (Jackblack, Hold'em) share (owner decisions, 2026-11-23): a header with the game's
@@ -39,12 +40,7 @@ export function CardTicketHeader({
           <p className="font-display text-lg font-extrabold uppercase leading-none">{name}</p>
           <StatusBadge status={status} />
           {status === "active" && (
-            <span
-              className={cn("scoreboard text-lg leading-none", joinLeft <= 15 && "text-loss")}
-              aria-label="Time left to join"
-            >
-              {formatClock(Math.max(0, joinLeft))}
-            </span>
+            <Countdown seconds={joinLeft} label="Time left to join" className="text-lg" />
           )}
         </div>
         <p className="mt-1 font-mono text-[11px] font-bold uppercase tracking-wider text-ticket-muted">

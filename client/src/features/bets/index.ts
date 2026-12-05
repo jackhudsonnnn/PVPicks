@@ -5,6 +5,7 @@ export type { Bet } from "./api";
 export type { BetActions } from "./components/bet-controls";
 export { ProposeBetSheet } from "./components/propose-sheet";
 export { StatusBadge } from "./components/status-badge";
+export { Countdown } from "./components/countdown";
 export { BetDetailsDialog } from "./components/bet-details";
 export { BetTicket } from "./components/ticket";
 export { JackblackMiniHand, JackblackStatus } from "./components/jackblack-felt";

@@ -6,7 +6,6 @@ import type { Table } from "@/features/tables";
 
 export const ticketStatus = (bet: Bet): BetStatus => statusOf(bet.status);
 
-/** Whole seconds until picks lock, never negative. The server locks the bet; the client only counts down. */
 /**
  * Run it back: the rematch a finished card game's open ticket should move on to, or null. Only one you're in and
  * that's still open to join, so you follow its join window and deal, while reopening the old game later shows its
@@ -17,8 +16,20 @@ export function rematchToFollow(bet: Bet | undefined): string | null {
   return rematch?.joined && rematch.status === "ACTIVE" ? rematch.id : null;
 }
 
+/** Whole seconds until picks lock, never negative. The server locks the bet; the client only counts down. */
 export function secondsLeft(bet: Bet, nowMs: number) {
   return Math.max(0, Math.ceil((Date.parse(bet.locksAt) - nowMs) / 1000));
+}
+
+/** The last stretch of a countdown, shown in red. */
+export const URGENT_SECONDS = 15;
+
+/** The share of the pick window still to run, from 1 when the bet opens to 0 at lock. */
+export function windowLeft(bet: Bet, nowMs: number) {
+  const opened = Date.parse(bet.createdAt);
+  const locks = Date.parse(bet.locksAt);
+  if (!(locks > opened)) return 0;
+  return Math.min(1, Math.max(0, (locks - nowMs) / (locks - opened)));
 }
 
 /** "1:30" under an hour, "2:05:09" under a day, then "3d 4h". */

@@ -19,7 +19,7 @@ import {
   StatusBadge,
   MODES,
   type Bet,
-  formatClock,
+  Countdown,
   secondsLeft,
   ticketStatus,
 } from "@/features/bets";
@@ -422,9 +422,7 @@ function MiniTicket({
       <span className="mt-auto flex items-center justify-between pt-1">
         <StatusBadge status={status} className="px-1.5 py-0.5 text-[8px]" />
         {status === "active" && (
-          <span className={cn("scoreboard text-sm sm:text-base", left <= 15 && "text-loss")}>
-            {formatClock(Math.max(0, left))}
-          </span>
+          <Countdown seconds={left} label="Time left to pick" className="text-sm sm:text-base" />
         )}
       </span>
     </motion.button>

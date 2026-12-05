@@ -310,6 +310,22 @@
   height: 1.5px;
 }
 
+/* The lit part of a perforation burning down as a fuse: the same dashes, inked in the current color */
+@utility fuse {
+  background-image: linear-gradient(90deg, currentColor 50%, transparent 50%);
+  background-size: 10px 1.5px;
+  background-repeat: repeat-x;
+}
+
+/* The fuse's burning end: a soft glow that flickers */
+@utility fuse-spark {
+  translate: 50% -50%;
+  box-shadow:
+    0 0 4px 1px currentColor,
+    0 0 10px 2px color-mix(in oklab, currentColor 45%, transparent);
+  animation: flicker 1.1s ease-in-out infinite;
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {
@@ -346,6 +362,22 @@
   }
 }
 
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+  40% {
+    opacity: 0.7;
+    scale: 0.8;
+  }
+  70% {
+    opacity: 0.95;
+    scale: 1.15;
+  }
+}
+
 @keyframes changed {
   from {
     background-color: color-mix(in oklch, var(--viz-warning) 45%, transparent);
@@ -367,6 +399,12 @@
 }
 
 /* Display > Animations: Reduced (or device-reduced) turns off CSS toggle slides too. */
+.reduce-motion .fuse,
+.reduce-motion .fuse-spark {
+  animation: none;
+  transition: none;
+}
+
 .reduce-motion .switch-thumb {
   transition: none;
 }
