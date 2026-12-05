@@ -265,7 +265,7 @@ The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unch
   - `RealtimeIntegrationTest.aRefusedFrameSaysWhyInItsError`, over a real socket.
   - Client: `realtime-connection.test.ts` covers the backoff sequence, reset after a stable connection, and `retry-after`.
   - Live, rerunning the same 4-reload run as `pro`: 172 subscriptions, no `ERROR`, no 429, 375 requests.
-- **Commit:** see the commit that adds this entry.
+- **Commit:** `2d42a52`
 
 ### DEDUP-1: The same 401 response is written out about 80 times across 42 controllers
 
