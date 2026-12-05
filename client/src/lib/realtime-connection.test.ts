@@ -1,7 +1,12 @@
 import type { Client, IMessage, StompConfig } from "@stomp/stompjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { csrf } from "./api-client";
-import { quickDropBackoff, RealtimeConnection, tableBetsFeed } from "./realtime-connection";
+import {
+  personalFeed,
+  quickDropBackoff,
+  RealtimeConnection,
+  tableBetsFeed,
+} from "./realtime-connection";
 
 vi.mock("./api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api-client")>()),
@@ -116,6 +121,21 @@ describe("RealtimeConnection", () => {
     client.deliver(tableBetsFeed(table), { ...betChanged, eventId: "not-a-uuid" });
     client.deliver(tableBetsFeed(table), "not json");
     expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it("delivers the same change once on each feed it arrives on", async () => {
+    // The server sends a table's bet change on the table's feed and mirrors it on each member's personal feed.
+    const { connection, client } = setup();
+    const onTable = vi.fn();
+    const onPersonal = vi.fn();
+    connection.listen(tableBetsFeed(table), onTable);
+    connection.listen(personalFeed, onPersonal);
+    await client.connect();
+    client.deliver(tableBetsFeed(table), betChanged);
+    client.deliver(personalFeed, betChanged);
+    client.deliver(personalFeed, betChanged);
+    expect(onTable).toHaveBeenCalledOnce();
+    expect(onPersonal).toHaveBeenCalledOnce();
   });
 
   it("backs off when connections keep dropping right after connecting", async () => {

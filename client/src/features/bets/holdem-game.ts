@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCents } from "@/lib/money";
 import { userKey } from "@/lib/query-keys";
-import { useRealtimeFeed } from "@/lib/realtime";
-import { tableBetsFeed } from "@/lib/realtime-connection";
+import { useBetChanges } from "./bet-feed";
 import type { Bet } from "./api";
 import type { User } from "@/features/people";
 import { getHoldemGame } from "./holdem";
@@ -10,19 +9,19 @@ import { resultChip, type SeatChip } from "./cards";
 
 /**
  * The game as the viewer sees it, shared by the ticket, the felt and Details (one cache entry). Refreshes with the
- * table's bet feed, and every few seconds while it's live as a fallback.
+ * bet's changes on the personal feed, and every few seconds while it's live and realtime is down.
  */
 export function useHoldemGame(bet: Bet, user: User, live: boolean, enabled = true) {
   const key = userKey(user.id, "holdem", bet.id);
   const queryClient = useQueryClient();
-  useRealtimeFeed(live && enabled ? tableBetsFeed(bet.tableId) : null, () => {
+  const poll = useBetChanges(bet, live && enabled, () => {
     void queryClient.invalidateQueries({ queryKey: key });
   });
   return useQuery({
     queryKey: key,
     queryFn: ({ signal }) => getHoldemGame(bet.id, signal),
     enabled,
-    refetchInterval: live ? 4000 : false,
+    refetchInterval: poll,
     retry: false,
   });
 }

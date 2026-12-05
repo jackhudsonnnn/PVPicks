@@ -171,9 +171,11 @@ export class RealtimeConnection {
       } catch {
         return;
       }
-      // Invalidations may be redelivered; acting twice is harmless but wasteful.
-      if (this.recent.has(parsed.eventId)) return;
-      this.recent.add(parsed.eventId);
+      // Invalidations may be redelivered; acting twice is harmless but wasteful. The same change can arrive on
+      // two feeds (a table's own and the personal one), and each feed's listeners need it, so dedupe per feed.
+      const seen = `${destination} ${parsed.eventId}`;
+      if (this.recent.has(seen)) return;
+      this.recent.add(seen);
       if (this.recent.size > recentLimit) this.recent.delete(this.recent.values().next().value!);
       for (const listener of this.feeds.get(destination)?.listeners ?? []) listener(parsed);
     });

@@ -221,7 +221,7 @@ limits directly.
 | New tables | `POST /tables` | 10 an hour |
 | Adding members or sending requests | `POST /tables/*/members` | 30 an hour (each call up to 100 people) |
 | Member search | `GET /tables/*/members` | 60 a minute |
-| WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 1,020 a minute: five full connects at the 100-table cap (3 personal feeds, 2 per table, 1 open table). Refused before the authorization queries, with an `ERROR` that says when to retry |
+| WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 330 a minute: five times a full connect (3 personal feeds and the open table's 3) plus 20 table switches. Home hears every table on the personal feed, so the number of tables doesn't count. Refused before the authorization queries, with an `ERROR` that says when to retry |
 | Every write (backstop) | `POST`/`PUT`/`PATCH`/`DELETE /**` | 120 a minute |
 | Every read (backstop) | `GET`/`HEAD /**` | 1,200 a minute |
 
@@ -345,11 +345,15 @@ File: `delivery/DeliveryConfiguration.java` (`partitions(3)`).
 instance sees every event and serves its own sockets. That is the right
 pattern for WebSocket fan-out; Redis pub/sub is not needed.
 
-One inefficiency to fix (plain code, not Kafka): for personal and settlement
-routes, the consumer runs audience queries (`RealtimeAccess.tableMembers`,
-`profileAudience`, …) on every instance, even when no audience member is
-connected there. Check local subscriptions first and query only for the
-users present. With N instances this removes most of the N-fold duplicated
+Table messages are coalesced per (table, feed) for one second and routed
+through the table's members to their sockets on the instance, with a copy on
+each member's personal feed for Home (ADR 0006).
+
+One inefficiency left (plain code, not Kafka): audience queries
+(`RealtimeAccess.tableMembers`, `profileAudience`, …) run on every instance,
+even when no audience member is connected there. An instance with no users
+skips them. Next, check local sessions first and query only for the users
+present. With N instances this removes most of the N-fold duplicated
 queries.
 
 ## Logs and metrics

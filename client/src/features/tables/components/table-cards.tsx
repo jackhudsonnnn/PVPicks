@@ -8,8 +8,6 @@ import { EmptyState } from "@/components/empty-state";
 import { ScrollContainer } from "@/components/scroll-container";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import { useRealtimeFeed } from "@/lib/realtime";
-import { tableBetsFeed } from "@/lib/realtime-connection";
 import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { cn } from "@/lib/utils";
 import { useInPlayTables } from "@/features/bets";
@@ -308,11 +306,6 @@ function TableCard({
   user,
   expire,
 }: Props & { table: TableSummary; inPlay: boolean }) {
-  const queryClient = useQueryClient();
-  // Bets here changed: your in-play state (and Home's tickets) may have too.
-  useRealtimeFeed(tableBetsFeed(table.id), () => {
-    void queryClient.invalidateQueries({ queryKey: userKey(user.id, "my-bets") });
-  });
   const preview = useChatPreview(user.id, table.id);
   const message = preview?.message ?? null;
   const author = usePerson(message?.authorId ?? user.id, user, expire, userKey(user.id, "people"));

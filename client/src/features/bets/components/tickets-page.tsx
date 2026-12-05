@@ -17,20 +17,12 @@ import { ticketTab } from "@/features/bets/ticket-tabs";
 import { useHeldFeed } from "@/features/bets/held-feed";
 import { useBetActions } from "@/features/bets/actions";
 import { userKey } from "@/lib/query-keys";
-import { useRealtimeFeed } from "@/lib/realtime";
-import { tableBetsFeed } from "@/lib/realtime-connection";
 import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { LoadingList, Spinner } from "@/components/loading";
 
 type Status = Bet["status"];
 
 const TABS = STATUS_ORDER.map((id) => ({ ...STATUSES[id], id }));
-
-/** Refreshes the ticket list when a table's bets change. One listener per table you're at. */
-function TableBetsListener({ tableId, onChange }: { tableId: string; onChange: () => void }) {
-  useRealtimeFeed(tableBetsFeed(tableId), onChange);
-  return null;
-}
 
 /** Every bet at your tables by status, newest first; `?table=` narrows it to one table. */
 export function TicketsPage({ user, expire }: { user: User; expire: () => void }) {
@@ -83,8 +75,6 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
     expire,
   );
   useExpireOnUnauthorized([tables.error, bets.error], expire);
-  const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: userKey(user.id, "my-bets") });
   const peopleKey = userKey(user.id, "people");
   const all = bets.data?.pages.flatMap((page) => page.items) ?? [];
   // Scrolled down, the list holds still: new tickets wait behind a pill instead of pushing everything down.
@@ -93,9 +83,6 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
 
   return (
     <div className="space-y-6">
-      {(tables.data ?? []).map((t) => (
-        <TableBetsListener key={t.id} tableId={t.id} onChange={refresh} />
-      ))}
       <div className="space-y-6">
         <h1 className="sr-only">Tickets</h1>
         <SegmentedTabs

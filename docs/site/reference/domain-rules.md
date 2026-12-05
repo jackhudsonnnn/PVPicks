@@ -536,7 +536,8 @@ locking and preserve committed source-result propagation. Account deletion
 `GET /me/chat/latest` returns, for each current table, the newest message the
 viewer would see in its chat window (the same block and deleted-author
 filtering and system text), or null when there is none. Home's table cards
-show it and refetch when a table's chat feed reports a change.
+show it and refetch when the personal feed reports a chat change at any of
+your tables (at most about once a second).
 
 Chat order is assigned after locking the table, so concurrent committed
 messages have stable per-table order even if creation timestamps coincide or

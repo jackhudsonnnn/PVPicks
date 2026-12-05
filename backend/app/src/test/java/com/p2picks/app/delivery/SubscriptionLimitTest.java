@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.p2picks.app.common.MembershipLimits;
 import com.p2picks.app.common.RateLimiter;
 import java.util.Set;
 import java.util.UUID;
@@ -48,10 +47,12 @@ class SubscriptionLimitTest {
     }
 
     @Test
-    void fiveFullReconnectsAtTheTableCapFitInAMinute() {
-        int fullConnect = SubscriptionGuard.PERSONAL_FEEDS.size() + 2 * MembershipLimits.TABLES_PER_USER + 1;
+    void fiveTimesAMinuteOfFastTableSwitchingFits() {
+        // Home listens on the personal feed only; a connect adds the open table's view, bets and chat feeds.
+        int fullConnect = SubscriptionGuard.PERSONAL_FEEDS.size() + 3;
         assertThat(SubscriptionGuard.FULL_CONNECT).isEqualTo(fullConnect);
-        assertThat(SubscriptionGuard.SUBSCRIBE_LIMIT).isGreaterThanOrEqualTo(5 * fullConnect);
+        assertThat(SubscriptionGuard.SUBSCRIBE_LIMIT).isGreaterThanOrEqualTo(5 * (fullConnect + 20 * 3));
+        assertThat(SubscriptionGuard.SUBSCRIBE_LIMIT).as("a third of the old per-table sizing").isLessThan(400);
     }
 
     @Test

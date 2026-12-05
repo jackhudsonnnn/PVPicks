@@ -31,11 +31,13 @@ class RealtimeConsumer {
     private final ObjectMapper json;
     private final RealtimeGateway gateway;
     private final RealtimeAccess access;
+    private final RealtimeCoalescer coalescer;
 
-    RealtimeConsumer(ObjectMapper json, RealtimeGateway gateway, RealtimeAccess access) {
+    RealtimeConsumer(ObjectMapper json, RealtimeGateway gateway, RealtimeAccess access, RealtimeCoalescer coalescer) {
         this.json = json;
         this.gateway = gateway;
         this.access = access;
+        this.coalescer = coalescer;
     }
 
     @KafkaListener(id = "realtime-invalidations", topics = OutboxRelay.TOPIC,
@@ -44,7 +46,11 @@ class RealtimeConsumer {
     void onEvent(String value) {
         try {
             for (Route route : routes(json.readTree(value), access)) {
-                if (route.tableFeed() != null) {
+                if (route.tableFeed() != null && route.onlyUsers() == null) {
+                    // Fan-out to a whole table is bounded per feed; see RealtimeCoalescer.
+                    coalescer.submit(route.tableId(), route.tableFeed(), route.invalidation(),
+                            invalidation -> gateway.toTable(route.tableId(), route.tableFeed(), invalidation, null));
+                } else if (route.tableFeed() != null) {
                     gateway.toTable(route.tableId(), route.tableFeed(), route.invalidation(), route.onlyUsers());
                 } else if (route.userId() != null) {
                     gateway.toUser(route.userId(), route.destination(), route.invalidation());

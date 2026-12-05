@@ -1,6 +1,5 @@
 package com.p2picks.app.delivery;
 
-import com.p2picks.app.common.MembershipLimits;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -29,15 +28,17 @@ class SubscriptionGuard implements ChannelInterceptor {
             "/user" + RealtimeGateway.TICKER_DESTINATION);
 
     /**
-     * The most one connect subscribes: the personal feeds, the bets and chat feeds of every table the account can be
-     * in (home lists them all), and the open table's view feed.
+     * The most one connect subscribes: the personal feeds and the open table's feeds. Home hears every table on the
+     * personal feed (docs/site/adr/0006-realtime-fan-out.md), so the table count doesn't matter.
      */
-    static final int FULL_CONNECT = PERSONAL_FEEDS.size() + 2 * MembershipLimits.TABLES_PER_USER + 1;
+    static final int FULL_CONNECT = PERSONAL_FEEDS.size() + RealtimeGateway.TableFeed.values().length;
+    /** Opening another table subscribes its feeds; a quick hand clicks through about this many a minute. */
+    static final int TABLE_SWITCHES = 20;
     /**
-     * Subscriptions per account per minute: five full reconnects (reloads, a second tab) at the table cap, so an
+     * Subscriptions per account per minute: five times a minute of fast table switching plus a full reconnect, so an
      * honest account never reaches it, while a runaway client is still stopped before the authorization queries.
      */
-    static final int SUBSCRIBE_LIMIT = 5 * FULL_CONNECT;
+    static final int SUBSCRIBE_LIMIT = 5 * (FULL_CONNECT + TABLE_SWITCHES * RealtimeGateway.TableFeed.values().length);
 
     /** A refused subscription because of {@link #SUBSCRIBE_LIMIT}; the ERROR frame carries the wait. */
     static final class SubscriptionLimitReached extends AccessDeniedException {

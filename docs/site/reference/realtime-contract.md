@@ -47,7 +47,7 @@ subscribing connection only.
 | `/user/queue/tables/{id}/bets` | Current table members | `bet.changed` with the bet ID, or `bets.changed` for the whole list | `bet.created`, `bet.pick_count.changed`, `bet.locked`, `bet.resolved`, `bet.jackblack.changed` (someone joined, chose, dealt or timed out); `settlement.created` (list) |
 | `/user/queue/tables/{id}/chat` | Current table members | `chat.changed`, without a message identity; fetch the filtered HTTP window | `chat.message.created`, `chat.reaction.changed`, `chat.poll.voted` |
 | `/user/queue/settlements` | The two parties to a receipt or net | `settlements.changed`, with no IDs or amounts; refetch reviews, groups and history | `settlement.created` (each party), `settlement.group.changed` (a settle or a rejection), `settlement.net.changed`; `settlement.line.changed` is no longer written |
-| `/user/queue/me` | The user only | `tables.changed`, `invitations.changed`, `balance.changed` (no IDs) or `profile.changed` with the user ID | see below |
+| `/user/queue/me` | The user only | `tables.changed`, `invitations.changed`, `balance.changed` (no IDs), `profile.changed` with the user ID, and every bet and chat change at the user's tables (`bet.changed`, `bets.changed`, `chat.changed` with `tableId`) | see below |
 | `/user/queue/ticker` | Every signed-in player | `ticker.changed`, no IDs; refetch `GET /ticker` | `sports.games.changed` (one per feed poll that changed a game) |
 
 Personal-feed audiences, looked up when each event is delivered:
@@ -64,6 +64,16 @@ Personal-feed audiences, looked up when each event is delivered:
 - `profile.changed`: the user and everyone who shares a current table or a
   receipt with them, excluding anyone in a block relationship with them in
   either direction. It names only the user whose profile changed.
+- `bet.changed`, `bets.changed`, `chat.changed`: every current member of the
+  table, the same message as the table's bets or chat feed. Home listens here
+  instead of subscribing to each table (ADR 0006).
+
+Table-wide bets, chat and view messages are coalesced per table feed (ADR
+0006): the first goes out at once, and later ones within a second fold into
+one sent when the second ends. Changes to two different bets fold into
+`bets.changed` for the table. Clients must treat every message as "refetch
+now", never count them. The same event can arrive on a table feed and on the
+personal feed with the same `eventId`, so de-duplicate per destination.
 
 Permission changes reveal only that the table changed; the HTTP table view
 already limits which permissions each viewer can see. Quick Pick invalidations

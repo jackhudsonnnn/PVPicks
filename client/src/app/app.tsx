@@ -22,7 +22,9 @@ import { Logo } from "@/components/logo";
 import { TicketsPage } from "@/features/bets";
 import { RealtimeProvider, useRealtimeFeed } from "@/lib/realtime";
 import { personalFeed } from "@/lib/realtime-connection";
-import { sessionKey, tablesKey } from "@/lib/query-keys";
+import { useInvalidateSoon } from "@/lib/invalidate-soon";
+import { chatPreviewsKey } from "@/features/chat";
+import { sessionKey, tablesKey, userKey } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { LoadingScreen, Spinner } from "@/components/loading";
 import { toast } from "sonner";
@@ -326,11 +328,21 @@ function TableWorkspace({
   );
 }
 
-/** Refreshes the table list, your balance and displayed profiles when the personal feed says they changed. */
+/**
+ * Refreshes the table list, your balance, displayed profiles, your tickets and the chat previews when the personal
+ * feed says they changed. The server also routes every one of your tables' bet and chat changes here, so Home
+ * listens on one feed instead of two per table; those refetch at most about once a second (useInvalidateSoon).
+ */
 function PersonalUpdates({ user }: { user: User }) {
   const queryClient = useQueryClient();
+  const invalidateSoon = useInvalidateSoon();
   useRealtimeFeed(personalFeed, (event) => {
-    if (event.type === "invitations.changed") {
+    if (event.type === "bet.changed" || event.type === "bets.changed") {
+      // Home's tickets, in-play tables and the Tickets page all live under "my-bets".
+      invalidateSoon(userKey(user.id, "my-bets"));
+    } else if (event.type === "chat.changed") {
+      invalidateSoon(chatPreviewsKey(user.id));
+    } else if (event.type === "invitations.changed") {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "invites"] });
     } else if (event.type === "tables.changed") {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "list"] });

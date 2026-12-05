@@ -227,6 +227,32 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void homeHearsItsTablesOnThePersonalFeedAndABurstArrivesAsOneOrTwo() throws Exception {
+        BlockingQueue<JsonNode> memberHome = connect("rm" + suffix).subscribe("/user/queue/me");
+        BlockingQueue<JsonNode> outsiderHome = connect("ro" + suffix).subscribe("/user/queue/me");
+        awaitSubscribers("/user/queue/me", 2);
+
+        UUID bet = UUID.randomUUID();
+        append(OutboxEvent.BET_PICK_COUNT_CHANGED, bet, Map.of("tableId", table, "betId", bet));
+        relay.publishPending();
+        JsonNode betChanged = next(memberHome);
+        assertThat(betChanged.path("type").asText()).isEqualTo("bet.changed");
+        assertThat(betChanged.path("tableId").asText()).isEqualTo(table.toString());
+        assertThat(RealtimeSchema.SCHEMA.validate(betChanged)).isEmpty();
+
+        for (int i = 0; i < 20; i++) {
+            append(OutboxEvent.CHAT_MESSAGE_CREATED, UUID.randomUUID(),
+                    Map.of("tableId", table, "messageId", UUID.randomUUID(), "kind", "text"));
+        }
+        relay.publishPending();
+        JsonNode chatChanged = next(memberHome);
+        assertThat(chatChanged.path("type").asText()).isEqualTo("chat.changed");
+        Thread.sleep(RealtimeCoalescer.WINDOW.toMillis() * 3);
+        assertThat(memberHome.size()).as("20 messages in a burst arrive as the first and one trailing").isLessThanOrEqualTo(1);
+        assertThat(outsiderHome.poll(1, TimeUnit.SECONDS)).as("not a member").isNull();
+    }
+
+    @Test
     void tickerChangesReachEverySignedInSubscriber() throws Exception {
         BlockingQueue<JsonNode> hostFeed = connect("rh" + suffix).subscribe("/user/queue/ticker");
         BlockingQueue<JsonNode> outsiderFeed = connect("ro" + suffix).subscribe("/user/queue/ticker");

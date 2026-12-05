@@ -248,8 +248,9 @@ earlier prototype (git tag `prototype-ui`).
   round or hand are in Details, not on the card. Its footer is every ticket's
   (`ticket-footer.tsx`): the table link, then Ante or Blinds and Participants
   (who's in the game).
-  The games read `GET /bets/{id}/jackblack` and `/holdem`, refreshing with the
-  table's bet feed and every 4 seconds while they're live. The table felt stays
+  The games read `GET /bets/{id}/jackblack` and `/holdem`, refreshing when the
+  personal feed reports a change to that bet, and every 4 seconds while
+  they're live only if realtime is down (`bets/bet-feed.ts`). The table felt stays
   light (`bets/components/jackblack-felt.tsx`, `holdem-felt.tsx`): the usual
   ticket stack, its pill the same for every mode and stage, "N in · i/total"
   (players in, then this ticket's place among the table's pending and active
@@ -328,9 +329,14 @@ connected.
 Bets and receipts update live. While signed in, the app keeps one STOMP
 connection to the backend's `/ws` (through `/api/ws`), sends the CSRF token on
 CONNECT, and refreshes a table's bets or your receipts when the server says
-they changed. It refetches everything after each (re)connect, reconnects with
-backoff, drops duplicate invalidations, and checks the session when the socket
-closes. The STOMP client resets its backoff on every CONNECTED, so
+they changed. Home, the Tickets page and card-game tickets hear every one of
+your tables on the personal feed (`PersonalUpdates` in `app/app.tsx`); only an
+open table page subscribes to that table's own feeds. Realtime refetches of one
+query run at most about once a second (`lib/invalidate-soon.ts`, leading and
+trailing), because a busy evening can bring several events a second for the
+same list (ADR 0006). It refetches everything after each (re)connect,
+reconnects with backoff, drops duplicate invalidations per feed, and checks the
+session when the socket closes. The STOMP client resets its backoff on every CONNECTED, so
 `RealtimeConnection` adds its own: after connections keep ending within 30
 seconds of connecting, it waits 2, 4, 8… up to 30 seconds, and after an
 `ERROR` with `retry-after` it waits that long. Without this, a refused

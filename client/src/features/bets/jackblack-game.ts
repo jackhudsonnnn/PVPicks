@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { userKey } from "@/lib/query-keys";
-import { useRealtimeFeed } from "@/lib/realtime";
-import { tableBetsFeed } from "@/lib/realtime-connection";
+import { useBetChanges } from "./bet-feed";
 import type { Bet } from "./api";
 import type { User } from "@/features/people";
 import { getJackblackGame, type JackblackHand, type JackblackSeat } from "./jackblack";
@@ -9,19 +8,19 @@ import { type SeatChip, resultChip } from "@/features/bets/cards";
 
 /**
  * The game as the viewer sees it, shared by the ticket, the felt and Details (one cache entry). Refreshes with the
- * table's bet feed, and every few seconds while it's live as a fallback.
+ * bet's changes on the personal feed, and every few seconds while it's live and realtime is down.
  */
 export function useJackblackGame(bet: Bet, user: User, live: boolean, enabled = true) {
   const key = userKey(user.id, "jackblack", bet.id);
   const queryClient = useQueryClient();
-  useRealtimeFeed(live && enabled ? tableBetsFeed(bet.tableId) : null, () => {
+  const poll = useBetChanges(bet, live && enabled, () => {
     void queryClient.invalidateQueries({ queryKey: key });
   });
   return useQuery({
     queryKey: key,
     queryFn: ({ signal }) => getJackblackGame(bet.id, signal),
     enabled,
-    refetchInterval: live ? 4000 : false,
+    refetchInterval: poll,
     retry: false,
   });
 }

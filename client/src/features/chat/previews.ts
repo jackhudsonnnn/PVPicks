@@ -1,8 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { userKey } from "@/lib/query-keys";
-import { useRealtimeFeed } from "@/lib/realtime";
-import { tableChatFeed } from "@/lib/realtime-connection";
 import { listLatestMessages, type ChatPreview } from "./api";
+
+/** The shared chat-previews query; app-level realtime handling refreshes it. */
+export const chatPreviewsKey = (userId: string) => userKey(userId, "chat-previews");
 
 export type PreviewMessage = NonNullable<ChatPreview["message"]>;
 
@@ -30,17 +31,11 @@ export function previewText(message: PreviewMessage | null, author: string | nul
 }
 
 /**
- * The latest visible message at a table, from one shared `GET /me/chat/latest` query. Each caller also watches its
- * table's chat feed, so a new message anywhere refreshes the previews. `undefined` while loading or
- * unavailable.
+ * The latest visible message at a table, from one shared `GET /me/chat/latest` query (`chatPreviewsKey`). The
+ * personal feed refreshes it when any of your tables' chat changes. `undefined` while loading or unavailable.
  */
 export function useChatPreview(userId: string, tableId: string): ChatPreview | undefined {
-  const queryClient = useQueryClient();
-  const key = userKey(userId, "chat-previews");
-  useRealtimeFeed(
-    tableChatFeed(tableId),
-    () => void queryClient.invalidateQueries({ queryKey: key }),
-  );
+  const key = chatPreviewsKey(userId);
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => listLatestMessages(signal),
