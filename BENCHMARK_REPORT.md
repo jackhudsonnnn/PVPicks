@@ -12,7 +12,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 | Unneeded documentation (`DOC-DEL`) | 2 | 2 | 0 |
 | Doc/code mismatches (`MISMATCH`) | 8 | 8 (7 doc side, 1 code side) | 0 |
 | Unused code (`DEAD`) | 2 | 2 | 0 |
-| Performance and scale (`PERF`, owner's request) | 7 | 2 | 5 |
+| Performance and scale (`PERF`, owner's request) | 8 | 6 | 2 |
 
 **Baseline, before any change (`462986c`):**
 
@@ -20,7 +20,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 - Client `npm test`: 301 passed, 3 skipped. Lint: 0 errors, 4 `react-refresh` warnings. `tsc --noEmit` is clean.
 - No test failed in my baseline runs. Later, `RealtimeConsumerTest.privateSettlementChangesReachOnlyTheTwoPartiesWithoutAmounts` failed once at random. It was already flaky before my changes; see "Existing test changed" below.
 
-**After all changes:** the backend gives 462 tests (443, plus 21 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 304 passed (301, plus 10 new, minus the 7 tomato tests) and 3 skipped. Client test runs made while the backend suite was also running, or with every CPU busy, had a few random timing failures in files this work didn't touch; those files pass alone, and the full suite passes with `--maxWorkers=3`. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
+**After all changes:** the backend gives 470 tests (443, plus 29 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 311 passed (301, plus 18 new, minus the 7 tomato tests and the 1 test deleted with dead code in PERF-4) and 3 skipped. Client test runs made while the backend suite was also running, or with every CPU busy, had a few random timing failures in files this work didn't touch; those files pass alone, and the full suite passes with `--maxWorkers=3`. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
 
 **The codebase was already in good shape.** It had been through two security audit passes (`audit.md`, 2026-12-02 and 2026-12-03) with every finding fixed or deliberately deferred. Comments avoid repeating numbers that could drift, and it has no TODOs, no commented-out code and no restating comments. The finding counts are low because few real issues remained, not because areas were skipped. I've reported nothing speculative to fill the table.
 
@@ -549,15 +549,63 @@ The owner asked for a scalability pass with the trade-offs written down. These f
 - **Action taken:** Added `scripts/load/seed-cap.sql` (idempotent, dev only) and `scripts/load/measure.mjs` (no dependencies: Node's `fetch` and `WebSocket`; read p50/p95 and fan-out counts). `performance.md` documents how to run them, the before and after numbers, and the work still open.
 - **Commit:** `0adb5b2`
 
+### PERF-3: Refetches after a realtime nudge re-sent bodies that hadn't changed
+
+- **Location:** `backend/app/src/main/java/com/p2picks/app/common/ConditionalReads.java` (new); `client/src/lib/api-client.ts` (`request`, `forgetReads`); `client/src/app.tsx`.
+- **Description:** Most refetches realtime sets off return exactly what the viewer already has: a reaction doesn't move a table's chat preview, and a bet at another table doesn't change your first page of tickets. Each one still sent, parsed and re-rendered the whole body. Every private read is `no-store`, so the browser's own revalidation never applied.
+- **Evidence:** in the browser, `pro` idle on Home: most `/me/bets` and `/me/chat/latest` refetches returned byte-identical bodies.
+- **Action taken:** Fixed (ADR 0007, "Revalidation", options F/G/H weighed). The owner said not to defer it.
+  - `ConditionalReads` tags every successful JSON `GET` with an `ETag` that is the SHA-256 of the body. A matching `If-None-Match` gets `304` with no body. Responses stay `no-store`.
+  - `request()` remembers the last body and tag of up to 300 recent GETs (512 KB per body at most), in memory only, sends `If-None-Match` and reuses the body on a 304. Sign-out and sign-in clear it.
+  - A bet change no longer refetches the "you have tickets" check once it has found one.
+  - Because the tag is the body's own hash, a 304 can't be stale and reveals nothing to someone who doesn't already hold those bytes.
+- **Verification:** `ConditionalReadsIntegrationTest` (3: 304 with no body and still `no-store`; a changed tag gets a full 200; refusals carry no tag); `api-client.test.ts` (4); `has-tickets.test.ts`. Measured, `pro` idle on Home for 90 s: 50 of 93 `/me/bets`, 31 of 39 `/me/chat/latest` and 11 of 15 Jackblack reads were 304s.
+- **Commit:** `59ba289`
+
+### PERF-4: A table's live list had no upper bound
+
+- **Location:** `backend/app/src/main/java/com/p2picks/app/bets/BetReadController.java` (live condition); `TableBalanceController.java` (new count endpoint); `client/src/features/tables/components/host-settle.tsx`; `V1__baseline.sql`.
+- **Description:** `GET /tables/{id}/bets` returned every resolved bet whose points weren't settled, as well as the open ones. At a table that never settles, that list grows forever, against the rule that every list that can grow is bounded on the server. The Host panel counted those bets in the browser from the same list, so the list couldn't simply be cut.
+- **Action taken:** Fixed (a redesign, as the owner allowed).
+  - The live list carries Active and Pending bets plus the newest 30 resolved bets awaiting points (`LIVE_RESOLVED`); older ones load when opened, like any older bet.
+  - New `GET /tables/{tableId}/points-settlement` returns `{waitingBets}`, the full count, from a new partial index `bets_awaiting_points_idx`. The Host panel reads it under the table's bets key, so every bet change refreshes it.
+  - The client's own count, `awaitingPointsSettlement` (`features/bets/bet-results.ts`), became unused and was deleted with its test. Its rule (resolved, not 4fun, points not settled; washed and open bets don't count) is now the server's, and the new server test checks every one of those cases. This also follows "the server owns every rule".
+  - OpenAPI, `domain-rules.md`, `frontend.md`, `performance.md` and ADR 0007 updated.
+- **Verification:** `MyBetsAndBalancesIntegrationTest.theLiveListCarriesTheNewestWaitingResultsAndTheCountCoversAll` (35 waiting results plus a 4fun, a washed, a points-settled, an Active and a Pending bet: the list holds the open ones plus the newest 30, the count is 35, a foreign table gets 404, signed out gets 401). In the browser as `pro` (host of Office Pool) at 1440 and 390 px: "3 resolved bets are waiting" matches the database; after Settle table points the line reads "No resolved bets are waiting." and the button turns off.
+- **Commit:** `a73ff34` (docs `f5a8120`)
+
+### PERF-5: Home loaded each person's profile with its own request
+
+- **Location:** `backend/app/src/main/java/com/p2picks/app/users/UserLookupController.java`; `common/RateLimits.java`; `client/src/features/people/api.ts`.
+- **Description:** Every avatar and name needs the person's profile, and each was a separate `GET /users/{id}`: about 50 requests on Home's first load, each spending the read backstop.
+- **Action taken:** Fixed.
+  - New `GET /profiles?ids=` resolves up to 50 people in one query with the same visibility rule as `GET /users/{id}`; both now share that query (`lookup`). It leaves out the people a single lookup would 404. Rate limit: 120 a minute.
+  - `getProfile` collects the lookups made in the same tick and sends them as one batch (a lone lookup still uses `/users/{id}`). A missing person rejects with 404; a refused batch rejects every waiter.
+- **Verification:** `UserIntegrationTest.userLookupRespectsBlocksAndHistoricalConnections` gained assertions: the batch returns exactly the people the single lookups showed (blocked and unrelated people left out, deleted ones as `Deleted user`), a bad id or 51 ids is 400, and signed out is 401. Client: two new cases in `people/api.test.ts`. In the browser, Home as `pro`: 43 profiles in 4 requests (3 batches and one single).
+- **Security:** the batch reveals nothing a single lookup wouldn't. The project's `security-auditor` reviewer found one cost problem I had introduced. For a deleted player, the last visibility check scanned the chat of every table the viewer can reach. A single lookup was capped by the 1,200-a-minute read backstop, but batches of 50 at 120 a minute raised that to 6,000 scans a minute. I fixed it in the same change. The check now starts from the person: their bet messages (`chat_messages_author_idx`), system messages that name them (new `chat_messages_system_subject_idx`), and settlements they hosted (new `settlements_host_idx`) or have a line in. Only then does it keep rows at the viewer's tables. With 100,000 messages at the cap viewer's 100 tables, the worst case (a deleted id that matches nothing) went from 10.8 ms, a full chat scan, to 0.9 ms. Its cost now follows that person's own history, not the viewer's tables. The rule is unchanged: `userLookupRespectsBlocksAndHistoricalConnections` gained a deleted player visible only through a system message and one visible only as a settlement host, and the second goes to 404 once that archive expires.
+- **Commit:** `d76b4d9` (docs `f5a8120`)
+
+### PERF-6: Every instance would run the sports polls and sweeps
+
+- **Location:** `backend/app/src/main/java/com/p2picks/app/common/JobLeases.java` (new); `sports/SportsConfiguration.java`; `bets/BetLockScheduling.java`; `V1__baseline.sql` (`job_leases`).
+- **Description:** Each instance runs every `@Scheduled` job. Row locks keep the effects correct, but a second instance would double calls to the sports provider (a 5-a-minute plan, per account) and repeat the sports-resolution and U2Pick-expiry scans. The pollers also keep state between runs in memory (round-robin of games, the pause after a 429, backoff).
+- **Action taken:** Fixed. The scores poll, stats poll, sports resolution and U2Pick expiry run under a lease: a row in `job_leases`, taken with one `INSERT … ON CONFLICT DO UPDATE … WHERE` until `now() + interval`. Only the instance that gets it runs the job. The lease is sticky: the holder renews it, and another instance takes over only after the holder missed a whole interval, so the pollers' memory stays on one instance. Times come from PostgreSQL. I chose PostgreSQL over the Redis lease `kafka-redis.md` had planned: it is already required, has one clock, and Redis stays a disposable cache; the sticky lease removes the need to move poller state into Redis. The relay, lock and card-game workers already share work row by row and stay everywhere. Docs: `kafka-redis.md` item 3 (now Built), `performance.md` ("Background jobs"), `architecture.md`, roadmap.
+- **Verification:** `JobLeasesIntegrationTest` (4): one run per interval; the holder renews ahead of others; another instance takes over after a missed interval; jobs have their own leases.
+- **Commit:** `be3de5c` (docs `f5a8120`)
+
 ### Found and reported only
 
 Each is in `docs/site/performance.md` ("Not done yet") and `status.md`:
 
-- **`GET /tables/{id}/bets` doesn't page.** Unsettled points can pile up on a table, which breaks the "every list pages" rule. It needs a client change to the felt's ticket stack, so I left it for a decision.
-- **One request per profile.** Home makes about 50 `GET /users/{id}` calls on first load. A capped batch read would make it one.
-- **Every instance runs all 17 `@Scheduled` jobs.** Bet work locks its rows, so the cost is duplicated queries. The sports poll would spend the provider's request budget once per instance. Fix before running a second instance: a Postgres advisory lock per job.
-- **`pg_stat_statements` is off.**
-- **ETag → 304 revalidation is deferred.** Every private read is `no-store`, so browsers never revalidate; making them cacheable would store bet history and balances on shared devices. ADR 0007 explains this and when to revisit it.
+- **`pg_stat_statements` is off.** Turn it on in production so slow queries show up by shape.
+- **Audience lookups on every instance.** Each instance looks up a table's members for every realtime event, even with none of them connected to it (ADR 0006). It is one indexed query per event per instance, which is fine at 2–3 instances; a shared presence map would remove it.
+
+**Existing tests changed in this part (justified):**
+
+- **`BetLockSchedulingTest`:** registers a mock `JobLeases`, because `BetLockScheduling` gained that constructor dependency. A wiring change only; no assertion changed.
+- **`betting.test.tsx`:** mocks `getPointsSettlement` (default 0 waiting; 1 in "lets a host settle the table's resolved points"). The count now comes from the server instead of the bet list, so the test supplies it the new way. The assertions are unchanged.
+- **`UserIntegrationTest`:** assertions added to an existing test for the batch endpoint; none changed.
+- **`bet-results.test.ts`:** deleted with the code it tested (PERF-4).
 
 ## Checked and found sound
 
