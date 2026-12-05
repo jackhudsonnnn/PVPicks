@@ -430,6 +430,7 @@ CREATE TABLE settlement_bets (
     CONSTRAINT settlement_bets_bet_id_table_id_fkey FOREIGN KEY (bet_id, table_id) REFERENCES bets(id, table_id),
     CONSTRAINT settlement_bets_settlement_id_table_id_fkey FOREIGN KEY (settlement_id, table_id) REFERENCES settlements(id, table_id)
 );
+CREATE INDEX settlements_host_idx ON settlements USING btree (host_id);
 CREATE INDEX settlement_bets_settlement_idx ON settlement_bets USING btree (settlement_id);
 CREATE TRIGGER settlement_bets_immutable BEFORE DELETE OR UPDATE OR TRUNCATE ON settlement_bets FOR EACH STATEMENT EXECUTE FUNCTION reject_settlement_history_mutation();
 
@@ -526,6 +527,7 @@ ALTER SEQUENCE chat_message_order_seq OWNED BY chat_messages.message_order;
 CREATE INDEX chat_messages_author_idx ON chat_messages USING btree (author_id, created_at DESC, id DESC) WHERE (author_id IS NOT NULL);
 CREATE UNIQUE INDEX chat_messages_one_per_settlement ON chat_messages USING btree (settlement_id) WHERE (settlement_id IS NOT NULL);
 CREATE INDEX chat_messages_table_order_idx ON chat_messages USING btree (table_id, message_order);
+CREATE INDEX chat_messages_system_subject_idx ON chat_messages USING btree (system_subject_id) WHERE (system_subject_id IS NOT NULL);
 CREATE TRIGGER chat_messages_assign_position BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION assign_chat_message_position();
 CREATE TRIGGER chat_messages_position_immutable BEFORE UPDATE ON chat_messages FOR EACH ROW EXECUTE FUNCTION protect_chat_message_position();
 

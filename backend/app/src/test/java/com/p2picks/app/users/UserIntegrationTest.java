@@ -116,7 +116,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         var ids = new java.util.LinkedHashMap<String, UUID>();
         for (String name : List.of("lkviewer", "lkout", "lkboth", "lkin", "lkshared", "lkreceipt",
                 "lkfrozen", "lkdelactive", "lkdelarchive", "lkdelold", "lkdelreceipt", "lkdelunrel",
-                "lkdelchat", "lkdelmsg")) {
+                "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost")) {
             UUID id = UUID.randomUUID();
             ids.put(name, id);
             jdbc.update("""
@@ -127,7 +127,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         UUID viewer = ids.get("lkviewer");
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", ids.get("lkfrozen"));
         for (String name : List.of("lkdelactive", "lkdelarchive", "lkdelold", "lkdelreceipt", "lkdelunrel",
-                "lkdelchat", "lkdelmsg")) {
+                "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost")) {
             jdbc.update("""
                     UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL,
                         password_hash = NULL WHERE id = ?
@@ -184,6 +184,18 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO chat_messages (id, table_id, kind, settlement_id, created_at)
                 VALUES (?, ?, 'settlement', ?, now())
                 """, UUID.randomUUID(), archive, archiveSettlement);
+        // Named only by a system message, or only as the host of a settlement posted in chat.
+        jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)
+                VALUES (?, ?, 'system', 'A member is now a host', 'host_promoted', ?)
+                """, UUID.randomUUID(), active, ids.get("lkdelsys"));
+        UUID hostedSettlement = UUID.randomUUID();
+        jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)",
+                hostedSettlement, archive, ids.get("lkdelhost"));
+        jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, settlement_id, created_at)
+                VALUES (?, ?, 'settlement', ?, now())
+                """, UUID.randomUUID(), archive, hostedSettlement);
 
         mvc.perform(get("/users/" + ids.get("lkout"))).andExpect(status().isUnauthorized());
         Cookie session = loginAs("lkviewer");
@@ -195,7 +207,8 @@ class UserIntegrationTest extends IntegrationTestSupport {
             assertThat(OpenApiSchemas.load("User").validate(identity)).isEmpty();
             assertThat(identity.path("username").asText()).isEqualTo(name);
         }
-        for (String name : List.of("lkdelactive", "lkdelarchive", "lkdelreceipt", "lkdelchat", "lkdelmsg")) {
+        for (String name : List.of("lkdelactive", "lkdelarchive", "lkdelreceipt", "lkdelchat", "lkdelmsg",
+                "lkdelsys", "lkdelhost")) {
             JsonNode identity = json.readTree(mvc.perform(get("/users/" + ids.get(name)).cookie(session))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
             assertThat(OpenApiSchemas.load("DeletedUser").validate(identity)).isEmpty();
@@ -216,11 +229,34 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 """, admin, hash);
         assertThat(mvc.perform(get("/users/" + admin).cookie(session)).andExpect(status().isNotFound())
                 .andReturn().getResponse().getContentAsString()).isEqualTo(missing);
+        // The batch read answers by the same rule: exactly the identities shown one at a time, nothing else.
+        List<String> shown = List.of("lkviewer", "lkout", "lkboth", "lkshared", "lkreceipt", "lkfrozen",
+                "lkdelactive", "lkdelarchive", "lkdelreceipt", "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost");
+        List<UUID> asked = new java.util.ArrayList<>(ids.values());
+        asked.add(UUID.randomUUID());
+        asked.add(admin);
+        JsonNode batch = json.readTree(mvc.perform(get("/profiles").param("ids",
+                        String.join(",", asked.stream().map(UUID::toString).toList())).cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        java.util.Set<String> batchIds = new java.util.HashSet<>();
+        for (JsonNode identity : batch.path("items")) {
+            assertThat(OpenApiSchemas.load(identity.has("deleted") ? "DeletedUser" : "User").validate(identity))
+                    .isEmpty();
+            batchIds.add(identity.path("id").asText());
+        }
+        assertThat(batchIds).containsExactlyInAnyOrderElementsOf(
+                shown.stream().map(name -> ids.get(name).toString()).toList());
+        mvc.perform(get("/profiles").param("ids", "not-an-id").cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get("/profiles").param("ids", String.join(",", java.util.stream.Stream
+                        .generate(() -> UUID.randomUUID().toString()).limit(UserLookupController.MAX_IDS + 1).toList()))
+                .cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get("/profiles").param("ids", ids.get("lkout").toString())).andExpect(status().isUnauthorized());
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", active, ids.get("lkshared"));
         mvc.perform(get("/users/" + ids.get("lkshared")).cookie(session)).andExpect(status().isNotFound());
         jdbc.update("UPDATE tables SET archived_at = now() - interval '91 days' WHERE id = ?", archive);
         mvc.perform(get("/users/" + ids.get("lkdelarchive")).cookie(session)).andExpect(status().isNotFound());
         mvc.perform(get("/users/" + ids.get("lkdelmsg")).cookie(session)).andExpect(status().isNotFound());
+        mvc.perform(get("/users/" + ids.get("lkdelhost")).cookie(session)).andExpect(status().isNotFound());
         Jwt validatedBeforeRevocation = decoder.decode(session.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", viewer);
         assertThat(userLookup.get(validatedBeforeRevocation, ids.get("lkout")).getStatusCode().value()).isEqualTo(401);

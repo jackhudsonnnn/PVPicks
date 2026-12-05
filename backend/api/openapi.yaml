@@ -3053,6 +3053,46 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /profiles:
+    get:
+      operationId: getVisibleUsers
+      summary: Get several visible users at once
+      description: >-
+        The same rule as getVisibleUser for each id: ids the caller may not
+        see, and unknown ids, are left out of `items` (where one at a time
+        would be a 404). Up to 50 distinct ids, comma-separated; 120 calls a
+        minute. Lets a screen of people load in one request instead of one
+        per person.
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: User ids separated by commas, at most 50.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The visible identities among the ids, in no particular order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      oneOf:
+                        - $ref: '#/components/schemas/User'
+                        - $ref: '#/components/schemas/DeletedUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /me/delete:
     post:
       operationId: deleteMyAccount

@@ -50,6 +50,8 @@ public class RateLimits implements WebMvcConfigurer {
             new Rule("bets.rematch", Set.of("POST"), "/bets/*/rematch", 10, MINUTE),
             new Rule("bets.holdem.act", Set.of("POST"), "/bets/*/holdem/actions", 120, MINUTE),
             new Rule("users.search", Set.of("GET"), "/users", 30, MINUTE),
+            // Each call resolves up to 50 people; a page of people is one or two calls.
+            new Rule("users.profiles", Set.of("GET"), "/profiles", 120, MINUTE),
             new Rule("social.follow", Set.of("POST", "DELETE"), "/follows/*", 30, MINUTE),
             new Rule("social.block", Set.of("POST", "DELETE"), "/blocks/*", 30, MINUTE),
             new Rule("feedback", Set.of("POST"), "/feedback", 5, Duration.ofHours(1)),
