@@ -6,12 +6,13 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 
 | Category | Found | Fixed | Reported only |
 |---|---|---|---|
-| Vulnerabilities (`VULN`) | 10 | 9 | 1 |
+| Vulnerabilities (`VULN`) | 11 | 10 | 1 |
 | Duplicate code (`DEDUP`) | 2 | 2 | 0 |
 | Missing documentation (`DOC-ADD`) | 1 | 1 | 0 |
 | Unneeded documentation (`DOC-DEL`) | 2 | 2 | 0 |
 | Doc/code mismatches (`MISMATCH`) | 8 | 8 (7 doc side, 1 code side) | 0 |
 | Unused code (`DEAD`) | 2 | 2 | 0 |
+| Performance and scale (`PERF`, owner's request) | 7 | 2 | 5 |
 
 **Baseline, before any change (`462986c`):**
 
@@ -19,7 +20,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 - Client `npm test`: 301 passed, 3 skipped. Lint: 0 errors, 4 `react-refresh` warnings. `tsc --noEmit` is clean.
 - No test failed in my baseline runs. Later, `RealtimeConsumerTest.privateSettlementChangesReachOnlyTheTwoPartiesWithoutAmounts` failed once at random. It was already flaky before my changes; see "Existing test changed" below.
 
-**After all changes:** the backend gives 456 tests (443, plus 15 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 298 passed (301, plus 4 new, minus the 7 tomato tests) and 3 skipped. Client test runs made while the backend suite was also running had a few random timing failures in files this work didn't touch (12 on the unchanged code, 2 with the change); a run on a quiet machine passes. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
+**After all changes:** the backend gives 462 tests (443, plus 21 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 304 passed (301, plus 10 new, minus the 7 tomato tests) and 3 skipped. Client test runs made while the backend suite was also running, or with every CPU busy, had a few random timing failures in files this work didn't touch; those files pass alone, and the full suite passes with `--maxWorkers=3`. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
 
 **The codebase was already in good shape.** It had been through two security audit passes (`audit.md`, 2026-12-02 and 2026-12-03) with every finding fixed or deliberately deferred. Comments avoid repeating numbers that could drift, and it has no TODOs, no commented-out code and no restating comments. The finding counts are low because few real issues remained, not because areas were skipped. I've reported nothing speculative to fill the table.
 
@@ -267,6 +268,37 @@ The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unch
   - Live, rerunning the same 4-reload run as `pro`: 172 subscriptions, no `ERROR`, no 429, 375 requests.
 - **Commit:** `2d42a52`
 
+### VULN-11: One member's chat made every member of the table refetch, once per message
+
+- **Category:** Vulnerability (asymmetric resource consumption, amplification). This is the main flaw behind the scalability review the owner asked for; the decision record is `docs/site/adr/0006-realtime-fan-out.md`.
+- **Location:**
+  - `backend/app/src/main/java/com/p2picks/app/delivery/RealtimeConsumer.java` (every event went straight to the gateway);
+  - `RealtimeGateway.java` (`toTable` scanned every subscription on the instance for each event);
+  - `client/src/features/tables/components/table-cards.tsx` and `features/chat/previews.ts` (two subscriptions per table on Home);
+  - `features/bets/jackblack-game.ts` and `holdem-game.ts` (a table-feed subscription per ticket and a 4-second poll even with realtime up).
+- **Description:** Realtime messages are invalidations: each one makes every viewer refetch over HTTP. Nothing bounded how many went out:
+  - One message from one member reached every member of the table, each followed by a refetch. At the 500-member cap that's 500 HTTP reads per chat line. Sending 120 messages a minute (the write backstop) costs the sender 120 requests and the server 60,000.
+  - Home subscribed to 2 feeds per table (203 subscriptions at the 100-table cap), so every bet or chat at any table refetched Home's lists. With the `my-bets` prefix, one bet event refetched three queries.
+  - The gateway looked for the destination among all subscriptions on the instance, so delivery cost grew with everyone connected.
+- **Evidence:**
+  - `scripts/load/measure.mjs fanout 100` against the 500-member seeded table (`scripts/load/seed-cap.sql`): 20 chat messages in 0.4 s gave **2,000 invalidations to 100 watchers (20 each)**.
+  - In the browser, `pro` idle on Home for 60 s: 220 events, 211 requests (72 `/me/bets`, fired three at a time).
+- **Severity:** Medium. Any member can do it within every limit, honest busy tables do it by accident, and it scales with table size. CWE-405 (asymmetric resource consumption, amplification) and CWE-770.
+- **Confidence:** High
+- **Action taken:** Fixed.
+  - **Server coalescing:** new `RealtimeCoalescer` sends the first invalidation per (table, feed) at once, folds the rest of a one-second window into one, and sends that when the window ends. Changes to different bets fold into `bets.changed`.
+  - **Routing by membership:** `RealtimeGateway.toTable` looks up the table's members and their sessions instead of scanning every subscription. It mirrors bet and chat changes to each member's personal feed with `tableId`, so Home needs no table subscriptions.
+  - **Client:** Home, the Tickets page and card-game tickets listen on the personal feed. Realtime refetches throttle per query to one a second, leading and trailing (`lib/invalidate-soon.ts`). De-duplication is per feed. Card games poll only while realtime is down (`bets/bet-feed.ts`).
+  - **Abuse limit:** the subscription cap drops from 1,020 to 330 a minute, since Home no longer subscribes per table.
+  - **Docs:** ADR 0006, the realtime contract, `kafka-redis.md`, `frontend.md`, `domain-rules.md`, `status.md`.
+- **Verification:**
+  - `RealtimeCoalescerTest` (5): a burst sends first and last; a quiet feed sends at once; windows per feed and table; different bets become `bets.changed`; a failed send still closes the window.
+  - `RealtimeIntegrationTest.homeHearsItsTablesOnThePersonalFeedAndABurstArrivesAsOneOrTwo`, over real sockets: a member's personal feed gets `bet.changed` with `tableId`, valid against the schema; 20 chat events arrive as at most 2; an outsider gets nothing.
+  - `SubscriptionLimitTest` updated for the new sizing. The test encoded the old client design (2 subscriptions per table), which no longer exists.
+  - Client: `invalidate-soon.test.ts` (3), `bet-feed.test.ts` (2), and a per-feed de-duplication case in `realtime-connection.test.ts`.
+  - **Measured after:** the same fan-out run gives **200 invalidations (2 per watcher)**, with 1 subscription per watcher instead of 2. Home as `pro` sends 3 subscriptions instead of 35, and every table event arrives on `/user/queue/me`. Home and Tickets checked in the browser at 1440 and 390 px, with no console errors.
+- **Commit:** `a57c614`
+
 ### DEDUP-1: The same 401 response is written out about 80 times across 42 controllers
 
 - **Category:** Duplicate code
@@ -483,6 +515,49 @@ The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unch
 - **Action taken:** Fixed. Both paths are removed from the repository, and ignore rules (`docs/.gitignore`, root `.gitignore`) stop them coming back. The local `.DS_Store` is kept but untracked.
 - **Verification:** `git ls-files docs/.vitepress` is empty, and the docs dev and build scripts don't reference that path.
 - **Commit:** `b937f3c`
+
+## Performance and scale (owner's request, 2026-12-05)
+
+The owner asked for a scalability pass with the trade-offs written down. These findings fall outside the benchmark's six categories, so they have their own IDs. The realtime amplification is VULN-11 above. Targets, agreed with the owner: stay fast at the caps (100 tables per person, 500 members per table) with a few thousand people connected on 2–3 instances. Method and numbers: `docs/site/performance.md`.
+
+### PERF-1: Bet lists across tables read every bet the tables ever had
+
+- **Location:** `backend/app/src/main/java/com/p2picks/app/bets/BetReadController.java` (`read`, `withCapabilities`); `V1__baseline.sql` (bet indexes).
+- **Description:** `GET /me/bets` (Home's Tickets column, in-play highlight, the Tickets page) joined all of the viewer's tables to all of their bets, sorted, then took a page. Its cost grew with every table's whole history, and realtime refetches it on every bet change. Also:
+  - each page loaded every member of every table on it (up to 30 × 500 rows) for two flags;
+  - the status filter `(? IS NULL OR status = ?)` defeats the index once Postgres caches a generic plan for pgJDBC's server-prepared statement;
+  - the sports and U2Pick-expiry workers filtered `status = 'PENDING'` with no index for it.
+- **Evidence:** on the seeded cap data (100 tables, 30,335 bets), `EXPLAIN ANALYZE`:
+  - the Settled page seq-scanned 30,335 bets for 31 rows (27.8 ms, 1,781 buffers);
+  - with `plan_cache_mode = force_generic_plan`, the Active page took 57 ms (5 ms with a custom plan).
+- **Action taken:** Fixed (ADR 0007, with the alternatives weighed).
+  - The read walks the viewer's tables and takes at most one page per table from `(table_id, [status,] created_at DESC, id DESC)`, then merges. It returns the same rows: the global top N can't hold more than N from one table.
+  - The status condition is in the SQL only when asked for.
+  - Member lists load only for tables whose page holds a Pending bet under "anyone not in the pot"; otherwise only the viewer's own membership row is read.
+  - New partial index `bets_pending_idx`. `bets_table_created_idx` gained `id DESC`; `bets_table_status_idx` became `bets_table_status_created_idx`.
+  - V1 was edited in place and dev was wiped (schema-change skill). **LAN needs a wipe before its next start**, or Flyway refuses the changed V1. Dump it first if the party data is worth keeping.
+- **Verification:**
+  - The full backend suite, including every bet read, Tickets and paging test, passes unchanged against a fresh V1.
+  - Query: Settled 27.8 → 3.2 ms (309 buffers); generic-plan Active 57 → 11.5 ms.
+  - HTTP p50/p95 at the cap: Active 12.3/45.2 → 7.5/10.3 ms, Pending 17.0/57.4 → 8.0/10.6, Settled 35.3/50.2 → 10.1/16.8.
+- **Commit:** `08a349e`
+
+### PERF-2: No way to measure at the limits
+
+- **Location:** `scripts/load/` (new), `docs/site/performance.md` (new).
+- **Description:** Nothing seeded data at the caps or measured fan-out, so the flaws above only showed up as an owner's 429s (VULN-10).
+- **Action taken:** Added `scripts/load/seed-cap.sql` (idempotent, dev only) and `scripts/load/measure.mjs` (no dependencies: Node's `fetch` and `WebSocket`; read p50/p95 and fan-out counts). `performance.md` documents how to run them, the before and after numbers, and the work still open.
+- **Commit:** `0adb5b2`
+
+### Found and reported only
+
+Each is in `docs/site/performance.md` ("Not done yet") and `status.md`:
+
+- **`GET /tables/{id}/bets` doesn't page.** Unsettled points can pile up on a table, which breaks the "every list pages" rule. It needs a client change to the felt's ticket stack, so I left it for a decision.
+- **One request per profile.** Home makes about 50 `GET /users/{id}` calls on first load. A capped batch read would make it one.
+- **Every instance runs all 17 `@Scheduled` jobs.** Bet work locks its rows, so the cost is duplicated queries. The sports poll would spend the provider's request budget once per instance. Fix before running a second instance: a Postgres advisory lock per job.
+- **`pg_stat_statements` is off.**
+- **ETag → 304 revalidation is deferred.** Every private read is `no-store`, so browsers never revalidate; making them cacheable would store bet history and balances on shared devices. ADR 0007 explains this and when to revisit it.
 
 ## Checked and found sound
 
