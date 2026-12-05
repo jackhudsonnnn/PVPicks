@@ -33,6 +33,7 @@ const config = withMermaid({
         items: [
           { text: "Architecture", link: "/architecture" },
           { text: "Kafka & Redis opportunities", link: "/kafka-redis" },
+          { text: "Performance at the limits", link: "/performance" },
           { text: "Backend", link: "/backend" },
           { text: "Frontend", link: "/frontend" },
           { text: "Admin dashboard", link: "/admin" },
@@ -59,6 +60,8 @@ const config = withMermaid({
               { text: "0003 Redis as cache only", link: "/adr/0003-redis-cache-only" },
               { text: "0004 Sports feed", link: "/adr/0004-sports-feed" },
               { text: "0005 Sports data model", link: "/adr/0005-sports-data-model" },
+              { text: "0006 Realtime fan-out", link: "/adr/0006-realtime-fan-out" },
+              { text: "0007 Bet list reads", link: "/adr/0007-home-feed-reads" },
               { text: "Template", link: "/adr/0000-template" }
             ]
           },

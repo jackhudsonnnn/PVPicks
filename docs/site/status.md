@@ -100,7 +100,12 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 
 - Transactional outbox to Kafka and a STOMP/WebSocket gateway. Members get
   table, bet and chat feeds, everyone gets settlement, personal and ticker
-  feeds, and every delivery rechecks the session and membership.
+  feeds, and every delivery rechecks the session and membership. Table
+  messages are coalesced to about one a second per feed, and Home hears every
+  table on the personal feed ([ADR 0006](/adr/0006-realtime-fan-out)).
+- Bet lists across tables read one page per table, so their cost doesn't
+  grow with history ([ADR 0007](/adr/0007-home-feed-reads)). A repeatable
+  load seed and measurement at the limits: [Performance](/performance).
 
 **Demo world (dev)**
 
@@ -129,6 +134,11 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   downs; see [Player stats](/player-stats#choose-their-fate-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
+- Scale work found but not done: `GET /tables/{id}/bets` returns a table's
+  live bets without paging (unsettled points can pile up); profiles load one
+  request per person (about 50 on Home); scheduled workers run on every
+  instance; `pg_stat_statements` is off; ETag revalidation is deferred (see
+  [Performance](/performance#not-done-yet)).
 - Production: hosting, backups, observability and Google sign-in for
   players (the MVP milestone, with more security hardening and UI cleanup;
   see the [roadmap](/roadmap)). LAN is done: real parties have run on
