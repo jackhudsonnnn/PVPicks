@@ -215,6 +215,24 @@ export async function listArchives(signal?: AbortSignal): Promise<TableArchive[]
   );
 }
 
+/**
+ * How many resolved bets at the table wait for points settlement, for the host's Settle panel. The live bet list
+ * carries only the newest of them, so the count comes from the server.
+ */
+export async function getPointsSettlement(
+  tableId: string,
+  signal?: AbortSignal,
+): Promise<{ waitingBets: number }> {
+  if (!uuid.safeParse(tableId).success) throw new BackendError("Table not found.", 404);
+  return read(
+    await request(
+      `/tables/${encodeURIComponent(tableId)}/points-settlement`,
+      signal ? { signal } : undefined,
+    ),
+    z.object({ waitingBets: z.number().int().min(0) }),
+  );
+}
+
 export async function listTableBalances(
   tableId: string,
   signal?: AbortSignal,

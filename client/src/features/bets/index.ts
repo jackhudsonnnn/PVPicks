@@ -2,7 +2,6 @@
 export { useBetActions } from "./actions";
 export { listTableBets } from "./api";
 export type { Bet } from "./api";
-export { awaitingPointsSettlement } from "./bet-results";
 export type { BetActions } from "./components/bet-controls";
 export { ProposeBetSheet } from "./components/propose-sheet";
 export { StatusBadge } from "./components/status-badge";

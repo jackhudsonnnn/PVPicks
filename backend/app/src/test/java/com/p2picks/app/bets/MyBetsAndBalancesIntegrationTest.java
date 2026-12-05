@@ -246,4 +246,35 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo(-150 - 100 - 300);
         assertThat(read("/me/balance", loginAs("mineout")).path("balanceCents").asLong()).isZero();
     }
+
+    @Test
+    void theLiveListCarriesTheNewestWaitingResultsAndTheCountCoversAll() throws Exception {
+        seed("lvcap");
+        Cookie session = loginAs("lvcaphost");
+        int waiting = BetReadController.LIVE_RESOLVED + 5;
+        java.util.List<String> newestFirst = new java.util.ArrayList<>();
+        for (int i = 0; i < waiting; i++) {
+            UUID id = bet(tableA, "Done " + i, "SETTLED", 100 + i, false);
+            jdbc.update("UPDATE bets SET closed_at = now() - make_interval(mins => ?) WHERE id = ?", i, id);
+            newestFirst.add(id.toString());
+        }
+        bet(tableA, "Settled for fun", "SETTLED", 1, true);
+        bet(tableA, "Washed: moves no points", "WASHED", 1, false);
+        UUID settledPoints = bet(tableA, "Points settled", "SETTLED", 1, false);
+        jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", settledPoints);
+        java.util.Set<String> open = java.util.Set.of(bet(tableA, "Open", "ACTIVE", 5, false).toString(),
+                bet(tableA, "Waiting on a call", "PENDING", 6, false).toString());
+
+        java.util.Set<String> live = new java.util.HashSet<>();
+        read("/tables/" + tableA + "/bets", session).forEach(bet -> live.add(bet.path("id").asText()));
+        java.util.Set<String> expected = new java.util.HashSet<>(open);
+        expected.addAll(newestFirst.subList(0, BetReadController.LIVE_RESOLVED));
+        assertThat(live).isEqualTo(expected);
+
+        assertThat(read("/tables/" + tableA + "/points-settlement", session).path("waitingBets").asInt())
+                .isEqualTo(waiting);
+        mvc.perform(get("/tables/" + foreign + "/points-settlement").cookie(session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/tables/" + tableA + "/points-settlement")).andExpect(status().isUnauthorized());
+    }
 }

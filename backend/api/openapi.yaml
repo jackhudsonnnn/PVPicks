@@ -422,10 +422,12 @@ paths:
       operationId: listTableBets
       summary: List the table's live bets
       description: >-
-        The live set, oldest first: Active and Pending bets, and resolved
-        non-4fun bets whose points aren't settled yet (the same set that
-        blocks deleting the table). Older bets are read one at a time
-        (getBet) or per member (listMemberBets).
+        The live set, oldest first: Active and Pending bets, and the newest 30
+        resolved non-4fun bets whose points aren't settled yet (the set that
+        blocks deleting the table). The cap keeps a table that never settles
+        from growing this list without end; getTablePointsSettlement gives the
+        exact count. Older bets are read one at a time (getBet), per member
+        (listMemberBets) or paged (listMyBets with tableId).
       responses:
         '200':
           description: Each bet contains only the caller's own pick while Active.
@@ -559,6 +561,32 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tables/{tableId}/points-settlement:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    get:
+      operationId: getTablePointsSettlement
+      summary: Count the resolved bets waiting for points settlement
+      description: >-
+        For the host's Settle panel: resolved non-4fun bets at the table whose
+        points aren't settled yet. Members of the table only.
+      responses:
+        '200':
+          description: The count.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [waitingBets]
+                additionalProperties: false
+                properties:
+                  waitingBets:
+                    type: integer
+                    minimum: 0
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
   /tables/{tableId}/balances:

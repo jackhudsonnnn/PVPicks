@@ -1,5 +1,6 @@
 /** The Host panel's points settlement: who's up and down, and settling the table. */
 import { CheckCheck } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +16,9 @@ import { Button } from "@/components/ui/button";
 import { SettingsSection } from "@/components/settings";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { awaitingPointsSettlement } from "@/features/bets";
+import { userKey } from "@/lib/query-keys";
+import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
+import { getPointsSettlement } from "@/features/tables/api";
 import { PersonAvatar } from "@/features/people";
 import { PanelProps, busy } from "./host-shared";
 import { PersonLabel } from "./host-panel";
@@ -62,8 +65,15 @@ export function SettlementPreview({ table, balances, ...people }: PanelProps) {
 }
 
 export function SettleSection(props: PanelProps) {
-  const { table, bets, betActions } = props;
-  const waiting = awaitingPointsSettlement(bets ?? []);
+  const { table, user, expire, betActions } = props;
+  // Under the table's bets key, so every bet change (a result, a points settlement) refreshes it.
+  const count = useQuery({
+    queryKey: [...userKey(user.id, table.id, "bets"), "points-settlement"],
+    queryFn: ({ signal }) => getPointsSettlement(table.id, signal),
+    retry: false,
+  });
+  useExpireOnUnauthorized([count.error], expire);
+  const waiting = count.data?.waitingBets;
   return (
     <SettingsSection
       title="Settle points"
@@ -72,13 +82,15 @@ export function SettleSection(props: PanelProps) {
       <div className="space-y-3 px-4 py-3.5 sm:px-5">
         <SettlementPreview {...props} />
         <p className="text-xs text-muted-foreground">
-          {waiting === 0
-            ? "No resolved bets are waiting."
-            : `${waiting} resolved ${waiting === 1 ? "bet is" : "bets are"} waiting for points settlement.`}
+          {waiting === undefined
+            ? "\u00a0"
+            : waiting === 0
+              ? "No resolved bets are waiting."
+              : `${waiting} resolved ${waiting === 1 ? "bet is" : "bets are"} waiting for points settlement.`}
         </p>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button size="sm" disabled={waiting === 0 || busy(betActions)}>
+            <Button size="sm" disabled={!waiting || busy(betActions)}>
               <CheckCheck /> Settle table points
             </Button>
           </AlertDialogTrigger>

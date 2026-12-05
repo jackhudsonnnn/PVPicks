@@ -43,8 +43,16 @@ class BetReadController {
     }
 
     /**
-     * The table's live bets, oldest first: Active, Pending, and resolved non-4fun bets whose points aren't settled
-     * yet (the same set that blocks deleting the table). Older bets are read one at a time or per member.
+     * Most resolved bets awaiting points settlement the live list carries: the newest ones. A table that never
+     * settles would otherwise grow this list without end; older ones are read paged ({@code /me/bets?tableId=}) or
+     * one at a time, and {@code GET /tables/{id}/points-settlement} gives the exact count.
+     */
+    static final int LIVE_RESOLVED = 30;
+
+    /**
+     * The table's live bets, oldest first: Active, Pending, and the newest {@link #LIVE_RESOLVED} resolved non-4fun
+     * bets whose points aren't settled yet (the set that blocks deleting the table). Older bets are read one at a
+     * time, per member or paged.
      */
     @GetMapping("/tables/{tableId}/bets")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
@@ -290,7 +298,11 @@ class BetReadController {
                           AND (?::uuid IS NULL OR bet.id = ?::uuid)
                           %2$s
                           AND (NOT ?::boolean OR bet.status IN ('ACTIVE', 'PENDING')
-                               OR (bet.status = 'SETTLED' AND NOT bet.is_4fun AND bet.points_settled_at IS NULL))
+                               OR bet.id IN (SELECT waiting.id FROM bets waiting
+                                             WHERE waiting.table_id = m.table_id AND waiting.status = 'SETTLED'
+                                               AND NOT waiting.is_4fun AND waiting.points_settled_at IS NULL
+                                             ORDER BY waiting.closed_at DESC, waiting.id DESC
+                                             LIMIT %3$d))
                           AND (?::uuid IS NULL OR bet.proposer_id = ?::uuid OR EXISTS (
                                SELECT 1 FROM bet_participants involved
                                WHERE involved.bet_id = bet.id AND involved.user_id = ?::uuid
@@ -304,7 +316,7 @@ class BetReadController {
                     LIMIT ?::int
                 ) b ON true
                 LEFT JOIN picks own ON own.bet_id = b.id AND own.user_id = viewer.id
-                """.formatted(order, status), rs -> {
+                """.formatted(order, status, LIVE_RESOLVED), rs -> {
                     if (!rs.next()) return new ReadResult(false, false, List.of());
                     boolean accessible = rs.getBoolean("table_accessible");
                     List<JsonNode> bets = new ArrayList<>();

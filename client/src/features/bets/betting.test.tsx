@@ -6,7 +6,13 @@ import { HOME_TICKETS } from "@/lib/use-media-query";
 import { App } from "@/app/app";
 import { getChatUnread, getChatWindow, listLatestMessages } from "@/features/chat/api";
 import { listInvites } from "@/features/social/api";
-import { listTableBalances, getMyBalance, getTable, listTables } from "@/features/tables/api";
+import {
+  listTableBalances,
+  getMyBalance,
+  getPointsSettlement,
+  getTable,
+  listTables,
+} from "@/features/tables/api";
 import { getGamePlayers, getTicker, type TickerGame } from "@/features/sports/api";
 import { currentUser } from "@/features/auth/api";
 import { getBetLiveStats, listModes, listMyBets, listTableBets, type Bet } from "./api";
@@ -33,6 +39,7 @@ vi.mock("@/features/tables/api", async (importOriginal) => ({
   getTable: vi.fn(),
   listTables: vi.fn(),
   listTableBalances: vi.fn(),
+  getPointsSettlement: vi.fn(),
   getMyBalance: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
@@ -154,6 +161,7 @@ beforeEach(() => {
   vi.mocked(listTableBets).mockResolvedValue([bet]);
   vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
   vi.mocked(listTableBalances).mockResolvedValue([]);
+  vi.mocked(getPointsSettlement).mockResolvedValue({ waitingBets: 0 });
   vi.mocked(getMyBalance).mockResolvedValue(0n);
   vi.mocked(getChatUnread).mockResolvedValue({ firstUnreadMessageId: null, unreadCount: 0 });
   vi.mocked(getChatWindow).mockResolvedValue({ items: [], previousCursor: null, nextCursor: null });
@@ -744,6 +752,8 @@ describe("U2Pick betting", () => {
       { ...locked, status: "SETTLED", winningChoice: "Yes" },
       { ...locked, id: "123e4567-e89b-42d3-a456-426614174003", status: "WASHED" },
     ]);
+    // The server counts the waiting bets (the live list carries only the newest).
+    vi.mocked(getPointsSettlement).mockResolvedValue({ waitingBets: 1 });
     renderApp();
     await openTab("Host");
     expect(await screen.findByText(/1 resolved bet is waiting/)).toBeInTheDocument();

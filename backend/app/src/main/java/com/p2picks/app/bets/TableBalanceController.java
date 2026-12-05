@@ -74,6 +74,25 @@ class TableBalanceController {
                         AND b.status = 'PENDING' AND NOT b.is_4fun), 0) AS staked
             """;
 
+    /**
+     * How many resolved bets at the table wait for points settlement: the host's Settle panel. The live bet list
+     * carries only the newest of them (BetReadController.LIVE_RESOLVED), so the count comes from here.
+     */
+    @GetMapping("/tables/{tableId}/points-settlement")
+    ResponseEntity<?> pointsSettlement(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
+        List<Long> waiting = jdbc.query(ACCESS + """
+                SELECT CASE WHEN access.ok THEN (
+                    SELECT count(*) FROM bets b
+                    WHERE b.table_id = ? AND b.status = 'SETTLED' AND NOT b.is_4fun AND b.points_settled_at IS NULL
+                ) END AS waiting
+                FROM access
+                """, (rs, row) -> rs.getObject("waiting", Long.class),
+                UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()), tableId, tableId);
+        if (waiting.isEmpty()) return unauthorized();
+        if (waiting.getFirst() == null) return error(404, "not_found", "Table not found.");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("waitingBets", waiting.getFirst()));
+    }
+
     @GetMapping("/tables/{tableId}/balances")
     ResponseEntity<?> balances(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
         UUID userId = UUID.fromString(jwt.getSubject());
