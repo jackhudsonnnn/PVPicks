@@ -32,7 +32,9 @@ interrupted.
   applied by the HTTP chat window for each recipient.
 - Clients cannot send: any STOMP `SEND` frame is rejected, as is a
   subscription to any other destination. A rejected frame closes the
-  connection with a STOMP `ERROR`.
+  connection with a STOMP `ERROR` whose `message` gives the reason. A
+  subscription refused by the rate limit also carries `retry-after` (seconds),
+  and clients wait that long before reconnecting.
 
 ## Destinations
 

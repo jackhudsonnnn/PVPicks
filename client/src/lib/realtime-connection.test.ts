@@ -1,7 +1,7 @@
 import type { Client, IMessage, StompConfig } from "@stomp/stompjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { csrf } from "./api-client";
-import { RealtimeConnection, tableBetsFeed } from "./realtime-connection";
+import { quickDropBackoff, RealtimeConnection, tableBetsFeed } from "./realtime-connection";
 
 vi.mock("./api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api-client")>()),
@@ -32,6 +32,9 @@ class FakeClient {
     this.connected = true;
     this.config.onConnect?.({} as never);
   }
+  error(headers: Record<string, string>) {
+    this.config.onStompError?.({ command: "ERROR", headers } as never);
+  }
   close() {
     this.connected = false;
     this.subscriptions.clear();
@@ -47,6 +50,7 @@ function setup() {
   let client!: FakeClient;
   const onConnected = vi.fn();
   const onClosed = vi.fn();
+  const wait = vi.fn((_ms: number) => Promise.resolve());
   const connection = new RealtimeConnection({
     onConnected,
     onClosed,
@@ -54,8 +58,9 @@ function setup() {
       client = new FakeClient(config);
       return client as unknown as Client;
     },
+    wait,
   });
-  return { connection, client, onConnected, onClosed };
+  return { connection, client, onConnected, onClosed, wait };
 }
 
 const betChanged = {
@@ -111,6 +116,60 @@ describe("RealtimeConnection", () => {
     client.deliver(tableBetsFeed(table), { ...betChanged, eventId: "not-a-uuid" });
     client.deliver(tableBetsFeed(table), "not json");
     expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it("backs off when connections keep dropping right after connecting", async () => {
+    const { client, wait, onConnected } = setup();
+    for (let i = 0; i < 6; i++) {
+      await client.connect();
+      client.close();
+    }
+    // One quick drop reconnects at once; later ones wait 2, 4, 8, 16 seconds.
+    expect(wait.mock.calls.map(([ms]) => ms)).toEqual([2000, 4000, 8000, 16000]);
+    expect(onConnected).toHaveBeenCalledTimes(6);
+    expect(quickDropBackoff(20)).toBe(30_000);
+  });
+
+  it("starts over once a connection has stayed up", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, wait } = setup();
+      for (let i = 0; i < 3; i++) {
+        await client.connect();
+        client.close();
+      }
+      await client.connect();
+      vi.advanceTimersByTime(60_000);
+      client.close();
+      wait.mockClear();
+      await client.connect();
+      expect(wait).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for the server's retry-after before reconnecting after a refusal", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, wait } = setup();
+      await client.connect();
+      client.error({
+        message: "Too many realtime subscriptions. Try again in 42 seconds.",
+        "retry-after": "42",
+      });
+      client.close();
+      await client.connect();
+      expect(wait).toHaveBeenCalledWith(42_000);
+      client.close();
+      wait.mockClear();
+      vi.advanceTimersByTime(42_000);
+      await client.connect();
+      // The 42 seconds are over; only the backoff for two quick drops in a row is left.
+      expect(wait).toHaveBeenCalledExactlyOnceWith(2000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports live and reconnecting status", async () => {

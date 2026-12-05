@@ -46,6 +46,19 @@ export const personalFeed = "/user/queue/me";
 export const tickerFeed = "/user/queue/ticker";
 
 const recentLimit = 200;
+/** A connection that ends sooner than this after CONNECTED counts as a quick drop. */
+const stableAfterMs = 30_000;
+const maxBackoffMs = 30_000;
+
+/**
+ * Extra wait before the next connect after `quickDrops` connections in a row ended soon after connecting. The STOMP
+ * client resets its own backoff on every CONNECTED, so a server that accepts the connect and then refuses a
+ * subscription would otherwise be retried every second, each retry refetching every view. One drop (a deploy, a
+ * network blip) reconnects at once; repeated drops wait 2, 4, 8… seconds, up to 30.
+ */
+export function quickDropBackoff(quickDrops: number): number {
+  return quickDrops < 2 ? 0 : Math.min(1000 * 2 ** (quickDrops - 1), maxBackoffMs);
+}
 
 export class RealtimeConnection {
   private readonly client: Client;
@@ -53,6 +66,10 @@ export class RealtimeConnection {
   private readonly recent = new Set<string>();
   private readonly statusListeners = new Set<() => void>();
   private currentStatus: RealtimeStatus = "connecting";
+  private connectedAt: number | null = null;
+  private quickDrops = 0;
+  /** When the server's last ERROR said a retry may succeed (its `retry-after`), in epoch ms. */
+  private retryAt = 0;
 
   constructor(
     private readonly options: {
@@ -61,26 +78,44 @@ export class RealtimeConnection {
       /** Called whenever the socket closes, for example to check whether the session ended. */
       onClosed: () => void;
       createClient?: (config: StompConfig) => Client;
+      /** Waits before a connect attempt; injectable for tests. */
+      wait?: (ms: number) => Promise<void>;
     },
   ) {
     const create = options.createClient ?? ((config: StompConfig) => new Client(config));
+    const wait =
+      options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
     this.client = create({
       reconnectDelay: 1000,
-      maxReconnectDelay: 30_000,
+      maxReconnectDelay: maxBackoffMs,
       reconnectTimeMode: ReconnectionTimeMode.EXPONENTIAL,
       heartbeatIncoming: 10_000,
       heartbeatOutgoing: 10_000,
       beforeConnect: async (client) => {
+        const delay = Math.max(this.retryAt - Date.now(), quickDropBackoff(this.quickDrops));
+        // The client skips the connect if it was stopped meanwhile.
+        if (delay > 0) await wait(delay);
         // The CONNECT frame must carry the CSRF token matching the cookie sent with the handshake.
         client.connectHeaders = { "X-CSRF-TOKEN": await csrf() };
       },
       onConnect: () => {
+        this.connectedAt = Date.now();
         for (const [destination, feed] of this.feeds)
           feed.subscription = this.subscribe(destination);
         this.setStatus("live");
         this.options.onConnected();
       },
+      onStompError: (frame) => {
+        // A refusal under a limit says when to come back.
+        const seconds = Number(frame.headers["retry-after"]);
+        if (Number.isFinite(seconds) && seconds > 0)
+          this.retryAt = Date.now() + Math.min(seconds, 300) * 1000;
+      },
       onWebSocketClose: () => {
+        if (this.connectedAt !== null) {
+          this.quickDrops = Date.now() - this.connectedAt < stableAfterMs ? this.quickDrops + 1 : 0;
+          this.connectedAt = null;
+        }
         for (const feed of this.feeds.values()) feed.subscription = null;
         this.setStatus("connecting");
         this.options.onClosed();

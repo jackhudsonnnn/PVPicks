@@ -110,6 +110,17 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aRefusedFrameSaysWhyInItsError() throws Exception {
+        StompTestClient outsiderClient = connect("ro" + suffix);
+        outsiderClient.subscribe(tableFeed("bets"));
+        assertThat(outsiderClient.ended.get(10, TimeUnit.SECONDS)).isEqualTo("error: Subscription not permitted.");
+
+        StompTestClient sender = connect("rm" + suffix);
+        sender.send("/queue/tables/" + table + "/bets", "{}");
+        assertThat(sender.ended.get(10, TimeUnit.SECONDS)).isEqualTo("error: Clients cannot publish messages.");
+    }
+
+    @Test
     void anAccountHoldsAtMostTenOpenConnections() throws Exception {
         Cookie session = loginAs("rm" + suffix);
         for (int i = 0; i < RealtimeSessions.SOCKETS_PER_ACCOUNT; i++) connect(session);

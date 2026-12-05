@@ -1,5 +1,6 @@
 package com.p2picks.app.delivery;
 
+import com.p2picks.app.common.MembershipLimits;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -27,8 +28,30 @@ class SubscriptionGuard implements ChannelInterceptor {
             "/user" + RealtimeGateway.SETTLEMENTS_DESTINATION, "/user" + RealtimeGateway.PERSONAL_DESTINATION,
             "/user" + RealtimeGateway.TICKER_DESTINATION);
 
-    /** Subscriptions per account per minute: a table view subscribes to a few feeds, and navigating re-subscribes. */
-    static final int SUBSCRIBE_LIMIT = 120;
+    /**
+     * The most one connect subscribes: the personal feeds, the bets and chat feeds of every table the account can be
+     * in (home lists them all), and the open table's view feed.
+     */
+    static final int FULL_CONNECT = PERSONAL_FEEDS.size() + 2 * MembershipLimits.TABLES_PER_USER + 1;
+    /**
+     * Subscriptions per account per minute: five full reconnects (reloads, a second tab) at the table cap, so an
+     * honest account never reaches it, while a runaway client is still stopped before the authorization queries.
+     */
+    static final int SUBSCRIBE_LIMIT = 5 * FULL_CONNECT;
+
+    /** A refused subscription because of {@link #SUBSCRIBE_LIMIT}; the ERROR frame carries the wait. */
+    static final class SubscriptionLimitReached extends AccessDeniedException {
+        private final long retryAfterSeconds;
+
+        SubscriptionLimitReached(long retryAfterSeconds) {
+            super("Too many realtime subscriptions. Try again in " + retryAfterSeconds + " seconds.");
+            this.retryAfterSeconds = retryAfterSeconds;
+        }
+
+        long retryAfterSeconds() {
+            return retryAfterSeconds;
+        }
+    }
 
     private final RealtimeSessions sessions;
     private final RealtimeAccess access;
@@ -61,9 +84,10 @@ class SubscriptionGuard implements ChannelInterceptor {
     private void authorizeSubscription(StompHeaderAccessor stomp) {
         UUID userId = UUID.fromString(login(stomp).getSubject());
         // Each subscription runs authorization queries, so a runaway client is capped before them.
-        if (limited && !limiter.acquire("ws.subscribe", "user:" + userId, SUBSCRIBE_LIMIT,
-                java.time.Duration.ofMinutes(1)).allowed()) {
-            throw new AccessDeniedException("Too many subscriptions; try again in a minute.");
+        if (limited) {
+            com.p2picks.app.common.RateLimiter.Decision decision = limiter.acquire("ws.subscribe", "user:" + userId,
+                    SUBSCRIBE_LIMIT, java.time.Duration.ofMinutes(1));
+            if (!decision.allowed()) throw new SubscriptionLimitReached(Math.max(1, decision.retryAfterSeconds()));
         }
         if (sessions.valid(Set.of(stomp.getSessionId())).isEmpty()) {
             throw new AccessDeniedException("The session has ended.");

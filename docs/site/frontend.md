@@ -330,7 +330,11 @@ connection to the backend's `/ws` (through `/api/ws`), sends the CSRF token on
 CONNECT, and refreshes a table's bets or your receipts when the server says
 they changed. It refetches everything after each (re)connect, reconnects with
 backoff, drops duplicate invalidations, and checks the session when the socket
-closes. The header shows "Live" or "Reconnecting…". Messages never carry
+closes. The STOMP client resets its backoff on every CONNECTED, so
+`RealtimeConnection` adds its own: after connections keep ending within 30
+seconds of connecting, it waits 2, 4, 8… up to 30 seconds, and after an
+`ERROR` with `retry-after` it waits that long. Without this, a refused
+subscription made it reconnect, and refetch every view, once a second. The header shows "Live" or "Reconnecting…". Messages never carry
 picks or amounts; the views always reload from HTTP.
 
 Every mutation sends an `Idempotency-Key`. When an outcome is unknown (for

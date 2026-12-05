@@ -6,7 +6,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 
 | Category | Found | Fixed | Reported only |
 |---|---|---|---|
-| Vulnerabilities (`VULN`) | 9 | 8 | 1 |
+| Vulnerabilities (`VULN`) | 10 | 9 | 1 |
 | Duplicate code (`DEDUP`) | 2 | 2 | 0 |
 | Missing documentation (`DOC-ADD`) | 1 | 1 | 0 |
 | Unneeded documentation (`DOC-DEL`) | 2 | 2 | 0 |
@@ -19,7 +19,7 @@ Branch `benchmark/code-review`, cut from `main` at `462986c`. Each finding has i
 - Client `npm test`: 301 passed, 3 skipped. Lint: 0 errors, 4 `react-refresh` warnings. `tsc --noEmit` is clean.
 - No test failed in my baseline runs. Later, `RealtimeConsumerTest.privateSettlementChangesReachOnlyTheTwoPartiesWithoutAmounts` failed once at random. It was already flaky before my changes; see "Existing test changed" below.
 
-**After all changes:** the backend gives 451 tests (443, plus 10 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 295 passed (301, plus 1 new, minus the 7 tomato tests) and 3 skipped. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
+**After all changes:** the backend gives 456 tests (443, plus 15 new, minus the 2 tomato tests), 2 skipped, 0 failed. The client gives 298 passed (301, plus 4 new, minus the 7 tomato tests) and 3 skipped. Client test runs made while the backend suite was also running had a few random timing failures in files this work didn't touch (12 on the unchanged code, 2 with the change); a run on a quiet machine passes. Lint has 0 errors and the same 4 warnings, and `tsc` is clean.
 
 **The codebase was already in good shape.** It had been through two security audit passes (`audit.md`, 2026-12-02 and 2026-12-03) with every finding fixed or deliberately deferred. Comments avoid repeating numbers that could drift, and it has no TODOs, no commented-out code and no restating comments. The finding counts are low because few real issues remained, not because areas were skipped. I've reported nothing speculative to fill the table.
 
@@ -236,6 +236,36 @@ The reports test kept its file, renamed to `ReportsIntegrationTest`, and is unch
   - `RealtimeIntegrationTest` (CSRF, origin, revocation over a real socket) still passes.
   - Live: the malformed handshake is refused, with 0 exception lines in the log afterwards.
 - **Commit:** `98a2fe5`
+
+### VULN-10: A refused realtime subscription put the client in a reconnect loop that locked the account out of every read
+
+- **Category:** Vulnerability (resource exhaustion, self-amplifying)
+- **Location:**
+  - `backend/app/src/main/java/com/p2picks/app/delivery/SubscriptionGuard.java` (`SUBSCRIBE_LIMIT`, 120 a minute);
+  - `client/src/lib/realtime-connection.ts` (reconnect backoff);
+  - `client/src/app/app.tsx:259` (every connect refetches every view).
+- **Description:** Three parts combined into the loop:
+  - Each connect subscribes 3 personal feeds plus 2 per table, and accounts may sit at 100 tables. So 120 subscriptions a minute ran out after 3–4 reloads at 16 tables, and on the very first connect at 59 or more.
+  - Over the limit, the server sent a STOMP `ERROR` (with Spring's generic "Failed to send message to ExecutorSubscribableChannel" text and no retry time) and closed the socket.
+  - stomp.js resets its backoff on every CONNECTED, so the client reconnected about once a second, and each reconnect refetched every view, about 35 profiles among them. The account hit the 1,200-a-minute read backstop, and every screen showed "The backend returned an error (429)".
+
+  Invite preferences default to friends `open`, so a friend who hosts tables can add someone directly. Thirty adds an hour got anyone to 59 tables in two hours, after which they could not load the app while the tables remained.
+- **Evidence:**
+  - The owner's dev session as `pro` (16 tables) showed 429s on every read. `perf_minutes` recorded 1,675 `GET /users/{userId}` in one minute (normally about 50 per page load) and about 33 runs each of `/me`, `/auth/csrf` and the other startup reads. `/config` was absent, which rules out page reloads.
+  - Reproduced with Playwright: 4 reloads within 12 s, then an `ERROR` and a reconnect every 1.1 s. That was 1,284 requests in 20 s, 134 of them 429.
+- **Severity:** Medium. It needs only a friend who hosts tables, or no attacker at all for a heavy account, and it denies the victim the whole app, not just realtime. CWE-770 (allocation without limits or throttling, here the reconnect) and CWE-400.
+- **Confidence:** High
+- **Action taken:** Fixed on both sides.
+  - The limit is now 5 full connects at the table cap: 5 × (3 + 2 × 100 + 1) = 1,020 a minute, derived from `MembershipLimits.TABLES_PER_USER`.
+  - A new `StompErrors` handler sends the guard's own reason in `ERROR`, never the CSRF token. Over the limit it says "Too many realtime subscriptions. Try again in N seconds." and adds `retry-after`.
+  - The client waits for `retry-after`, and after repeated drops within 30 s of connecting it backs off 2, 4, 8… up to 30 s. A single drop still reconnects at once.
+  - Docs updated: `kafka-redis.md`, `reference/realtime-contract.md`, `frontend.md`.
+- **Verification:**
+  - `SubscriptionLimitTest`: the limit fits five full connects; a refusal carries its message and `retry-after`; other refusals keep their reason and never echo the token.
+  - `RealtimeIntegrationTest.aRefusedFrameSaysWhyInItsError`, over a real socket.
+  - Client: `realtime-connection.test.ts` covers the backoff sequence, reset after a stable connection, and `retry-after`.
+  - Live, rerunning the same 4-reload run as `pro`: 172 subscriptions, no `ERROR`, no 429, 375 requests.
+- **Commit:** see the commit that adds this entry.
 
 ### DEDUP-1: The same 401 response is written out about 80 times across 42 controllers
 

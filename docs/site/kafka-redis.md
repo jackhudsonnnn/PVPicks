@@ -221,7 +221,7 @@ limits directly.
 | New tables | `POST /tables` | 10 an hour |
 | Adding members or sending requests | `POST /tables/*/members` | 30 an hour (each call up to 100 people) |
 | Member search | `GET /tables/*/members` | 60 a minute |
-| WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 120 a minute, refused before the authorization queries |
+| WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 1,020 a minute: five full connects at the 100-table cap (3 personal feeds, 2 per table, 1 open table). Refused before the authorization queries, with an `ERROR` that says when to retry |
 | Every write (backstop) | `POST`/`PUT`/`PATCH`/`DELETE /**` | 120 a minute |
 | Every read (backstop) | `GET`/`HEAD /**` | 1,200 a minute |
 
