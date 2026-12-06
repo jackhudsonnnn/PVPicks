@@ -37,9 +37,9 @@ class TableReadController {
 
     /**
      * Your tables as summaries, by most recent activity (the later of the last bet and when you joined), newest
-     * first. Summaries carry what lists need (name, a few members, your own role and permissions), never whole
-     * member lists: someone at 100 tables of 500 would otherwise download 50,000 member ids. GET /tables/{id} has
-     * the full table.
+     * first. Summaries carry what lists need (name, a few members, your own role and permissions, whether only hosts
+     * start bets), never whole member lists: someone at 100 tables of 500 would otherwise download 50,000 member ids.
+     * GET /tables/{id} has the full table.
      */
     @GetMapping("/tables")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt) {
@@ -48,7 +48,7 @@ class TableReadController {
         List<Boolean> authenticated = new ArrayList<>();
         List<TableSummary> tables = new ArrayList<>();
         jdbc.query("""
-                SELECT t.id, t.name, t.emoji, me.role, me.joined_at,
+                SELECT t.id, t.name, t.emoji, t.hosts_only_bets, me.role, me.joined_at,
                        me.can_bet, me.can_text, me.can_react, me.can_send_gifs, me.can_poll,
                        (SELECT max(b.created_at) FROM bets b WHERE b.table_id = t.id) AS last_bet_at,
                        (SELECT count(*) FROM table_members c WHERE c.table_id = t.id) AS member_count,
@@ -74,7 +74,8 @@ class TableReadController {
                     if (!rs.getBoolean("can_poll")) off.add("polls");
                     Timestamp lastBet = rs.getTimestamp("last_bet_at");
                     tables.add(new TableSummary(id, rs.getString("name"), rs.getString("emoji"),
-                            rs.getString("role").equals("HOST"), rs.getInt("member_count"),
+                            rs.getString("role").equals("HOST"), rs.getBoolean("hosts_only_bets"),
+                            rs.getInt("member_count"),
                             Arrays.stream((String[]) rs.getArray("member_preview").getArray())
                                     .map(UUID::fromString).toList(),
                             List.copyOf(off), lastBet == null ? null : lastBet.toInstant(),
@@ -129,7 +130,8 @@ class TableReadController {
     }
 
     /** One of your tables in a list. */
-    record TableSummary(UUID id, String name, String emoji, boolean host, int memberCount, List<UUID> memberPreview,
+    record TableSummary(UUID id, String name, String emoji, boolean host, boolean hostsOnlyBets, int memberCount,
+            List<UUID> memberPreview,
             List<String> myDisabledPermissions,
             @JsonInclude(JsonInclude.Include.NON_NULL) Instant lastBetAt, Instant joinedAt) {}
 

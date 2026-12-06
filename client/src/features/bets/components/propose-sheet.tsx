@@ -55,9 +55,13 @@ import {
   u2pickBlock,
 } from "@/features/bets/ticket-model";
 
+/** The modes that are bets on a game, the only ones offered when the sheet opens for one. */
+const GAME_MODES = MODES.filter((m) => !m.custom && !m.cardGame);
+
 /**
  * Propose a bet: choose a mode (`ModeGrid`), set it up, preview the ticket, send. The server says which modes can
- * be proposed; the rest show "Coming soon".
+ * be proposed; the rest show "Coming soon". Opened for a game (`forGame`, from the game page), it offers only the
+ * sports modes and starts each on that game; the game can still be changed in the setup.
  */
 export function ProposeBetSheet({
   open,
@@ -68,9 +72,12 @@ export function ProposeBetSheet({
   peopleKey,
   actions,
   from,
+  forGame,
 }: {
   /** Resend: a finished bet whose terms fill the form (the proposer can change them before sending). */
   from?: Bet | undefined;
+  /** A game id from the game page: only the sports modes, each starting on this game. */
+  forGame?: string | null | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   table: Table;
@@ -120,6 +127,7 @@ export function ProposeBetSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, from?.id]);
   const block = proposeBlock(table, user.id);
+  const askedGame = forGame ? sports.ticker.data?.find((g) => g.id === forGame) : undefined;
   const availability = useModeAvailability();
   const busy = actions.busy || !!actions.pending || !!actions.storageError;
   const problem = !mode
@@ -135,7 +143,7 @@ export function ProposeBetSheet({
   function pickMode(next: ModeDef) {
     setMode(next);
     setAbout(false);
-    sports.startMode(next);
+    sports.startMode(next, forGame);
   }
 
   const previewBet: Bet = useMemo(() => {
@@ -271,8 +279,12 @@ export function ProposeBetSheet({
               </Button>
             )}
           </div>
-          <SheetDescription className={cn(!mode && "sr-only")}>
-            {mode ? mode.tagline : "Choose a mode to set up a bet."}
+          <SheetDescription className={cn(!mode && !askedGame && "sr-only")}>
+            {mode
+              ? mode.tagline
+              : askedGame
+                ? `Choose a mode for ${askedGame.away.abbreviation} @ ${askedGame.home.abbreviation}.`
+                : "Choose a mode to set up a bet."}
           </SheetDescription>
         </SheetHeader>
 
@@ -312,6 +324,7 @@ export function ProposeBetSheet({
             </div>
           ) : !mode ? (
             <ModeGrid
+              modes={forGame ? GAME_MODES : MODES}
               table={table}
               userId={user.id}
               availability={availability}

@@ -90,6 +90,7 @@ export function summaryOf(
     emoji: string;
     memberIds: string[];
     hostIds: string[];
+    hostsOnlyBets?: boolean;
     disabledPermissions: Record<string, ("bets" | "text" | "react" | "gifs" | "polls")[]>;
   },
   viewerId: string,
@@ -100,6 +101,7 @@ export function summaryOf(
     name: whole.name,
     emoji: whole.emoji,
     host: whole.hostIds.includes(viewerId),
+    hostsOnlyBets: whole.hostsOnlyBets ?? false,
     memberCount: whole.memberIds.length,
     memberPreview: whole.memberIds.slice(0, 4),
     myDisabledPermissions: whole.disabledPermissions[viewerId] ?? [],

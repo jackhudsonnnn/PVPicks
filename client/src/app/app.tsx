@@ -13,7 +13,7 @@ import {
   signOut,
   SignIn,
 } from "@/features/auth";
-import { HomePage, TablePage, myBalanceKey } from "@/features/tables";
+import { GamePage, HomePage, TablePage, myBalanceKey } from "@/features/tables";
 import type { User } from "@/features/people";
 import { AppShell } from "./shell";
 import { resetDemo, useDevAvailable } from "@/features/devdata";
@@ -288,16 +288,20 @@ function TableWorkspace({
           // The table page fills the screen, like the felt in a card room.
           <TablePage key={tableId} user={user} tableId={tableId} expire={expire} />
         ) : (
-          // Home (its Tickets column) and the guide (its card rows) are wider on desktop.
+          // Home (its Tickets column), the guide (its card rows) and the game page (two lists) are wider on desktop.
           <div
             className={cn(
               "mx-auto space-y-6 px-4 py-8 md:px-8",
-              pathname === "/" || pathname === "/how-to-play" ? "max-w-6xl" : "max-w-4xl",
+              pathname === "/" || pathname === "/how-to-play" || pathname === "/games"
+                ? "max-w-6xl"
+                : "max-w-4xl",
             )}
           >
             <Page inline>
               {pathname === "/" ? (
                 <HomePage user={user} expire={expire} />
+              ) : pathname === "/games" ? (
+                <GamePage user={user} expire={expire} />
               ) : pathname === "/friends" ? (
                 <FriendsPage user={user} expire={expire} />
               ) : pathname === "/how-to-play" ? (

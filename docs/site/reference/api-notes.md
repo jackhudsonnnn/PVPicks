@@ -42,7 +42,7 @@ destinations.
   list supplies its name, emoji, a four-member preview and the member count
   for the request card. Dev `GET /tables` returns summaries of active
   memberships (at most 100; see "Membership limits" in the domain rules): name,
-  emoji, whether you host, your own disabled permissions, a four-member
+  emoji, whether you host, whether only hosts can start bets (`hostsOnlyBets`), your own disabled permissions, a four-member
   preview, the member count, `joinedAt` and, once there's a bet, `lastBetAt`,
   most recent activity first. `GET /tables/{id}` returns the full table: hosts
   see the Quick Pick code, Quick Pick subscriptions (`subscribedTo`) and all

@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as DevRouteImport } from './routes/dev'
 import { Route as FriendsRouteImport } from './routes/friends'
+import { Route as GamesRouteImport } from './routes/games'
 import { Route as HowToPlayRouteImport } from './routes/how-to-play'
 import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as SigninRouteImport } from './routes/signin'
@@ -38,6 +39,11 @@ const DevRoute = DevRouteImport.update({
 const FriendsRoute = FriendsRouteImport.update({
   id: '/friends',
   path: '/friends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GamesRoute = GamesRouteImport.update({
+  id: '/games',
+  path: '/games',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HowToPlayRoute = HowToPlayRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/dev': typeof DevRoute
   '/friends': typeof FriendsRoute
+  '/games': typeof GamesRoute
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
   '/signin': typeof SigninRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/dev': typeof DevRoute
   '/friends': typeof FriendsRoute
+  '/games': typeof GamesRoute
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
   '/signin': typeof SigninRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/dev': typeof DevRoute
   '/friends': typeof FriendsRoute
+  '/games': typeof GamesRoute
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
   '/signin': typeof SigninRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/dev'
     | '/friends'
+    | '/games'
     | '/how-to-play'
     | '/preferences'
     | '/signin'
@@ -127,6 +137,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/dev'
     | '/friends'
+    | '/games'
     | '/how-to-play'
     | '/preferences'
     | '/signin'
@@ -139,6 +150,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/dev'
     | '/friends'
+    | '/games'
     | '/how-to-play'
     | '/preferences'
     | '/signin'
@@ -152,6 +164,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   DevRoute: typeof DevRoute
   FriendsRoute: typeof FriendsRoute
+  GamesRoute: typeof GamesRoute
   HowToPlayRoute: typeof HowToPlayRoute
   PreferencesRoute: typeof PreferencesRoute
   SigninRoute: typeof SigninRoute
@@ -188,6 +201,13 @@ declare module '@tanstack/react-router' {
       path: '/friends'
       fullPath: '/friends'
       preLoaderRoute: typeof FriendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/games': {
+      id: '/games'
+      path: '/games'
+      fullPath: '/games'
+      preLoaderRoute: typeof GamesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/how-to-play': {
@@ -240,6 +260,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   DevRoute: DevRoute,
   FriendsRoute: FriendsRoute,
+  GamesRoute: GamesRoute,
   HowToPlayRoute: HowToPlayRoute,
   PreferencesRoute: PreferencesRoute,
   SigninRoute: SigninRoute,

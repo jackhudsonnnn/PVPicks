@@ -5293,7 +5293,7 @@ components:
       type: object
       additionalProperties: false
       description: One of the caller's tables in a list. Never the whole member list.
-      required: [id, name, emoji, host, memberCount, memberPreview, myDisabledPermissions, joinedAt]
+      required: [id, name, emoji, host, hostsOnlyBets, memberCount, memberPreview, myDisabledPermissions, joinedAt]
       properties:
         id:
           type: string
@@ -5305,6 +5305,9 @@ components:
         host:
           type: boolean
           description: Whether the caller hosts this table.
+        hostsOnlyBets:
+          type: boolean
+          description: Whether only hosts can start bets here (the game page greys the table for other members).
         memberCount:
           type: integer
           minimum: 1

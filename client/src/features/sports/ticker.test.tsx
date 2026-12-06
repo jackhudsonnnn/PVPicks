@@ -1,9 +1,27 @@
+import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScoreTicker } from "./ticker";
 import type { Invalidation } from "@/lib/realtime-connection";
 import { getTicker, tickerStatus, type TickerGame } from "./api";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    search,
+    children,
+    ...rest
+  }: {
+    to: string;
+    search?: Record<string, string>;
+    children: ReactNode;
+  } & Record<string, unknown>) => (
+    <a href={`${to}?${new URLSearchParams(search).toString()}`} {...rest}>
+      {children}
+    </a>
+  ),
+}));
 
 const feeds = vi.hoisted(() => new Map<string, (event: Invalidation) => void>());
 vi.mock("@/lib/realtime", () => ({
@@ -68,6 +86,14 @@ describe("ticker API", () => {
 });
 
 describe("ticker strip", () => {
+  it("links each game to the game page, once for keyboard and screen readers", async () => {
+    respond(200, { games: [live] });
+    renderTicker();
+    const link = await screen.findByRole("link", { name: /NYK at BOS.*propose a bet/ });
+    expect(link).toHaveAttribute("href", "/games?game=NBA-1");
+    expect(link).not.toHaveAttribute("tabindex");
+  });
+
   it("shows scores and refreshes when the ticker feed says they changed", async () => {
     respond(200, { games: [live] });
     renderTicker();

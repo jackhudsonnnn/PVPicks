@@ -2,6 +2,7 @@
 export { canBetAt, listTables } from "./api";
 export type { Table, TableRef, TableSummary } from "./api";
 export { ArchivedTable } from "./components/archives";
+export { GamePage } from "./components/game-page";
 export { HomePage } from "./components/home";
 export { SidebarTables } from "./components/sidebar-tables";
 export { TablePage } from "./components/table-page";

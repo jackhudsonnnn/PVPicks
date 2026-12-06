@@ -50,6 +50,8 @@ const tableSummarySchema = z.object({
   emoji: z.string(),
   /** Whether you host it. */
   host: z.boolean(),
+  /** Whether only hosts can start bets here. */
+  hostsOnlyBets: z.boolean(),
   memberCount: z.number().int().min(1),
   /** The first few members by join order, for avatars; never the whole list. */
   memberPreview: z.array(z.guid()).max(4),

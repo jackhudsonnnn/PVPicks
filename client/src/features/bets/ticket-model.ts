@@ -1,6 +1,6 @@
 import type { Bet } from "./api";
 import { statusOf, type BetStatus } from "./statuses";
-import type { Table } from "@/features/tables";
+import type { Table, TableSummary } from "@/features/tables";
 
 /** What a bet ticket shows, derived only from the server's projection of the bet for this viewer. */
 
@@ -85,12 +85,18 @@ export function activeHint(bet: Bet, canBet: boolean, wager: string) {
   return "Tap again to clear your guess.";
 }
 
-/** Why the viewer can't propose any bet at this table, or null when they can. The server rechecks. */
-export function proposeBlock(table: Table, userId: string): string | null {
-  if (table.disabledPermissions[userId]?.includes("bets"))
-    return "A host turned off betting for you at this table.";
-  if (table.hostsOnlyBets && !table.hostIds.includes(userId))
-    return "Only hosts can start bets at this table.";
+/**
+ * Why the viewer can't propose any bet at this table, or null when they can, from the whole table or your summary of
+ * it (the game page's table list). The server rechecks.
+ */
+export function proposeBlock(table: Table | TableSummary, userId: string): string | null {
+  const summary = "myDisabledPermissions" in table;
+  const off = summary
+    ? table.myDisabledPermissions.includes("bets")
+    : table.disabledPermissions[userId]?.includes("bets");
+  if (off) return "A host turned off betting for you at this table.";
+  const host = summary ? table.host : table.hostIds.includes(userId);
+  if (table.hostsOnlyBets && !host) return "Only hosts can start bets at this table.";
   return null;
 }
 

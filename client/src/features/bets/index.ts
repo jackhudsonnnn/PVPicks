@@ -23,6 +23,7 @@ export {
   secondsLeft,
   ticketStatus,
 } from "./ticket-model";
+export { gamesForPicking } from "./sports-model";
 export { HomeTickets } from "./components/home-tickets";
 export { useInPlayTables } from "./in-play";
 export { staleAfterBetChange, useHasTickets } from "./has-tickets";

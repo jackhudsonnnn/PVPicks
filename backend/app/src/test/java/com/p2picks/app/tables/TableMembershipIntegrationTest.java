@@ -114,6 +114,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(summary.has("quickPickCode")).isFalse();
         assertThat(summary.has("disabledPermissions")).as("other members' permissions stay on the table").isFalse();
         assertThat(summary.path("myDisabledPermissions").isEmpty()).isTrue();
+        assertThat(summary.path("hostsOnlyBets").asBoolean()).as("the game page greys hosts-only tables").isEqualTo(
+                jdbc.queryForObject("SELECT hosts_only_bets FROM tables WHERE id = ?", Boolean.class, table));
         java.time.Instant lastBet = jdbc.queryForObject("SELECT max(created_at) FROM bets WHERE table_id = ?",
                 java.sql.Timestamp.class, table).toInstant();
         assertThat(java.time.Instant.parse(summary.path("lastBetAt").asText()))

@@ -315,7 +315,22 @@ earlier prototype (git tag `prototype-ui`).
 
 - **Ticker:** a strip under the header (games sized to their content on phones) shows today's NBA and NFL games from
   `GET /ticker`, live first, and says when live scores are unavailable rather
-  than showing no games.
+  than showing no games. Each game links to the game page.
+- **Game page** (`/games?game=<id>`, `tables/components/game-page.tsx`): the
+  quick way to propose on a game. It lists today's games with the one you
+  tapped chosen (games still taking bets first, live first; games that are
+  over or postponed greyed and not choosable), and your tables. Tapping
+  another game switches the choice in place. On desktop the two lists sit
+  side by side and each scrolls in its column; on phones the games scroll
+  sideways above the tables. A table where you can't start a bet (betting
+  turned off for you, or hosts only, from the `GET /tables` summary's
+  `myDisabledPermissions` and `hostsOnlyBets`) is greyed with the reason.
+  Choosing a table opens it with `?game=<id>`: the proposal sheet opens
+  offering only the sports modes ("Choose a mode for KC @ BUF."), each mode
+  starts on that game and its league's default line, and from there it's the
+  usual setup (the game can still be changed). Closing the sheet drops the
+  game, so "+ Bet" shows every mode again. The game list is the sheet's own
+  (`sports/game-choices.tsx`, `GameChoices`).
 
 - **Preferences:** a Tables tab for who can add you (friends and people you
   follow, each Open, Request or Closed), an Account tab for your username
@@ -391,12 +406,12 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
 - `src/features/<name>/`: one folder per product area:
   - `auth`: session, sign-in (the player's, and the admin's at `/admin`) and the demo account picker;
   - `people`: names, avatars and colors;
-  - `tables`: home, the table page, members and host settings;
+  - `tables`: home, the table page, the game page, members and host settings;
   - `bets`: tickets, the proposal sheet, the Tickets page and bet rules;
   - `chat`;
   - `social`: friends, profiles, reports and blocks;
   - `settlements`: receipts;
-  - `sports`: the score strip;
+  - `sports`: the score strip and the game list;
   - `preferences`: including display settings;
   - `guide`: How to play and feedback;
   - `admin`;

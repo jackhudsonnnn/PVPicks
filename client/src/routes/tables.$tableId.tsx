@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A ticker game id ("NBA-401585123", "NBA-DEV-demo-nba1-4886"); the server checks it again on proposal. */
+const GAME_ID = /^[\w.:-]{1,64}$/;
 
 export const Route = createFileRoute("/tables/$tableId")({
   head: () => ({
@@ -21,16 +23,19 @@ export const Route = createFileRoute("/tables/$tableId")({
   }),
   // ?tab=peers opens the Peers (members) tab, e.g. from a ticket's player avatars; ?profile=<user id> opens that
   // person's profile, e.g. from a ticket's proposer; ?resend=<bet id> opens the proposal sheet filled in with that
-  // finished bet's terms.
+  // finished bet's terms; ?game=<game id> (from the game page) opens it with only the sports modes, on that game.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { tab?: "peers"; profile?: string; resend?: string } => ({
+  ): { tab?: "peers"; profile?: string; resend?: string; game?: string } => ({
     ...(search["tab"] === "peers" ? { tab: "peers" as const } : {}),
     ...(typeof search["profile"] === "string" && UUID.test(search["profile"])
       ? { profile: search["profile"] }
       : {}),
     ...(typeof search["resend"] === "string" && UUID.test(search["resend"])
       ? { resend: search["resend"] }
+      : {}),
+    ...(typeof search["game"] === "string" && GAME_ID.test(search["game"])
+      ? { game: search["game"] }
       : {}),
   }),
   // The root renders App for every path; this route only provides the path and page metadata.

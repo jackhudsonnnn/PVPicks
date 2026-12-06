@@ -97,12 +97,15 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   const betsKey = userKey(user.id, table.id, "bets");
   const search = useRouterState({
     select: (state) =>
-      state.location.search as { tab?: string; profile?: string; resend?: string } | undefined,
+      state.location.search as
+        { tab?: string; profile?: string; resend?: string; game?: string } | undefined,
   });
   const requestedTab = search?.tab;
   const requestedProfile = search?.profile;
   // "Resend" on a finished ticket (here, on Home or on Tickets) links here with ?resend=<betId>.
   const requestedResend = search?.resend ?? null;
+  // A table on the game page links here with ?game=<game id>: propose on that game.
+  const requestedGame = search?.game ?? null;
   const [tab, setTab] = useState<TabId>(requestedTab === "peers" ? "peers" : "table");
   const [focusId, setFocusId] = useState<string | undefined>();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -126,7 +129,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   }, [requestedProfile]);
   // Switching tabs or closing the profile yourself drops the search, so the same link works again next time.
   const clearSearch = () => {
-    if (requestedTab || requestedProfile || requestedResend)
+    if (requestedTab || requestedProfile || requestedResend || requestedGame)
       void navigate({ to: "/tables/$tableId", params: { tableId: table.id }, replace: true });
   };
   const chooseTab = (next: TabId) => {
@@ -205,6 +208,11 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
     setOpenId(null);
     setProposing(true);
   }, [resending]);
+  useEffect(() => {
+    if (!requestedGame) return;
+    setOpenId(null);
+    setProposing(true);
+  }, [requestedGame]);
   // "+N others" on the felt: the focused ticket's Details when the felt shows its players, else who didn't fit.
   const { rail, fromBet } = arrangeSeats(table.memberIds, user.id, focused);
   const [railOpen, setRailOpen] = useState(false);
@@ -382,6 +390,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
           if (!next) clearSearch();
         }}
         from={resending}
+        forGame={requestedGame}
         table={table}
         user={user}
         expire={expire}

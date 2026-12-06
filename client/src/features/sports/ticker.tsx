@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "@tanstack/react-router";
 import { repeatForTicker } from "./ticker-strip";
 import type { User } from "@/features/people";
 import { tickerStatus, type TickerGame } from "./api";
@@ -8,7 +9,8 @@ import { LoadingChips } from "@/components/loading";
 
 /**
  * Sports-only score strip. Refreshes when the realtime ticker feed says scores changed and once a minute as a
- * fallback. Slides on its own (pauses on hover/focus); with reduced motion it stays still and scrolls instead.
+ * fallback. Slides on its own (pauses on hover/focus); with reduced motion it stays still and scrolls instead. Each
+ * game links to the game page (`/games?game=<id>`) to propose a bet on it at one of your tables.
  */
 export function ScoreTicker({ user, expire }: { user: User; expire: () => void }) {
   const query = useTicker(user.id);
@@ -56,11 +58,16 @@ function TickerItems({ games, sourceCount }: { games: TickerGame[]; sourceCount:
       {games.map((game, index) => {
         const started = game.status === "LIVE" || game.status === "FINAL";
         return (
-          <div
+          <Link
             key={`${game.id}:${index}`}
+            to="/games"
+            search={{ game: game.id }}
             data-ticker-repeat={index >= sourceCount ? "true" : undefined}
             aria-hidden={index >= sourceCount || undefined}
-            className="flex h-full w-auto shrink-0 items-center gap-2.5 border-r px-4 font-mono text-xs md:w-[22rem]"
+            // The repeats are copies for the loop; only the first of each game is reachable by keyboard.
+            tabIndex={index >= sourceCount ? -1 : undefined}
+            aria-label={`${game.away.abbreviation} at ${game.home.abbreviation}, ${tickerStatus(game)}: propose a bet`}
+            className="flex h-full w-auto shrink-0 items-center gap-2.5 border-r px-4 font-mono text-xs transition-colors hover:bg-sidebar-accent/60 focus-visible:bg-sidebar-accent/60 focus-visible:outline-none md:w-[22rem]"
           >
             <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold">
               {game.league}
@@ -81,7 +88,7 @@ function TickerItems({ games, sourceCount }: { games: TickerGame[]; sourceCount:
                 ? `Upcoming · ${tickerStatus(game)}`
                 : tickerStatus(game)}
             </span>
-          </div>
+          </Link>
         );
       })}
     </>

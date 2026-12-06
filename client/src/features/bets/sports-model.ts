@@ -1,4 +1,4 @@
-import type { TickerGame } from "@/features/sports";
+import { canTakeBets, type TickerGame } from "@/features/sports";
 
 /**
  * Score modes on the client: defaults, line steps and the question the server will build (SportsProposalService),
@@ -50,13 +50,22 @@ export function scoreTerms(mode: ScoreMode, line: number, home: string, away: st
 
 /** Games that can take new bets: not yet Final, canceled or postponed. Live games first, then by start time. */
 export function proposableGames(games: TickerGame[] | null | undefined) {
-  return (games ?? [])
-    .filter((game) => game.status === "SCHEDULED" || game.status === "LIVE")
-    .sort(
-      (a, b) =>
-        Number(b.status === "LIVE") - Number(a.status === "LIVE") ||
-        a.startsAt.localeCompare(b.startsAt),
-    );
+  return (games ?? []).filter(canTakeBets).sort(byLiveThenStart);
+}
+
+/** Every game of the day for the game page: the ones that can take bets first (as above), then the rest. */
+export function gamesForPicking(games: TickerGame[] | null | undefined) {
+  return [
+    ...proposableGames(games),
+    ...(games ?? []).filter((game) => !canTakeBets(game)).sort(byLiveThenStart),
+  ];
+}
+
+function byLiveThenStart(a: TickerGame, b: TickerGame) {
+  return (
+    Number(b.status === "LIVE") - Number(a.status === "LIVE") ||
+    a.startsAt.localeCompare(b.startsAt)
+  );
 }
 
 /** "NYK 98 @ BOS 101 · Q4 1:22" style line for a ticket stub. */

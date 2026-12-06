@@ -196,6 +196,8 @@ async function openTab(name: string) {
 }
 afterEach(() => vi.unstubAllGlobals());
 
+// The tests that render the whole app through the proposal sheet take ~1 s alone but several under a full parallel
+// run, so those two get a longer limit.
 describe("U2Pick betting", () => {
   it("resends a finished bet: the proposal sheet opens filled in with its terms", async () => {
     const settled: Bet = {
@@ -267,7 +269,7 @@ describe("U2Pick betting", () => {
     );
     // Success is silent; the action is done once its saved retry is cleared.
     await waitFor(() => expect(localStorage.getItem(`p2picks:bet-action:${user.id}`)).toBeNull());
-  });
+  }, 15_000);
 
   it("proposes a Prop Hunt on a game's player, with the line starting above their number", async () => {
     vi.mocked(getGamePlayers).mockResolvedValue({
@@ -397,6 +399,68 @@ describe("U2Pick betting", () => {
     fireEvent.click(screen.getByRole("tab", { name: "NFL" }));
     await waitFor(() => expect(screen.getAllByRole("radio", { name: /NYK.*BOS/ })).toHaveLength(5));
     expect(screen.getByRole("radiogroup", { name: "Game" })).toHaveClass("overflow-x-auto");
+  });
+
+  it("opens from the game page with only the sports modes, each starting on that game", async () => {
+    const nflGame: TickerGame = {
+      ...liveGame,
+      id: "NFL-77",
+      league: "NFL",
+      status: "SCHEDULED",
+      startsAt: "2099-11-14T18:00:00Z",
+      home: { abbreviation: "BUF", score: null },
+      away: { abbreviation: "KC", score: null },
+    };
+    vi.mocked(getTicker).mockResolvedValue([liveGame, nflGame]);
+    route.search = { game: nflGame.id };
+    renderApp();
+    expect(await screen.findByText("Choose a mode for KC @ BUF.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /U2Pick/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Jackblack/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Hold'em/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Total Disaster/ }));
+    expect(
+      await screen.findByRole("radio", { name: /KC.*BUF/, checked: true }),
+    ).toBeInTheDocument();
+    // The NFL game's league and default line, not the NBA game listed first.
+    expect(screen.getByRole("tab", { name: "NFL", selected: true })).toBeInTheDocument();
+    expect(screen.getByLabelText("Total points line")).toHaveTextContent("45.5");
+  }, 15_000);
+
+  it("game page: greys tables you can't start a bet at and links the rest with the game", async () => {
+    const hostsOnly = {
+      ...table,
+      id: "123e4567-e89b-42d3-a456-426614174055",
+      name: "Hosts",
+      hostsOnlyBets: true,
+      hostIds: [],
+    };
+    vi.mocked(listTables).mockResolvedValue([
+      summaryOf(table, user.id),
+      summaryOf(hostsOnly, user.id),
+    ]);
+    route.pathname = "/games";
+    route.search = { game: liveGame.id };
+    renderApp();
+    expect(
+      await screen.findByRole("radio", { name: /NYK.*BOS/, checked: true }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Only hosts can start bets at this table.")).toBeInTheDocument();
+    expect(screen.getByText(table.name).closest("a")).not.toBeNull();
+    expect(screen.getByText("Hosts").closest("[aria-disabled]")).not.toBeNull();
+  });
+
+  it("game page: a finished game is listed greyed and asks for another", async () => {
+    vi.mocked(getTicker).mockResolvedValue([
+      liveGame,
+      { ...liveGame, id: "NBA-1", status: "FINAL" },
+    ]);
+    route.pathname = "/games";
+    route.search = { game: "NBA-1" };
+    renderApp();
+    expect(await screen.findByText(/can't take new bets any more/)).toBeInTheDocument();
+    const radios = screen.getAllByRole("radio");
+    expect(radios.map((r) => (r as HTMLButtonElement).disabled)).toEqual([false, true]);
   });
 
   it("proposes a Total Disaster on a live game; the server builds the question", async () => {

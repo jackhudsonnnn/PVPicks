@@ -4,6 +4,7 @@ import {
   playerNames,
   playerProblem,
   playerTerms,
+  gamesForPicking,
   proposableGames,
   scoreLine,
   scoreTerms,
@@ -57,6 +58,8 @@ describe("score modes", () => {
     ];
     expect(proposableGames(games).map((g) => g.id)).toEqual(["NBA-2", "NBA-4", "NBA-3"]);
     expect(proposableGames(null)).toEqual([]);
+    // The game page lists the rest after them.
+    expect(gamesForPicking(games).map((g) => g.id)).toEqual(["NBA-2", "NBA-4", "NBA-3", "NBA-1"]);
     expect(scoreLine(games[2]!, "Q4 1:22")).toBe("NYK 98 @ BOS 101 · Q4 1:22");
   });
 });

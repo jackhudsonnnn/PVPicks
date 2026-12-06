@@ -14,16 +14,19 @@ const LEAGUE_BADGES = [
 ];
 
 /**
- * The proposal sheet's first step: every mode as a card. A mode is pickable when the server says it can be proposed
- * and this table allows it (`block`, or U2Pick turned off); otherwise the card says why.
+ * The proposal sheet's first step: every mode as a card (or only `modes`, e.g. the sports modes for a game). A mode is
+ * pickable when the server says it can be proposed and this table allows it (`block`, or U2Pick turned off); otherwise
+ * the card says why.
  */
 export function ModeGrid({
+  modes = MODES,
   table,
   userId,
   availability,
   block,
   onPick,
 }: {
+  modes?: ModeDef[];
   table: Table;
   userId: string;
   /** From `useModeAvailability`, loaded with the sheet so it's ready when the grid opens. */
@@ -34,7 +37,7 @@ export function ModeGrid({
 }) {
   return (
     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-      {MODES.map((m) => {
+      {modes.map((m) => {
         const Icon = m.icon;
         const available = availability?.get(m.id) ?? false;
         const modeBlock =

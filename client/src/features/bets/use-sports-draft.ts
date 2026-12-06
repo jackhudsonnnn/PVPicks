@@ -117,14 +117,18 @@ export function useSportsDraft(
     }
   }
 
-  /** A newly chosen mode: a sports mode starts on the first open game in your league (or the NFL). */
-  function startMode(next: ModeDef) {
+  /**
+   * A newly chosen mode: a sports mode starts on `forGame` (from the game page), or else on the first open game in
+   * your league (or the NFL). A `forGame` that has stopped taking bets stays chosen, so the setup says so.
+   */
+  function startMode(next: ModeDef, forGame?: string | null) {
     setPlayerIds([]);
     setStat(null);
     if (!isSportsMode(next.id)) return;
     const startLeague = LEAGUES.includes(league) ? league : "NFL";
-    const first = games.find((g) => g.league === startLeague) ?? games[0];
-    setGameId(first?.id ?? null);
+    const asked = forGame ? ticker.data?.find((g) => g.id === forGame) : undefined;
+    const first = asked ?? games.find((g) => g.league === startLeague) ?? games[0];
+    setGameId(forGame ?? first?.id ?? null);
     setLeague(first?.league ?? startLeague);
     if (isScoreMode(next.id)) setLine(DEFAULT_LINE[first?.league ?? startLeague][next.id]);
   }

@@ -145,4 +145,24 @@ describe("who can propose", () => {
     expect(u2pickBlock({ ...table, u2pickEnabled: false })).toMatch(/U2Pick/);
     expect(u2pickBlock(table)).toBeNull();
   });
+
+  it("explains the same blocks from your summary of a table (the game page)", () => {
+    const summary = {
+      id: table.id,
+      name: table.name,
+      emoji: table.emoji,
+      host: false,
+      hostsOnlyBets: false,
+      memberCount: 2,
+      memberPreview: [],
+      myDisabledPermissions: [] as "bets"[],
+      joinedAt: "2026-11-01T00:00:00Z",
+    };
+    expect(proposeBlock(summary, me)).toBeNull();
+    expect(proposeBlock({ ...summary, myDisabledPermissions: ["bets"] }, me)).toMatch(
+      /turned off betting/,
+    );
+    expect(proposeBlock({ ...summary, hostsOnlyBets: true }, me)).toMatch(/Only hosts/);
+    expect(proposeBlock({ ...summary, hostsOnlyBets: true, host: true }, me)).toBeNull();
+  });
 });

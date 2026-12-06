@@ -37,6 +37,11 @@ export async function getTicker(signal?: AbortSignal): Promise<TickerGame[] | nu
   return result.data.games;
 }
 
+/** Whether a game can take new bets: not yet over, canceled or postponed. The server rechecks. */
+export function canTakeBets(game: TickerGame): boolean {
+  return game.status === "SCHEDULED" || game.status === "LIVE";
+}
+
 /** The status text shown beside a game's score. */
 export function tickerStatus(game: TickerGame): string {
   switch (game.status) {

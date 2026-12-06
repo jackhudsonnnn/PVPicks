@@ -120,7 +120,8 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 - Every feature above, organized by feature folder (see [Frontend](/frontend)).
   Home with table and request cards and a Tickets column, sidebar tables and
   requests, the felt table
-  page with chat, Peers and Host panels, the proposal sheet, a Tickets page,
+  page with chat, Peers and Host panels, the proposal sheet, the game page
+  (tap a game in the score strip, pick a table, propose on it), a Tickets page,
   Friends with settle-up cards, profiles, Preferences, the guide with
   feedback, and the admin workspace: player audits with a logged audit
   trail, moderation and a feedback inbox, API and browser performance over 7
