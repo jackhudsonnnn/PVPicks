@@ -99,7 +99,7 @@ export function ProposeBetSheet({
   const [about, setAbout] = useState(false);
   const [rules, setRules] = useState<JackblackRules>(DEFAULT_RULES);
   const [holdemRules, setHoldemRules] = useState<HoldemRules>(DEFAULT_HOLDEM_RULES);
-  const sports = useSportsDraft(user, mode, open, from);
+  const sports = useSportsDraft(user, mode, open, from, table.leaguesOff);
 
   // Resend: fill the form with a finished bet's terms once the sheet opens with it.
   useEffect(() => {

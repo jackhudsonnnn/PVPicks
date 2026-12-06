@@ -146,7 +146,9 @@ final class BetBots extends BotPlanner {
                             (Integer) rs.getObject("home_score"), (Integer) rs.getObject("away_score"),
                             (Integer) rs.getObject("period")),
                     Timestamp.from(now.plus(Duration.ofMinutes(15))), Timestamp.from(now.plus(Duration.ofHours(4))),
-                    "{" + bot.profile().leagues().stream().map(Enum::name).collect(Collectors.joining(",")) + "}");
+                    "{" + bot.profile().leagues().stream().map(Enum::name)
+                            .filter(league -> !table.leaguesOff().contains(league))
+                            .collect(Collectors.joining(",")) + "}");
             long wager = BotMind.wager(random(), bot.profile());
             boolean forFun = random().nextDouble() < 0.1;
             // Now and then a bot proposes Jackblack, where the table lets it.
@@ -170,7 +172,8 @@ final class BetBots extends BotPlanner {
             // Only the modes this bot likes (all when its profile names none) that the table allows.
             Set<String> liked = bot.profile().modes();
             List<String> sportsModes = SPORTS_MODES.stream()
-                    .filter(mode -> liked.isEmpty() || liked.contains(mode)).toList();
+                    .filter(mode -> (liked.isEmpty() || liked.contains(mode)) && !table.sportsModesOff().contains(mode))
+                    .toList();
             boolean u2pick = table.u2pickEnabled() && (liked.isEmpty() || liked.contains("u2pick"));
             if (!games.isEmpty() && !sportsModes.isEmpty() && (!u2pick || random().nextDouble() < 0.6)) {
                 Game game = DemoLines.any(random(), games);

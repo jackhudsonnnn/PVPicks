@@ -397,10 +397,15 @@ enforce this coordination; the internal U2Pick proposal and lock transactions
 take the table lock, but their public workflow is not implemented.
 
 For table betting-setting changes, lock the actor and session, active table,
-and membership in that order. Only hosts can set `hostsOnlyBets` and
-`u2pickEnabled`. A matching retry rechecks host access and returns the current
-table without reapplying old values. An unchanged value is a no-op; each actual
-switch change posts a neutral system chat notice, with table and chat outbox
+and membership in that order. Only hosts can set `hostsOnlyBets`, `pollsEnabled`
+and the bet types: `u2pickEnabled`, `jackblackAccess`, `holdemAccess`,
+`sportsModesOff` (sports modes turned off) and `leaguesOff` (NBA and/or NFL
+games turned off for sports bets). A sports proposal in a mode or on a league
+that's off answers 403. A matching retry rechecks host access and returns the
+current table without reapplying old values. An unchanged value is a no-op;
+each actual change posts a neutral system chat notice ("Prop Hunt turned off",
+"NBA bets turned off"); a change that turns every bet type on (card games for
+everyone) or off from a mix posts one ("All bet types turned on/off"), with table and chat outbox
 events in the same transaction. Existing bets are unchanged, including Active
 and Pending bets. Internal U2Pick proposal locks the table and rechecks these
 switches. Future Quick Pick fan-out/backfill transactions must do the same.

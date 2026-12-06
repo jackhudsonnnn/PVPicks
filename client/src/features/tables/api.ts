@@ -10,6 +10,19 @@ import {
 
 const uuid = idSchema;
 
+/** The sports modes and leagues a host can turn off at a table (Bet types), in the server's order. */
+export const BET_TYPE_SPORTS_MODES = [
+  "total_disaster",
+  "give_and_take",
+  "either_or",
+  "prop_hunt",
+  "king_of_the_hill",
+  "scorcerer",
+] as const;
+export const BET_TYPE_LEAGUES = ["NBA", "NFL"] as const;
+const sportsModesOff = z.array(z.enum(BET_TYPE_SPORTS_MODES)).max(BET_TYPE_SPORTS_MODES.length);
+const leaguesOff = z.array(z.enum(BET_TYPE_LEAGUES)).max(BET_TYPE_LEAGUES.length);
+
 const tableSchema = z.object({
   id: z.guid(),
   name: z.string(),
@@ -24,6 +37,10 @@ const tableSchema = z.object({
   jackblackAccess: z.enum(["hosts", "everyone", "off"]),
   /** Who may propose Hold'em here; hosts set it. */
   holdemAccess: z.enum(["hosts", "everyone", "off"]),
+  /** Sports modes a host turned off here (Bet types). */
+  sportsModesOff,
+  /** Leagues whose games a host turned off for sports bets here (Bet types). */
+  leaguesOff,
   quickPicksEnabled: z.boolean(),
   quickPickSharing: z.boolean(),
   quickPickCode: z.string().optional(),
@@ -52,6 +69,9 @@ const tableSummarySchema = z.object({
   host: z.boolean(),
   /** Whether only hosts can start bets here. */
   hostsOnlyBets: z.boolean(),
+  /** Sports modes and leagues a host turned off here, so the game page can grey the table. */
+  sportsModesOff,
+  leaguesOff,
   memberCount: z.number().int().min(1),
   /** The first few members by join order, for avatars; never the whole list. */
   memberPreview: z.array(z.guid()).max(4),
@@ -159,6 +179,8 @@ export async function updateTableSettings(
     pollsEnabled?: boolean;
     jackblackAccess?: JackblackAccess;
     holdemAccess?: HoldemAccess;
+    sportsModesOff?: Table["sportsModesOff"];
+    leaguesOff?: Table["leaguesOff"];
   },
   key: string,
 ) {

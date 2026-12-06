@@ -1,3 +1,4 @@
+import type { Table } from "@/features/tables/api";
 /** Valid API payloads for client API tests: one player, their table and an active bet they picked. */
 
 export const user = {
@@ -17,6 +18,8 @@ export const table = {
   pollsEnabled: true,
   jackblackAccess: "everyone" as const,
   holdemAccess: "everyone" as const,
+  sportsModesOff: [] as Table["sportsModesOff"],
+  leaguesOff: [] as Table["leaguesOff"],
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
@@ -91,6 +94,8 @@ export function summaryOf(
     memberIds: string[];
     hostIds: string[];
     hostsOnlyBets?: boolean;
+    sportsModesOff?: Table["sportsModesOff"];
+    leaguesOff?: Table["leaguesOff"];
     disabledPermissions: Record<string, ("bets" | "text" | "react" | "gifs" | "polls")[]>;
   },
   viewerId: string,
@@ -104,6 +109,8 @@ export function summaryOf(
     hostsOnlyBets: whole.hostsOnlyBets ?? false,
     memberCount: whole.memberIds.length,
     memberPreview: whole.memberIds.slice(0, 4),
+    sportsModesOff: whole.sportsModesOff ?? [],
+    leaguesOff: whole.leaguesOff ?? [],
     myDisabledPermissions: whole.disabledPermissions[viewerId] ?? [],
     joinedAt: extra.joinedAt ?? "2026-11-01T00:00:00Z",
     ...(extra.lastBetAt ? { lastBetAt: extra.lastBetAt } : {}),

@@ -145,7 +145,10 @@ public class SportsProposalService {
         fingerprint.put("stat", proposal.stat());
         fingerprint.set("players", json.valueToTree(proposal.players()));
         fingerprint.set("targets", json.valueToTree(proposal.targets().stream().map(BigDecimal::toPlainString).toList()));
-        return writer.create(jwt, tableId, key, OPERATION, write(fingerprint), BetProposalWriter.Gate.NONE, () -> {
+        // The league is the game id's prefix (NBA-…, NFL-…); hosts can turn a mode or a league off (Bet types).
+        String league = proposal.gameId().substring(0, Math.max(0, proposal.gameId().indexOf('-')));
+        return writer.create(jwt, tableId, key, OPERATION, write(fingerprint),
+                BetProposalWriter.Gate.sports(proposal.mode(), league), () -> {
             GameLookup.Game game = games.find(proposal.gameId())
                     .orElseThrow(() -> new BetProposalWriter.ModeUnavailable("Game not found"));
             if (game.status() != GameStatus.SCHEDULED && game.status() != GameStatus.LIVE) {

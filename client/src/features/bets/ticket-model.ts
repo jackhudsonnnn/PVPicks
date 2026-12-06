@@ -100,6 +100,31 @@ export function proposeBlock(table: Table | TableSummary, userId: string): strin
   return null;
 }
 
+/**
+ * Why a sports mode can't be proposed at this table, or null: a host turned it off, or turned off every league
+ * (Bet types). `name` is the mode's display name.
+ */
+export function sportsModeBlock(
+  table: Table | TableSummary,
+  modeId: string,
+  name: string,
+): string | null {
+  if ((table.sportsModesOff as readonly string[]).includes(modeId))
+    return `A host turned off ${name} at this table.`;
+  // Both leagues off: no game can take a sports bet here.
+  if (table.leaguesOff.length >= 2) return "A host turned off sports bets at this table.";
+  return null;
+}
+
+/** Why a game in `league` can't be bet on at this table, or null (the game page greys the table). */
+export function gameBlock(table: Table | TableSummary, league: string): string | null {
+  if ((table.leaguesOff as readonly string[]).includes(league))
+    return `A host turned off ${league} bets at this table.`;
+  // Every sports mode off (all six).
+  if (table.sportsModesOff.length >= 6) return "A host turned off sports bets at this table.";
+  return null;
+}
+
 /** Why you can't propose Hold'em at this table, or null (hosts choose: hosts only, everyone, or off). */
 export function holdemBlock(table: Table, userId: string): string | null {
   if (table.holdemAccess === "off") return "A host turned off Hold'em at this table.";

@@ -165,14 +165,17 @@ public class DemoBots {
                 "SELECT id FROM users WHERE id = ANY (?::uuid[]) AND status = 'ACTIVE'", UUID.class, BotKit.array(bots.keySet())));
         Map<UUID, Table> tables = new LinkedHashMap<>();
         jdbc.query("""
-                SELECT DISTINCT t.id, t.hosts_only_bets, t.u2pick_enabled, t.jackblack_access, t.holdem_access
+                SELECT DISTINCT t.id, t.hosts_only_bets, t.u2pick_enabled, t.jackblack_access, t.holdem_access,
+                       t.sports_modes_off, t.leagues_off
                 FROM tables t
                 JOIN table_members m ON m.table_id = t.id
                 WHERE t.archived_at IS NULL AND m.user_id = ANY (?::uuid[])
                 """, rs -> {
                     UUID id = rs.getObject("id", UUID.class);
                     tables.put(id, new Table(id, rs.getBoolean("hosts_only_bets"), rs.getBoolean("u2pick_enabled"),
-                            rs.getString("jackblack_access"), rs.getString("holdem_access")));
+                            rs.getString("jackblack_access"), rs.getString("holdem_access"),
+                            List.of((String[]) rs.getArray("sports_modes_off").getArray()),
+                            List.of((String[]) rs.getArray("leagues_off").getArray())));
                 }, BotKit.array(mainIds));
         List<Member> members = tables.isEmpty() ? List.of() : jdbc.query("""
                 SELECT table_id, user_id, role, can_bet, can_text, can_react, can_send_gifs FROM table_members

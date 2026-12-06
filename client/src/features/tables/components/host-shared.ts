@@ -10,7 +10,13 @@ import {
   Ticket,
 } from "lucide-react";
 import { type Bet, type BetActions } from "@/features/bets";
-import type { Table, Permission, TableBalance } from "@/features/tables/api";
+import {
+  BET_TYPE_LEAGUES,
+  BET_TYPE_SPORTS_MODES,
+  type Table,
+  type Permission,
+  type TableBalance,
+} from "@/features/tables/api";
 import { type User } from "@/features/people";
 import type { useTableActions } from "@/features/tables/actions";
 
@@ -91,4 +97,25 @@ export function hasOpenBets(bets: Bet[] | undefined) {
       bet.status === "PENDING" ||
       (bet.status === "SETTLED" && !bet.pointsSettled),
   );
+}
+
+/** The Allowed bet types group (bet-types-setting.tsx). */
+/** Every type's state: 1 on, 0 off, 0.5 a card game open to hosts only. */
+export function betTypeLevels(table: Table) {
+  const card = (access: string) => (access === "everyone" ? 1 : access === "hosts" ? 0.5 : 0);
+  return [
+    table.u2pickEnabled ? 1 : 0,
+    ...BET_TYPE_SPORTS_MODES.map((m) => (table.sportsModesOff.includes(m) ? 0 : 1)),
+    ...BET_TYPE_LEAGUES.map((l) => (table.leaguesOff.includes(l) ? 0 : 1)),
+    card(table.jackblackAccess),
+    card(table.holdemAccess),
+  ];
+}
+
+/** All on, all off, or a mix. */
+export function betTypesState(table: Table): "on" | "off" | "mixed" {
+  const all = betTypeLevels(table);
+  if (all.every((v) => v === 1)) return "on";
+  if (all.every((v) => v === 0)) return "off";
+  return "mixed";
 }

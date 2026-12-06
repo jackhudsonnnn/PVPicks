@@ -32,7 +32,10 @@ export function useSportsDraft(
   mode: ModeDef | null,
   open: boolean,
   from: Bet | undefined,
+  /** Leagues a host turned off at the table (Bet types): their games aren't offered. */
+  leaguesOff: readonly string[] = [],
 ) {
+  const leagues = LEAGUES.filter((l) => !leaguesOff.includes(l));
   const [gameId, setGameId] = useState<string | null>(null);
   const [league, setLeague] = useState<TickerGame["league"]>("NBA");
   const [line, setLine] = useState(0);
@@ -45,7 +48,7 @@ export function useSportsDraft(
   const sportsMode: SportsMode | null = mode && isSportsMode(mode.id) ? mode.id : null;
   const scoreMode: ScoreMode | null = mode && isScoreMode(mode.id) ? mode.id : null;
   const playerMode: PlayerMode | null = mode && isPlayerMode(mode.id) ? mode.id : null;
-  const games = proposableGames(ticker.data).filter((g) => LEAGUES.includes(g.league));
+  const games = proposableGames(ticker.data).filter((g) => leagues.includes(g.league));
   const game = games.find((g) => g.id === gameId);
   // A resent bet's game that can't take new bets any more (it's over or postponed).
   const lostGame = gameId !== null && ticker.data !== undefined && !game;
@@ -144,7 +147,7 @@ export function useSportsDraft(
     setOwnSecond(null);
     setStat(null);
     if (!isSportsMode(next.id)) return;
-    const startLeague = LEAGUES.includes(league) ? league : "NFL";
+    const startLeague = leagues.includes(league) ? league : (leagues[0] ?? "NFL");
     const asked = forGame ? ticker.data?.find((g) => g.id === forGame) : undefined;
     const first = asked ?? games.find((g) => g.league === startLeague) ?? games[0];
     setGameId(forGame ?? first?.id ?? null);
@@ -236,7 +239,7 @@ export function useSportsDraft(
   }
 
   return {
-    leagues: LEAGUES,
+    leagues,
     league,
     gameId,
     game,

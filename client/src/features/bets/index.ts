@@ -18,6 +18,7 @@ export { ModeInfoButton } from "./components/mode-info";
 export {
   formatClock,
   potCents,
+  gameBlock,
   proposeBlock,
   rematchToFollow,
   secondsLeft,

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { BackendError, backendErrorMessage, idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import {
+  BET_TYPE_LEAGUES,
+  BET_TYPE_SPORTS_MODES,
   addMembers,
   createTable,
   deleteTable,
@@ -41,6 +43,8 @@ const intentSchema = z.discriminatedUnion("kind", [
     pollsEnabled: z.boolean().optional(),
     jackblackAccess: z.enum(["hosts", "everyone", "off"]).optional(),
     holdemAccess: z.enum(["hosts", "everyone", "off"]).optional(),
+    sportsModesOff: z.array(z.enum(BET_TYPE_SPORTS_MODES)).optional(),
+    leaguesOff: z.array(z.enum(BET_TYPE_LEAGUES)).optional(),
   }),
   z.object({ kind: z.literal("delete"), tableId: uuid }),
   z.object({ kind: z.literal("add"), tableId: uuid, userIds: z.array(uuid).min(1).max(100) }),
@@ -137,6 +141,10 @@ export function useTableActions(
                 ? {}
                 : { jackblackAccess: intent.jackblackAccess }),
               ...(intent.holdemAccess === undefined ? {} : { holdemAccess: intent.holdemAccess }),
+              ...(intent.sportsModesOff === undefined
+                ? {}
+                : { sportsModesOff: intent.sportsModesOff }),
+              ...(intent.leaguesOff === undefined ? {} : { leaguesOff: intent.leaguesOff }),
             },
             key,
           );

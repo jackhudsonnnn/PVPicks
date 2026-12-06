@@ -460,7 +460,9 @@ paths:
         that player's number; they may differ); scorcerer (NFL and NBA) takes
         no config. The
         server builds the question and choices from the stored game and
-        players. Terms the game can't take answer 409 invalid_terms. A game
+        players. Terms the game can't take answer 409 invalid_terms. A sports
+        mode or league a host turned off at the table (sportsModesOff,
+        leaguesOff) answers 403. A game
         bet can be proposed until its game is Final, canceled or postponed
         (409 game_unavailable); picks lock at the window's end or the game's
         start, whichever is first, and some picks wash at lock (domain rules,
@@ -1300,7 +1302,9 @@ paths:
         Only a current host may change these switches. Changes affect future
         proposals and Quick Pick fan-out, not existing bets. Actual changes
         create neutral system chat notices and internal outbox events. An
-        unchanged value is a no-op. A matching retry rechecks host access and
+        unchanged value is a no-op. A change that turns every bet type (U2Pick,
+        Jackblack and Hold'em for everyone, every sports mode and league) on or
+        off at once posts one notice instead of one per type. A matching retry rechecks host access and
         returns the current table without reapplying earlier values. Quick Pick
         fan-out (subscriptions) is not implemented yet.
       parameters:
@@ -1327,6 +1331,16 @@ paths:
                   $ref: '#/components/schemas/JackblackAccess'
                 holdemAccess:
                   $ref: '#/components/schemas/HoldemAccess'
+                sportsModesOff:
+                  description: >-
+                    The sports modes turned off here, replacing the table's
+                    list. Proposals in them answer 403.
+                  $ref: '#/components/schemas/SportsModesOff'
+                leaguesOff:
+                  description: >-
+                    The leagues turned off here, replacing the table's list.
+                    Sports proposals on their games answer 403.
+                  $ref: '#/components/schemas/LeaguesOff'
       responses:
         '200':
           description: Updated table.
@@ -5291,11 +5305,27 @@ components:
           type: string
         score:
           type: [integer, 'null']
+    SportsModesOff:
+      type: array
+      description: Sports modes a host turned off at the table (the Bet types setting).
+      uniqueItems: true
+      maxItems: 6
+      items:
+        type: string
+        enum: [total_disaster, give_and_take, either_or, prop_hunt, king_of_the_hill, scorcerer]
+    LeaguesOff:
+      type: array
+      description: Leagues whose games a host turned off for sports bets at the table (the Bet types setting).
+      uniqueItems: true
+      maxItems: 2
+      items:
+        type: string
+        enum: [NBA, NFL]
     TableSummary:
       type: object
       additionalProperties: false
       description: One of the caller's tables in a list. Never the whole member list.
-      required: [id, name, emoji, host, hostsOnlyBets, memberCount, memberPreview, myDisabledPermissions, joinedAt]
+      required: [id, name, emoji, host, hostsOnlyBets, sportsModesOff, leaguesOff, memberCount, memberPreview, myDisabledPermissions, joinedAt]
       properties:
         id:
           type: string
@@ -5310,6 +5340,10 @@ components:
         hostsOnlyBets:
           type: boolean
           description: Whether only hosts can start bets here (the game page greys the table for other members).
+        sportsModesOff:
+          $ref: '#/components/schemas/SportsModesOff'
+        leaguesOff:
+          $ref: '#/components/schemas/LeaguesOff'
         memberCount:
           type: integer
           minimum: 1
@@ -5338,7 +5372,7 @@ components:
     Table:
       type: object
       additionalProperties: false
-      required: [id, name, emoji, memberIds, hostIds, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, quickPicksEnabled, quickPickSharing, disabledPermissions]
+      required: [id, name, emoji, memberIds, hostIds, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, sportsModesOff, leaguesOff, quickPicksEnabled, quickPickSharing, disabledPermissions]
       properties:
         id:
           type: string
@@ -5371,6 +5405,10 @@ components:
           $ref: '#/components/schemas/JackblackAccess'
         holdemAccess:
           $ref: '#/components/schemas/HoldemAccess'
+        sportsModesOff:
+          $ref: '#/components/schemas/SportsModesOff'
+        leaguesOff:
+          $ref: '#/components/schemas/LeaguesOff'
         quickPickCode:
           description: Present only for current table hosts.
           $ref: '#/components/schemas/QuickPickCode'

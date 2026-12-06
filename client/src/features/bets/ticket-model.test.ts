@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Bet } from "./api";
 import type { Table } from "@/features/tables/api";
+import { table } from "@/test/api-fixtures";
 import {
   activeHint,
   choiceTallies,
@@ -12,6 +13,8 @@ import {
   secondsLeft,
   ticketStatus,
   windowLeft,
+  gameBlock,
+  sportsModeBlock,
 } from "./ticket-model";
 
 const me = "123e4567-e89b-42d3-a456-426614174000";
@@ -126,6 +129,15 @@ describe("who can propose", () => {
     pollsEnabled: true,
     jackblackAccess: "everyone" as const,
     holdemAccess: "everyone" as const,
+    sportsModesOff: [] as (
+      | "total_disaster"
+      | "give_and_take"
+      | "either_or"
+      | "prop_hunt"
+      | "king_of_the_hill"
+      | "scorcerer"
+    )[],
+    leaguesOff: [] as ("NBA" | "NFL")[],
     quickPicksEnabled: false,
     quickPickSharing: false,
     disabledPermissions: {},
@@ -155,6 +167,8 @@ describe("who can propose", () => {
       hostsOnlyBets: false,
       memberCount: 2,
       memberPreview: [],
+      sportsModesOff: [],
+      leaguesOff: [],
       myDisabledPermissions: [] as "bets"[],
       joinedAt: "2026-11-01T00:00:00Z",
     };
@@ -164,5 +178,21 @@ describe("who can propose", () => {
     );
     expect(proposeBlock({ ...summary, hostsOnlyBets: true }, me)).toMatch(/Only hosts/);
     expect(proposeBlock({ ...summary, hostsOnlyBets: true, host: true }, me)).toBeNull();
+  });
+});
+
+describe("bet types blocks", () => {
+  it("names the mode or league a host turned off", () => {
+    expect(
+      sportsModeBlock({ ...table, sportsModesOff: ["prop_hunt"] }, "prop_hunt", "Prop Hunt"),
+    ).toBe("A host turned off Prop Hunt at this table.");
+    expect(sportsModeBlock(table, "prop_hunt", "Prop Hunt")).toBeNull();
+    expect(
+      sportsModeBlock({ ...table, leaguesOff: ["NBA", "NFL"] }, "either_or", "Either Or"),
+    ).toMatch(/sports bets/);
+    expect(gameBlock({ ...table, leaguesOff: ["NFL"] }, "NFL")).toBe(
+      "A host turned off NFL bets at this table.",
+    );
+    expect(gameBlock({ ...table, leaguesOff: ["NFL"] }, "NBA")).toBeNull();
   });
 });

@@ -2,7 +2,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Table } from "@/features/tables";
 import { MODES, type ModeDef } from "@/features/bets/modes";
-import { holdemBlock, jackblackBlock, u2pickBlock } from "@/features/bets/ticket-model";
+import {
+  holdemBlock,
+  sportsModeBlock,
+  jackblackBlock,
+  u2pickBlock,
+} from "@/features/bets/ticket-model";
 
 const LEAGUE_BADGES = [
   { id: "nfl", label: "NFL", className: "border-primary/30 bg-primary/10 text-primary" },
@@ -48,7 +53,7 @@ export function ModeGrid({
               ? jackblackBlock(table, userId)
               : m.cardGame === "holdem"
                 ? holdemBlock(table, userId)
-                : null);
+                : sportsModeBlock(table, m.id, m.name));
         const off = !available || !!modeBlock;
         return (
           <Button

@@ -89,6 +89,15 @@ const table: Table = {
   pollsEnabled: true,
   jackblackAccess: "everyone" as const,
   holdemAccess: "everyone" as const,
+  sportsModesOff: [] as (
+    | "total_disaster"
+    | "give_and_take"
+    | "either_or"
+    | "prop_hunt"
+    | "king_of_the_hill"
+    | "scorcerer"
+  )[],
+  leaguesOff: [] as ("NBA" | "NFL")[],
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: { [friend]: ["gifs"] },

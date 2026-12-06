@@ -11,7 +11,7 @@ import { userKey } from "@/lib/query-keys";
 import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { cn } from "@/lib/utils";
 import type { User } from "@/features/people";
-import { gamesForPicking, proposeBlock } from "@/features/bets";
+import { gameBlock, gamesForPicking, proposeBlock } from "@/features/bets";
 import { canTakeBets, GameChoices, useTicker } from "@/features/sports";
 import { listTables } from "@/features/tables/api";
 import { byRecentBet } from "@/features/tables/table-order";
@@ -93,7 +93,7 @@ export function GamePage({ user, expire }: { user: User; expire: () => void }) {
           ) : (
             <ScrollContainer isVisible={false} className={cn("grid gap-2", column)}>
               {pages.shown.map((table) => {
-                const block = proposeBlock(table, user.id);
+                const block = proposeBlock(table, user.id) ?? gameBlock(table, game.league);
                 const inner = (
                   <>
                     <span className="text-xl">{table.emoji}</span>

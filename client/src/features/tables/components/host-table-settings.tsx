@@ -1,6 +1,6 @@
 /** The Host panel's table name and icon, switches, Quick Picks and deletion. */
 import { useEffect, useState } from "react";
-import { Check, Club, Copy, Radio, RefreshCw, Spade, Trash2, Zap } from "lucide-react";
+import { Check, Copy, Radio, RefreshCw, Trash2, Zap } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,12 +18,12 @@ import { Switch } from "@/components/ui/switch";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { TABLE_EMOJIS } from "@/features/tables/emojis";
 import { cn } from "@/lib/utils";
-import type { HoldemAccess, JackblackAccess } from "@/features/tables/api";
-import { SegmentedTabs } from "@/components/segmented-tabs";
 import { tableNameProblem } from "@/features/tables/rules";
-import { JACKBLACK_ACCESS, PanelProps, SWITCHES, busy, hasOpenBets } from "./host-shared";
+import { BetTypesSetting } from "./bet-types-setting";
+import { PanelProps, SWITCHES, busy, hasOpenBets } from "./host-shared";
 
-export function TableDetailsSection({ table, tableActions }: PanelProps) {
+export function TableDetailsSection(props: PanelProps) {
+  const { table, tableActions } = props;
   const [name, setName] = useState(table.name);
   const [emoji, setEmoji] = useState(table.emoji);
   const [problem, setProblem] = useState<string | null>(null);
@@ -36,7 +36,8 @@ export function TableDetailsSection({ table, tableActions }: PanelProps) {
   const emojis = TABLE_EMOJIS.includes(table.emoji) ? TABLE_EMOJIS : [table.emoji, ...TABLE_EMOJIS];
   return (
     <SettingsSection title="Table details" description="Only hosts can change these.">
-      {SWITCHES.map((sw) => (
+      {/* U2Pick lives in Allowed bet types with the other bet types. */}
+      {SWITCHES.filter((sw) => sw.id !== "u2pickEnabled").map((sw) => (
         <SettingRow
           key={sw.id}
           icon={sw.icon}
@@ -55,38 +56,7 @@ export function TableDetailsSection({ table, tableActions }: PanelProps) {
           }
         />
       ))}
-      <SettingRow
-        icon={Spade}
-        label="Who can propose Jackblack"
-        description="Everyone who joins a Jackblack game takes a turn dealing."
-      >
-        <SegmentedTabs<JackblackAccess>
-          size="sm"
-          className="mt-3"
-          ariaLabel="Who can propose Jackblack"
-          tabs={JACKBLACK_ACCESS.map((a) => ({ id: a.id, label: a.label, disabled }))}
-          value={table.jackblackAccess}
-          onChange={(access) =>
-            tableActions.start({ kind: "settings", tableId: table.id, jackblackAccess: access })
-          }
-        />
-      </SettingRow>
-      <SettingRow
-        icon={Club}
-        label="Who can propose Hold'em"
-        description="No-limit poker, one hand each with the button going round."
-      >
-        <SegmentedTabs<HoldemAccess>
-          size="sm"
-          className="mt-3"
-          ariaLabel="Who can propose Hold'em"
-          tabs={JACKBLACK_ACCESS.map((a) => ({ id: a.id, label: a.label, disabled }))}
-          value={table.holdemAccess}
-          onChange={(access) =>
-            tableActions.start({ kind: "settings", tableId: table.id, holdemAccess: access })
-          }
-        />
-      </SettingRow>
+      <BetTypesSetting {...props} />
       <form
         className="space-y-3 px-4 py-3.5 sm:px-5"
         onSubmit={(event) => {

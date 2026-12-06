@@ -29,8 +29,23 @@ public class BetProposalWriter {
 
     public record Result(Outcome outcome, UUID betId) {}
 
-    /** Which table switch, if any, the mode answers to beyond "hosts only bets". */
-    enum Gate { NONE, U2PICK, JACKBLACK, HOLDEM }
+    /**
+     * Which table switch, if any, the mode answers to beyond "hosts only bets": U2Pick, a card game's access, or for a
+     * sports bet its mode and league (the Bet types setting).
+     */
+    record Gate(Kind kind, String mode, String league) {
+        enum Kind { NONE, U2PICK, JACKBLACK, HOLDEM, SPORTS }
+
+        static final Gate NONE = new Gate(Kind.NONE, null, null);
+        static final Gate U2PICK = new Gate(Kind.U2PICK, null, null);
+        static final Gate JACKBLACK = new Gate(Kind.JACKBLACK, null, null);
+        static final Gate HOLDEM = new Gate(Kind.HOLDEM, null, null);
+
+        /** A sports bet in {@code mode} on a game in {@code league} (NBA, NFL). */
+        static Gate sports(String mode, String league) {
+            return new Gate(Kind.SPORTS, mode, league);
+        }
+    }
 
     /**
      * A validated bet to insert. {@code lockBy} is the latest moment picks may lock (a game's start); the deadline
@@ -92,11 +107,12 @@ public class BetProposalWriter {
             return failure(Outcome.FORBIDDEN);
         }
         List<Settings> tables = jdbc.query("""
-                SELECT hosts_only_bets, u2pick_enabled, jackblack_access, holdem_access FROM tables
-                WHERE id = ? AND archived_at IS NULL FOR UPDATE
+                SELECT hosts_only_bets, u2pick_enabled, jackblack_access, holdem_access, sports_modes_off, leagues_off
+                FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new Settings(rs.getBoolean("hosts_only_bets"),
                         rs.getBoolean("u2pick_enabled"), rs.getString("jackblack_access"),
-                        rs.getString("holdem_access")), tableId);
+                        rs.getString("holdem_access"), List.of((String[]) rs.getArray("sports_modes_off").getArray()),
+                        List.of((String[]) rs.getArray("leagues_off").getArray())), tableId);
         if (tables.isEmpty()) {
             authentication.requireUnexpired(jwt);
             return failure(Outcome.NOT_FOUND);
@@ -120,8 +136,10 @@ public class BetProposalWriter {
         }
         Settings settings = tables.getFirst();
         boolean host = member.role().equals("HOST");
-        boolean gated = switch (gate) {
+        boolean gated = switch (gate.kind()) {
             case NONE -> false;
+            case SPORTS -> settings.sportsModesOff().contains(gate.mode())
+                    || settings.leaguesOff().contains(gate.league());
             case U2PICK -> !settings.u2pickEnabled();
             case JACKBLACK -> settings.jackblackAccess().equals("off")
                     || (settings.jackblackAccess().equals("hosts") && !host);
@@ -170,7 +188,7 @@ public class BetProposalWriter {
     }
 
     private record Settings(boolean hostsOnlyBets, boolean u2pickEnabled, String jackblackAccess,
-            String holdemAccess) {}
+            String holdemAccess, List<String> sportsModesOff, List<String> leaguesOff) {}
 
     private record Member(String role, boolean canBet) {}
 }

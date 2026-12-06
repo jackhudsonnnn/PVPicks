@@ -15,8 +15,9 @@ final class BotWorld {
     record Member(UUID table, UUID user, boolean host, boolean canBet, boolean canText, boolean canReact,
             boolean canGif) {}
 
+    /** {@code sportsModesOff} and {@code leaguesOff}: the sports bets a host turned off (Bet types). */
     record Table(UUID id, boolean hostsOnlyBets, boolean u2pickEnabled, String jackblackAccess,
-            String holdemAccess) {}
+            String holdemAccess, List<String> sportsModesOff, List<String> leaguesOff) {}
 
     record World(UUID pro, Set<UUID> mainIds, Map<UUID, Table> tables, List<Member> members,
             Set<UUID> proTables, Set<UUID> botIds) {

@@ -136,7 +136,13 @@ earlier prototype (git tag `prototype-ui`).
   time, so only those rows load. The page loads only the table's live bets
   (Active, Pending and the newest 30 results awaiting points); older ones load
   when opened. The Host panel's count of results waiting for points
-  settlement comes from the server (`GET /tables/{id}/points-settlement`). Tapping a person
+  settlement comes from the server (`GET /tables/{id}/points-settlement`). Its
+  "Allowed bet types" row (`tables/components/bet-types-setting.tsx`) is one
+  switch over U2Pick, each sports mode, each league and the two card games,
+  collapsed by default with each one's own control inside. The switch turns
+  them all on (card games for everyone) or off in one change, and sits in the
+  middle ("mixed") when only some are on. The proposal sheet and the game page
+  grey out what a host turned off, with the reason. Tapping a person
   shows their record at the table (computed by the server) and their bets
   there, newest first, a page at a time, and your receipts with them at that
   table: every open one, then closed ones 20 at a time.
@@ -277,7 +283,7 @@ earlier prototype (git tag `prototype-ui`).
   check, run in your browser, that it matches and that the dealt cards are the
   top of that shoe), Players with their totals, and every finished round's
   dealer and seat results. Hosts choose who can
-  propose it under "Who can propose Jackblack" in the Host panel. Once dealt,
+  propose it under "Allowed bet types" in the Host panel. Once dealt,
   the felt seats only its players, and a finished game stays on the felt for
   20 seconds (`FINISHED_HAND_MS`).
   Creating does not place a pick. Active tickets show only your own pick and

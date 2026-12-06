@@ -48,7 +48,7 @@ class TableReadController {
         List<Boolean> authenticated = new ArrayList<>();
         List<TableSummary> tables = new ArrayList<>();
         jdbc.query("""
-                SELECT t.id, t.name, t.emoji, t.hosts_only_bets, me.role, me.joined_at,
+                SELECT t.id, t.name, t.emoji, t.hosts_only_bets, t.sports_modes_off, t.leagues_off, me.role, me.joined_at,
                        me.can_bet, me.can_text, me.can_react, me.can_send_gifs, me.can_poll,
                        (SELECT max(b.created_at) FROM bets b WHERE b.table_id = t.id) AS last_bet_at,
                        (SELECT count(*) FROM table_members c WHERE c.table_id = t.id) AS member_count,
@@ -75,7 +75,7 @@ class TableReadController {
                     Timestamp lastBet = rs.getTimestamp("last_bet_at");
                     tables.add(new TableSummary(id, rs.getString("name"), rs.getString("emoji"),
                             rs.getString("role").equals("HOST"), rs.getBoolean("hosts_only_bets"),
-                            rs.getInt("member_count"),
+                            strings(rs, "sports_modes_off"), strings(rs, "leagues_off"), rs.getInt("member_count"),
                             Arrays.stream((String[]) rs.getArray("member_preview").getArray())
                                     .map(UUID::fromString).toList(),
                             List.copyOf(off), lastBet == null ? null : lastBet.toInstant(),
@@ -129,8 +129,14 @@ class TableReadController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 
+    /** A text[] column as a list. */
+    private static List<String> strings(ResultSet rs, String column) throws SQLException {
+        return List.of((String[]) rs.getArray(column).getArray());
+    }
+
     /** One of your tables in a list. */
-    record TableSummary(UUID id, String name, String emoji, boolean host, boolean hostsOnlyBets, int memberCount,
+    record TableSummary(UUID id, String name, String emoji, boolean host, boolean hostsOnlyBets,
+            List<String> sportsModesOff, List<String> leaguesOff, int memberCount,
             List<UUID> memberPreview,
             List<String> myDisabledPermissions,
             @JsonInclude(JsonInclude.Include.NON_NULL) Instant lastBetAt, Instant joinedAt) {}
@@ -152,7 +158,8 @@ class TableReadController {
         UUID sessionId = UUID.fromString(jwt.getId());
         return jdbc.query("""
                 SELECT t.id, t.name, t.emoji, t.hosts_only_bets,
-                       t.u2pick_enabled, t.polls_enabled, t.jackblack_access, t.holdem_access, t.quickpick_code, t.quickpicks_enabled, t.quickpick_sharing,
+                       t.u2pick_enabled, t.polls_enabled, t.jackblack_access, t.holdem_access,
+                       t.sports_modes_off, t.leagues_off, t.quickpick_code, t.quickpicks_enabled, t.quickpick_sharing,
                        me.role AS viewer_role, member.user_id AS member_id, member.role AS member_role,
                        member.can_bet, member.can_text, member.can_react, member.can_send_gifs, member.can_poll,
                        ARRAY(SELECT q.source_table_id::text FROM quickpick_subscriptions q
@@ -196,6 +203,8 @@ class TableReadController {
             UUID id, String name, String emoji, List<UUID> memberIds, List<UUID> hostIds,
             boolean hostsOnlyBets, boolean u2pickEnabled, boolean pollsEnabled,
             String jackblackAccess, String holdemAccess,
+            // Sports modes and leagues a host turned off (the Bet types setting).
+            List<String> sportsModesOff, List<String> leaguesOff,
             @JsonInclude(JsonInclude.Include.NON_NULL) String quickPickCode,
             boolean quickPicksEnabled, boolean quickPickSharing,
             // Other tables' ids: hosts only, like the Quick Pick code.
@@ -211,6 +220,8 @@ class TableReadController {
         private final boolean pollsEnabled;
         private final String jackblackAccess;
         private final String holdemAccess;
+        private final List<String> sportsModesOff;
+        private final List<String> leaguesOff;
         private final String quickPickCode;
         private final boolean quickPicksEnabled;
         private final boolean quickPickSharing;
@@ -229,6 +240,8 @@ class TableReadController {
             pollsEnabled = rs.getBoolean("polls_enabled");
             jackblackAccess = rs.getString("jackblack_access");
             holdemAccess = rs.getString("holdem_access");
+            sportsModesOff = strings(rs, "sports_modes_off");
+            leaguesOff = strings(rs, "leagues_off");
             viewerIsHost = rs.getString("viewer_role").equals("HOST");
             quickPickCode = viewerIsHost ? rs.getString("quickpick_code") : null;
             quickPicksEnabled = rs.getBoolean("quickpicks_enabled");
@@ -260,7 +273,8 @@ class TableReadController {
                 throw new IllegalStateException("Table has no host: " + id);
             }
             return new TableView(id, name, emoji, List.copyOf(memberIds), List.copyOf(hostIds),
-                    hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, quickPickCode,
+                    hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, sportsModesOff,
+                    leaguesOff, quickPickCode,
                     quickPicksEnabled,
                     quickPickSharing, subscribedTo, Map.copyOf(disabledPermissions));
         }

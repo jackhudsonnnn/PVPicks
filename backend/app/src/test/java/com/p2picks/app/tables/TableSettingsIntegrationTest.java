@@ -759,6 +759,51 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void betTypesTurnModesAndLeaguesOffAndSayWhatChanged() throws Exception {
+        UUID host = UUID.randomUUID();
+        UUID table = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, 'typeshost', 1, ?,"
+                + " 'PLAYER', 'ACTIVE')", host, passwords.encode("a secure test password"));
+        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Types', 'T', 'T7PE5Q')", table);
+        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
+        Cookie session = loginAs("typeshost");
+        Csrf csrf = csrf();
+        for (String invalid : List.of("{\"sportsModesOff\":\"prop_hunt\"}", "{\"sportsModesOff\":[\"u2pick\"]}",
+                "{\"sportsModesOff\":[\"prop_hunt\",\"prop_hunt\"]}", "{\"leaguesOff\":[\"MLB\"]}",
+                "{\"leaguesOff\":[1]}")) {
+            mvc.perform(settingsPatch(table, session, csrf, "bad-" + invalid.hashCode(), invalid))
+                    .andExpect(status().isBadRequest());
+        }
+        JsonNode view = json.readTree(mvc.perform(settingsPatch(table, session, csrf, "one",
+                "{\"sportsModesOff\":[\"scorcerer\",\"prop_hunt\"],\"leaguesOff\":[\"NFL\"]}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(OpenApiSchemas.load("Table").validate(view)).isEmpty();
+        // Stored in a fixed order, whatever order they were sent in.
+        assertThat(view.path("sportsModesOff").toString()).isEqualTo("[\"prop_hunt\",\"scorcerer\"]");
+        assertThat(view.path("leaguesOff").toString()).isEqualTo("[\"NFL\"]");
+        assertThat(notices(table)).containsExactly("Prop Hunt turned off", "Scorcerer turned off", "NFL bets turned off");
+
+        // Everything off at once is one notice; so is everything back on.
+        String allOff = """
+                {"u2pickEnabled":false,"jackblackAccess":"off","holdemAccess":"off",
+                 "sportsModesOff":["total_disaster","give_and_take","either_or","prop_hunt","king_of_the_hill","scorcerer"],
+                 "leaguesOff":["NBA","NFL"]}""";
+        mvc.perform(settingsPatch(table, session, csrf, "off", allOff)).andExpect(status().isOk());
+        String allOn = """
+                {"u2pickEnabled":true,"jackblackAccess":"everyone","holdemAccess":"everyone",
+                 "sportsModesOff":[],"leaguesOff":[]}""";
+        mvc.perform(settingsPatch(table, session, csrf, "on", allOn)).andExpect(status().isOk());
+        assertThat(notices(table)).endsWith("All bet types turned off", "All bet types turned on").hasSize(5);
+        assertThat(jdbc.queryForObject("SELECT cardinality(sports_modes_off) + cardinality(leagues_off) FROM tables"
+                + " WHERE id = ?", Integer.class, table)).isZero();
+    }
+
+    private List<String> notices(UUID table) {
+        return jdbc.queryForList("SELECT text FROM chat_messages WHERE table_id = ? ORDER BY message_order",
+                String.class, table);
+    }
+
+    @Test
     void concurrentTableSettingsUpdatesPreserveBothChanges() throws Exception {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();

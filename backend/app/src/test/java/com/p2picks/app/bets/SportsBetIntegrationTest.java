@@ -356,6 +356,13 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(ann.path("averages").path("points").asDouble()).isEqualTo(22.5);
         assertThat(roster.path("stats").get(0).path("key").asText()).isEqualTo("points");
 
+        // A host can turn a sports mode or a league off at the table (Bet types): proposals there are refused.
+        String propConfig = "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}";
+        jdbc.update("UPDATE tables SET sports_modes_off = '{prop_hunt}' WHERE id = ?", table);
+        propose(aliceSession, csrf, "prop_hunt", propConfig, 403);
+        jdbc.update("UPDATE tables SET sports_modes_off = '{}', leagues_off = '{NBA}' WHERE id = ?", table);
+        propose(aliceSession, csrf, "prop_hunt", propConfig, 403);
+        jdbc.update("UPDATE tables SET leagues_off = '{NFL}' WHERE id = ?", table);
         // Prop Hunt: the line must start above the player's number; crossing it before lock washes.
         propose(aliceSession, csrf, "prop_hunt", "{\"line\":15.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}", 409);
         UUID prop = propose(aliceSession, csrf, "prop_hunt",
