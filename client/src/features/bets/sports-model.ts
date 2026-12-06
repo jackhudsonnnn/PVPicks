@@ -114,7 +114,10 @@ export function playerNames(players: Named[]) {
     : names;
 }
 
-/** The question and choices the server builds for a player mode or Scorcerer. */
+/**
+ * The question and choices the server builds for a player mode or Scorcerer. `line` is Prop Hunt's line or King Of
+ * The Hill's first target; `second` is King Of The Hill's second player's target (the same as the first by default).
+ */
 export function playerTerms(
   mode: PlayerMode | "scorcerer",
   statLabel: string,
@@ -123,6 +126,7 @@ export function playerTerms(
   home: string,
   away: string,
   league: "NBA" | "NFL" = "NFL",
+  second = line,
 ) {
   if (mode === "scorcerer")
     return {
@@ -138,15 +142,24 @@ export function playerTerms(
       question: `${names[0]} ${stat}: over or under ${line}?`,
       choices: [`Over ${line}`, `Under ${line}`],
     };
+  if (line === second)
+    return {
+      question: `First to ${line} ${stat}: ${names[0]} or ${names[1]}?`,
+      choices: [names[0] ?? "", names[1] ?? "", "Neither"],
+    };
+  // Different targets: each player's own goes in the question and their choice.
+  const first = `${names[0] ?? ""} (${line})`;
+  const other = `${names[1] ?? ""} (${second})`;
   return {
-    question: `First to ${line} ${stat}: ${names[0]} or ${names[1]}?`,
-    choices: [names[0] ?? "", names[1] ?? "", "Neither"],
+    question: `First to their ${stat} target: ${first} or ${other}?`,
+    choices: [first, other, "Neither"],
   };
 }
 
 /**
  * A line (Prop Hunt) or target (King Of The Hill) that starts just above the players' current numbers: the server
- * requires it to be above them (domain rules, "Wash triggers").
+ * requires it to be above them (domain rules, "Wash triggers"). For one King Of The Hill player's own target, pass
+ * just their number.
  */
 export function startingLine(mode: PlayerMode, current: number[]) {
   const top = Math.max(0, ...current);
@@ -171,13 +184,21 @@ export function suggestedLine(
   return Math.max(floor, mode === "prop_hunt" ? Math.floor(top) + 0.5 : Math.round(top));
 }
 
-/** Why a player-mode proposal can't be sent yet, or null. Mirrors the server's checks. */
-export function playerProblem(mode: PlayerMode, players: { stat: number }[], line: number) {
+/**
+ * Why a player-mode proposal can't be sent yet, or null. Mirrors the server's checks. `targets` are King Of The
+ * Hill's, one per player; `line` is Prop Hunt's.
+ */
+export function playerProblem(
+  mode: PlayerMode,
+  players: { stat: number }[],
+  line: number,
+  targets: number[] = [line, line],
+) {
   if (players.length < playerCount(mode))
     return playerCount(mode) === 1 ? "Pick a player." : "Pick two players.";
   if (mode === "prop_hunt" && players[0] && players[0].stat >= line)
     return "The line must be above the player's current number.";
-  if (mode === "king_of_the_hill" && players.some((p) => p.stat >= line))
-    return "The target must be above both players' current numbers.";
+  if (mode === "king_of_the_hill" && players.some((p, i) => p.stat >= (targets[i] ?? line)))
+    return "Each target must be above that player's current number.";
   return null;
 }

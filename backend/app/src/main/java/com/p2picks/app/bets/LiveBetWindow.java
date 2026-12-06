@@ -78,7 +78,7 @@ class LiveBetWindow {
             }
             case "prop_hunt", "king_of_the_hill" -> {
                 for (String player : terms.players()) {
-                    if (BigDecimal.valueOf(valueAtStart.applyAsInt(player)).compareTo(terms.line()) >= 0) {
+                    if (BigDecimal.valueOf(valueAtStart.applyAsInt(player)).compareTo(terms.targetFor(player)) >= 0) {
                         return Optional.of(terms.mode().equals("prop_hunt") ? LINE_AROUND_LOCK : TARGET_AROUND_LOCK);
                     }
                 }

@@ -384,23 +384,31 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(live.path("home").path("abbreviation").asText()).isNotBlank();
         mvc.perform(get("/bets/" + prop + "/live")).andExpect(status().isUnauthorized());
 
-        // King Of The Hill settles the moment someone reaches the target, mid-game.
-        UUID hill = propose(aliceSession, csrf, "king_of_the_hill",
-                "{\"line\":30,\"stat\":\"points\",\"players\":[\"NBA-pm1\",\"NBA-pm2\"]}", 201);
+        // King Of The Hill: each player has their own target, above their number now; a line instead is refused.
+        String hillPlayers = ",\"stat\":\"points\",\"players\":[\"NBA-pm1\",\"NBA-pm2\"]}";
+        propose(aliceSession, csrf, "king_of_the_hill", "{\"line\":30" + hillPlayers, 400);
+        propose(aliceSession, csrf, "king_of_the_hill", "{\"targets\":[25,30]" + hillPlayers, 409);
+        propose(aliceSession, csrf, "king_of_the_hill", "{\"targets\":[30]" + hillPlayers, 400);
+        // It settles the moment someone reaches their target, mid-game.
+        UUID hill = propose(aliceSession, csrf, "king_of_the_hill", "{\"targets\":[35,30]" + hillPlayers, 201);
         assertThat(jdbc.queryForObject("SELECT choices::text FROM bets WHERE id = ?", String.class, hill))
-                .isEqualTo("[\"Ann Archer\", \"Ben Baker\", \"Neither\"]");
-        picks(hill, "Ann Archer", "Ben Baker");
+                .isEqualTo("[\"Ann Archer (35)\", \"Ben Baker (30)\", \"Neither\"]");
+        assertThat(jdbc.queryForObject("SELECT config->>'targets' FROM bets WHERE id = ?", String.class, hill))
+                .isEqualTo("[35, 30]");
+        picks(hill, "Ann Archer (35)", "Ben Baker (30)");
         locks.lock(hill);
         assertThat(state(hill)).isEqualTo("PENDING:");
         assertThat(resolutions.resolve(hill, Instant.now())).isEqualTo(SportsResolutionService.Outcome.WAITING);
         points("NBA-pm2", 31, Instant.now());
         assertThat(resolutions.resolve(hill, Instant.now())).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
-        assertThat(state(hill)).isEqualTo("SETTLED:Ben Baker");
+        assertThat(state(hill)).isEqualTo("SETTLED:Ben Baker (30)");
         // Once it's called, its numbers stop: Details shows them as they were then, marked closed.
         JsonNode hillAtResult = json.readTree(mvc.perform(get("/bets/" + hill + "/live").cookie(aliceSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(hillAtResult.path("closed").asBoolean()).isTrue();
         assertThat(hillAtResult.path("rows").get(1).path("current").asInt()).isEqualTo(31);
+        assertThat(hillAtResult.path("rows").get(0).path("target").asInt()).as("Ann's own target").isEqualTo(35);
+        assertThat(hillAtResult.path("rows").get(1).path("target").asInt()).isEqualTo(30);
 
         // Either Or settles after Final plus the grace period.
         UUID either = propose(aliceSession, csrf, "either_or",

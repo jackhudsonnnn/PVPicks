@@ -17,7 +17,8 @@ import { Section, ValueSlider } from "./form-parts";
 
 /**
  * Setup for the player modes: the stat, one or two players from the game (with their current number), and the line
- * (Prop Hunt) or target (King Of The Hill). The server rechecks everything.
+ * (Prop Hunt) or each player's target (King Of The Hill). Player 2's target follows player 1's until it's moved
+ * (`secondFollows`). The server rechecks everything.
  */
 export function PlayerSetup({
   mode,
@@ -28,6 +29,9 @@ export function PlayerSetup({
   onPlayers,
   line,
   onLine,
+  second = line,
+  onSecond,
+  secondFollows = true,
 }: {
   mode: PlayerMode;
   roster: GamePlayers | undefined;
@@ -37,20 +41,25 @@ export function PlayerSetup({
   onPlayers: (ids: string[]) => void;
   line: number;
   onLine: (line: number) => void;
+  second?: number;
+  onSecond?: (target: number) => void;
+  secondFollows?: boolean;
 }) {
-  // The lowest line or target that isn't already reached: just above the chosen players' current numbers. It
-  // follows them as the game goes on (the roster refreshes), so a bet that would wash at lock can't be proposed.
+  // The lowest line or target that isn't already reached: just above the player's current number (each King Of The
+  // Hill target above its own player's). It follows them as the game goes on (the roster refreshes), so a bet that
+  // would wash at lock can't be proposed.
   const chosen = playerIds.flatMap((id) => roster?.players.find((p) => p.id === id) ?? []);
-  const floor =
-    mode === "either_or" || !stat || chosen.length === 0
-      ? null
-      : startingLine(
-          mode,
-          chosen.map((p) => p.stats[stat] ?? 0),
-        );
+  const floorOf = (player: GamePlayer | undefined) =>
+    mode === "either_or" || !stat || !player ? null : startingLine(mode, [player.stats[stat] ?? 0]);
+  const floor = floorOf(chosen[0]);
+  const secondFloor = mode === "king_of_the_hill" ? floorOf(chosen[1]) : null;
   useEffect(() => {
     if (floor !== null && line < floor) onLine(floor);
   }, [floor, line, onLine]);
+  useEffect(() => {
+    // A target of their own that the player has since passed moves up with them (a following one does already).
+    if (!secondFollows && secondFloor !== null && second < secondFloor) onSecond?.(secondFloor);
+  }, [secondFollows, secondFloor, second, onSecond]);
   if (!roster) return <LoadingList label="Loading players" rows={3} rowClassName="h-10" />;
   if (roster.players.length === 0)
     return (
@@ -78,6 +87,29 @@ export function PlayerSetup({
     const next = [...playerIds];
     next[slot] = id;
     onPlayers(next.filter(Boolean));
+  }
+
+  /** King Of The Hill: a player's own target, right under them. */
+  function kingTarget(slot: number) {
+    const own = slot === 0 ? floor : secondFloor;
+    return (
+      <div className="mt-1.5 grid gap-1.5">
+        {`${chosen[slot]?.name ?? `Player ${slot + 1}`} target (${statLabel.toLowerCase()})`}
+        <ValueSlider
+          value={slot === 0 ? line : second}
+          // Whole numbers, so a target is never a push.
+          step={1}
+          min={own ?? 1}
+          max={999}
+          label={`Player ${slot + 1} target`}
+          sliderMax={stat?.includes("yards") ? 600 : 100}
+          onChange={(v) => (slot === 0 ? onLine : onSecond)?.(Math.max(own ?? 1, v))}
+        />
+        {slot === 1 && secondFollows && (
+          <span className="font-normal">Matches player 1's target until you move it.</span>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -115,29 +147,27 @@ export function PlayerSetup({
               )}
             </SelectContent>
           </Select>
+          {mode === "king_of_the_hill" && kingTarget(slot)}
         </div>
       ))}
-      {mode !== "either_or" && (
+      {mode === "prop_hunt" && (
         <div className="mt-3 grid gap-1.5 text-xs font-medium text-muted-foreground">
-          {mode === "prop_hunt" ? `${statLabel} line` : `Target (${statLabel.toLowerCase()})`}
+          {statLabel} line
           <ValueSlider
             value={line}
-            // A Prop Hunt line ends in .5 (never a push); a target is a whole number. Both move by 1.
+            // A Prop Hunt line ends in .5 (never a push) and moves by 1.
             step={1}
-            min={floor ?? (mode === "prop_hunt" ? 0.5 : 1)}
-            max={mode === "prop_hunt" ? 999.5 : 999}
-            label={mode === "prop_hunt" ? "Stat line" : "Target"}
+            min={floor ?? 0.5}
+            max={999.5}
+            label="Stat line"
             // Room for any game: yards run into the hundreds (passing record 554); counting stats stay under 100.
-            sliderMax={(stat?.includes("yards") ? 600 : 100) - (mode === "prop_hunt" ? 0.5 : 0)}
-            onChange={(v) =>
-              onLine(Math.max(floor ?? 0, mode === "prop_hunt" ? halfLine(v, 0.5, 999.5) : v))
-            }
+            sliderMax={(stat?.includes("yards") ? 600 : 100) - 0.5}
+            onChange={(v) => onLine(Math.max(floor ?? 0, halfLine(v, 0.5, 999.5)))}
           />
-          {chosen.length > 0 && stat && (
+          {chosen[0] && stat && (
             <span className="font-normal">
-              Now: {chosen.map((p) => `${p.name} ${p.stats[stat] ?? 0}`).join(" · ")}{" "}
-              {statLabel.toLowerCase()}. The {mode === "prop_hunt" ? "line" : "target"} starts above
-              that.
+              Now: {chosen[0].name} {chosen[0].stats[stat] ?? 0} {statLabel.toLowerCase()}. The line
+              starts above that.
             </span>
           )}
         </div>

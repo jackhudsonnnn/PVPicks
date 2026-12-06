@@ -185,7 +185,7 @@ players; two players with the same name are told apart by team.
 |---|---|---|---|
 | Either Or | The two players | After Final plus the 20-minute grace: whoever has more | Tie; a player didn't play |
 | Prop Hunt | Over / Under the line | After Final plus the grace | The line must start above the player's number, and passing it before lock washes; push on a whole line; didn't play |
-| King Of The Hill | The two players, then Neither | As soon as someone reaches the target (mid-game); Neither after Final plus the grace | The target must start above both; reaching it before lock washes; both reaching it in the same update; didn't play (for Neither) |
+| King Of The Hill | The two players, then Neither (each with their target when the targets differ) | As soon as someone reaches their own target (mid-game); Neither after Final plus the grace | Each target must start above its player's number; reaching it before lock washes; both reaching theirs in the same update; didn't play (for Neither) |
 | Scorcerer | Away big, away small, home big, home small (NFL touchdown and field goal, NBA 3 and 2), No more scores | When the first such score after the bet's start (a moment after lock) shows in the team totals (and they explain the score); No more scores after Final plus the grace | Two different scores first seen together; stats behind the score at the start while the score moves again; totals that still don't explain the score after the grace (see below) |
 
 **Overtime counts** off: values are the last observed before the game was

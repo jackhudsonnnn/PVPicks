@@ -38,9 +38,14 @@ class PlayerLockRules implements LockWashRule {
         JsonNode config = read((String) row.get("config"));
         String stat = config.path("stat").asText();
         BigDecimal line = config.path("line").decimalValue();
+        JsonNode targets = config.path("targets");
+        int index = 0;
         for (JsonNode id : config.path("players")) {
             int value = stats.player(gameId, id.asText()).map(player -> player.stat(stat)).orElse(0);
-            if (BigDecimal.valueOf(value).compareTo(line) >= 0) {
+            // King Of The Hill checks each player against their own target.
+            BigDecimal mark = targets.has(index) ? targets.get(index).decimalValue() : line;
+            index++;
+            if (BigDecimal.valueOf(value).compareTo(mark) >= 0) {
                 return Optional.of(mode.equals("prop_hunt") ? LINE_REACHED : TARGET_REACHED);
             }
         }

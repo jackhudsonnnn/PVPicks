@@ -85,20 +85,20 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
   },
   king_of_the_hill: {
     how: [
-      "Choose a game, a stat, two players and a target above both of their current numbers. The choices are each player and Neither: whoever reaches the target first wins, and Neither wins if the game ends first.",
+      "Choose a game, a stat, two players and a target for each, above their current number. Player 2's target matches player 1's until you change it, so you can give one player a head start. The choices are each player and Neither: whoever reaches their target first wins, and Neither wins if the game ends first.",
     ],
     notes: [
       ...SPORTS_NOTES,
       "A target the live feed shows reached by a few seconds after lock washes: it may have been reached just before lock.",
-      "If either player reaches the target before picks lock, it washes.",
-      "If both first reach it in the same feed update, it washes.",
+      "If either player reaches their target before picks lock, it washes.",
+      "If both first reach their targets in the same feed update, it washes.",
     ],
     examples: [
       {
         title: "A late surge",
-        setup: ["Receiving yards", "Target 100", "Kelce vs Hill", "Wager 2.00"],
+        setup: ["Receiving yards", "Kelce 90 vs Hill 100", "Wager 2.00"],
         story:
-          "Ann picks Kelce, Ben picks Hill, Cal picks Neither. Hill reaches 100 early in the fourth; Kelce ends on 88.",
+          "Kelce gets the lower target. Ann picks Kelce, Ben picks Hill, Cal picks Neither. Hill reaches his 100 early in the fourth; Kelce ends on 88, short of his 90.",
         result: "Ben takes Ann's and Cal's stakes: +4.00. Ann and Cal −2.00 each.",
       },
       {

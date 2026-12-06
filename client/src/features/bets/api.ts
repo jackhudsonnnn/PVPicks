@@ -19,7 +19,10 @@ const betSchema = z
       "jackblack",
       "holdem",
     ]),
-    config: z.record(z.string(), z.union([z.string(), z.number(), z.array(z.string())])),
+    config: z.record(
+      z.string(),
+      z.union([z.string(), z.number(), z.array(z.string()), z.array(z.number())]),
+    ),
     question: z.string(),
     choices: z.array(z.string()),
     wagerCents: z.number().int().safe().nonnegative(),

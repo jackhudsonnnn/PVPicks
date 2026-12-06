@@ -200,8 +200,11 @@ earlier prototype (git tag `prototype-ui`).
   relevant first, each by its current value (ties, as before kickoff, by season average),
   then everyone else under an "Other players" divider; NBA stats by value
   alone; `sports/roster-order.ts` `forStat`; each shows its season average
-  when there is one) and the line or target (player modes,
-  `bets/components/player-setup.tsx`); and whether overtime counts. A line or
+  when there is one) and the line or targets (player modes,
+  `bets/components/player-setup.tsx`; King Of The Hill has a target under
+  each player, and player 2's follows player 1's, kept above player 2's number,
+  until it's moved; new players or a new stat make it follow again); and
+  whether overtime counts. A line or
   target starts at the season average (`suggestedLine`) and can't be set at or below what's already happened (the slider's Min
   is just above the players' current numbers, or a live game's combined score
   for a total), and it follows them up while you set it, so nothing proposed

@@ -77,9 +77,16 @@ describe("player modes", () => {
       question: "Ann Archer points: over or under 24.5?",
       choices: ["Over 24.5", "Under 24.5"],
     });
-    expect(playerTerms("king_of_the_hill", "Points", [ann, ben], 30, "BOS", "NYK").choices).toEqual(
-      ["Ann Archer", "Ben Baker", "Neither"],
-    );
+    expect(playerTerms("king_of_the_hill", "Points", [ann, ben], 30, "BOS", "NYK")).toEqual({
+      question: "First to 30 points: Ann Archer or Ben Baker?",
+      choices: ["Ann Archer", "Ben Baker", "Neither"],
+    });
+    expect(
+      playerTerms("king_of_the_hill", "Points", [ann, ben], 30, "BOS", "NYK", "NBA", 25),
+    ).toEqual({
+      question: "First to their points target: Ann Archer (30) or Ben Baker (25)?",
+      choices: ["Ann Archer (30)", "Ben Baker (25)", "Neither"],
+    });
     expect(playerTerms("scorcerer", "", [], 0, "DET", "GB", "NFL")).toEqual({
       question: "GB @ DET: next touchdown or field goal?",
       choices: [
@@ -105,7 +112,14 @@ describe("player modes", () => {
     expect(startingLine("king_of_the_hill", [20, 27])).toBe(28);
     expect(playerProblem("either_or", [{ stat: 1 }], 0)).toBe("Pick two players.");
     expect(playerProblem("prop_hunt", [{ stat: 25 }], 24.5)).toMatch(/above the player/);
-    expect(playerProblem("king_of_the_hill", [{ stat: 10 }, { stat: 30 }], 30)).toMatch(/both/);
+    expect(playerProblem("king_of_the_hill", [{ stat: 10 }, { stat: 30 }], 30)).toMatch(/Each/);
+    // Each player against their own target.
+    expect(
+      playerProblem("king_of_the_hill", [{ stat: 10 }, { stat: 30 }], 12, [12, 31]),
+    ).toBeNull();
+    expect(playerProblem("king_of_the_hill", [{ stat: 10 }, { stat: 30 }], 12, [10, 31])).toMatch(
+      /Each/,
+    );
     expect(playerProblem("prop_hunt", [{ stat: 20 }], 24.5)).toBeNull();
   });
 });

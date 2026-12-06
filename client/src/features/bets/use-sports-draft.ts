@@ -12,6 +12,7 @@ import {
   playerTerms,
   proposableGames,
   scoreTerms,
+  startingLine,
   suggestedLine,
   type PlayerMode,
   type ScoreMode,
@@ -35,6 +36,8 @@ export function useSportsDraft(
   const [gameId, setGameId] = useState<string | null>(null);
   const [league, setLeague] = useState<TickerGame["league"]>("NBA");
   const [line, setLine] = useState(0);
+  // King Of The Hill's second player's target, once the proposer sets it; until then it follows the first (`line`).
+  const [ownSecond, setOwnSecond] = useState<number | null>(null);
   const [overtime, setOvertime] = useState(true);
   const [stat, setStat] = useState<string | null>(null);
   const [playerIds, setPlayerIds] = useState<string[]>([]);
@@ -52,6 +55,13 @@ export function useSportsDraft(
     .map((id) => roster.data?.players.find((p) => p.id === id))
     .filter((p) => p !== undefined);
   const statLabel = roster.data?.stats.find((s) => s.key === statKey)?.label ?? "";
+  // The second player's target: their own once set, else the first target, raised above their number if needed.
+  const secondFloor =
+    playerMode === "king_of_the_hill" && statKey && picked[1]
+      ? startingLine("king_of_the_hill", [picked[1].stats[statKey] ?? 0])
+      : 1;
+  const secondTarget = ownSecond ?? Math.max(line, secondFloor);
+  const secondFollows = ownSecond === null;
 
   // Resend: a finished sports bet's game, players, stat, line and overtime, once the sheet opens with it.
   useEffect(() => {
@@ -60,8 +70,15 @@ export function useSportsDraft(
     setOvertime(from.includesOvertime ?? true);
     const config = from.config;
     setStat(typeof config["stat"] === "string" ? config["stat"] : null);
-    setPlayerIds(Array.isArray(config["players"]) ? config["players"] : []);
+    const players = config["players"];
+    setPlayerIds(Array.isArray(players) ? players.filter((p) => typeof p === "string") : []);
     if (config["line"] !== undefined) setLine(Number(config["line"]));
+    const targets = Array.isArray(config["targets"]) ? config["targets"].map(Number) : [];
+    if (targets.length === 2) {
+      setLine(targets[0]!);
+      // Different targets come back as set; the same one keeps following.
+      setOwnSecond(targets[0] === targets[1] ? null : targets[1]!);
+    }
     // Only when a new bet is handed over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, from?.id]);
@@ -89,6 +106,7 @@ export function useSportsDraft(
             playerMode,
             picked.map((p) => ({ stat: statKey ? (p.stats[statKey] ?? 0) : 0 })),
             line,
+            [line, secondTarget],
           )
         : null;
 
@@ -123,6 +141,7 @@ export function useSportsDraft(
    */
   function startMode(next: ModeDef, forGame?: string | null) {
     setPlayerIds([]);
+    setOwnSecond(null);
     setStat(null);
     if (!isSportsMode(next.id)) return;
     const startLeague = LEAGUES.includes(league) ? league : "NFL";
@@ -139,6 +158,8 @@ export function useSportsDraft(
    */
   function choosePlayers(ids: string[], nextStat = statKey) {
     setPlayerIds(ids);
+    // New players or a new stat: the second target follows the first again.
+    setOwnSecond(null);
     if (!playerMode || playerMode === "either_or" || !nextStat || ids.length === 0) return;
     const chosen = ids.flatMap((id) => roster.data?.players.find((p) => p.id === id) ?? []);
     setLine(
@@ -159,6 +180,7 @@ export function useSportsDraft(
     setOvertime(true);
     setStat(null);
     setPlayerIds([]);
+    setOwnSecond(null);
   }
 
   /** The preview ticket's sports terms (question, choices, config), or null when there's no game yet. */
@@ -185,6 +207,7 @@ export function useSportsDraft(
         game.home.abbreviation,
         game.away.abbreviation,
         game.league,
+        secondTarget,
       ),
     };
   }
@@ -196,11 +219,13 @@ export function useSportsDraft(
       modeId: sportsMode,
       gameId: game.id,
       line:
-        sportsMode === "either_or" || sportsMode === "scorcerer"
+        sportsMode === "either_or" ||
+        sportsMode === "scorcerer" ||
+        sportsMode === "king_of_the_hill"
           ? null
-          : sportsMode === "king_of_the_hill"
-            ? Math.round(line)
-            : line,
+          : line,
+      targets:
+        sportsMode === "king_of_the_hill" ? [Math.round(line), Math.round(secondTarget)] : [],
       stat: playerMode ? statKey : null,
       players: playerMode ? playerIds : [],
       includesOvertime: overtime,
@@ -224,6 +249,9 @@ export function useSportsDraft(
     playerMode,
     line,
     setLine,
+    secondTarget,
+    secondFollows,
+    setSecondTarget: setOwnSecond,
     totalFloor,
     overtime,
     setOvertime,

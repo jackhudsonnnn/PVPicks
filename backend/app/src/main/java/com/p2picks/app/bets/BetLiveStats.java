@@ -156,13 +156,18 @@ public class BetLiveStats {
                 String stat = bet.config().path("stat").asText();
                 String statLabel = PlayerStatsLookup.label(game.league(), stat);
                 List<Tracked> rows = new ArrayList<>();
+                JsonNode targets = bet.config().path("targets");
+                int index = 0;
                 for (JsonNode id : bet.config().path("players")) {
+                    // King Of The Hill: each player's own target.
+                    BigDecimal target = targets.has(index) ? targets.get(index).decimalValue() : line;
+                    index++;
                     var player = stats.player(bet.gameId(), id.asText());
                     String name = player.map(PlayerStatsLookup.GamePlayer::name).orElse("A player");
                     String detail = player.map(p -> String.join(" · ", nonBlank(p.position(), p.team())))
                             .orElse("");
                     rows.add(new Tracked("player:" + id.asText(), name + " " + statLabel.toLowerCase(), detail,
-                            bet.mode().equals("either_or") ? null : line,
+                            bet.mode().equals("either_or") ? null : target,
                             bet.mode().equals("prop_hunt") ? "Line" : "Target"));
                 }
                 yield List.copyOf(rows);

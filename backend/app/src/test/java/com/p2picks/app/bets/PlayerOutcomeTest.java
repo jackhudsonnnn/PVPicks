@@ -62,7 +62,8 @@ class PlayerOutcomeTest {
 
         @Override
         public Instant firstReached(String playerId, String stat, int target) {
-            return reached.get(playerId);
+            // "id@target" when a test needs a specific target, else "id" for any.
+            return reached.getOrDefault(playerId + "@" + target, reached.get(playerId));
         }
     }
 
@@ -121,7 +122,7 @@ class PlayerOutcomeTest {
         List<String> choices = List.of("A Player", "B Player", "Neither");
         Instant early = FINAL_AT.minus(Duration.ofMinutes(60));
         Facts facts = new Facts().player("a", 31, 31, early.plusSeconds(60)).player("b", 30, 30, early);
-        var terms = terms("king_of_the_hill", "30", true, choices, List.of("a", "b"));
+        var terms = king("30", "30", true, choices);
         assertThat(PlayerOutcome.decide(terms, game(GameStatus.LIVE), null, early, facts))
                 .as("settles mid-game").isEqualTo(new SportsOutcome.Result.Winner("B Player"));
         facts.reached.put("a", early);
@@ -134,9 +135,30 @@ class PlayerOutcomeTest {
                 .isEqualTo(new SportsOutcome.Result.Winner("Neither"));
         Facts inOvertime = new Facts().player("a", 31, 29, OT.plusSeconds(30)).player("b", 20, 20, null);
         inOvertime.overtime = OT;
-        assertThat(PlayerOutcome.decide(terms("king_of_the_hill", "30", false, choices, List.of("a", "b")),
+        assertThat(PlayerOutcome.decide(king("30", "30", false, choices),
                 game(GameStatus.FINAL), null, SETTLED, inOvertime))
                 .as("reached in overtime with overtime off doesn't count").isEqualTo(new SportsOutcome.Result.Winner("Neither"));
+    }
+
+    @Test
+    void kingOfTheHillRacesEachPlayerToTheirOwnTarget() {
+        List<String> choices = List.of("A Player (31)", "B Player (35)", "Neither");
+        Instant early = FINAL_AT.minus(Duration.ofMinutes(60));
+        // B reaches 30 first, but their target is 35; A reaches their own 31 a minute later.
+        Facts facts = new Facts().player("a", 31, 31, null).player("b", 33, 33, null);
+        facts.reached.put("a@30", early);
+        facts.reached.put("a@31", early.plusSeconds(60));
+        facts.reached.put("b@30", early.minusSeconds(60));
+        assertThat(PlayerOutcome.decide(king("31", "35", true, choices), game(GameStatus.LIVE), null, early, facts))
+                .isEqualTo(new SportsOutcome.Result.Winner("A Player (31)"));
+        assertThat(PlayerOutcome.decide(king("30", "30", true, List.of("A Player", "B Player", "Neither")),
+                game(GameStatus.LIVE), null, early, facts))
+                .as("with one shared target B was first").isEqualTo(new SportsOutcome.Result.Winner("B Player"));
+    }
+
+    private static SportsOutcome.Terms king(String a, String b, boolean overtime, List<String> choices) {
+        return new SportsOutcome.Terms("king_of_the_hill", null, overtime, choices, "points", List.of("a", "b"),
+                FINAL_AT.minus(Duration.ofHours(2)), List.of(new BigDecimal(a), new BigDecimal(b)));
     }
 
     @Test

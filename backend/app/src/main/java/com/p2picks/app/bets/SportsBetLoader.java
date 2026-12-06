@@ -101,16 +101,18 @@ class SportsBetLoader {
                 terms(row.mode(), row.config(), row.includesOvertime(), choices, row.lockedAt()), row.proposerId());
     }
 
-    /** A bet's terms from its stored columns: the line (or target), stat and players live in {@code config}. */
+    /** A bet's terms from its stored columns: the line, targets, stat and players live in {@code config}. */
     private SportsOutcome.Terms terms(String mode, String config, Object includesOvertime, List<String> choices,
             java.sql.Timestamp lockedAt) {
         JsonNode node = read(config);
         List<String> players = new ArrayList<>();
         for (JsonNode player : node.path("players")) players.add(player.textValue());
+        List<java.math.BigDecimal> targets = new ArrayList<>();
+        for (JsonNode target : node.path("targets")) targets.add(target.decimalValue());
         return new SportsOutcome.Terms(mode, node.has("line") ? node.path("line").decimalValue() : null,
                 !Boolean.FALSE.equals(includesOvertime), choices,
                 node.has("stat") ? node.path("stat").textValue() : null, List.copyOf(players),
-                lockedAt == null ? null : lockedAt.toInstant());
+                lockedAt == null ? null : lockedAt.toInstant(), targets);
     }
 
     private List<String> strings(String serialized) {

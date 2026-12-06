@@ -33,6 +33,9 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
     choosePlayers,
     line,
     setLine,
+    secondTarget,
+    secondFollows,
+    setSecondTarget,
     scoreMode,
     totalFloor,
     overtime,
@@ -84,6 +87,9 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
           onPlayers={(ids) => choosePlayers(ids)}
           line={line}
           onLine={setLine}
+          second={secondTarget}
+          onSecond={setSecondTarget}
+          secondFollows={secondFollows}
         />
       )}
       {scoreMode && (

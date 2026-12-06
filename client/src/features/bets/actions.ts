@@ -23,13 +23,15 @@ const sportsProposalSchema = z.object({
     "scorcerer",
   ]),
   gameId: z.string().regex(/^(NBA|NFL)-[A-Za-z0-9_-]+$/),
-  /** The total or spread, a Prop Hunt line or a King Of The Hill target; null for Either Or and Scorcerer. */
+  /** The total or spread or a Prop Hunt line; null for Either Or, King Of The Hill and Scorcerer. */
   line: z
     .number()
     .refine((n) => Number.isInteger(n * 2), "Half-point steps")
     .nullable(),
   stat: z.string().min(1).nullable().default(null),
   players: z.array(z.string().min(1)).max(2).default([]),
+  /** King Of The Hill's targets, one whole number per player in `players` order; empty for other modes. */
+  targets: z.array(z.number().int().min(1).max(999)).max(2).default([]),
   includesOvertime: z.boolean(),
   wagerCents: z.number().int().min(0).max(1000),
   durationSec: z.number().int().min(30).max(600),
@@ -127,9 +129,10 @@ export async function executeBetAction(userId: string, intent: BetIntent, key: s
     );
     await readProposedBet(response, intent.tableId, userId, "u2pick");
   } else if (intent.kind === "propose-sports") {
-    const { line, stat, players, ...rest } = intent.proposal;
+    const { line, stat, players, targets, ...rest } = intent.proposal;
     const config = {
       ...(line === null ? {} : { line }),
+      ...(targets.length === 0 ? {} : { targets }),
       ...(stat === null ? {} : { stat }),
       ...(players.length === 0 ? {} : { players }),
     };

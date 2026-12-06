@@ -225,9 +225,15 @@ final class BetBots extends BotPlanner {
                     case "prop_hunt" -> new SportsProposalService.Proposal(mode, game.id(),
                             BigDecimal.valueOf(first.stat(stat) + 1 + random().nextInt(6)).add(new BigDecimal("0.5")),
                             overtime, wager, window, forFun, stat, List.of(first.id()));
-                    default -> new SportsProposalService.Proposal(mode, game.id(),
-                            BigDecimal.valueOf(top + 2 + random().nextInt(8)), overtime, wager, window, forFun, stat,
-                            List.of(first.id(), second.id()));
+                    default -> {
+                        // One shared target half the time, else each player's own a little above their number.
+                        BigDecimal shared = BigDecimal.valueOf(top + 2 + random().nextInt(8));
+                        List<BigDecimal> targets = random().nextBoolean() ? List.of(shared, shared) : List.of(
+                                BigDecimal.valueOf(first.stat(stat) + 2 + random().nextInt(8)),
+                                BigDecimal.valueOf(second.stat(stat) + 2 + random().nextInt(8)));
+                        yield new SportsProposalService.Proposal(mode, game.id(), null, overtime, wager, window,
+                                forFun, stat, List.of(first.id(), second.id()), targets);
+                    }
                 };
             }
         };

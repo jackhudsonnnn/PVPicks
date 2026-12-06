@@ -65,9 +65,11 @@ final class PlayerOutcome {
                         : new SportsOutcome.Result.Wash("Push");
             }
             case "king_of_the_hill" -> {
-                int target = terms.line().intValueExact();
-                Instant first = reached(facts, players.get(0), stat, target, cutoff);
-                Instant second = reached(facts, players.get(1), stat, target, cutoff);
+                // Each player races to their own target.
+                Instant first = reached(facts, players.get(0), stat,
+                        terms.targetFor(players.get(0)).intValueExact(), cutoff);
+                Instant second = reached(facts, players.get(1), stat,
+                        terms.targetFor(players.get(1)).intValueExact(), cutoff);
                 if (first != null || second != null) {
                     if (first != null && first.equals(second)) yield new SportsOutcome.Result.Wash(SAME_UPDATE);
                     boolean firstWins = second == null || (first != null && first.isBefore(second));

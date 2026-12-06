@@ -48,6 +48,13 @@ class LiveBetWindowTest {
                 Instant.parse("2026-12-03T20:00:00Z"));
     }
 
+    /** Ben's target, then Ann's. */
+    private static SportsOutcome.Terms king(String ben, String ann) {
+        return new SportsOutcome.Terms("king_of_the_hill", null, true, List.of("Ben", "Ann", "Neither"), "points",
+                List.of("ben", "ann"), Instant.parse("2026-12-03T20:00:00Z"),
+                List.of(new BigDecimal(ben), new BigDecimal(ann)));
+    }
+
     @Test
     void aLineOrTargetReachedByTheStartWashes() {
         assertThat(LiveBetWindow.reachedAroundLock(terms("total_disaster", "210.5", List.of()), 211, p -> 0))
@@ -60,8 +67,12 @@ class LiveBetWindowTest {
                 .hasValue(LiveBetWindow.LINE_AROUND_LOCK);
         assertThat(LiveBetWindow.reachedAroundLock(terms("prop_hunt", "24.5", List.of("ben")), null, points::get))
                 .isEmpty();
-        assertThat(LiveBetWindow.reachedAroundLock(terms("king_of_the_hill", "20", List.of("ben", "ann")), null,
-                points::get)).hasValue(LiveBetWindow.TARGET_AROUND_LOCK);
+        assertThat(LiveBetWindow.reachedAroundLock(king("20", "20"), null, points::get))
+                .hasValue(LiveBetWindow.TARGET_AROUND_LOCK);
+        assertThat(LiveBetWindow.reachedAroundLock(king("13", "26"), null, points::get))
+                .as("each player against their own target").isEmpty();
+        assertThat(LiveBetWindow.reachedAroundLock(king("12", "26"), null, points::get))
+                .hasValue(LiveBetWindow.TARGET_AROUND_LOCK);
         assertThat(LiveBetWindow.reachedAroundLock(terms("give_and_take", "4.5", List.of()), 300, p -> 99))
                 .as("a spread has nothing to reach").isEmpty();
     }

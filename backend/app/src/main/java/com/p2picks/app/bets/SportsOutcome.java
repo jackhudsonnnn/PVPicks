@@ -33,11 +33,32 @@ final class SportsOutcome {
     /**
      * A sports bet's settled terms. {@code choices} are in the order the proposal built them; {@code stat} and
      * {@code players} are for the player modes; {@code lockedAt} is when picks locked (null while Active).
+     * {@code targets} are King Of The Hill's, one per player in {@code players} order (empty for other modes).
      */
     record Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices, String stat,
-                 List<String> players, java.time.Instant lockedAt) {
+                 List<String> players, java.time.Instant lockedAt, List<BigDecimal> targets) {
+        Terms {
+            targets = targets == null ? List.of() : List.copyOf(targets);
+        }
+
         Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices) {
-            this(mode, line, includesOvertime, choices, null, List.of(), null);
+            this(mode, line, includesOvertime, choices, null, List.of(), null, List.of());
+        }
+
+        Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices, String stat,
+                List<String> players, java.time.Instant lockedAt) {
+            this(mode, line, includesOvertime, choices, stat, players, lockedAt, List.of());
+        }
+
+        /** The number {@code player} must reach: their own target (King Of The Hill) or the line (Prop Hunt). */
+        BigDecimal targetFor(String player) {
+            int index = players.indexOf(player);
+            return !targets.isEmpty() && index >= 0 ? targets.get(index) : line;
+        }
+
+        /** Copy counting from {@code start}. */
+        Terms countedFrom(java.time.Instant start) {
+            return new Terms(mode, line, includesOvertime, choices, stat, players, start, targets);
         }
     }
 

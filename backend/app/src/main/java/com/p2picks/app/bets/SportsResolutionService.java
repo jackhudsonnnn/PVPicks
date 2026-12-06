@@ -58,8 +58,7 @@ public class SportsResolutionService {
                     player -> stats.valueBefore(gameId, player, terms.stat(), start.plusNanos(1_000)));
             if (around.isPresent()) return new SportsOutcome.Result.Wash(around.get());
         }
-        SportsOutcome.Terms counted = start == null ? terms : new SportsOutcome.Terms(terms.mode(), terms.line(),
-                terms.includesOvertime(), terms.choices(), terms.stat(), terms.players(), start);
+        SportsOutcome.Terms counted = start == null ? terms : terms.countedFrom(start);
         return SportsOutcome.orNoResult(decideMode(counted, game, gameId, now), game, terms.lockedAt(), now);
     }
 

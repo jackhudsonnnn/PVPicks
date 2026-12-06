@@ -327,6 +327,72 @@ describe("U2Pick betting", () => {
     );
   });
 
+  it("proposes a King Of The Hill whose second target follows the first until it's moved", async () => {
+    vi.mocked(getGamePlayers).mockResolvedValue({
+      stats: [{ key: "points", label: "Points" }],
+      players: [
+        {
+          id: "NBA-1",
+          name: "Ann Archer",
+          position: "G",
+          team: "BOS",
+          played: true,
+          stats: { points: 20 },
+        },
+        {
+          id: "NBA-2",
+          name: "Ben Baker",
+          position: "F",
+          team: "NYK",
+          played: true,
+          stats: { points: 8 },
+        },
+      ],
+    });
+    vi.mocked(mutationRequest).mockResolvedValue(
+      new Response(JSON.stringify({ ...bet, modeId: "king_of_the_hill", gameId: liveGame.id })),
+    );
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Bet" }));
+    fireEvent.click(screen.getByRole("button", { name: /King Of The Hill/ }));
+    expect(await screen.findByRole("tab", { name: "Points" })).toBeInTheDocument();
+    for (const [slot, name] of [
+      ["Player 1", /Ann Archer · BOS/],
+      ["Player 2", /Ben Baker · NYK/],
+    ] as const) {
+      fireEvent.keyDown(screen.getByRole("combobox", { name: slot }), { key: "Enter" });
+      fireEvent.click(await screen.findByRole("option", { name }));
+    }
+    // Both start just above Ann's 20; Ben's follows Ann's as it moves.
+    expect(screen.getByLabelText("Player 1 target")).toHaveTextContent("21");
+    expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("21");
+    fireEvent.click(screen.getByRole("button", { name: "Increase Player 1 target" }));
+    expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("22");
+    expect(screen.getByText(/Matches player 1's target/)).toBeInTheDocument();
+    // Once Ben's is moved it's his own, and stops following.
+    fireEvent.click(screen.getByRole("button", { name: "Decrease Player 2 target" }));
+    fireEvent.click(screen.getByRole("button", { name: "Increase Player 1 target" }));
+    expect(screen.getByLabelText("Player 1 target")).toHaveTextContent("23");
+    expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("21");
+    expect(screen.queryByText(/Matches player 1's target/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    expect(
+      await screen.findByText("First to their points target: Ann Archer (23) or Ben Baker (21)?"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Send · 1.00 pts/ }));
+    await waitFor(() =>
+      expect(mutationRequest).toHaveBeenCalledWith(
+        `/tables/${table.id}/bets`,
+        "POST",
+        expect.any(String),
+        expect.objectContaining({
+          modeId: "king_of_the_hill",
+          config: { targets: [23, 21], stat: "points", players: ["NBA-1", "NBA-2"] },
+        }),
+      ),
+    );
+  }, 15_000);
+
   it("switching league starts the player setup over on that league's game", async () => {
     const nflGame: TickerGame = {
       ...liveGame,

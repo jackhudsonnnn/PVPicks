@@ -34,7 +34,7 @@ class BetMutationController {
     private static final Set<String> SPORTS_FIELDS =
             Set.of("modeId", "gameId", "config", "includesOvertime", "wagerCents", "durationSec", "forFun",
                     "question", "choices");
-    private static final Set<String> SPORTS_CONFIG = Set.of("line", "stat", "players");
+    private static final Set<String> SPORTS_CONFIG = Set.of("line", "stat", "players", "targets");
     private final U2PickProposalService proposals;
     private final SportsProposalService sportsProposals;
     private final BetPickService picks;
@@ -106,6 +106,7 @@ class BetMutationController {
                     || (config.has("line") && !config.path("line").isNumber())
                     || (config.has("stat") && !config.path("stat").isTextual())
                     || (config.has("players") && !config.path("players").isArray())
+                    || (config.has("targets") && !config.path("targets").isArray())
                     || (input.has("includesOvertime") && !input.path("includesOvertime").isBoolean())
                     || !input.path("wagerCents").isIntegralNumber() || !input.path("wagerCents").canConvertToLong()
                     || !input.path("durationSec").isIntegralNumber() || !input.path("durationSec").canConvertToInt()
@@ -117,11 +118,16 @@ class BetMutationController {
                 if (!player.isTextual()) throw new IllegalArgumentException("Invalid player");
                 players.add(player.textValue());
             }
+            List<java.math.BigDecimal> targets = new ArrayList<>();
+            for (JsonNode target : config.path("targets")) {
+                if (!target.isNumber()) throw new IllegalArgumentException("Invalid target");
+                targets.add(target.decimalValue());
+            }
             proposal = new SportsProposalService.Proposal(input.path("modeId").textValue(),
                     input.path("gameId").textValue(), config.has("line") ? config.path("line").decimalValue() : null,
                     input.path("includesOvertime").asBoolean(true), input.path("wagerCents").longValue(),
                     input.path("durationSec").intValue(), input.path("forFun").booleanValue(),
-                    config.has("stat") ? config.path("stat").textValue() : null, players);
+                    config.has("stat") ? config.path("stat").textValue() : null, players, targets);
         } catch (IllegalArgumentException exception) {
             return error(400, "bad_request", "Invalid sports proposal.");
         }

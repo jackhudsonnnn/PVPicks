@@ -151,10 +151,10 @@ points limit) are dropped first. "No guess" isn't a pick.
 | Nobody picked | All | "Nobody picked" | Implemented |
 | Every pick is on one option (including a single picker) | All | "Everyone picked the same option" | Implemented |
 | The player already passed the line before lock | Prop Hunt | "Line reached before picks locked" | Implemented |
-| Either player already reached the target before lock | King Of The Hill | "Target reached before picks locked" | Implemented |
+| Either player already reached their target before lock | King Of The Hill | "Target reached before picks locked" | Implemented |
 | The combined score already passed the line before lock (proposals at or below the live combined score are rejected) | Total Disaster | "Line reached before picks locked" | Implemented |
 | The feed shows the line already reached by the bet's start, a moment after lock (it may have been reached just before lock; see [Live bets start after lock](#live-bets-start-after-lock)) | Total Disaster, Prop Hunt | "Line reached around lock" | Implemented |
-| The feed shows the target already reached by the bet's start | King Of The Hill | "Target reached around lock" | Implemented |
+| The feed shows either player's target already reached by the bet's start | King Of The Hill | "Target reached around lock" | Implemented |
 | The feed shows the game over by the bet's start (with Overtime counts off, regulation over), whether it ended while picks were open or in the moment after lock: the result may have been known before lock | Sports | "Game ended around lock" | Implemented |
 
 **At resolution** (when the result is known).
@@ -164,7 +164,7 @@ points limit) are dropped first. "No guess" isn't a pick.
 | Nobody picked the winning option (only possible with 3+ options, since a 2-option bet with both sides picked always has a winner) | All | "Nobody picked the winning choice" | Implemented |
 | Push (an exact line; can't happen now that lines end in .5, kept as a fallback) | Total Disaster, Give And Take, Prop Hunt | "Push" | Implemented |
 | Tie | Either Or | "Tie" | Implemented |
-| Both players first reach the target in the same update | King Of The Hill | "Both reached it in the same update" | Implemented |
+| Both players first reach their targets in the same update | King Of The Hill | "Both reached it in the same update" | Implemented |
 | A player in the bet didn't play | Either Or, Prop Hunt, King Of The Hill | "A player in the bet didn't play" | Implemented |
 | Game canceled or postponed | Sports | "Game canceled or postponed" | Implemented |
 | Game suspended more than 48 hours | Sports | "Game suspended for more than 48 hours" | Implemented |
@@ -1113,7 +1113,11 @@ Implementation notes:
   game: Total Disaster "AWY + HOM combined: over or under L?" with Over and
   Under; Give And Take "HOM ±S, who covers?" with the home side first. Lines
   end in .5 (owner decision, 2026-11-22), so they never push; the form steps
-  them a whole point at a time. King Of The Hill targets are whole numbers.
+  them a whole point at a time. King Of The Hill targets are whole numbers,
+  one per player (`config.targets`, in `config.players` order). One shared
+  target reads "First to N stat: A or B?" with the names as choices; different
+  targets read "First to their stat target: A (30) or B (25)?" with each
+  player's target in their choice.
 - A pregame bet's picks lock at its window's end or the game's scheduled start,
   whichever is first. A delayed start never reopens picks.
 - The resolution worker checks Pending score bets every 30 seconds without
@@ -1157,10 +1161,14 @@ Sports bet rules (decided 2026-11-14):
 - **Overtime:** stat and score modes have an "Overtime counts" setting chosen
   by the proposer, on by default. Off means the result is decided at the end of
   regulation.
-- **King Of The Hill:** the target must be above both players' current numbers
-  when proposed. If either player reaches it before picks lock, the bet washes.
-  If both first reach it in the same feed update, the bet washes. If neither
-  reaches it by the end, Neither wins.
+- **King Of The Hill:** each player has their own target (the proposer can set
+  them apart, as a handicap; by default player 2's follows player 1's). Each
+  must be above that player's current number when proposed. The first player to
+  reach their own target wins. If either player reaches their target before
+  picks lock, the bet washes. If both first reach their targets in the same feed
+  update, the bet washes. If neither reaches theirs by the end, Neither wins.
+  Every picker sees both targets before choosing, so different targets give no
+  one an edge.
 - **Lines:** Total Disaster, Give And Take and Prop Hunt lines must end in .5
   (the server refuses anything else), so they can't push. Either Or washes on a tie.
 
