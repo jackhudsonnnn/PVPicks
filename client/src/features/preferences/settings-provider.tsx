@@ -33,6 +33,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const felt = feltFor(display.felt);
     document.documentElement.style.setProperty("--felt-h", String(felt.hue));
     document.documentElement.style.setProperty("--felt-c", String(felt.chroma));
+    document.documentElement.style.setProperty("--felt-lift", String(felt.lift));
     const mq = window.matchMedia("(prefers-color-scheme: light)");
     const rm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const apply = () => {

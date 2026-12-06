@@ -164,10 +164,22 @@
   --felt-ticket-l: 0.46;
   --felt-ticket-deep-l: 0.33;
   --felt-k: 1;
-  --felt: oklch(var(--felt-l) calc(var(--felt-c) * var(--felt-k)) var(--felt-h));
-  --felt-deep: oklch(var(--felt-deep-l) calc(var(--felt-c) * 0.75) var(--felt-h));
-  --felt-ticket: oklch(var(--felt-ticket-l) calc(var(--felt-c) * 1.25) var(--felt-h));
-  --felt-ticket-deep: oklch(var(--felt-ticket-deep-l) calc(var(--felt-c) * 0.875) var(--felt-h));
+  /* The color's own lift (brighter pinks, golds, silvers), scaled by theme: light mode's cloth starts brighter. */
+  --felt-lift: 0;
+  --felt-lift-k: 1;
+  --felt-up: calc(var(--felt-lift) * var(--felt-lift-k));
+  --felt: oklch(
+    calc(var(--felt-l) + var(--felt-up)) calc(var(--felt-c) * var(--felt-k)) var(--felt-h)
+  );
+  --felt-deep: oklch(
+    calc(var(--felt-deep-l) + var(--felt-up) * 0.8) calc(var(--felt-c) * 0.75) var(--felt-h)
+  );
+  --felt-ticket: oklch(
+    calc(var(--felt-ticket-l) + var(--felt-up) * 0.5) calc(var(--felt-c) * 1.25) var(--felt-h)
+  );
+  --felt-ticket-deep: oklch(
+    calc(var(--felt-ticket-deep-l) + var(--felt-up) * 0.5) calc(var(--felt-c) * 0.875) var(--felt-h)
+  );
   --felt-rim: oklch(0.22 0 0);
 
   --sidebar: oklch(0.13 0 0);
@@ -229,6 +241,7 @@
   --felt-l: 0.5;
   --felt-deep-l: 0.38;
   --felt-k: 1.25;
+  --felt-lift-k: 0.25;
   --felt-rim: oklch(0.3 0.02 60);
   --sidebar: oklch(0.94 0 0);
   --sidebar-foreground: oklch(0.18 0 0);
@@ -351,12 +364,18 @@
   background: radial-gradient(ellipse at top, var(--felt-ticket), var(--felt-ticket-deep));
 }
 
-/* A Felt color choice in Preferences: that color (`--swatch-h`, `--swatch-c`) as this theme's table cloth. */
+/* A Felt color choice in Preferences: that color (`--swatch-h`, `-c`, `-lift`) as this theme's table cloth. */
 @utility felt-swatch {
   background: radial-gradient(
     circle at 40% 35%,
-    oklch(var(--felt-l) calc(var(--swatch-c) * var(--felt-k)) var(--swatch-h)),
-    oklch(var(--felt-deep-l) calc(var(--swatch-c) * 0.75) var(--swatch-h))
+    oklch(
+      calc(var(--felt-l) + var(--swatch-lift) * var(--felt-lift-k))
+        calc(var(--swatch-c) * var(--felt-k)) var(--swatch-h)
+    ),
+    oklch(
+      calc(var(--felt-deep-l) + var(--swatch-lift) * var(--felt-lift-k) * 0.8)
+        calc(var(--swatch-c) * 0.75) var(--swatch-h)
+    )
   );
 }
 

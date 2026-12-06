@@ -55,7 +55,13 @@ export function DisplaySettings() {
                   aria-pressed={chosen}
                   title={felt.name}
                   onClick={() => updateDisplay({ felt: felt.id })}
-                  style={{ "--swatch-h": felt.hue, "--swatch-c": felt.chroma } as CSSProperties}
+                  style={
+                    {
+                      "--swatch-h": felt.hue,
+                      "--swatch-c": felt.chroma,
+                      "--swatch-lift": felt.lift,
+                    } as CSSProperties
+                  }
                   className={cn(
                     "felt-swatch size-8 rounded-full border border-foreground/15 shadow-inner transition-transform hover:scale-110",
                     chosen && "ring-2 ring-primary ring-offset-2 ring-offset-surface",

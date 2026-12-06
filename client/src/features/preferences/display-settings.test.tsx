@@ -22,6 +22,8 @@ describe("felt color", () => {
     renderSettings();
     expect(FELTS).toHaveLength(30);
     expect(new Set(FELTS.map((f) => f.id)).size).toBe(30);
+    // No color brightens the cloth past what keeps the felt's white text readable.
+    expect(FELTS.every((f) => f.lift <= 0.12)).toBe(true);
     expect(screen.getByRole("button", { name: "Classic green" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -34,8 +36,8 @@ describe("felt color", () => {
       "true",
     );
     expect(screen.getByText(/Royal blue\./)).toBeInTheDocument();
-    expect(document.documentElement.style.getPropertyValue("--felt-h")).toBe("260");
-    expect(document.documentElement.style.getPropertyValue("--felt-c")).toBe("0.13");
+    expect(document.documentElement.style.getPropertyValue("--felt-h")).toBe("262");
+    expect(document.documentElement.style.getPropertyValue("--felt-c")).toBe("0.14");
     expect(JSON.parse(localStorage.getItem(SHARED_KEYS.display) ?? "{}")).toMatchObject({
       felt: "royal",
     });

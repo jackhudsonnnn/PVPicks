@@ -7,39 +7,51 @@ export interface Felt {
   name: string;
   hue: number;
   chroma: number;
+  /**
+   * Lightness added to the theme's cloth (dark mode; light mode takes a quarter of it): pinks, golds and silvers
+   * need a brighter cloth to read as themselves. At most 0.12, which keeps the felt's white text readable.
+   */
+  lift: number;
 }
 
 export const FELTS: readonly Felt[] = [
-  { id: "classic", name: "Classic green", hue: 152, chroma: 0.08 },
-  { id: "emerald", name: "Emerald", hue: 160, chroma: 0.11 },
-  { id: "forest", name: "Forest", hue: 140, chroma: 0.07 },
-  { id: "pine", name: "Pine", hue: 170, chroma: 0.06 },
-  { id: "jade", name: "Jade", hue: 178, chroma: 0.09 },
-  { id: "teal", name: "Teal", hue: 195, chroma: 0.08 },
-  { id: "turquoise", name: "Turquoise", hue: 205, chroma: 0.1 },
-  { id: "ocean", name: "Ocean", hue: 225, chroma: 0.09 },
-  { id: "royal", name: "Royal blue", hue: 260, chroma: 0.13 },
-  { id: "navy", name: "Navy", hue: 255, chroma: 0.08 },
-  { id: "midnight", name: "Midnight", hue: 265, chroma: 0.05 },
-  { id: "indigo", name: "Indigo", hue: 275, chroma: 0.11 },
-  { id: "violet", name: "Violet", hue: 290, chroma: 0.12 },
-  { id: "purple", name: "Purple", hue: 305, chroma: 0.11 },
-  { id: "plum", name: "Plum", hue: 325, chroma: 0.08 },
-  { id: "magenta", name: "Magenta", hue: 340, chroma: 0.13 },
-  { id: "berry", name: "Berry", hue: 355, chroma: 0.11 },
-  { id: "burgundy", name: "Burgundy", hue: 15, chroma: 0.1 },
-  { id: "crimson", name: "Crimson", hue: 22, chroma: 0.14 },
-  { id: "red", name: "Red", hue: 28, chroma: 0.16 },
-  { id: "rust", name: "Rust", hue: 40, chroma: 0.11 },
-  { id: "orange", name: "Burnt orange", hue: 50, chroma: 0.12 },
-  { id: "copper", name: "Copper", hue: 60, chroma: 0.1 },
-  { id: "tan", name: "Tan", hue: 75, chroma: 0.06 },
-  { id: "gold", name: "Gold", hue: 90, chroma: 0.1 },
-  { id: "olive", name: "Olive", hue: 115, chroma: 0.08 },
-  { id: "moss", name: "Moss", hue: 128, chroma: 0.07 },
-  { id: "lime", name: "Lime", hue: 135, chroma: 0.12 },
-  { id: "charcoal", name: "Charcoal", hue: 0, chroma: 0 },
-  { id: "slate", name: "Slate", hue: 245, chroma: 0.02 },
+  // Greens
+  { id: "classic", name: "Classic green", hue: 152, chroma: 0.08, lift: 0 },
+  { id: "emerald", name: "Emerald", hue: 162, chroma: 0.12, lift: 0.04 },
+  { id: "lime", name: "Lime", hue: 130, chroma: 0.13, lift: 0.06 },
+  { id: "olive", name: "Olive", hue: 110, chroma: 0.08, lift: 0 },
+  // Blues
+  { id: "teal", name: "Teal", hue: 190, chroma: 0.09, lift: 0 },
+  { id: "turquoise", name: "Turquoise", hue: 200, chroma: 0.11, lift: 0.07 },
+  { id: "sky", name: "Sky", hue: 235, chroma: 0.1, lift: 0.09 },
+  { id: "royal", name: "Royal blue", hue: 262, chroma: 0.14, lift: 0.02 },
+  { id: "navy", name: "Navy", hue: 258, chroma: 0.08, lift: -0.05 },
+  // Purples
+  { id: "indigo", name: "Indigo", hue: 280, chroma: 0.12, lift: 0 },
+  { id: "lavender", name: "Lavender", hue: 298, chroma: 0.09, lift: 0.11 },
+  { id: "purple", name: "Purple", hue: 310, chroma: 0.14, lift: 0.02 },
+  { id: "plum", name: "Plum", hue: 330, chroma: 0.08, lift: -0.03 },
+  // Pinks
+  { id: "hot-pink", name: "Hot pink", hue: 352, chroma: 0.17, lift: 0.1 },
+  { id: "magenta", name: "Magenta", hue: 335, chroma: 0.18, lift: 0.05 },
+  { id: "bubblegum", name: "Bubblegum", hue: 345, chroma: 0.12, lift: 0.12 },
+  { id: "rose", name: "Rose", hue: 5, chroma: 0.12, lift: 0.08 },
+  { id: "blush", name: "Blush", hue: 15, chroma: 0.07, lift: 0.12 },
+  // Reds and oranges
+  { id: "crimson", name: "Crimson", hue: 24, chroma: 0.16, lift: 0 },
+  { id: "burgundy", name: "Burgundy", hue: 12, chroma: 0.1, lift: -0.04 },
+  { id: "coral", name: "Coral", hue: 35, chroma: 0.14, lift: 0.1 },
+  { id: "orange", name: "Burnt orange", hue: 50, chroma: 0.14, lift: 0.04 },
+  // Golds
+  { id: "gold", name: "Gold", hue: 88, chroma: 0.12, lift: 0.11 },
+  { id: "champagne", name: "Champagne", hue: 80, chroma: 0.06, lift: 0.12 },
+  { id: "bronze", name: "Bronze", hue: 65, chroma: 0.09, lift: 0.03 },
+  { id: "copper", name: "Copper", hue: 42, chroma: 0.11, lift: 0.06 },
+  // Silvers and greys
+  { id: "silver", name: "Silver", hue: 250, chroma: 0.012, lift: 0.12 },
+  { id: "platinum", name: "Platinum", hue: 90, chroma: 0.01, lift: 0.09 },
+  { id: "gunmetal", name: "Gunmetal", hue: 240, chroma: 0.025, lift: 0.02 },
+  { id: "charcoal", name: "Charcoal", hue: 0, chroma: 0, lift: -0.06 },
 ];
 
 export const DEFAULT_FELT = "classic";
