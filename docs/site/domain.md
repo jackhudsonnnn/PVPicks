@@ -39,8 +39,8 @@ means mutual follows, not people you already share a table with.
 - The points limit (`debt_caps` in code) is off by default; changing it requires being down nothing. Proposal, pick
   and lock transactions enforce the limit.
 
-Every mode but Choose Their Fate is available over HTTP and in the frontend:
-U2Pick, the score modes, the player modes, Scorcerer and Jackblack, with points
+Every mode but Predict Drive is available over HTTP and in the frontend:
+U2Pick, the score modes, the player modes, Next Score and Jackblack, with points
 settlement and receipts. When a bet washes, at lock or at resolution, is listed
 in the domain rules ("Wash triggers").
 

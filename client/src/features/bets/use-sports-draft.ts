@@ -39,8 +39,10 @@ export function useSportsDraft(
   const [gameId, setGameId] = useState<string | null>(null);
   const [league, setLeague] = useState<TickerGame["league"]>("NBA");
   const [line, setLine] = useState(0);
-  // King Of The Hill's second player's target, once the proposer sets it; until then it follows the first (`line`).
+  // King Of The Hill's second player's target and stat, once the proposer sets them; until then each follows the
+  // first player's (`line`, `stat`).
   const [ownSecond, setOwnSecond] = useState<number | null>(null);
+  const [ownSecondStat, setOwnSecondStat] = useState<string | null>(null);
   const [overtime, setOvertime] = useState(true);
   const [stat, setStat] = useState<string | null>(null);
   const [playerIds, setPlayerIds] = useState<string[]>([]);
@@ -57,11 +59,16 @@ export function useSportsDraft(
   const picked = playerIds
     .map((id) => roster.data?.players.find((p) => p.id === id))
     .filter((p) => p !== undefined);
-  const statLabel = roster.data?.stats.find((s) => s.key === statKey)?.label ?? "";
+  const labelOf = (key: string | null) =>
+    roster.data?.stats.find((s) => s.key === key)?.label ?? "";
+  const statLabel = labelOf(statKey);
+  const secondStatKey = playerMode === "king_of_the_hill" ? (ownSecondStat ?? statKey) : null;
+  const secondStatLabel = labelOf(secondStatKey);
+  const secondStatFollows = ownSecondStat === null;
   // The second player's target: their own once set, else the first target, raised above their number if needed.
   const secondFloor =
-    playerMode === "king_of_the_hill" && statKey && picked[1]
-      ? startingLine("king_of_the_hill", [picked[1].stats[statKey] ?? 0])
+    playerMode === "king_of_the_hill" && secondStatKey && picked[1]
+      ? startingLine("king_of_the_hill", [picked[1].stats[secondStatKey] ?? 0])
       : 1;
   const secondTarget = ownSecond ?? Math.max(line, secondFloor);
   const secondFollows = ownSecond === null;
@@ -72,7 +79,10 @@ export function useSportsDraft(
     setGameId(from.gameId);
     setOvertime(from.includesOvertime ?? true);
     const config = from.config;
-    setStat(typeof config["stat"] === "string" ? config["stat"] : null);
+    // King Of The Hill keeps one stat per player; a second one that differs is the proposer's own.
+    const stats = Array.isArray(config["stats"]) ? config["stats"].map(String) : [];
+    setStat(typeof config["stat"] === "string" ? config["stat"] : (stats[0] ?? null));
+    setOwnSecondStat(stats.length === 2 && stats[0] !== stats[1] ? stats[1]! : null);
     const players = config["players"];
     setPlayerIds(Array.isArray(players) ? players.filter((p) => typeof p === "string") : []);
     if (config["line"] !== undefined) setLine(Number(config["line"]));
@@ -92,7 +102,7 @@ export function useSportsDraft(
   // A live game's total line starts above the combined score (the server refuses one it has already passed) and
   // follows the score up while you set it.
   const totalFloor =
-    scoreMode === "total_disaster" && game?.status === "LIVE"
+    scoreMode === "totals" && game?.status === "LIVE"
       ? (game.away.score ?? 0) + (game.home.score ?? 0) + 0.5
       : null;
   useEffect(() => {
@@ -107,7 +117,10 @@ export function useSportsDraft(
       : playerMode
         ? playerProblem(
             playerMode,
-            picked.map((p) => ({ stat: statKey ? (p.stats[statKey] ?? 0) : 0 })),
+            picked.map((p, i) => {
+              const key = i === 1 && secondStatKey ? secondStatKey : statKey;
+              return { stat: key ? (p.stats[key] ?? 0) : 0 };
+            }),
             line,
             [line, secondTarget],
           )
@@ -122,6 +135,7 @@ export function useSportsDraft(
     if (playerMode && next.id !== gameId) {
       setPlayerIds([]);
       setStat(null);
+      setOwnSecondStat(null);
     }
   }
 
@@ -135,6 +149,7 @@ export function useSportsDraft(
       setGameId(null);
       setPlayerIds([]);
       setStat(null);
+      setOwnSecondStat(null);
     }
   }
 
@@ -146,6 +161,7 @@ export function useSportsDraft(
     setPlayerIds([]);
     setOwnSecond(null);
     setStat(null);
+    setOwnSecondStat(null);
     if (!isSportsMode(next.id)) return;
     const startLeague = leagues.includes(league) ? league : (leagues[0] ?? "NFL");
     const asked = forGame ? ticker.data?.find((g) => g.id === forGame) : undefined;
@@ -157,25 +173,36 @@ export function useSportsDraft(
 
   /**
    * New players or a new stat: start the line or target at their season average (before kickoff, when everyone is on
-   * 0), and never at or below what they've already done.
+   * 0), and never at or below what they've already done. King Of The Hill's second player with a stat of their own
+   * gets a target of their own in it; otherwise their target follows the first again.
    */
-  function choosePlayers(ids: string[], nextStat = statKey) {
+  function choosePlayers(ids: string[], nextStat = statKey, nextSecondStat = ownSecondStat) {
     setPlayerIds(ids);
-    // New players or a new stat: the second target follows the first again.
     setOwnSecond(null);
-    if (!playerMode || playerMode === "either_or" || !nextStat || ids.length === 0) return;
+    if (!playerMode || !nextStat || ids.length === 0) return;
     const chosen = ids.flatMap((id) => roster.data?.players.find((p) => p.id === id) ?? []);
-    setLine(
+    const suggest = (players: typeof chosen, key: string) =>
       suggestedLine(
         playerMode,
-        chosen.map((p) => ({ current: p.stats[nextStat] ?? 0, average: p.averages?.[nextStat] })),
-      ),
-    );
+        players.map((p) => ({ current: p.stats[key] ?? 0, average: p.averages?.[key] })),
+      );
+    if (playerMode === "king_of_the_hill" && nextSecondStat !== null) {
+      setLine(suggest(chosen.slice(0, 1), nextStat));
+      if (chosen[1]) setOwnSecond(suggest(chosen.slice(1), nextSecondStat));
+      return;
+    }
+    setLine(suggest(chosen, nextStat));
   }
 
   function chooseStat(next: string) {
     setStat(next);
     choosePlayers(playerIds, next);
+  }
+
+  /** King Of The Hill: the second player's own stat (it stops following the first's). */
+  function chooseSecondStat(next: string) {
+    setOwnSecondStat(next);
+    choosePlayers(playerIds, statKey, next);
   }
 
   function reset() {
@@ -184,6 +211,7 @@ export function useSportsDraft(
     setStat(null);
     setPlayerIds([]);
     setOwnSecond(null);
+    setOwnSecondStat(null);
   }
 
   /** The preview ticket's sports terms (question, choices, config), or null when there's no game yet. */
@@ -201,9 +229,9 @@ export function useSportsDraft(
       modeId: sportsMode,
       config: {},
       gameId: game.id,
-      ...(sportsMode === "scorcerer" ? {} : { includesOvertime: overtime }),
+      ...(sportsMode === "next_score" ? {} : { includesOvertime: overtime }),
       ...playerTerms(
-        sportsMode as PlayerMode | "scorcerer",
+        sportsMode as PlayerMode | "next_score",
         statLabel,
         picked,
         line,
@@ -211,6 +239,7 @@ export function useSportsDraft(
         game.away.abbreviation,
         game.league,
         secondTarget,
+        secondStatLabel,
       ),
     };
   }
@@ -221,15 +250,14 @@ export function useSportsDraft(
     return {
       modeId: sportsMode,
       gameId: game.id,
-      line:
-        sportsMode === "either_or" ||
-        sportsMode === "scorcerer" ||
-        sportsMode === "king_of_the_hill"
-          ? null
-          : line,
+      line: sportsMode === "next_score" || sportsMode === "king_of_the_hill" ? null : line,
       targets:
         sportsMode === "king_of_the_hill" ? [Math.round(line), Math.round(secondTarget)] : [],
-      stat: playerMode ? statKey : null,
+      stat: playerMode === "player_props" ? statKey : null,
+      stats:
+        sportsMode === "king_of_the_hill" && statKey && secondStatKey
+          ? [statKey, secondStatKey]
+          : [],
       players: playerMode ? playerIds : [],
       includesOvertime: overtime,
       wagerCents,
@@ -260,6 +288,9 @@ export function useSportsDraft(
     setOvertime,
     statKey,
     statLabel,
+    secondStatKey,
+    secondStatFollows,
+    chooseSecondStat,
     playerIds,
     picked,
     problem,

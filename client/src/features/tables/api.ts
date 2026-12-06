@@ -12,12 +12,11 @@ const uuid = idSchema;
 
 /** The sports modes and leagues a host can turn off at a table (Bet types), in the server's order. */
 export const BET_TYPE_SPORTS_MODES = [
-  "total_disaster",
-  "give_and_take",
-  "either_or",
-  "prop_hunt",
+  "spreads",
+  "totals",
+  "player_props",
   "king_of_the_hill",
-  "scorcerer",
+  "next_score",
 ] as const;
 export const BET_TYPE_LEAGUES = ["NBA", "NFL"] as const;
 const sportsModesOff = z.array(z.enum(BET_TYPE_SPORTS_MODES)).max(BET_TYPE_SPORTS_MODES.length);

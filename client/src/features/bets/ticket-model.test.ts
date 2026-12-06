@@ -130,12 +130,7 @@ describe("who can propose", () => {
     jackblackAccess: "everyone" as const,
     holdemAccess: "everyone" as const,
     sportsModesOff: [] as (
-      | "total_disaster"
-      | "give_and_take"
-      | "either_or"
-      | "prop_hunt"
-      | "king_of_the_hill"
-      | "scorcerer"
+      "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
     )[],
     leaguesOff: [] as ("NBA" | "NFL")[],
     quickPicksEnabled: false,
@@ -184,12 +179,16 @@ describe("who can propose", () => {
 describe("bet types blocks", () => {
   it("names the mode or league a host turned off", () => {
     expect(
-      sportsModeBlock({ ...table, sportsModesOff: ["prop_hunt"] }, "prop_hunt", "Prop Hunt"),
-    ).toBe("A host turned off Prop Hunt at this table.");
-    expect(sportsModeBlock(table, "prop_hunt", "Prop Hunt")).toBeNull();
-    expect(
-      sportsModeBlock({ ...table, leaguesOff: ["NBA", "NFL"] }, "either_or", "Either Or"),
-    ).toMatch(/sports bets/);
+      sportsModeBlock(
+        { ...table, sportsModesOff: ["player_props"] },
+        "player_props",
+        "Player Props",
+      ),
+    ).toBe("A host turned off Player Props at this table.");
+    expect(sportsModeBlock(table, "player_props", "Player Props")).toBeNull();
+    expect(sportsModeBlock({ ...table, leaguesOff: ["NBA", "NFL"] }, "spreads", "Spreads")).toMatch(
+      /sports bets/,
+    );
     expect(gameBlock({ ...table, leaguesOff: ["NFL"] }, "NFL")).toBe(
       "A host turned off NFL bets at this table.",
     );

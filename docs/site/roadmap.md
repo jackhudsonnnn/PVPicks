@@ -85,9 +85,9 @@ tracks, in parallel where they can be:
 
 **Betting**
 
-- Choose Their Fate (NFL), designed on team totals of player stats; blocked
+- Predict Drive (NFL), designed on team totals of player stats; blocked
   until turnovers on downs can be detected
-  ([Player stats](/player-stats#choose-their-fate-from-team-totals-design-blocked)).
+  ([Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - Quick Pick subscriptions and copying results between tables, with
   end-to-end points-limit enforcement across copies.
 - Maybe: a host setting for who may override sports results; showing

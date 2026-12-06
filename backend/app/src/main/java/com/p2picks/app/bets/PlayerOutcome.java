@@ -7,13 +7,12 @@ import java.util.List;
 
 /**
  * Automatic results for the player modes (domain rules, "Sports bet rules" and "Wash triggers"). Pure: the caller
- * supplies the stored facts. Either Or and Prop Hunt settle after Final plus the grace period; King Of The Hill
- * settles as soon as someone reaches the target (or after Final, for Neither). With "Overtime counts" off, values
+ * supplies the stored facts. Player Props settles after Final plus the grace period; King Of The Hill
+ * settles as soon as someone reaches their target (each in their own stat) (or after Final, for Neither). With "Overtime counts" off, values
  * are the last observed before overtime began, and a target reached in overtime doesn't count.
  */
 final class PlayerOutcome {
     static final String DID_NOT_PLAY = "A player in the bet didn't play";
-    static final String TIE = "Tie";
     static final String SAME_UPDATE = "Both reached it in the same update";
 
     /** What the stored stats say about the bet's players. */
@@ -43,32 +42,21 @@ final class PlayerOutcome {
         boolean settled = SportsOutcome.settledFinal(game, now);
         Instant cutoff = terms.includesOvertime() ? null : facts.overtimeStart();
         List<String> players = terms.players();
-        String stat = terms.stat();
         return switch (terms.mode()) {
-            case "either_or" -> {
-                if (!settled) yield new SportsOutcome.Result.Wait();
-                if (players.stream().anyMatch(player -> !facts.played(player))) {
-                    yield new SportsOutcome.Result.Wash(DID_NOT_PLAY);
-                }
-                int first = value(facts, players.get(0), stat, cutoff);
-                int second = value(facts, players.get(1), stat, cutoff);
-                yield first == second ? new SportsOutcome.Result.Wash(TIE)
-                        : new SportsOutcome.Result.Winner(terms.choices().get(first > second ? 0 : 1));
-            }
-            case "prop_hunt" -> {
+            case "player_props" -> {
                 if (!settled) yield new SportsOutcome.Result.Wait();
                 String player = players.getFirst();
                 if (!facts.played(player)) yield new SportsOutcome.Result.Wash(DID_NOT_PLAY);
-                int compare = BigDecimal.valueOf(value(facts, player, stat, cutoff)).compareTo(terms.line());
+                int compare = BigDecimal.valueOf(value(facts, player, terms.stat(), cutoff)).compareTo(terms.line());
                 yield compare > 0 ? new SportsOutcome.Result.Winner(terms.choices().get(0))
                         : compare < 0 ? new SportsOutcome.Result.Winner(terms.choices().get(1))
                         : new SportsOutcome.Result.Wash("Push");
             }
             case "king_of_the_hill" -> {
-                // Each player races to their own target.
-                Instant first = reached(facts, players.get(0), stat,
+                // Each player races to their own target in their own stat.
+                Instant first = reached(facts, players.get(0), terms.statFor(players.get(0)),
                         terms.targetFor(players.get(0)).intValueExact(), cutoff);
-                Instant second = reached(facts, players.get(1), stat,
+                Instant second = reached(facts, players.get(1), terms.statFor(players.get(1)),
                         terms.targetFor(players.get(1)).intValueExact(), cutoff);
                 if (first != null || second != null) {
                     if (first != null && first.equals(second)) yield new SportsOutcome.Result.Wash(SAME_UPDATE);

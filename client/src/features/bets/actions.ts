@@ -14,21 +14,17 @@ const proposalSchema = z.object({
 });
 /** A score-mode proposal; the server builds the question and choices from the game. */
 const sportsProposalSchema = z.object({
-  modeId: z.enum([
-    "total_disaster",
-    "give_and_take",
-    "either_or",
-    "prop_hunt",
-    "king_of_the_hill",
-    "scorcerer",
-  ]),
+  modeId: z.enum(["spreads", "totals", "player_props", "king_of_the_hill", "next_score"]),
   gameId: z.string().regex(/^(NBA|NFL)-[A-Za-z0-9_-]+$/),
-  /** The total or spread or a Prop Hunt line; null for Either Or, King Of The Hill and Scorcerer. */
+  /** The spread or total or a Player Props line; null for King Of The Hill and Next Score. */
   line: z
     .number()
     .refine((n) => Number.isInteger(n * 2), "Half-point steps")
     .nullable(),
+  /** Player Props' stat; null for the other modes. */
   stat: z.string().min(1).nullable().default(null),
+  /** King Of The Hill's stats, one per player in `players` order (they may differ); empty for other modes. */
+  stats: z.array(z.string().min(1)).max(2).default([]),
   players: z.array(z.string().min(1)).max(2).default([]),
   /** King Of The Hill's targets, one whole number per player in `players` order; empty for other modes. */
   targets: z.array(z.number().int().min(1).max(999)).max(2).default([]),
@@ -129,11 +125,12 @@ export async function executeBetAction(userId: string, intent: BetIntent, key: s
     );
     await readProposedBet(response, intent.tableId, userId, "u2pick");
   } else if (intent.kind === "propose-sports") {
-    const { line, stat, players, targets, ...rest } = intent.proposal;
+    const { line, stat, stats, players, targets, ...rest } = intent.proposal;
     const config = {
       ...(line === null ? {} : { line }),
       ...(targets.length === 0 ? {} : { targets }),
       ...(stat === null ? {} : { stat }),
+      ...(stats.length === 0 ? {} : { stats }),
       ...(players.length === 0 ? {} : { players }),
     };
     const response = await mutationRequest(

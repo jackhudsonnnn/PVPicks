@@ -72,7 +72,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                                   wager_cents, is_4fun, locks_at, winning_choice, called_by)
                 VALUES (?, ?, ?, 'u2pick', NULL, '{}'::jsonb, 'Custom?', '["Yes","No"]'::jsonb,
                         100, false, now() + interval '1 minute', 'Yes', ?),
-                       (?, ?, ?, 'either_or', 'game-1', '{}'::jsonb, 'Sports?', '["Pass","Run"]'::jsonb,
+                       (?, ?, ?, 'predict_drive', 'game-1', '{}'::jsonb, 'Sports?', '["Pass","Run"]'::jsonb,
                         100, false, now() + interval '1 minute', NULL, NULL)
                 """, customBet, table, host, host, sportsBet, table, host);
         jdbc.update("""
@@ -264,7 +264,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                         .header("Idempotency-Key", "http-outside").contentType(MediaType.APPLICATION_JSON).content(proposal))
                 .andExpect(status().isNotFound());
         for (String invalid : List.of(
-                proposal.replace("\"u2pick\"", "\"either_or\""),
+                proposal.replace("\"u2pick\"", "\"totals\""),
                 proposal.replace("\"durationSec\":30", "\"durationSec\":29"),
                 proposal.replace("\"wagerCents\":125", "\"wagerCents\":125.0"),
                 proposal.replace("\"choices\":[\" Yes \",\"No\"]", "\"choices\":[\"Yes\",\" yes \"]"),

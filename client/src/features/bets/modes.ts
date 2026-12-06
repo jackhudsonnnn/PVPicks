@@ -6,7 +6,6 @@ import {
   Scale,
   Spade,
   Split,
-  Swords,
   Target,
   Wand2,
   type LucideIcon,
@@ -36,60 +35,52 @@ export interface ModeDef {
 
 export const MODES: ModeDef[] = [
   {
-    id: "either_or",
-    name: "Either Or",
-    tagline: "Who racks up more?",
-    description:
-      "Pick which of two players will accumulate more of a stat, like passing yards or points, by the deadline.",
-    icon: Swords,
-  },
-  {
-    id: "king_of_the_hill",
-    name: "King Of The Hill",
-    tagline: "First to the milestone",
-    description:
-      "A race: which of two players reaches the target first? If the game ends before either does, Neither wins.",
-    icon: Crown,
-  },
-  {
-    id: "choose_their_fate",
-    name: "Choose Their Fate",
-    tagline: "How does this one end?",
-    description:
-      "Predict how the current drive (NFL) or possession (NBA) ends, from touchdowns to empty trips.",
-    icon: Wand2,
-  },
-  {
-    id: "scorcerer",
-    name: "Scorcerer",
-    tagline: "Call the next score",
-    description:
-      "Which team scores next, and how: a touchdown or field goal (NFL), or a 3 or a 2 (NBA)? Or no more scores before the end. Safeties and free throws don't count.",
-    icon: Flame,
-  },
-  {
-    id: "total_disaster",
-    name: "Total Disaster",
-    tagline: "Over / Under the total",
-    description:
-      "The proposer sets a line for the combined final score. Will the game finish over or under it?",
-    icon: Target,
-  },
-  {
-    id: "give_and_take",
-    name: "Give And Take",
+    id: "spreads",
+    name: "Spreads",
     tagline: "Who covers the spread?",
     description:
       "A point handicap is applied to the home team. Pick which side covers, margin matters, not just the winner.",
     icon: Scale,
   },
   {
-    id: "prop_hunt",
-    name: "Prop Hunt",
+    id: "totals",
+    name: "Totals",
+    tagline: "Over / Under the total",
+    description:
+      "The proposer sets a line for the combined final score. Will the game finish over or under it?",
+    icon: Target,
+  },
+  {
+    id: "player_props",
+    name: "Player Props",
     tagline: "One player, one line",
     description:
       "Will a single athlete finish over or under a stat line set by the proposer? Classic player prop, peer-to-peer.",
     icon: Split,
+  },
+  {
+    id: "king_of_the_hill",
+    name: "King Of The Hill",
+    tagline: "First to the milestone",
+    description:
+      "A race between two players, each with their own stat and target: who reaches theirs first? If the game ends before either does, Neither wins.",
+    icon: Crown,
+  },
+  {
+    id: "predict_drive",
+    name: "Predict Drive",
+    tagline: "How does this one end?",
+    description:
+      "Predict how the current drive (NFL) or possession (NBA) ends, from touchdowns to empty trips.",
+    icon: Wand2,
+  },
+  {
+    id: "next_score",
+    name: "Next Score",
+    tagline: "Call the next score",
+    description:
+      "Which team scores next, and how: a touchdown or field goal (NFL), or a 3 or a 2 (NBA)? Or no more scores before the end. Safeties and free throws don't count.",
+    icon: Flame,
   },
   {
     id: "u2pick",

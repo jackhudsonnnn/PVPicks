@@ -262,7 +262,7 @@ public class DemoHistory {
             try {
                 if (game != null) {
                     boolean total = random.nextBoolean();
-                    mode = total ? "total_disaster" : "give_and_take";
+                    mode = total ? "totals" : "spreads";
                     line = total ? BigDecimal.valueOf(game.total() + random.nextInt(21) - 10).add(new BigDecimal("0.5"))
                             : BigDecimal.valueOf(1 + random.nextInt(8)).add(new BigDecimal("0.5"))
                                     .multiply(BigDecimal.valueOf(random.nextBoolean() ? 1 : -1));

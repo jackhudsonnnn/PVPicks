@@ -127,9 +127,9 @@ class BetContractTest {
         proposal.putArray("choices").add("Pass").add("Run");
         proposal.put("wagerCents", 100);
         proposal.put("forFun", false);
-        for (String mode : new String[] {"u2pick", "either_or"}) {
+        for (String mode : new String[] {"u2pick", "predict_drive"}) {
             proposal.put("modeId", mode);
-            if (mode.equals("either_or")) proposal.put("gameId", "game-1");
+            if (mode.equals("predict_drive")) proposal.put("gameId", "game-1");
             for (int seconds : new int[] {30, 45, 600}) {
                 proposal.put("durationSec", seconds);
                 assertThat(proposalSchema.validate(proposal)).as("%s: %s", mode, seconds).isEmpty();

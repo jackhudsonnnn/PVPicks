@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * {@code pvpicks.sports.lock-delay-multiplier} (default 1):
  * <ul>
  *   <li>nothing is decided inside the window (an interrupted game still washes at once);</li>
- *   <li>Scorcerer's starting point is the end of the window, so a score first seen inside it doesn't count;</li>
+ *   <li>Next Score's starting point is the end of the window, so a score first seen inside it doesn't count;</li>
  *   <li>a game the feed shows over by then washes, whatever the mode ({@link #endedByStart});</li>
  *   <li>a line or target the feed shows reached by then washes ({@link #reachedAroundLock}).</li>
  * </ul>
@@ -65,26 +65,26 @@ class LiveBetWindow {
 
     /**
      * The wash for a line or target the feed shows reached by the bet's start: it may have been reached a moment
-     * before lock. {@code combinedAtStart} is Total Disaster's combined score then (null: not comparable, e.g. regulation
+     * before lock. {@code combinedAtStart} is Totals' combined score then (null: not comparable, e.g. regulation
      * over with overtime off); {@code valueAtStart} gives a player's stat then.
      */
     static Optional<String> reachedAroundLock(SportsOutcome.Terms terms, Integer combinedAtStart,
             ToIntFunction<String> valueAtStart) {
         switch (terms.mode()) {
-            case "total_disaster" -> {
+            case "totals" -> {
                 if (combinedAtStart != null && BigDecimal.valueOf(combinedAtStart).compareTo(terms.line()) >= 0) {
                     return Optional.of(LINE_AROUND_LOCK);
                 }
             }
-            case "prop_hunt", "king_of_the_hill" -> {
+            case "player_props", "king_of_the_hill" -> {
                 for (String player : terms.players()) {
                     if (BigDecimal.valueOf(valueAtStart.applyAsInt(player)).compareTo(terms.targetFor(player)) >= 0) {
-                        return Optional.of(terms.mode().equals("prop_hunt") ? LINE_AROUND_LOCK : TARGET_AROUND_LOCK);
+                        return Optional.of(terms.mode().equals("player_props") ? LINE_AROUND_LOCK : TARGET_AROUND_LOCK);
                     }
                 }
             }
             default -> {
-                // Spreads, Either/Or and Scorcerer have no line to reach early (Scorcerer moves its start instead).
+                // Spreads and Next Score have no line to reach early (Next Score moves its start instead).
             }
         }
         return Optional.empty();

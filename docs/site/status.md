@@ -59,10 +59,10 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 - U2Pick: propose, pick, lock at the deadline (the lock worker), call the
   result or wash.
 - Sports modes on NBA and NFL games, before or during a game: the score modes
-  (Total Disaster, Give And Take), the player modes (Either Or, Prop Hunt,
-  King Of The Hill) and Scorcerer (which team scores next and how: NFL
+  (Spreads, Totals), the player modes (Player Props, King Of The Hill, each
+  player with their own stat and target) and Next Score (which team scores next and how: NFL
   touchdown or field goal, NBA 3 or 2). They settle from the feed (most 20
-  minutes after Final, King Of The Hill and Scorcerer as soon as it's
+  minutes after Final, King Of The Hill and Next Score as soon as it's
   decided), and hosts can wash or set a result until points are settled.
 - Jackblack (replaced Blackjack): everyone who joins deals once,
   in a random order, and banks that round against the rest. Players act in
@@ -132,8 +132,8 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 ## Not yet available
 
 - Quick Pick subscriptions and copying results between tables.
-- Choose Their Fate (an NFL design exists, blocked on detecting turnovers on
-  downs; see [Player stats](/player-stats#choose-their-fate-from-team-totals-design-blocked)).
+- Predict Drive (an NFL design exists, blocked on detecting turnovers on
+  downs; see [Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
 - Scale work found but not done: `pg_stat_statements` is off, and every

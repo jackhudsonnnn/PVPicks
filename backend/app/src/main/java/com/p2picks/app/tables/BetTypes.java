@@ -10,12 +10,11 @@ import java.util.Map;
  */
 final class BetTypes {
     static final Map<String, String> SPORTS_MODES = names(
-            "total_disaster", "Total Disaster",
-            "give_and_take", "Give And Take",
-            "either_or", "Either Or",
-            "prop_hunt", "Prop Hunt",
+            "spreads", "Spreads",
+            "totals", "Totals",
+            "player_props", "Player Props",
             "king_of_the_hill", "King Of The Hill",
-            "scorcerer", "Scorcerer");
+            "next_score", "Next Score");
     static final List<String> LEAGUES = List.of("NBA", "NFL");
 
     private BetTypes() {}

@@ -8,7 +8,7 @@ are server-only, so the backend tests are authoritative).
 |---|---|---|---|
 | Splitting the pot | Integer cents; losers fund winners; zero sum; No guess excluded; wash for insufficient pot, same side, unpicked winner or invalid outcome. Leftover cents go one each to winners at random ([Splitting the pot](#splitting-the-pot)). | None (server only) | `PayoutCalculatorTest`, `BetResolutionIntegrationTest`, `LedgerStorageTest` |
 | Lifecycle | ACTIVE accepts picks (and card-game joins and leaves) right up to lock, with no late-entry cutoff (owner decision, 2026-11-24); a resolved or washed bet can be resent: a new proposal with the same terms, validated like any other (owner decision, 2026-11-24); who's in is public from the start (owner decision, 2026-11-24), but until lock only the caller's own pick and aggregate counts are visible, never anyone else's pick. Lock moves to PENDING. Game outcomes come from the feed unless a host overrides them; authorized people settle U2Pick. | `bets/ticket-model.test.ts`, `bets/u2pick.test.ts` | `BetLifecycleIntegrationTest`, `BetPickIntegrationTest`, `BetLockIntegrationTest`, `BetReadModelIntegrationTest` |
-| Bets | Wagers are 0.10–10.00 points except 4fun; validate each mode and overtime behavior; 4fun creates no tracked pot. | `bets/wager.test.ts`, `bets/sports-model.test.ts`, `bets/betting.test.tsx` | `BetProposalIntegrationTest`, `SportsBetIntegrationTest`, `SportsOutcomeTest`, `PlayerOutcomeTest`, `ScorcererOutcomeTest`, `U2PickDefinitionTest` |
+| Bets | Wagers are 0.10–10.00 points except 4fun; validate each mode and overtime behavior; 4fun creates no tracked pot. | `bets/wager.test.ts`, `bets/sports-model.test.ts`, `bets/betting.test.tsx` | `BetProposalIntegrationTest`, `SportsBetIntegrationTest`, `SportsOutcomeTest`, `PlayerOutcomeTest`, `NextScoreOutcomeTest`, `U2PickDefinitionTest` |
 | Balances and cap | One balance per table: unsettled results minus points in play ([Balances](#balances)). Host settle moves only unsettled results. Points down sums negative table balances and negative open person nets without positive offsets. The points limit cannot change while you're down; enforce on propose, pick and lock; 4fun is exempt. | `tables/api.test.ts` (balances), `tables/table-page.test.tsx` (what-if), `preferences/preferences.test.tsx` (points limit) | `MyBetsAndBalancesIntegrationTest`, `DebtCalculatorTest`, `DebtIntegrationTest` |
 | Settle-ups | Host creates separate receipts per settlement; a settle closes chosen open receipts with one person at once, netted; the person down settles (`sent`: settled at once, rejectable by the other for 48 hours, still counted toward the points limit until then); the person up, or either side when even, marks as settled (`received`, final); no forgive; at most 3 sent settles per pair per rolling 24 hours; a changed balance must be reviewed before settling; cards are yellow, red, green, neutral. | `settlements/api.test.ts`, `settlements/settlements.test.tsx`, `settlements/ledger-model.test.ts`, `settlements/settlement-integration.test.tsx` | `SettleRulesTest`, `SettleIntegrationTest`, `PointsSettlementIntegrationTest`, `TableSettlementCalculatorTest`, `SchemaIntegrationTest` |
 | Quick Picks | Exact copies do not chain; source results propagate; a subscriber host may wash or set a result on their copy, which then stops following the source; existing copies persist when subscriptions change. Every table retains a six-character code; hosts may disable sharing. | `tables/table-page.test.tsx` (sharing and codes) | `BetResolutionIntegrationTest`, `TableSettingsIntegrationTest`, `SchemaIntegrationTest` |
@@ -150,10 +150,10 @@ points limit) are dropped first. "No guess" isn't a pick.
 |---|---|---|---|
 | Nobody picked | All | "Nobody picked" | Implemented |
 | Every pick is on one option (including a single picker) | All | "Everyone picked the same option" | Implemented |
-| The player already passed the line before lock | Prop Hunt | "Line reached before picks locked" | Implemented |
-| Either player already reached their target before lock | King Of The Hill | "Target reached before picks locked" | Implemented |
-| The combined score already passed the line before lock (proposals at or below the live combined score are rejected) | Total Disaster | "Line reached before picks locked" | Implemented |
-| The feed shows the line already reached by the bet's start, a moment after lock (it may have been reached just before lock; see [Live bets start after lock](#live-bets-start-after-lock)) | Total Disaster, Prop Hunt | "Line reached around lock" | Implemented |
+| The player already passed the line before lock | Player Props | "Line reached before picks locked" | Implemented |
+| Either player already reached their target (in their own stat) before lock | King Of The Hill | "Target reached before picks locked" | Implemented |
+| The combined score already passed the line before lock (proposals at or below the live combined score are rejected) | Totals | "Line reached before picks locked" | Implemented |
+| The feed shows the line already reached by the bet's start, a moment after lock (it may have been reached just before lock; see [Live bets start after lock](#live-bets-start-after-lock)) | Totals, Player Props | "Line reached around lock" | Implemented |
 | The feed shows either player's target already reached by the bet's start | King Of The Hill | "Target reached around lock" | Implemented |
 | The feed shows the game over by the bet's start (with Overtime counts off, regulation over), whether it ended while picks were open or in the moment after lock: the result may have been known before lock | Sports | "Game ended around lock" | Implemented |
 
@@ -162,16 +162,15 @@ points limit) are dropped first. "No guess" isn't a pick.
 | Trigger | Modes | Wash reason | Status |
 |---|---|---|---|
 | Nobody picked the winning option (only possible with 3+ options, since a 2-option bet with both sides picked always has a winner) | All | "Nobody picked the winning choice" | Implemented |
-| Push (an exact line; can't happen now that lines end in .5, kept as a fallback) | Total Disaster, Give And Take, Prop Hunt | "Push" | Implemented |
-| Tie | Either Or | "Tie" | Implemented |
+| Push (an exact line; can't happen now that lines end in .5, kept as a fallback) | Totals, Spreads, Player Props | "Push" | Implemented |
 | Both players first reach their targets in the same update | King Of The Hill | "Both reached it in the same update" | Implemented |
-| A player in the bet didn't play | Either Or, Prop Hunt, King Of The Hill | "A player in the bet didn't play" | Implemented |
+| A player in the bet didn't play | Player Props, King Of The Hill | "A player in the bet didn't play" | Implemented |
 | Game canceled or postponed | Sports | "Game canceled or postponed" | Implemented |
 | Game suspended more than 48 hours | Sports | "Game suspended for more than 48 hours" | Implemented |
-| A tie on a 0-point spread (a moneyline) | Give And Take | "Push" | Implemented (the push rule) |
-| Stats behind the score at the bet's start (a moment after lock), and the score moves again before they catch up | Scorcerer | "Couldn't tell the scoring play" | Implemented |
+| A tie on a 0-point spread (a moneyline) | Spreads | "Push" | Implemented (the push rule) |
+| Stats behind the score at the bet's start (a moment after lock), and the score moves again before they catch up | Next Score | "Couldn't tell the scoring play" | Implemented |
 | No automatic result 48 hours after the game's scheduled start (game stuck, or player stats never delivered; suspended games keep their own rule) | Sports | "No result from the feed" | Implemented |
-| Team scoring totals from player stats still disagree with the score once the grace period has passed, or two different scores (either team's touchdown or field goal, or 3 or 2) first appear in the same update | Scorcerer | "Couldn't tell the scoring play" | Implemented |
+| Team scoring totals from player stats still disagree with the score once the grace period has passed, or two different scores (either team's touchdown or field goal, or 3 or 2) first appear in the same update | Next Score | "Couldn't tell the scoring play" | Implemented |
 | Nobody called the result 7 days after lock (checked every ten minutes; Quick Pick originals with copies are skipped) | U2Pick | "Nobody called the result" | Implemented |
 | The admin deleted a player who proposed or picked in it ([Admin account deletion](#admin-account-deletion)) | All | "A player's account was deleted" | Implemented |
 | Fewer than two players at the deal (after dropping anyone who can't bet here or cover their worst case) | Jackblack | "Not enough players" | Implemented |
@@ -180,11 +179,11 @@ points limit) are dropped first. "No guess" isn't a pick.
 Every wash trigger for the LAN modes is implemented and tested (owner
 decisions, 2026-11-15). Hosts can still override any automatic wash.
 
-Scorcerer bets on which team scores next and how, away team first: in the
+Next Score bets on which team scores next and how, away team first: in the
 NFL a touchdown or a field goal (safeties and every other 2-point play don't
 count), in the NBA a 3 or a 2 (free throws don't count), or No more scores.
 It tells them apart from team totals of player stats (see
-[Player stats](/player-stats#scorcerer-from-team-totals)).
+[Player stats](/player-stats#next-score-from-team-totals)).
 
 Add any further mode-specific trigger to these tables, at lock or at
 resolution, with its reason and tests.
@@ -207,7 +206,7 @@ seconds on the LAN plan, 60 in dev).
 
 - Nothing is decided before the start; a canceled or postponed game still
   washes at once.
-- Scorcerer's baseline is taken at the start, so a score the feed first shows
+- Next Score's baseline is taken at the start, so a score the feed first shows
   between lock and the start doesn't count; the next one decides.
 - A game the feed shows over by the start washes, whatever the mode or side
   ("Game ended around lock"; with Overtime counts off, regulation over). That
@@ -215,10 +214,10 @@ seconds on the LAN plan, 60 in dev).
   sure thing.
 - A line or target the feed shows reached by the start washes ("Line reached
   around lock", "Target reached around lock").
-- Every sports mode's (i) says a game over by then washes; Scorcerer, Total
-  Disaster, Prop Hunt and King Of The Hill also say what the start means for
-  them. Either Or and Give And Take count whole-game numbers, so a score made
-  before lock belongs in them anyway.
+- Every sports mode's (i) says a game over by then washes; Next Score, Totals,
+  Player Props and King Of The Hill also say what the start means for them.
+  Spreads counts the whole game's margin, so a score made before lock belongs
+  in it anyway.
 
 The provider adds its own delay on top of polling, so this narrows the gap
 rather than closing it for every play. If plays that arrive late still decide
@@ -226,7 +225,7 @@ tickets, raise the multiplier.
 
 In code: `bets/LiveBetWindow` (the delay and the line and target check) and
 `SportsResolutionService.decide`; tests in `LiveBetWindowTest`,
-`ScorcererOutcomeTest` and `SportsBetIntegrationTest`.
+`NextScoreOutcomeTest` and `SportsBetIntegrationTest`.
 
 ## Proposal, pick and lock
 
@@ -403,7 +402,7 @@ and the bet types: `u2pickEnabled`, `jackblackAccess`, `holdemAccess`,
 games turned off for sports bets). A sports proposal in a mode or on a league
 that's off answers 403. A matching retry rechecks host access and returns the
 current table without reapplying old values. An unchanged value is a no-op;
-each actual change posts a neutral system chat notice ("Prop Hunt turned off",
+each actual change posts a neutral system chat notice ("Player Props turned off",
 "NBA bets turned off"); a change that turns every bet type on (card games for
 everyone) or off from a mix posts one ("All bet types turned on/off"), with table and chat outbox
 events in the same transaction. Existing bets are unchanged, including Active
@@ -1106,17 +1105,17 @@ loaded profile by profile to find someone.
 ## Sports outcomes and host overrides
 
 Implemented (dev) for the score modes (2026-11-14), and for the player modes
-and Scorcerer (2026-11-15): proposals on a stored game, locking, automatic
-results and washes from the feed, and the host override. Choose Their Fate
+and Next Score (2026-11-15): proposals on a stored game, locking, automatic
+results and washes from the feed, and the host override. Predict Drive
 needs GOAT play-by-play and is not implemented. Sports bets resolve from the
 feed (ADR 0004, ADR 0005); [Player stats](/player-stats) has how each player
-mode and Scorcerer decides.
+mode and Next Score decides.
 
 Implementation notes:
 
 - The server builds a score-mode bet's question and choices from the stored
-  game: Total Disaster "AWY + HOM combined: over or under L?" with Over and
-  Under; Give And Take "HOM ±S, who covers?" with the home side first. Lines
+  game: Totals "AWY + HOM combined: over or under L?" with Over and
+  Under; Spreads "HOM ±S, who covers?" with the home side first. Lines
   end in .5 (owner decision, 2026-11-22), so they never push; the form steps
   them a whole point at a time. King Of The Hill targets are whole numbers,
   one per player (`config.targets`, in `config.players` order). One shared
@@ -1166,16 +1165,18 @@ Sports bet rules (decided 2026-11-14):
 - **Overtime:** stat and score modes have an "Overtime counts" setting chosen
   by the proposer, on by default. Off means the result is decided at the end of
   regulation.
-- **King Of The Hill:** each player has their own target (the proposer can set
-  them apart, as a handicap; by default player 2's follows player 1's). Each
-  must be above that player's current number when proposed. The first player to
-  reach their own target wins. If either player reaches their target before
+- **King Of The Hill:** each player has their own stat and their own target (the
+  proposer can set them apart, as a handicap or to race different stats, such
+  as one player's points against another's rebounds; by default player 2's
+  stat and target follow player 1's). Each target must be above that player's
+  current number in their stat when proposed. The first player to reach their
+  own target in their own stat wins. If either player reaches their target before
   picks lock, the bet washes. If both first reach their targets in the same feed
   update, the bet washes. If neither reaches theirs by the end, Neither wins.
-  Every picker sees both targets before choosing, so different targets give no
-  one an edge.
-- **Lines:** Total Disaster, Give And Take and Prop Hunt lines must end in .5
-  (the server refuses anything else), so they can't push. Either Or washes on a tie.
+  Every picker sees both stats and targets before choosing, so different ones
+  give no one an edge.
+- **Lines:** Totals, Spreads and Player Props lines must end in .5
+  (the server refuses anything else), so they can't push.
 
 Host override:
 

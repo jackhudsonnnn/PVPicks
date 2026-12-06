@@ -28,14 +28,14 @@ class SportsOutcomeTest {
 
     private static SportsOutcome.Terms total(String line, boolean overtime) {
         BigDecimal value = new BigDecimal(line);
-        return new SportsOutcome.Terms("total_disaster", value, overtime,
-                SportsProposalService.terms("total_disaster", value, "BOS", "NYK").choices());
+        return new SportsOutcome.Terms("totals", value, overtime,
+                SportsProposalService.terms("totals", value, "BOS", "NYK").choices());
     }
 
     private static SportsOutcome.Terms spread(String line) {
         BigDecimal value = new BigDecimal(line);
-        return new SportsOutcome.Terms("give_and_take", value, true,
-                SportsProposalService.terms("give_and_take", value, "BOS", "NYK").choices());
+        return new SportsOutcome.Terms("spreads", value, true,
+                SportsProposalService.terms("spreads", value, "BOS", "NYK").choices());
     }
 
     @Test
@@ -57,7 +57,7 @@ class SportsOutcomeTest {
                 .isEqualTo(new SportsOutcome.Result.Winner("NYK +5.5"));
         assertThat(SportsOutcome.decide(spread("+3"), finished(97, 100), null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Wash("Push"));
-        assertThat(SportsProposalService.terms("give_and_take", new BigDecimal("0"), "BOS", "NYK").choices())
+        assertThat(SportsProposalService.terms("spreads", new BigDecimal("0"), "BOS", "NYK").choices())
                 .containsExactly("BOS 0", "NYK 0");
     }
 

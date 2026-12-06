@@ -29,23 +29,16 @@ describe("allowed bet types", () => {
         u2pickEnabled: false,
         jackblackAccess: "off",
         holdemAccess: "off",
-        sportsModesOff: [
-          "total_disaster",
-          "give_and_take",
-          "either_or",
-          "prop_hunt",
-          "king_of_the_hill",
-          "scorcerer",
-        ],
+        sportsModesOff: ["totals", "spreads", "player_props", "king_of_the_hill", "next_score"],
         leaguesOff: ["NBA", "NFL"],
       }),
     ).toBe("off");
   });
 
   it("starts collapsed, shows mixed, and turns everything on from a mix in one change", () => {
-    const start = renderSetting({ sportsModesOff: ["prop_hunt"], holdemAccess: "hosts" });
-    expect(screen.queryByRole("switch", { name: "Prop Hunt" })).toBeNull();
-    expect(screen.getByText(/9 of 11 on/)).toBeInTheDocument();
+    const start = renderSetting({ sportsModesOff: ["player_props"], holdemAccess: "hosts" });
+    expect(screen.queryByRole("switch", { name: "Player Props" })).toBeNull();
+    expect(screen.getByText(/8 of 10 on/)).toBeInTheDocument();
     const all = screen.getByRole("checkbox", { name: "All bet types" });
     expect(all).toHaveAttribute("aria-checked", "mixed");
     fireEvent.click(all);
@@ -73,12 +66,12 @@ describe("allowed bet types", () => {
   });
 
   it("opens to one control per mode and league", () => {
-    const start = renderSetting({ sportsModesOff: ["scorcerer"] });
+    const start = renderSetting({ sportsModesOff: ["next_score"] });
     fireEvent.click(screen.getByRole("button", { name: "Show bet types" }));
-    expect(screen.getByRole("switch", { name: "Scorcerer" })).not.toBeChecked();
-    fireEvent.click(screen.getByRole("switch", { name: "Prop Hunt" }));
+    expect(screen.getByRole("switch", { name: "Next Score" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("switch", { name: "Player Props" }));
     expect(start).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sportsModesOff: ["prop_hunt", "scorcerer"] }),
+      expect.objectContaining({ sportsModesOff: ["player_props", "next_score"] }),
     );
     fireEvent.click(screen.getByRole("switch", { name: "NBA games" }));
     expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ leaguesOff: ["NBA"] }));

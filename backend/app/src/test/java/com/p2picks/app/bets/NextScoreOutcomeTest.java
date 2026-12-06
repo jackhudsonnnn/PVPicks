@@ -13,13 +13,13 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-class ScorcererOutcomeTest {
+class NextScoreOutcomeTest {
     private static final Instant LOCK = Instant.parse("2026-11-15T19:00:00Z");
     private static final Instant FINAL_AT = LOCK.plusSeconds(3600);
     // DET hosts GB.
-    private static final SportsOutcome.Terms TERMS = new SportsOutcome.Terms("scorcerer", null, true,
-            ScorcererOutcome.choices(League.NFL, "GB", "DET"), null, List.of(), LOCK);
-    private static final SportsOutcome.Result WASH = new SportsOutcome.Result.Wash(ScorcererOutcome.UNREADABLE);
+    private static final SportsOutcome.Terms TERMS = new SportsOutcome.Terms("next_score", null, true,
+            NextScoreOutcome.choices(League.NFL, "GB", "DET"), null, List.of(), LOCK);
+    private static final SportsOutcome.Result WASH = new SportsOutcome.Result.Wash(NextScoreOutcome.UNREADABLE);
     private static final SportsOutcome.Result TD = new SportsOutcome.Result.Winner("DET touchdown");
     private static final SportsOutcome.Result FG = new SportsOutcome.Result.Winner("DET field goal");
     private static final SportsOutcome.Result GB_TD = new SportsOutcome.Result.Winner("GB touchdown");
@@ -53,7 +53,7 @@ class ScorcererOutcomeTest {
         }
 
         SportsOutcome.Result decide(GameStatus status, Instant now) {
-            return ScorcererOutcome.decide(TERMS, game(status, scores), null, now, scores, totals);
+            return NextScoreOutcome.decide(TERMS, game(status, scores), null, now, scores, totals);
         }
 
         SportsOutcome.Result live() {
@@ -132,15 +132,15 @@ class ScorcererOutcomeTest {
 
     // ----- NBA: 3s and 2s, free throws ignored, totals must match the score exactly. BOS hosts NYK.
 
-    private static final SportsOutcome.Terms NBA = new SportsOutcome.Terms("scorcerer", null, true,
-            ScorcererOutcome.choices(League.NBA, "NYK", "BOS"), null, List.of(), LOCK);
+    private static final SportsOutcome.Terms NBA = new SportsOutcome.Terms("next_score", null, true,
+            NextScoreOutcome.choices(League.NBA, "NYK", "BOS"), null, List.of(), LOCK);
 
     private static SportsOutcome.Result nba(Feed feed, GameStatus status, Instant now) {
         ScoreUpdate last = feed.scores.isEmpty() ? new ScoreUpdate(LOCK, null, 0, 0) : feed.scores.getLast();
         GameLookup.Game game = new GameLookup.Game("NBA-1", League.NBA, status, null, LOCK.minusSeconds(3600),
                 status == GameStatus.FINAL ? FINAL_AT : null, new GameLookup.Team("BOS", last.home(), List.of()),
                 new GameLookup.Team("NYK", last.away(), List.of()));
-        return ScorcererOutcome.decide(NBA, game, null, now, feed.scores, feed.totals);
+        return NextScoreOutcome.decide(NBA, game, null, now, feed.scores, feed.totals);
     }
 
     /** BOS 10 – NYK 8 at lock: BOS two 3s and two 2s; NYK one 3, two 2s and a free throw. */
@@ -150,9 +150,9 @@ class ScorcererOutcomeTest {
 
     @Test
     void nbaChoicesNameTheTeamAwayFirst() {
-        assertThat(ScorcererOutcome.choices(League.NBA, "NYK", "BOS"))
+        assertThat(NextScoreOutcome.choices(League.NBA, "NYK", "BOS"))
                 .containsExactly("NYK 3", "NYK 2", "BOS 3", "BOS 2", "No more scores");
-        assertThat(ScorcererOutcome.choices(League.NFL, "GB", "DET")).containsExactly("GB touchdown",
+        assertThat(NextScoreOutcome.choices(League.NFL, "GB", "DET")).containsExactly("GB touchdown",
                 "GB field goal", "DET touchdown", "DET field goal", "No more scores");
     }
 
@@ -177,12 +177,12 @@ class ScorcererOutcomeTest {
                 LOCK.minusSeconds(3600), null, new GameLookup.Team("BOS", last.home(), List.of()),
                 new GameLookup.Team("NYK", last.away(), List.of()));
         Instant live = LOCK.plusSeconds(600);
-        assertThat(ScorcererOutcome.decide(NBA, game, null, live, late.scores, late.totals))
+        assertThat(NextScoreOutcome.decide(NBA, game, null, live, late.scores, late.totals))
                 .as("counted from lock, someone who saw the 3 first wins").isEqualTo(new SportsOutcome.Result.Winner("BOS 3"));
         // The resolver counts from lock plus the window (LiveBetWindow), so the 3 is part of the starting point.
-        SportsOutcome.Terms started = new SportsOutcome.Terms("scorcerer", null, true, NBA.choices(), null, List.of(),
+        SportsOutcome.Terms started = new SportsOutcome.Terms("next_score", null, true, NBA.choices(), null, List.of(),
                 LOCK.plusSeconds(15));
-        assertThat(ScorcererOutcome.decide(started, game, null, live, late.scores, late.totals))
+        assertThat(NextScoreOutcome.decide(started, game, null, live, late.scores, late.totals))
                 .isEqualTo(new SportsOutcome.Result.Winner("NYK 2"));
     }
 

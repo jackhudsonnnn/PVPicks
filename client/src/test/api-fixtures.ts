@@ -72,15 +72,14 @@ export const gifCatalog = {
   ],
 };
 
-/** Mode availability like `GET /modes` returns today: U2Pick and the two score modes. */
+/** Mode availability like `GET /modes` returns today: every mode but Predict Drive. */
 export const modeAvailability = new Map<string, boolean>([
   ["u2pick", true],
-  ["total_disaster", true],
-  ["give_and_take", true],
-  ["either_or", true],
-  ["prop_hunt", true],
+  ["spreads", true],
+  ["totals", true],
+  ["player_props", true],
   ["king_of_the_hill", true],
-  ["scorcerer", true],
+  ["next_score", true],
   ["jackblack", true],
   ["holdem", true],
 ]);

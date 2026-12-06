@@ -36,7 +36,7 @@ public class SportsResolutionService {
     /**
      * The automatic result for a bet's terms, with the no-result wash once the wait has gone on too long. The bet
      * counts from its start, a moment after lock ({@link LiveBetWindow}): nothing is decided before then, a line already
-     * reached by then washes, and Scorcerer's starting point moves there.
+     * reached by then washes, and Next Score's starting point moves there.
      */
     private SportsOutcome.Result decide(SportsOutcome.Terms terms, String gameId, Instant now) {
         GameLookup.Game game = games.find(gameId).orElse(null);
@@ -51,11 +51,11 @@ public class SportsResolutionService {
             return new SportsOutcome.Result.Wash(LiveBetWindow.GAME_ENDED_AROUND_LOCK);
         }
         if (start != null && game != null) {
-            Integer combined = terms.mode().equals("total_disaster")
+            Integer combined = terms.mode().equals("totals")
                     ? combinedAt(gameId, start, terms.includesOvertime()) : null;
             var around = LiveBetWindow.reachedAroundLock(terms, combined,
-                    // At or before the start, as Scorcerer's baseline counts (the database keeps microseconds).
-                    player -> stats.valueBefore(gameId, player, terms.stat(), start.plusNanos(1_000)));
+                    // At or before the start, as Next Score's baseline counts (the database keeps microseconds).
+                    player -> stats.valueBefore(gameId, player, terms.statFor(player), start.plusNanos(1_000)));
             if (around.isPresent()) return new SportsOutcome.Result.Wash(around.get());
         }
         SportsOutcome.Terms counted = start == null ? terms : terms.countedFrom(start);
@@ -80,15 +80,15 @@ public class SportsResolutionService {
     /** Quarters in an NBA or NFL game; a later period is overtime. */
     private static final int REGULATION_PERIODS = 4;
 
-    /** The automatic result for a bet's terms: score modes, player modes or Scorcerer. */
+    /** The automatic result for a bet's terms: score modes, player modes or Next Score. */
     private SportsOutcome.Result decideMode(SportsOutcome.Terms terms, GameLookup.Game game, String gameId,
             Instant now) {
         Instant suspendedSince = game == null ? null : games.suspendedSince(game.id());
         if (SportsProposalService.PLAYER_MODES.contains(terms.mode())) {
             return PlayerOutcome.decide(terms, game, suspendedSince, now, facts(gameId));
         }
-        if (terms.mode().equals(SportsProposalService.SCORCERER)) {
-            return ScorcererOutcome.decide(terms, game, suspendedSince, now, stats.scores(gameId), game == null
+        if (terms.mode().equals(SportsProposalService.NEXT_SCORE)) {
+            return NextScoreOutcome.decide(terms, game, suspendedSince, now, stats.scores(gameId), game == null
                     ? List.of() : stats.scoringTotals(gameId, game.league(), game.home().abbreviation(),
                     game.away().abbreviation()));
         }

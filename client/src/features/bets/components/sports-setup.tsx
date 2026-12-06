@@ -28,6 +28,9 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
     game,
     roster,
     statKey,
+    secondStatKey,
+    chooseSecondStat,
+    secondStatFollows,
     chooseStat,
     playerIds,
     choosePlayers,
@@ -90,12 +93,15 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
           second={secondTarget}
           onSecond={setSecondTarget}
           secondFollows={secondFollows}
+          secondStat={secondStatKey}
+          onSecondStat={chooseSecondStat}
+          secondStatFollows={secondStatFollows}
         />
       )}
       {scoreMode && (
         <Section label="Setup">
           <div className="grid gap-1.5 text-xs font-medium text-muted-foreground">
-            {scoreMode === "total_disaster"
+            {scoreMode === "totals"
               ? "Total points line"
               : `${game?.home.abbreviation ?? "Home"} spread`}
             <ValueSlider
@@ -103,15 +109,15 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
               // Lines end in .5 (never a push), so they move a whole point at a time.
               step={1}
               min={
-                scoreMode === "total_disaster" && totalFloor !== null
+                scoreMode === "totals" && totalFloor !== null
                   ? totalFloor
                   : LINE_LIMITS[scoreMode].min
               }
               max={LINE_LIMITS[scoreMode].max}
-              label={scoreMode === "total_disaster" ? "Total points line" : "Home team spread"}
-              format={(v) => (scoreMode === "give_and_take" && v > 0 ? `+${v}` : String(v))}
+              label={scoreMode === "totals" ? "Total points line" : "Home team spread"}
+              format={(v) => (scoreMode === "spreads" && v > 0 ? `+${v}` : String(v))}
               // Totals run into the hundreds; 399.5 covers any game. Spreads stay under 100.
-              sliderMax={scoreMode === "total_disaster" ? 399.5 : undefined}
+              sliderMax={scoreMode === "totals" ? 399.5 : undefined}
               onChange={(v) =>
                 setLine(Math.max(totalFloor ?? -Infinity, stepLine(scoreMode, v, 0)))
               }

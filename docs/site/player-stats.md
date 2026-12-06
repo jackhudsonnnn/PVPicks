@@ -1,7 +1,7 @@
 # Player stats
 
-The player modes (Either Or, Prop Hunt, King Of The Hill) resolve on live
-per-player game stats, and Scorcerer (NFL and NBA) on team totals of those stats checked against the score. This page
+The player modes (Player Props, King Of The Hill) resolve on live
+per-player game stats, and Next Score (NFL and NBA) on team totals of those stats checked against the score. This page
 describes where that data comes from, how it's stored, how each mode reads it,
 and the edge cases they handle. All of it is implemented.
 
@@ -11,10 +11,10 @@ BallDontLie serves per-player game stats for both leagues on the **All-Star**
 plan ($9.99/month per league), which the project has for the NBA and the NFL
 (bought after the GOAT trial, 2026-11). The stats update during games, so they work
 for live bets. GOAT is needed only for play-by-play, market odds and
-player props, and advanced stats. Choose Their Fate (how a drive ends) has
+player props, and advanced stats. Predict Drive (how a drive ends) has
 an All-Star design for the NFL (below), but it stays "Coming soon" until
 turnovers on downs can be detected.
-Scorcerer works on All-Star for both leagues from team totals of player
+Next Score works on All-Star for both leagues from team totals of player
 stats (below); NBA ones wash more often, because baskets come fast.
 
 Every endpoint the app calls (games, player stats, active players) is on
@@ -68,7 +68,7 @@ interval can drop to every few seconds.
 
 Owner decision, 2026-11-24. Before kickoff every player is on 0, so the
 player picker ranks ties by each player's per-game average this season and
-starts a Prop Hunt line (or King Of The Hill target) at it, never below what
+starts a Player Props line (or King Of The Hill target) at it, never below what
 they've already done. When the poller has nothing else to do (no live games,
 no active-player refresh due), one request fetches up to 100 players on teams
 with a game in the next day whose averages are missing or a day old:
@@ -98,8 +98,8 @@ same keys.
 | NFL | `rushing_yards` | Rushing Yards | `rushing_yards` |
 | NFL | `receiving_yards` | Receiving Yards | `receiving_yards` |
 | NFL | `receptions` | Receptions | `receptions` |
-| NFL | `field_goals`, `extra_points` | Not offered; Scorcerer's team totals | `field_goals_made`, `extra_points_made` |
-| NBA | `twos`, `free_throws` | Not offered; Scorcerer's team totals | `fgm` minus `fg3m`, `ftm` |
+| NFL | `field_goals`, `extra_points` | Not offered; Next Score's team totals | `field_goals_made`, `extra_points_made` |
+| NBA | `twos`, `free_throws` | Not offered; Next Score's team totals | `fgm` minus `fg3m`, `ftm` |
 | NFL | `touchdowns` | Touchdowns | `rushing_touchdowns` + `receiving_touchdowns` + `kick_return_touchdowns` + `punt_return_touchdowns` + `fumbles_touchdowns` + `interception_touchdowns` |
 
 Rules every mode can rely on:
@@ -174,7 +174,7 @@ everything else 0.
 
 ## How the modes read it
 
-Both players in Either Or and King Of The Hill come from the bet's game. The
+Every player in a bet comes from the bet's game. The
 proposal sheet lists the game's players with their position and current
 number, sorted by position, then team and name (`GET /games/{id}/players`:
 both teams' active players plus anyone in the game's stats; the order is
@@ -183,24 +183,23 @@ players; two players with the same name are told apart by team.
 
 | Mode | Choices | Settles | Washes |
 |---|---|---|---|
-| Either Or | The two players | After Final plus the 20-minute grace: whoever has more | Tie; a player didn't play |
-| Prop Hunt | Over / Under the line | After Final plus the grace | The line must start above the player's number, and passing it before lock washes; push on a whole line; didn't play |
-| King Of The Hill | The two players, then Neither (each with their target when the targets differ) | As soon as someone reaches their own target (mid-game); Neither after Final plus the grace | Each target must start above its player's number; reaching it before lock washes; both reaching theirs in the same update; didn't play (for Neither) |
-| Scorcerer | Away big, away small, home big, home small (NFL touchdown and field goal, NBA 3 and 2), No more scores | When the first such score after the bet's start (a moment after lock) shows in the team totals (and they explain the score); No more scores after Final plus the grace | Two different scores first seen together; stats behind the score at the start while the score moves again; totals that still don't explain the score after the grace (see below) |
+| Player Props | Over / Under the line | After Final plus the 20-minute grace | The line must start above the player's number, and passing it before lock washes; push on a whole line; didn't play |
+| King Of The Hill | The two players, then Neither (each with their target when the targets differ, and their stat too when the stats differ) | As soon as someone reaches their own target in their own stat (mid-game); Neither after Final plus the grace | Each target must start above its player's number; reaching it before lock washes; both reaching theirs in the same update; didn't play (for Neither) |
+| Next Score | Away big, away small, home big, home small (NFL touchdown and field goal, NBA 3 and 2), No more scores | When the first such score after the bet's start (a moment after lock) shows in the team totals (and they explain the score); No more scores after Final plus the grace | Two different scores first seen together; stats behind the score at the start while the score moves again; totals that still don't explain the score after the grace (see below) |
 
 **Overtime counts** off: values are the last observed before the game was
 first seen in overtime, and a target reached in overtime doesn't count.
 
-Code: `bets/PlayerOutcome`, `bets/ScorcererOutcome`, `bets/PlayerLockRules`,
+Code: `bets/PlayerOutcome`, `bets/NextScoreOutcome`, `bets/PlayerLockRules`,
 `sports/PlayerStatsLookup`.
 
-## Scorcerer from team totals
+## Next Score from team totals
 
 Implemented (owner decisions, 2026-11-15; teams and the NBA added 2026-11-21).
 Score jumps alone can't tell some plays apart. In the NFL, a safety, a
 two-point conversion and a defensive two-point return all add 2; in the NBA,
 two free throws add 2 like a basket. Two scores between updates are
-unreadable either way. So Scorcerer reads **what** scored, and for which
+unreadable either way. So Next Score reads **what** scored, and for which
 team, from team totals of player stats, and uses the score to check them.
 
 - **Choices**, away team first:
@@ -244,23 +243,23 @@ team, from team totals of player stats, and uses the score to check them.
   don't explain the score once the grace period has passed. Hosts can
   override.
   - NBA teams score about every 15 seconds, so two baskets often land between
-    stats updates, and NBA Scorcerer washes far more often than the NFL's.
+    stats updates, and NBA Next Score washes far more often than the NFL's.
     The owner accepted that (2026-11-21). Short pick windows on live games
     help.
 
 **Evidence.** In the 2026-11-15 NFL recordings (12 games), each player's
 latest row gives team totals that match the score exactly for 20 of 24
 teams. Three teams are off by exactly 2: two-point conversions or safeties,
-which the feed doesn't report and Scorcerer skips. One team shows one
+which the feed doesn't report and Next Score skips. One team shows one
 touchdown more than its score, likely a stale row after a stat correction.
 That case is what the disagreement wash is for.
 
-## Choose Their Fate from team totals (design, blocked)
+## Predict Drive from team totals (design, blocked)
 
 Not scheduled: after LAN, and blocked on one open problem. NFL only; NBA
 possessions (about 14 seconds each) end faster than stats update. Decided
 2026-11-15. The design uses the same team totals as
-[Scorcerer](#scorcerer-from-team-totals).
+[Next Score](#next-score-from-team-totals).
 
 - **Question.** How does the drive in progress when picks lock end?
 - **Choices.** Touchdown, Field goal, Punt, Turnover.

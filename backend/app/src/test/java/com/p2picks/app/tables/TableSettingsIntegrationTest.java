@@ -768,25 +768,25 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Cookie session = loginAs("typeshost");
         Csrf csrf = csrf();
-        for (String invalid : List.of("{\"sportsModesOff\":\"prop_hunt\"}", "{\"sportsModesOff\":[\"u2pick\"]}",
-                "{\"sportsModesOff\":[\"prop_hunt\",\"prop_hunt\"]}", "{\"leaguesOff\":[\"MLB\"]}",
+        for (String invalid : List.of("{\"sportsModesOff\":\"player_props\"}", "{\"sportsModesOff\":[\"u2pick\"]}",
+                "{\"sportsModesOff\":[\"player_props\",\"player_props\"]}", "{\"leaguesOff\":[\"MLB\"]}",
                 "{\"leaguesOff\":[1]}")) {
             mvc.perform(settingsPatch(table, session, csrf, "bad-" + invalid.hashCode(), invalid))
                     .andExpect(status().isBadRequest());
         }
         JsonNode view = json.readTree(mvc.perform(settingsPatch(table, session, csrf, "one",
-                "{\"sportsModesOff\":[\"scorcerer\",\"prop_hunt\"],\"leaguesOff\":[\"NFL\"]}"))
+                "{\"sportsModesOff\":[\"next_score\",\"player_props\"],\"leaguesOff\":[\"NFL\"]}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Table").validate(view)).isEmpty();
         // Stored in a fixed order, whatever order they were sent in.
-        assertThat(view.path("sportsModesOff").toString()).isEqualTo("[\"prop_hunt\",\"scorcerer\"]");
+        assertThat(view.path("sportsModesOff").toString()).isEqualTo("[\"player_props\",\"next_score\"]");
         assertThat(view.path("leaguesOff").toString()).isEqualTo("[\"NFL\"]");
-        assertThat(notices(table)).containsExactly("Prop Hunt turned off", "Scorcerer turned off", "NFL bets turned off");
+        assertThat(notices(table)).containsExactly("Player Props turned off", "Next Score turned off", "NFL bets turned off");
 
         // Everything off at once is one notice; so is everything back on.
         String allOff = """
                 {"u2pickEnabled":false,"jackblackAccess":"off","holdemAccess":"off",
-                 "sportsModesOff":["total_disaster","give_and_take","either_or","prop_hunt","king_of_the_hill","scorcerer"],
+                 "sportsModesOff":["spreads","totals","player_props","king_of_the_hill","next_score"],
                  "leaguesOff":["NBA","NFL"]}""";
         mvc.perform(settingsPatch(table, session, csrf, "off", allOff)).andExpect(status().isOk());
         String allOn = """

@@ -57,7 +57,7 @@ class BetLockWorkerTest {
         UUID broken = bet(brokenTable, frozen, "u2pick", "3 minutes");
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", broken, frozen);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", broken, frozen);
-        UUID sports = bet(table, host, "choose_their_fate", "2 minutes");
+        UUID sports = bet(table, host, "predict_drive", "2 minutes");
         for (int i = 0; i < 101; i++) bet(table, host, "u2pick", "1 minute");
         UUID future = UUID.randomUUID();
         jdbc.update("""

@@ -30,8 +30,8 @@ flowchart LR
   single instance always holds ([Performance](/performance#background-jobs)).
 - Real NBA and NFL games only: the demo world, bots, DEV games and Dev page
   are off.
-- In scope: U2Pick, Total Disaster, Give And Take, Either Or, Prop Hunt, King
-  Of The Hill, Scorcerer (NFL and NBA) and Jackblack.
+- In scope: U2Pick, Spreads, Totals, Player Props, King Of The Hill,
+  Next Score (NFL and NBA) and Jackblack.
 - Data must survive the night. It can be wiped afterwards.
 
 ## HTTPS
@@ -221,8 +221,8 @@ as a player's own actions. Nothing outside `lan` knows the party exists.
 
 Every wash trigger for the in-scope modes is implemented and tested. The
 domain rules' [wash triggers](/reference/domain-rules#wash-triggers) list
-them, and Scorcerer's rules are in
-[Player stats](/player-stats#scorcerer-from-team-totals).
+them, and Next Score's rules are in
+[Player stats](/player-stats#next-score-from-team-totals).
 
 ## Runbook
 

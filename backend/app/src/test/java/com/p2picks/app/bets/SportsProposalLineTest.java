@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 /** A sports line's range is checked before any arithmetic whose cost grows with the number's size. */
 class SportsProposalLineTest {
     private static SportsProposalService.Proposal total(String line) {
-        return new SportsProposalService.Proposal("total_disaster", "NBA-1", new BigDecimal(line), true, 100, 60,
+        return new SportsProposalService.Proposal("totals", "NBA-1", new BigDecimal(line), true, 100, 60,
                 false, null, List.of());
     }
 
@@ -26,8 +26,9 @@ class SportsProposalLineTest {
     }
 
     private static SportsProposalService.Proposal king(BigDecimal line, String... targets) {
-        return new SportsProposalService.Proposal("king_of_the_hill", "NBA-1", line, true, 100, 60, false, "points",
-                List.of("a", "b"), java.util.Arrays.stream(targets).map(BigDecimal::new).toList());
+        return new SportsProposalService.Proposal("king_of_the_hill", "NBA-1", line, true, 100, 60, false, null,
+                List.of("a", "b"), java.util.Arrays.stream(targets).map(BigDecimal::new).toList(),
+                List.of("points", "rebounds"));
     }
 
     @Test
@@ -42,19 +43,37 @@ class SportsProposalLineTest {
         assertThatThrownBy(() -> king(null, "30", "1000")).hasMessageContaining("whole number");
         assertTimeoutPreemptively(Duration.ofSeconds(1),
                 () -> assertThatThrownBy(() -> king(null, "30", "1e300000")).hasMessageContaining("whole number"));
-        assertThatThrownBy(() -> new SportsProposalService.Proposal("prop_hunt", "NBA-1", new BigDecimal("24.5"), true,
-                100, 60, false, "points", List.of("a"), List.of(BigDecimal.TEN)))
+        assertThatThrownBy(() -> new SportsProposalService.Proposal("player_props", "NBA-1", new BigDecimal("24.5"), true,
+                100, 60, false, "points", List.of("a"), List.of(BigDecimal.TEN), List.of()))
                 .hasMessageContaining("Targets mismatch");
     }
 
     @Test
+    void kingOfTheHillTakesOneStatPerPlayerAndPlayerPropsOne() {
+        List<BigDecimal> targets = List.of(BigDecimal.TEN, BigDecimal.TEN);
+        assertThat(king(null, "30", "10").stats()).containsExactly("points", "rebounds");
+        assertThatThrownBy(() -> new SportsProposalService.Proposal("king_of_the_hill", "NBA-1", null, true, 100, 60,
+                false, null, List.of("a", "b"), targets, List.of("points"))).hasMessageContaining("One stat per player");
+        assertThatThrownBy(() -> new SportsProposalService.Proposal("king_of_the_hill", "NBA-1", null, true, 100, 60,
+                false, "points", List.of("a", "b"), targets, List.of("points", "points")))
+                .hasMessageContaining("Stat mismatch");
+        assertThatThrownBy(() -> new SportsProposalService.Proposal("player_props", "NBA-1", new BigDecimal("24.5"),
+                true, 100, 60, false, "points", List.of("a"), List.of(), List.of("points")))
+                .hasMessageContaining("One stat per player");
+    }
+
+    @Test
     void kingOfTheHillWordsSharedAndOwnTargets() {
-        var same = SportsProposalService.kingTerms("points", List.of("Ann", "Ben"), List.of(30, 30));
+        var same = SportsProposalService.kingTerms(List.of("points", "points"), List.of("Ann", "Ben"), List.of(30, 30));
         assertThat(same.question()).isEqualTo("First to 30 points: Ann or Ben?");
         assertThat(same.choices()).containsExactly("Ann", "Ben", "Neither");
-        var own = SportsProposalService.kingTerms("points", List.of("Ann", "Ben"), List.of(30, 25));
+        var own = SportsProposalService.kingTerms(List.of("points", "points"), List.of("Ann", "Ben"), List.of(30, 25));
         assertThat(own.question()).isEqualTo("First to their points target: Ann (30) or Ben (25)?");
         assertThat(own.choices()).containsExactly("Ann (30)", "Ben (25)", "Neither");
+        var stats = SportsProposalService.kingTerms(List.of("points", "rebounds"), List.of("Ann", "Ben"),
+                List.of(30, 10));
+        assertThat(stats.question()).isEqualTo("First to their target: Ann (30 points) or Ben (10 rebounds)?");
+        assertThat(stats.choices()).containsExactly("Ann (30 points)", "Ben (10 rebounds)", "Neither");
     }
 
     @Test

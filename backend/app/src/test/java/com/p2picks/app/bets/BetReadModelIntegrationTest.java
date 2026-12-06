@@ -155,9 +155,9 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
             assertThat(modeSchema.validate(mode)).isEmpty();
             if (mode.path("available").asBoolean()) available.add(mode.path("id").asText());
         });
-        assertThat(modes.size()).isEqualTo(10);
-        // Every mode but Choose Their Fate, which needs GOAT play-by-play.
-        assertThat(available).containsExactly("u2pick", "total_disaster", "give_and_take", "either_or", "prop_hunt",
-                "king_of_the_hill", "scorcerer", "jackblack", "holdem");
+        assertThat(modes.size()).isEqualTo(9);
+        // Every mode but Predict Drive, which needs GOAT play-by-play.
+        assertThat(available).containsExactly("u2pick", "spreads", "totals", "player_props",
+                "king_of_the_hill", "next_score", "jackblack", "holdem");
     }
 }

@@ -37,8 +37,8 @@ import com.p2picks.app.demo.BotWorld.World;
 final class BetBots extends BotPlanner {
     private record Game(String id, String league, String status, Integer homeScore, Integer awayScore, Integer period) {}
 
-    private static final List<String> SPORTS_MODES = List.of("total_disaster", "give_and_take", "either_or",
-            "prop_hunt", "king_of_the_hill", "scorcerer");
+    private static final List<String> SPORTS_MODES = List.of("spreads", "totals",
+            "player_props", "king_of_the_hill", "next_score");
 
     private record LockedU2Pick(UUID id, UUID table, UUID proposer, List<String> choices, String settler,
             Instant lockedAt, boolean proIn) {}
@@ -196,16 +196,16 @@ final class BetBots extends BotPlanner {
 
     /**
      * A sports proposal in {@code mode} on {@code game}, with sensible terms: lines near the pace, player lines and
-     * targets a little above the players' current numbers. Null when the game can't take that mode (Scorcerer off
+     * targets a little above the players' current numbers. Null when the game can't take that mode (Next Score off
      * NFL or before kickoff, a player mode before the game has players).
      */
     SportsProposalService.Proposal sportsProposal(Game game, String mode, long wager, int window,
             boolean forFun) {
         boolean overtime = random().nextBoolean();
         return switch (mode) {
-            case "total_disaster", "give_and_take" -> new SportsProposalService.Proposal(mode, game.id(),
-                    mode.equals("total_disaster") ? totalLine(game) : spreadLine(), overtime, wager, window, forFun);
-            case "scorcerer" -> game.league().equals("NFL") && game.status().equals("LIVE")
+            case "totals", "spreads" -> new SportsProposalService.Proposal(mode, game.id(),
+                    mode.equals("totals") ? totalLine(game) : spreadLine(), overtime, wager, window, forFun);
+            case "next_score" -> game.league().equals("NFL") && game.status().equals("LIVE")
                     ? new SportsProposalService.Proposal(mode, game.id(), null, true, wager, window, forFun, null,
                             List.of())
                     : null;
@@ -221,21 +221,22 @@ final class BetBots extends BotPlanner {
                 java.util.Collections.shuffle(shuffled, random());
                 PlayerStatsLookup.GamePlayer first = shuffled.get(0);
                 PlayerStatsLookup.GamePlayer second = shuffled.get(1);
-                int top = Math.max(first.stat(stat), second.stat(stat));
                 yield switch (mode) {
-                    case "either_or" -> new SportsProposalService.Proposal(mode, game.id(), null, overtime, wager,
-                            window, forFun, stat, List.of(first.id(), second.id()));
-                    case "prop_hunt" -> new SportsProposalService.Proposal(mode, game.id(),
+                    case "player_props" -> new SportsProposalService.Proposal(mode, game.id(),
                             BigDecimal.valueOf(first.stat(stat) + 1 + random().nextInt(6)).add(new BigDecimal("0.5")),
                             overtime, wager, window, forFun, stat, List.of(first.id()));
                     default -> {
-                        // One shared target half the time, else each player's own a little above their number.
-                        BigDecimal shared = BigDecimal.valueOf(top + 2 + random().nextInt(8));
-                        List<BigDecimal> targets = random().nextBoolean() ? List.of(shared, shared) : List.of(
+                        // One stat for both half the time, else each player's own; one shared target half the time
+                        // (with one stat), else each player's own a little above their number.
+                        String otherStat = random().nextBoolean() ? stat : DemoLines.any(random(), statKeys);
+                        BigDecimal shared = BigDecimal.valueOf(
+                                Math.max(first.stat(stat), second.stat(otherStat)) + 2 + random().nextInt(8));
+                        List<BigDecimal> targets = otherStat.equals(stat) && random().nextBoolean()
+                                ? List.of(shared, shared) : List.of(
                                 BigDecimal.valueOf(first.stat(stat) + 2 + random().nextInt(8)),
-                                BigDecimal.valueOf(second.stat(stat) + 2 + random().nextInt(8)));
+                                BigDecimal.valueOf(second.stat(otherStat) + 2 + random().nextInt(8)));
                         yield new SportsProposalService.Proposal(mode, game.id(), null, overtime, wager, window,
-                                forFun, stat, List.of(first.id(), second.id()), targets);
+                                forFun, null, List.of(first.id(), second.id()), targets, List.of(stat, otherStat));
                     }
                 };
             }

@@ -27,8 +27,8 @@ export function GameNow({
         {game.away.abbreviation} {live ? away : ""} @ {game.home.abbreviation} {live ? home : ""} ·{" "}
         {tickerStatus(game)}
       </FactRow>
-      {mode === "total_disaster" && <FactRow label="Combined score">{away + home}</FactRow>}
-      {mode === "give_and_take" && (
+      {mode === "totals" && <FactRow label="Combined score">{away + home}</FactRow>}
+      {mode === "spreads" && (
         <FactRow label={`${game.home.abbreviation} margin`}>
           {home - away > 0 ? `+${home - away}` : home - away}
         </FactRow>

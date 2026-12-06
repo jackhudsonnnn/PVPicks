@@ -126,7 +126,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         UUID fun = insertDebtBet(table, player, host, "ACTIVE", true, false, false, 50, 0);
         jdbc.update("""
                 UPDATE bets SET locks_at = now() + interval '10 minutes',
-                    mode = 'either_or', game_id = 'game-1' WHERE id IN (?, ?)
+                    mode = 'predict_drive', game_id = 'game-1' WHERE id IN (?, ?)
                 """, bet, fun);
         Jwt jwt = decoder.decode(loginAs("pickcapuser").getValue());
         assertThatThrownBy(() -> betPicks.change(jwt, bet, "Yes", "pick-cap"))

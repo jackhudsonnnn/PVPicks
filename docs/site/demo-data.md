@@ -67,7 +67,7 @@ variation from a fixed seed, so a reset rebuilds the same world.
 | | `reportChance` | 0.01 | Reports that trash talk. |
 | Betting | `joinBetChance` | 0.5 | Picks on an open bet they can see. |
 | | `proposalsPerHour` | 0.3 | Proposes a bet in one of their tables. |
-| | `modes`, `leagues` | all | Modes and leagues they propose (`u2pick`, `total_disaster`, `give_and_take`). |
+| | `modes`, `leagues` | all | Modes and leagues they propose (`u2pick`, `totals`, `spreads`). |
 | | `pickStyle` | `RANDOM` | `FAVORITE`, `UNDERDOG`, `HOME`, `RANDOM` or `CONTRARIAN` (against the table). |
 | | `wager` | 1–5 pts | Wager range when they propose (the bet rule caps it at 10). |
 | | `reactionSeconds` | 10–120 | Delay before acting, so nothing happens instantly. |
@@ -133,7 +133,7 @@ they do:
 | When | What | Where |
 |---|---|---|
 | An open bet they can see | Join it (`joinBetChance`), picking a side by `pickStyle`, before it locks | Tables with newbie, intermediate or pro |
-| At their own pace, or to top up | Propose a sports bet on a live or upcoming game (dev or real) in any mode they like (`modes`): score modes, Either Or, Prop Hunt, King Of The Hill (games with players), Scorcerer (live NFL); or a canned U2Pick | The pro's tables only, so intermediate keeps a quiet history |
+| At their own pace, or to top up | Propose a sports bet on a live or upcoming game (dev or real) in any mode they like (`modes`): score modes, Player Props, King Of The Hill (games with players; each player's own stat half the time), Next Score (live NFL); or a canned U2Pick | The pro's tables only, so intermediate keeps a quiet history |
 | A U2Pick locked 5–30 minutes ago | Call the result, if its settler rule allows them | Tables with a main account |
 | Six or more bets waiting for points settlement | The demo host settles the table's points, at most hourly | Tables a demo user hosts |
 | Online | Chat (`messagesPerHour`, `gifChance`), react to recent messages (`reactionChance`) | Tables with a main account |
@@ -165,7 +165,7 @@ Each club has a fixed roster of eight made-up players, and every live or
 finished demo game has a box score built from the same minute-by-minute
 scoring: points (NBA) or touchdowns, field goals and extra points (NFL, the
 kicker carries the kicks) follow the score, and the other
-stats grow with the clock. So the player modes and Scorcerer work on demo
+stats grow with the clock. So the player modes and Next Score work on demo
 games at any hour.
 
 Finished dev games leave the ticker an hour after they end. The scenario files

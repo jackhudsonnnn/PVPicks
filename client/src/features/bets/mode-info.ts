@@ -50,42 +50,9 @@ const CARD_NOTES = [
 ];
 
 export const MODE_INFO: Record<ModeId, ModeInfo> = {
-  either_or: {
-    how: [
-      "Choose a game, a stat and two players. Everyone picks the player they think finishes with more of that stat; the whole game's totals count, whenever the bet was made.",
-    ],
-    notes: [
-      ...SPORTS_NOTES,
-      "A tie washes, and so does a player in the bet not playing.",
-      "With Overtime counts off, it's decided at the end of regulation.",
-    ],
-    examples: [
-      {
-        title: "A clear winner",
-        setup: ["Passing yards", "Mahomes vs Allen", "Wager 2.00"],
-        story:
-          "Ann and Ben pick Mahomes; Cal picks Allen. Mahomes finishes with 312, Allen with 280.",
-        result: "Ann and Ben split Cal's 2.00: +1.00 each. Cal −2.00.",
-      },
-      {
-        title: "Dead heat",
-        setup: ["Points", "Tatum vs Brown", "Wager 1.00"],
-        story: "Both finish on 27 points.",
-        result: "A tie washes: nobody's points move.",
-        wash: true,
-      },
-      {
-        title: "Overtime off",
-        setup: ["Rushing yards", "Henry vs Barkley", "Overtime off", "Wager 1.50"],
-        story:
-          "Henry leads 98–95 at the end of regulation; Barkley adds 12 in overtime. Dee picked Henry, Eli picked Barkley.",
-        result: "Only regulation counts, so Henry wins: Dee +1.50, Eli −1.50.",
-      },
-    ],
-  },
   king_of_the_hill: {
     how: [
-      "Choose a game, a stat, two players and a target for each, above their current number. Player 2's target matches player 1's until you change it, so you can give one player a head start. The choices are each player and Neither: whoever reaches their target first wins, and Neither wins if the game ends first.",
+      "Choose a game and two players, each with their own stat and a target above their current number. Player 2's stat and target match player 1's until you change them, so you can race a scorer's points against a center's rebounds or give one player a head start. The choices are each player and Neither: whoever reaches their target first wins, and Neither wins if the game ends first.",
     ],
     notes: [
       ...SPORTS_NOTES,
@@ -95,10 +62,10 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     ],
     examples: [
       {
-        title: "A late surge",
-        setup: ["Receiving yards", "Kelce 90 vs Hill 100", "Wager 2.00"],
+        title: "Points against rebounds",
+        setup: ["Murray 30 points vs Jokić 15 rebounds", "Wager 2.00"],
         story:
-          "Kelce gets the lower target. Ann picks Kelce, Ben picks Hill, Cal picks Neither. Hill reaches his 100 early in the fourth; Kelce ends on 88, short of his 90.",
+          "Ann picks Murray, Ben picks Jokić, Cal picks Neither. Jokić grabs his 15th rebound early in the fourth; Murray is on 26 points.",
         result: "Ben takes Ann's and Cal's stakes: +4.00. Ann and Cal −2.00 each.",
       },
       {
@@ -116,7 +83,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
-  choose_their_fate: {
+  predict_drive: {
     comingSoon:
       "Coming soon: this mode is designed but can't be proposed yet. The examples show how it's planned to work.",
     how: [
@@ -138,7 +105,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
-  scorcerer: {
+  next_score: {
     how: [
       "Pick a game. The choices are each team's next score and how, away team first: a touchdown or field goal (NFL), or a 3 or a 2 (NBA), plus No more scores. The first score after picks lock decides it.",
     ],
@@ -172,7 +139,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
-  total_disaster: {
+  totals: {
     how: [
       "Pick a game and set a line for the combined final score. Everyone picks Over or Under. Lines end in .5, so it can't push.",
     ],
@@ -205,7 +172,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
-  give_and_take: {
+  spreads: {
     how: [
       "Pick a game and set a spread on the home team: −3.5 means the home team has to win by 4 or more to cover; +3.5 means they cover unless they lose by 4 or more. Everyone picks a side. Spreads end in .5, so there's no push.",
     ],
@@ -231,7 +198,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
-  prop_hunt: {
+  player_props: {
     how: [
       "Choose a game, a stat, one player and a line. Everyone picks Over or Under on that player's total for the game. Lines end in .5, so it can't push.",
     ],

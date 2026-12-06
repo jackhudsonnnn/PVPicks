@@ -9,8 +9,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class ModeController {
     /** Every mode the product knows; the client describes them, the server says which accept proposals. */
-    static final List<String> ALL = List.of("u2pick", "total_disaster", "give_and_take", "either_or",
-            "prop_hunt", "king_of_the_hill", "choose_their_fate", "scorcerer", "jackblack", "holdem");
+    static final List<String> ALL = List.of("u2pick", "spreads", "totals", "player_props",
+            "king_of_the_hill", "predict_drive", "next_score", "jackblack", "holdem");
 
     record Mode(String id, boolean available) {}
 

@@ -286,7 +286,7 @@ pending sports bets and runs `SportsResolutionService.resolve` on each one,
 whether or not its game changed. `GameSync` emits one
 `sports.games.changed` per league per poll, with only a count. `StatsSync`
 emits nothing. Each pending bet re-reads its game and stats about 120 times
-an hour, and results that are decided early (King Of The Hill, Scorcerer)
+an hour, and results that are decided early (King Of The Hill, Next Score)
 wait up to 30 seconds.
 
 **Refactor.**

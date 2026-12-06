@@ -177,9 +177,9 @@ earlier prototype (git tag `prototype-ui`).
 - **Ticket Details** (`bets/components/bet-details.tsx`): the timeline, the
   Bet facts, then for sports bets **Live stats**: the game's score and clock,
   and each number the mode follows with what it was when the bet was
-  proposed, at lock, and now, beside its line or target. Total Disaster
-  follows the combined score, Give And Take the home margin, the player modes
-  each player's stat (with position and team), and Scorcerer each team's
+  proposed, at lock, and now, beside its line or target. Totals
+  follows the combined score, Spreads the home margin, the player modes
+  each player's stat (with position and team), and Next Score each team's
   touchdowns and field goals. It refreshes every 15 seconds while the game is
   live (`GET /bets/{id}/live`). Once the ticket is resolved or washed the
   section becomes **Result**: the server froze the numbers, score and clock
@@ -197,7 +197,7 @@ earlier prototype (git tag `prototype-ui`).
 - **Betting:** "+ Bet" opens the proposal sheet (`propose-sheet.tsx`; a
   sports bet's state lives in `use-sports-draft.ts` and its form in
   `sports-setup.tsx`): pick a mode (every mode but
-  Choose Their Fate, which shows as coming soon), set up a U2Pick, set up a
+  Predict Drive, which shows as coming soon), set up a U2Pick, set up a
   Jackblack game (its rules, each held to its minimum and maximum; no preview
   step), or pick one
   of today's games and set the terms: the line
@@ -207,9 +207,12 @@ earlier prototype (git tag `prototype-ui`).
   then everyone else under an "Other players" divider; NBA stats by value
   alone; `sports/roster-order.ts` `forStat`; each shows its season average
   when there is one) and the line or targets (player modes,
-  `bets/components/player-setup.tsx`; King Of The Hill has a target under
-  each player, and player 2's follows player 1's, kept above player 2's number,
-  until it's moved; new players or a new stat make it follow again); and
+  `bets/components/player-setup.tsx`; King Of The Hill gives each player their
+  own stat, player and target, in that order, and player 2's stat and target
+  follow player 1's (the target kept above player 2's number) until they're
+  changed; a stat of player 2's own gives them a target of their own in it, and
+  new players or a new stat for player 1 make a following target follow
+  again); and
   whether overtime counts. A line or
   target starts at the season average (`suggestedLine`) and can't be set at or below what's already happened (the slider's Min
   is just above the players' current numbers, or a live game's combined score
@@ -223,8 +226,7 @@ earlier prototype (git tag `prototype-ui`).
   score and clock and the numbers the bet follows, `game-now.tsx`), send.
   A pending sports ticket shows its progress above the byline
   (`ticket-progress.tsx`, the same live stats as Details): a bar toward the
-  line or target, a tug between Either Or's two players, or Give And Take's
-  margin and who's covering.
+  line or target, or Spreads' margin and who's covering.
   **Resend** on a resolved or washed ticket (`resend-button.tsx`) opens its
   table's proposal sheet filled in with the same terms (`?resend=<bet id>`);
   anyone who may propose there can, and it's checked like any new bet, so a

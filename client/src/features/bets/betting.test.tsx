@@ -88,12 +88,7 @@ const table = {
   jackblackAccess: "everyone" as const,
   holdemAccess: "everyone" as const,
   sportsModesOff: [] as (
-    | "total_disaster"
-    | "give_and_take"
-    | "either_or"
-    | "prop_hunt"
-    | "king_of_the_hill"
-    | "scorcerer"
+    "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
   quickPicksEnabled: false,
@@ -244,11 +239,11 @@ describe("U2Pick betting", () => {
     vi.mocked(mutationRequest).mockResolvedValue(new Response(JSON.stringify(bet)));
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Bet" }));
-    // Only Choose Their Fate needs GOAT play-by-play; every other mode is live.
-    expect(screen.getByRole("button", { name: /Choose Their Fate/ })).toBeDisabled();
+    // Only Predict Drive needs GOAT play-by-play; every other mode is live.
+    expect(screen.getByRole("button", { name: /Predict Drive/ })).toBeDisabled();
     expect(screen.getAllByText("Coming soon")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /Either Or/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /Total Disaster/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Player Props/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Totals/ })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: /U2Pick/ }));
     expect(screen.getByRole("button", { name: "Preview ticket" })).toBeDisabled();
     expect(screen.getByText("Write what you're betting on.")).toBeInTheDocument();
@@ -280,7 +275,7 @@ describe("U2Pick betting", () => {
     await waitFor(() => expect(localStorage.getItem(`p2picks:bet-action:${user.id}`)).toBeNull());
   }, 15_000);
 
-  it("proposes a Prop Hunt on a game's player, with the line starting above their number", async () => {
+  it("proposes a Player Props on a game's player, with the line starting above their number", async () => {
     vi.mocked(getGamePlayers).mockResolvedValue({
       stats: [
         { key: "points", label: "Points" },
@@ -306,11 +301,11 @@ describe("U2Pick betting", () => {
       ],
     });
     vi.mocked(mutationRequest).mockResolvedValue(
-      new Response(JSON.stringify({ ...bet, modeId: "prop_hunt", gameId: liveGame.id })),
+      new Response(JSON.stringify({ ...bet, modeId: "player_props", gameId: liveGame.id })),
     );
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Bet" }));
-    fireEvent.click(screen.getByRole("button", { name: /Prop Hunt/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Player Props/ }));
     expect(await screen.findByRole("tab", { name: "Points" })).toBeInTheDocument();
     expect(screen.getByText("Pick a player.")).toBeInTheDocument();
     const trigger = screen.getByRole("combobox", { name: "Player" });
@@ -328,7 +323,7 @@ describe("U2Pick betting", () => {
         "POST",
         expect.any(String),
         expect.objectContaining({
-          modeId: "prop_hunt",
+          modeId: "player_props",
           gameId: liveGame.id,
           config: { line: 20.5, stat: "points", players: ["NBA-1"] },
         }),
@@ -364,7 +359,7 @@ describe("U2Pick betting", () => {
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Bet" }));
     fireEvent.click(screen.getByRole("button", { name: /King Of The Hill/ }));
-    expect(await screen.findByRole("tab", { name: "Points" })).toBeInTheDocument();
+    expect(await screen.findAllByRole("tab", { name: "Points" })).toHaveLength(2);
     for (const [slot, name] of [
       ["Player 1", /Ann Archer · BOS/],
       ["Player 2", /Ben Baker · NYK/],
@@ -377,13 +372,15 @@ describe("U2Pick betting", () => {
     expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("21");
     fireEvent.click(screen.getByRole("button", { name: "Increase Player 1 target" }));
     expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("22");
-    expect(screen.getByText(/Matches player 1's target/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Matches player 1's stat and target until you change them."),
+    ).toBeInTheDocument();
     // Once Ben's is moved it's his own, and stops following.
     fireEvent.click(screen.getByRole("button", { name: "Decrease Player 2 target" }));
     fireEvent.click(screen.getByRole("button", { name: "Increase Player 1 target" }));
     expect(screen.getByLabelText("Player 1 target")).toHaveTextContent("23");
     expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("21");
-    expect(screen.queryByText(/Matches player 1's target/)).toBeNull();
+    expect(screen.getByText("Matches player 1's stat until you change it.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
     expect(
       await screen.findByText("First to their points target: Ann Archer (23) or Ben Baker (21)?"),
@@ -396,7 +393,72 @@ describe("U2Pick betting", () => {
         expect.any(String),
         expect.objectContaining({
           modeId: "king_of_the_hill",
-          config: { targets: [23, 21], stat: "points", players: ["NBA-1", "NBA-2"] },
+          config: { targets: [23, 21], stats: ["points", "points"], players: ["NBA-1", "NBA-2"] },
+        }),
+      ),
+    );
+  }, 15_000);
+
+  it("proposes a King Of The Hill with each player's own stat and a target in it", async () => {
+    vi.mocked(getGamePlayers).mockResolvedValue({
+      stats: [
+        { key: "points", label: "Points" },
+        { key: "rebounds", label: "Rebounds" },
+      ],
+      players: [
+        {
+          id: "NBA-1",
+          name: "Ann Archer",
+          position: "G",
+          team: "BOS",
+          played: true,
+          stats: { points: 20, rebounds: 1 },
+        },
+        {
+          id: "NBA-2",
+          name: "Ben Baker",
+          position: "C",
+          team: "NYK",
+          played: true,
+          stats: { points: 8, rebounds: 6 },
+        },
+      ],
+    });
+    vi.mocked(mutationRequest).mockResolvedValue(
+      new Response(JSON.stringify({ ...bet, modeId: "king_of_the_hill", gameId: liveGame.id })),
+    );
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Bet" }));
+    fireEvent.click(screen.getByRole("button", { name: /King Of The Hill/ }));
+    await screen.findAllByRole("tab", { name: "Points" });
+    for (const [slot, name] of [
+      ["Player 1", /Ann Archer · BOS/],
+      ["Player 2", /Ben Baker · NYK/],
+    ] as const) {
+      fireEvent.keyDown(screen.getByRole("combobox", { name: slot }), { key: "Enter" });
+      fireEvent.click(await screen.findByRole("option", { name }));
+    }
+    // Ben races in rebounds: his target starts just above his 6, his own.
+    const benStat = screen.getByRole("tablist", { name: "Player 2 stat" });
+    fireEvent.click(within(benStat).getByRole("tab", { name: "Rebounds" }));
+    expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("7");
+    expect(screen.getByLabelText("Player 1 target")).toHaveTextContent("21");
+    expect(screen.queryByText(/Matches player 1/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    expect(
+      await screen.findByText(
+        "First to their target: Ann Archer (21 points) or Ben Baker (7 rebounds)?",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Send · 1.00 pts/ }));
+    await waitFor(() =>
+      expect(mutationRequest).toHaveBeenCalledWith(
+        `/tables/${table.id}/bets`,
+        "POST",
+        expect.any(String),
+        expect.objectContaining({
+          modeId: "king_of_the_hill",
+          config: { targets: [21, 7], stats: ["points", "rebounds"], players: ["NBA-1", "NBA-2"] },
         }),
       ),
     );
@@ -446,7 +508,7 @@ describe("U2Pick betting", () => {
     );
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Bet" }));
-    fireEvent.click(screen.getByRole("button", { name: /Prop Hunt/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Player Props/ }));
     fireEvent.click(await screen.findByRole("tab", { name: "Rebounds" }));
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Player" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: /Ann Archer/ }));
@@ -468,7 +530,7 @@ describe("U2Pick betting", () => {
     vi.mocked(getTicker).mockResolvedValue([liveGame, ...[1, 2, 3, 4, 5].map((n) => nfl(n))]);
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Bet" }));
-    fireEvent.click(screen.getByRole("button", { name: /Total Disaster/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Totals/ }));
     const games = await screen.findByRole("radiogroup", { name: "Game" });
     expect(games).toHaveClass("grid");
     fireEvent.click(screen.getByRole("tab", { name: "NFL" }));
@@ -493,7 +555,7 @@ describe("U2Pick betting", () => {
     expect(screen.queryByRole("button", { name: /U2Pick/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Jackblack/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Hold'em/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Total Disaster/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Totals/ }));
     expect(
       await screen.findByRole("radio", { name: /KC.*BUF/, checked: true }),
     ).toBeInTheDocument();
@@ -540,12 +602,12 @@ describe("U2Pick betting", () => {
     expect(radios.map((r) => (r as HTMLButtonElement).disabled)).toEqual([false, true]);
   });
 
-  it("proposes a Total Disaster on a live game; the server builds the question", async () => {
+  it("proposes a Totals on a live game; the server builds the question", async () => {
     vi.mocked(mutationRequest).mockResolvedValue(
       new Response(
         JSON.stringify({
           ...bet,
-          modeId: "total_disaster",
+          modeId: "totals",
           gameId: liveGame.id,
           question: "NYK + BOS combined: over or under 225.5?",
           choices: ["Over 225.5", "Under 225.5"],
@@ -554,7 +616,7 @@ describe("U2Pick betting", () => {
     );
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Bet" }));
-    fireEvent.click(screen.getByRole("button", { name: /Total Disaster/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Totals/ }));
     expect(
       await screen.findByRole("radio", { name: /NYK.*BOS/, checked: true }),
     ).toBeInTheDocument();
@@ -572,7 +634,7 @@ describe("U2Pick betting", () => {
         "POST",
         expect.any(String),
         {
-          modeId: "total_disaster",
+          modeId: "totals",
           gameId: liveGame.id,
           config: { line: 225.5 },
           includesOvertime: false,
@@ -609,7 +671,7 @@ describe("U2Pick betting", () => {
     vi.mocked(listTableBets).mockResolvedValue([
       {
         ...locked,
-        modeId: "prop_hunt",
+        modeId: "player_props",
         gameId: liveGame.id,
         question: "Who wins?",
         choices: ["Over 250.5", "Under 250.5"],
@@ -656,7 +718,7 @@ describe("U2Pick betting", () => {
       {
         // The header follows the server's closed flag (set once the bet is called).
         ...locked,
-        modeId: "prop_hunt",
+        modeId: "player_props",
         gameId: liveGame.id,
         question: "Who wins?",
         choices: ["Over 250.5", "Under 250.5"],
@@ -698,7 +760,7 @@ describe("U2Pick betting", () => {
     vi.mocked(listTableBets).mockResolvedValue([
       {
         ...locked,
-        modeId: "prop_hunt",
+        modeId: "player_props",
         gameId: liveGame.id,
         question: "Who wins?",
         choices: ["Over 250.5", "Under 250.5"],
@@ -718,7 +780,7 @@ describe("U2Pick betting", () => {
     vi.mocked(listTableBets).mockResolvedValue([
       {
         ...locked,
-        modeId: "total_disaster",
+        modeId: "totals",
         gameId: liveGame.id,
         question: "Who wins?",
         choices: ["Over 224.5", "Under 224.5"],

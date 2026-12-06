@@ -171,7 +171,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo("Outcome fell outside the available choices");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id = ?", Integer.class, washed)).isZero();
         UUID sports = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, 0);
-        jdbc.update("UPDATE bets SET mode = 'either_or', game_id = 'game-1' WHERE id = ?", sports);
+        jdbc.update("UPDATE bets SET mode = 'predict_drive', game_id = 'game-1' WHERE id = ?", sports);
         assertThat(u2PickResolution.resolve(hostJwt, sports, "Yes", "sports-manual"))
                 .isEqualTo(U2PickResolutionService.Outcome.FORBIDDEN);
     }

@@ -448,17 +448,17 @@ paths:
       summary: Propose a bet at a table
       description: >-
         Proposes a U2Pick, a sports bet (every sports mode except
-        choose_their_fate) or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime
-        (default true; ignored by scorcerer) and a config: score modes
-        config.line in half points (the total for total_disaster, the home
-        team's spread for give_and_take); player modes config.stat (a key
-        from GET /games/{gameId}/players) and config.players (player ids from
-        that game: one for prop_hunt, two for either_or and king_of_the_hill)
-        plus config.line for prop_hunt (half points, above the player's
-        current number) or config.targets for king_of_the_hill (one
-        whole-number target per player, in config.players order, each above
-        that player's number; they may differ); scorcerer (NFL and NBA) takes
-        no config. The
+        predict_drive) or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime
+        (default true; ignored by next_score) and a config: score modes
+        config.line in half points (the home team's spread for spreads, the
+        total for totals); player modes config.players (player ids from that
+        game: one for player_props, two for king_of_the_hill). player_props
+        sends config.stat (a key from GET /games/{gameId}/players) and
+        config.line (half points, above the player's current number);
+        king_of_the_hill sends config.stats and config.targets, one per player
+        in config.players order (they may differ: each player races to their
+        own whole-number target in their own stat, above their current
+        number); next_score (NFL and NBA) takes no config. The
         server builds the question and choices from the stored game and
         players. Terms the game can't take answer 409 invalid_terms. A sports
         mode or league a host turned off at the table (sportsModesOff,
@@ -5309,10 +5309,10 @@ components:
       type: array
       description: Sports modes a host turned off at the table (the Bet types setting).
       uniqueItems: true
-      maxItems: 6
+      maxItems: 5
       items:
         type: string
-        enum: [total_disaster, give_and_take, either_or, prop_hunt, king_of_the_hill, scorcerer]
+        enum: [spreads, totals, player_props, king_of_the_hill, next_score]
     LeaguesOff:
       type: array
       description: Leagues whose games a host turned off for sports bets at the table (the Bet types setting).
@@ -5526,14 +5526,14 @@ components:
         - if:
             properties:
               modeId:
-                enum: [u2pick, choose_their_fate]
+                enum: [u2pick, predict_drive]
             required: [modeId]
           then:
             properties:
               includesOvertime: false
     BetMode:
       type: string
-      enum: [either_or, king_of_the_hill, choose_their_fate, scorcerer, total_disaster, give_and_take, prop_hunt, u2pick, jackblack, holdem]
+      enum: [u2pick, spreads, totals, player_props, king_of_the_hill, predict_drive, next_score, jackblack, holdem]
     JackblackAccess:
       type: string
       enum: [hosts, everyone, off]
@@ -5900,7 +5900,7 @@ components:
       description: >-
         Snapshots of what a sports bet's mode follows (see GET
         /bets/{betId}/live), keyed by what they track: combined, margin,
-        player:<id>, and for scorcerer away_big, away_small, home_big,
+        player:<id>, and for next_score away_big, away_small, home_big,
         home_small (NFL touchdowns and field goals, NBA 3s and 2s).
       properties:
         proposed:

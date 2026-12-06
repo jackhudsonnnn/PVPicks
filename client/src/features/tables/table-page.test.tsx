@@ -72,12 +72,7 @@ const table: Table = {
   jackblackAccess: "everyone" as const,
   holdemAccess: "everyone" as const,
   sportsModesOff: [] as (
-    | "total_disaster"
-    | "give_and_take"
-    | "either_or"
-    | "prop_hunt"
-    | "king_of_the_hill"
-    | "scorcerer"
+    "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
   quickPicksEnabled: true,

@@ -36,29 +36,36 @@ final class SportsOutcome {
      * {@code targets} are King Of The Hill's, one per player in {@code players} order (empty for other modes).
      */
     record Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices, String stat,
-                 List<String> players, java.time.Instant lockedAt, List<BigDecimal> targets) {
+                 List<String> players, java.time.Instant lockedAt, List<BigDecimal> targets, List<String> stats) {
         Terms {
             targets = targets == null ? List.of() : List.copyOf(targets);
+            stats = stats == null ? List.of() : List.copyOf(stats);
         }
 
         Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices) {
-            this(mode, line, includesOvertime, choices, null, List.of(), null, List.of());
+            this(mode, line, includesOvertime, choices, null, List.of(), null, List.of(), List.of());
         }
 
         Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices, String stat,
                 List<String> players, java.time.Instant lockedAt) {
-            this(mode, line, includesOvertime, choices, stat, players, lockedAt, List.of());
+            this(mode, line, includesOvertime, choices, stat, players, lockedAt, List.of(), List.of());
         }
 
-        /** The number {@code player} must reach: their own target (King Of The Hill) or the line (Prop Hunt). */
+        /** The number {@code player} must reach: their own target (King Of The Hill) or the line (Player Props). */
         BigDecimal targetFor(String player) {
             int index = players.indexOf(player);
             return !targets.isEmpty() && index >= 0 ? targets.get(index) : line;
         }
 
+        /** The stat {@code player} is judged on: their own (King Of The Hill) or the bet's one stat (Player Props). */
+        String statFor(String player) {
+            int index = players.indexOf(player);
+            return !stats.isEmpty() && index >= 0 ? stats.get(index) : stat;
+        }
+
         /** Copy counting from {@code start}. */
         Terms countedFrom(java.time.Instant start) {
-            return new Terms(mode, line, includesOvertime, choices, stat, players, start, targets);
+            return new Terms(mode, line, includesOvertime, choices, stat, players, start, targets, stats);
         }
     }
 
@@ -80,7 +87,7 @@ final class SportsOutcome {
     }
 
     /**
-     * The combined score that counts for a Total Disaster bet right now: the whole game, or with "Overtime counts"
+     * The combined score that counts for a Totals bet right now: the whole game, or with "Overtime counts"
      * off and regulation over, the regulation total. Missing scores (before the game starts) count as 0.
      */
     static int combinedScore(GameLookup.Game game, boolean includesOvertime) {
@@ -120,12 +127,12 @@ final class SportsOutcome {
         Integer away = terms.includesOvertime() ? game.away().score() : game.away().regulationScore();
         if (home == null || away == null) return new Result.Wait();
         return switch (terms.mode()) {
-            case "total_disaster" -> {
+            case "totals" -> {
                 int compare = BigDecimal.valueOf(home + away).compareTo(terms.line());
                 yield compare > 0 ? new Result.Winner(terms.choices().get(0))
                         : compare < 0 ? new Result.Winner(terms.choices().get(1)) : new Result.Wash("Push");
             }
-            case "give_and_take" -> {
+            case "spreads" -> {
                 // The line is the home team's spread: home covers when home + spread beats away.
                 int compare = BigDecimal.valueOf(home).add(terms.line()).compareTo(BigDecimal.valueOf(away));
                 yield compare > 0 ? new Result.Winner(terms.choices().get(0))

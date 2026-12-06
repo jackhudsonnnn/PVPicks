@@ -4,43 +4,17 @@ import { useBetLiveStats } from "@/features/bets/live-stats";
 
 /**
  * A pending sports ticket's sweat (owner idea, 2026-11-24): how the numbers it follows are doing right now, on the
- * ticket itself rather than only in Details. A bar toward the line or target (Prop Hunt, Total Disaster, King Of The
- * Hill), a tug between the two players (Either Or), or the margin against the spread (Give And Take). Scorcerer has
+ * ticket itself rather than only in Details. A bar toward the line or target (Player Props, Totals, King Of The
+ * Hill) or the margin against the spread (Spreads). Next Score has
  * nothing to fill, so it shows nothing. Text wraps across the card when it's long.
  */
 export function TicketProgress({ bet }: { bet: Bet }) {
-  const pending = bet.status === "PENDING" && !!bet.gameId && bet.modeId !== "scorcerer";
+  const pending = bet.status === "PENDING" && !!bet.gameId && bet.modeId !== "next_score";
   const live = useBetLiveStats(bet.id, pending);
   if (!pending || !live.data || live.data.rows.length === 0) return null;
   const rows = live.data.rows;
 
-  if (bet.modeId === "either_or" && rows.length === 2) {
-    const [a, b] = rows as [(typeof rows)[0], (typeof rows)[0]];
-    const x = a.current ?? 0;
-    const y = b.current ?? 0;
-    const share = x + y === 0 ? 50 : (x / (x + y)) * 100;
-    return (
-      <section aria-label="Right now" className="space-y-1.5">
-        <p className="flex flex-wrap justify-between gap-x-3 text-xs font-semibold">
-          <span>
-            {a.label} <span className="scoreboard text-sm">{x}</span>
-          </span>
-          <span>
-            <span className="scoreboard text-sm">{y}</span> {b.label}
-          </span>
-        </p>
-        <div className="flex h-1.5 overflow-hidden rounded-full bg-ticket-foreground/10">
-          <div
-            className="bg-primary transition-[width] duration-700"
-            style={{ width: `${share}%` }}
-          />
-          <div className="flex-1 bg-ticket-foreground/40" />
-        </div>
-      </section>
-    );
-  }
-
-  if (bet.modeId === "give_and_take") {
+  if (bet.modeId === "spreads") {
     const row = rows[0]!;
     const margin = row.current ?? 0;
     const spread = row.target ?? 0;

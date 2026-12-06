@@ -390,7 +390,7 @@ describe("sports explorer", () => {
       game,
       firstObservedAt: at,
       players: [],
-      bets: [{ mode: "total_disaster", status: "ACTIVE", count: 1 }],
+      bets: [{ mode: "totals", status: "ACTIVE", count: 1 }],
     });
     vi.mocked(listGameSnapshots).mockResolvedValue([
       {
@@ -443,7 +443,7 @@ describe("sports explorer", () => {
     fireEvent.click(await screen.findByRole("button", { name: /NYK @ BOS/ }));
     expect(selection).toMatchObject({ league: "NBA", day: "2026-11-16", game: "NBA-1" });
     expect(await screen.findByText(/live, every 5 s/)).toBeInTheDocument();
-    expect(screen.getByText("Total Disaster · active · 1")).toBeInTheDocument();
+    expect(screen.getByText("Totals · active · 1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
     expect(await screen.findByText(/Snapshot 2 of 2/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Previous snapshot" }));

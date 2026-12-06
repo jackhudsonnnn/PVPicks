@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * The player modes' lock washes (domain rules, "Wash triggers"): a Prop Hunt line the player already reached, or a
+ * The player modes' lock washes (domain rules, "Wash triggers"): a Player Props line the player already reached, or a
  * King Of The Hill target either player already reached, before picks locked. The outcome would be decided before
  * anyone could react, so the bet washes.
  */
@@ -32,21 +32,22 @@ class PlayerLockRules implements LockWashRule {
 
     @Override
     public Optional<String> washAtLock(UUID betId, String mode) {
-        if (!mode.equals("prop_hunt") && !mode.equals("king_of_the_hill")) return Optional.empty();
+        if (!mode.equals("player_props") && !mode.equals("king_of_the_hill")) return Optional.empty();
         var row = jdbc.queryForMap("SELECT game_id, config::text AS config FROM bets WHERE id = ?", betId);
         String gameId = (String) row.get("game_id");
         JsonNode config = read((String) row.get("config"));
-        String stat = config.path("stat").asText();
         BigDecimal line = config.path("line").decimalValue();
         JsonNode targets = config.path("targets");
         int index = 0;
         for (JsonNode id : config.path("players")) {
+            // King Of The Hill checks each player's own stat against their own target.
+            String stat = config.path("stats").has(index) ? config.path("stats").get(index).asText()
+                    : config.path("stat").asText();
             int value = stats.player(gameId, id.asText()).map(player -> player.stat(stat)).orElse(0);
-            // King Of The Hill checks each player against their own target.
             BigDecimal mark = targets.has(index) ? targets.get(index).decimalValue() : line;
             index++;
             if (BigDecimal.valueOf(value).compareTo(mark) >= 0) {
-                return Optional.of(mode.equals("prop_hunt") ? LINE_REACHED : TARGET_REACHED);
+                return Optional.of(mode.equals("player_props") ? LINE_REACHED : TARGET_REACHED);
             }
         }
         return Optional.empty();

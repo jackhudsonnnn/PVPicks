@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Scorcerer: which team scores next after picks lock, and how (domain rules, "Scorcerer"; player stats, "Scorcerer
+ * Next Score: which team scores next after picks lock, and how (domain rules, "Next Score"; player stats, "Next Score
  * from team totals"). Five choices, away team first: away big, away small, home big, home small, no more scores.
  * NFL: touchdown or field goal (safeties and every other 2-point play don't count). NBA: a 3-pointer or a 2-pointer
  * (free throws don't count).
@@ -29,12 +29,12 @@ import java.util.List;
  *       wash.</li>
  * </ol>
  */
-final class ScorcererOutcome {
+final class NextScoreOutcome {
     static final String UNREADABLE = "Couldn't tell the scoring play";
     /** NFL 2-point plays per team (safeties, two-point conversions, defensive returns) the totals may leave out. */
     static final int MAX_TWO_POINT_PLAYS = 2;
 
-    private ScorcererOutcome() {}
+    private NextScoreOutcome() {}
 
     /** The five choices, in order: away big, away small, home big, home small, none. */
     static List<String> choices(League league, String away, String home) {

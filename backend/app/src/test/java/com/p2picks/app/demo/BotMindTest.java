@@ -20,15 +20,15 @@ class BotMindTest {
     @Test
     void pickStylesChooseSidesTheWayTheirNamesSay() {
         BigDecimal homeFavored = new BigDecimal("-3.5");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "give_and_take", homeFavored, SPREAD, Map.of()))
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "spreads", homeFavored, SPREAD, Map.of()))
                 .isEqualTo("DET -3.5");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.UNDERDOG, "give_and_take", homeFavored, SPREAD, Map.of()))
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.UNDERDOG, "spreads", homeFavored, SPREAD, Map.of()))
                 .isEqualTo("GB +3.5");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "give_and_take", new BigDecimal("2.5"),
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "spreads", new BigDecimal("2.5"),
                 List.of("DET +2.5", "GB -2.5"), Map.of())).as("away favored").isEqualTo("GB -2.5");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.HOME, "give_and_take", homeFavored, SPREAD, Map.of()))
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.HOME, "spreads", homeFavored, SPREAD, Map.of()))
                 .isEqualTo("DET -3.5");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "total_disaster", null, TOTAL, Map.of()))
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "totals", null, TOTAL, Map.of()))
                 .isEqualTo("Over 224.5");
         List<String> u2pick = List.of("Yes", "No", "Maybe");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.CONTRARIAN, "u2pick", null, u2pick,
