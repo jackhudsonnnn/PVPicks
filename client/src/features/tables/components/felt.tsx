@@ -112,7 +112,7 @@ export function Felt({
 
   return (
     <div className="mx-auto flex h-full w-full max-w-3xl items-center justify-center px-8 pb-12 pt-10 [container-type:size] sm:px-14 sm:pb-16 sm:pt-14">
-      <div className="felt-table relative aspect-[5/6] w-[min(100cqw,calc(100cqh*5/6))] sm:aspect-[7/5] sm:w-[min(100cqw,calc(100cqh*7/5))]">
+      <div className="felt-table on-felt relative aspect-[5/6] w-[min(100cqw,calc(100cqh*5/6))] sm:aspect-[7/5] sm:w-[min(100cqw,calc(100cqh*7/5))]">
         <div className="felt-line absolute inset-[7%]" />
         <span className="pointer-events-none absolute left-1/2 top-[16%] -translate-x-1/2 font-display text-xs font-black uppercase tracking-[0.3em] text-foreground/15 sm:text-sm">
           P2Picks
@@ -407,7 +407,7 @@ function MiniTicket({
         <span className="truncate font-display text-xs font-extrabold uppercase">{mode.name}</span>
       </span>
       {bet.modeId === "holdem" || bet.modeId === "jackblack" ? (
-        <span className="mt-2 flex justify-center rounded-md bg-[radial-gradient(ellipse_at_top,#1f6b3a,#0f3d22)] p-1.5">
+        <span className="on-felt mt-2 flex justify-center rounded-md bg-[radial-gradient(ellipse_at_top,#1f6b3a,#0f3d22)] p-1.5">
           {bet.modeId === "holdem" ? (
             <HoldemMiniBoard bet={bet} user={user} />
           ) : (

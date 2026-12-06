@@ -351,7 +351,11 @@ earlier prototype (git tag `prototype-ui`).
   follow, each Open, Request or Closed), an Account tab for your username
   (also your sign-in name), avatar color and points limit, which can only change
   while you're not down (players have no password), and a Display tab (theme, text size, motion, 24-hour
-  clock) saved on this device.
+  clock) saved on this device. Light mode keeps the brand colors but deepens
+  the ones that carry text (the green, status badges, the request amber) to
+  about 5:1 contrast on light backgrounds. The felts (the table's and the card
+  tickets') stay dark in both themes: in light mode everything on them takes
+  the dark palette (`.on-felt` in `styles.css`).
 - **How to play:** the game modes, bet lifecycle and pot rules, and a
   feedback form that sends to the backend.
 - **Admin:** an admin account sees only the admin workspace (Users, Reports,

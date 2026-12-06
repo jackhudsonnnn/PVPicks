@@ -217,12 +217,15 @@ export function AppShell({
                   active
                     ? "bg-sidebar-accent text-foreground"
                     : isHome
-                      ? "text-white hover:bg-sidebar-accent/60 hover:text-white"
+                      ? "text-foreground hover:bg-sidebar-accent/60"
                       : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
                 )}
               >
                 <Icon
-                  className={cn("size-4", active ? "text-primary" : isHome ? "text-white" : "")}
+                  className={cn(
+                    "size-4",
+                    active ? "text-primary" : isHome ? "text-foreground" : "",
+                  )}
                 />
                 {label}
               </Link>
@@ -282,13 +285,13 @@ export function AppShell({
               to={to}
               className={cn(
                 "relative flex flex-col items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider",
-                active ? "text-primary" : isHome ? "text-white" : "text-muted-foreground",
+                active ? "text-primary" : isHome ? "text-foreground" : "text-muted-foreground",
               )}
             >
               <Icon
                 className={cn(
                   isHome ? "w-10 h-7" : "size-5",
-                  active ? "text-primary" : isHome ? "text-white" : "",
+                  active ? "text-primary" : isHome ? "text-foreground" : "",
                 )}
               />
               {short}

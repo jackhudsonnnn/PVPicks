@@ -180,7 +180,10 @@
   );
 }
 
-/* Light mode: same green/orange brand on bright surfaces */
+/*
+ * Light mode: same green/orange brand on bright surfaces. Colors that carry text (or sit under white text) are deep
+ * enough for 4.5:1 on light backgrounds: the brand green, status badges and the request amber, each about 5:1.
+ */
 :root.light {
   --background: oklch(0.97 0 0);
   --foreground: oklch(0.18 0 0);
@@ -190,7 +193,7 @@
   --card-foreground: oklch(0.18 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0 0);
-  --primary: oklch(0.62 0.19 142);
+  --primary: oklch(0.52 0.17 142);
   --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.92 0 0);
   --secondary-foreground: oklch(0.2 0 0);
@@ -200,23 +203,27 @@
   --accent-foreground: oklch(0.18 0 0);
   --border: oklch(0.88 0 0);
   --input: oklch(0.86 0 0);
-  --ring: oklch(0.62 0.19 142);
+  --ring: oklch(0.52 0.17 142);
   --ticket: oklch(1 0 0);
-  --status-active: oklch(0.6 0.19 142);
-  --status-resolved: oklch(0.65 0.15 80);
-  --win: oklch(0.58 0.19 142);
+  --status-active: oklch(0.52 0.17 142);
+  --status-pending: oklch(0.56 0.17 45);
+  --status-washed: oklch(0.52 0 0);
+  --status-resolved: oklch(0.52 0.12 80);
+  --invite: oklch(0.52 0.11 85);
+  --invite-foreground: oklch(0.99 0 0);
+  --win: oklch(0.52 0.17 142);
   --loss: oklch(0.55 0.22 27);
   --felt: oklch(0.5 0.1 152);
   --felt-deep: oklch(0.38 0.08 152);
   --felt-rim: oklch(0.3 0.02 60);
   --sidebar: oklch(0.94 0 0);
   --sidebar-foreground: oklch(0.18 0 0);
-  --sidebar-primary: oklch(0.62 0.19 142);
+  --sidebar-primary: oklch(0.52 0.17 142);
   --sidebar-primary-foreground: oklch(0.99 0 0);
   --sidebar-accent: oklch(0.9 0 0);
   --sidebar-accent-foreground: oklch(0.18 0 0);
   --sidebar-border: oklch(0.86 0 0);
-  --sidebar-ring: oklch(0.62 0.19 142);
+  --sidebar-ring: oklch(0.52 0.17 142);
   --shadow-ticket-value: 0 0 0 1px oklch(0.88 0 0), 0 14px 30px -18px oklch(0 0 0 / 35%);
   --viz-1: #2a78d6;
   --viz-2: #eb6834;
@@ -292,6 +299,37 @@
     0 0 0 12px color-mix(in oklab, var(--primary) 70%, transparent),
     0 0 40px 10px color-mix(in oklab, var(--primary) 18%, transparent),
     inset 0 0 60px oklch(0 0 0 / 45%);
+}
+
+/*
+ * The felts (the table's, and the card-game tickets') are dark in either theme, so in light mode everything on them
+ * (seat plates, the pager, "others", chip counts, wins and losses) takes the dark palette while the table keeps light
+ * mode's brighter cloth. Popovers and dialogs open outside it, so they keep the page's theme.
+ */
+:root.light .on-felt {
+  --background: oklch(0.17 0 0);
+  --foreground: oklch(0.98 0 0);
+  --surface: oklch(0.215 0 0);
+  --surface-raised: oklch(0.26 0 0);
+  --muted: oklch(0.27 0 0);
+  --muted-foreground: oklch(0.75 0 0);
+  --accent: oklch(0.3 0 0);
+  --accent-foreground: oklch(0.98 0 0);
+  --border: oklch(0.38 0 0);
+  --felt-rim: oklch(0.24 0.015 60);
+  /* The dark theme's bright accents, which read on the dark cloth (with dark text on the badges). */
+  --primary: oklch(0.77 0.21 140);
+  --primary-foreground: oklch(0.14 0 0);
+  --ring: oklch(0.77 0.21 140);
+  --status-active: oklch(0.77 0.21 140);
+  --status-pending: oklch(0.69 0.19 45);
+  --status-washed: oklch(0.62 0 0);
+  --status-resolved: oklch(0.82 0.15 85);
+  --invite: oklch(0.88 0.18 98);
+  --invite-foreground: oklch(0.18 0.02 95);
+  --win: oklch(0.77 0.21 140);
+  --loss: oklch(0.65 0.22 27);
+  color: var(--foreground);
 }
 
 @utility felt-line {
