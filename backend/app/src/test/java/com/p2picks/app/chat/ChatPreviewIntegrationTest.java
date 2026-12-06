@@ -123,7 +123,7 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
         JsonNode catalog = json.readTree(mvc.perform(get("/gifs").cookie(session)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("GifCatalog").validate(catalog)).isEmpty();
-        assertThat(catalog.path("gifs").size()).isEqualTo(92);
+        assertThat(catalog.path("gifs").size()).isEqualTo(102);
         // Money merged into Hype (owner decision, 2026-11-23). Categories now only feed the picker's search.
         assertThat(catalog.path("categories")).extracting(c -> c.path("id").asText())
                 .containsExactly("hype", "pain", "react", "roast");
