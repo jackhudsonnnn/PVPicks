@@ -112,6 +112,9 @@ class DemoBotsIntegrationTest {
         List<UUID> demoMembers = jdbc.queryForList("""
                 SELECT user_id FROM table_members WHERE table_id = ? AND user_id <> ALL (?::uuid[])
                 """, UUID.class, gameNight, "{" + DemoWorld.PRO + "," + DemoWorld.INTERMEDIATE + "}");
+        // The main accounts renamed in the app: the bots still know them by their ids.
+        jdbc.update("UPDATE users SET username = 'jack' WHERE id = ?", DemoWorld.PRO);
+        jdbc.update("UPDATE users SET username = 'middling' WHERE id = ?", DemoWorld.INTERMEDIATE);
         // A recent moment when every demo member of Game Night is around (online status is stable per slot).
         Instant moment = Instant.now().minus(BotMind.ONLINE_SLOT);
         while (!allOnline(demoMembers, moment)) moment = moment.minus(BotMind.ONLINE_SLOT);
@@ -145,6 +148,8 @@ class DemoBotsIntegrationTest {
         @SuppressWarnings("unchecked")
         var done = (java.util.Map<String, Integer>) bots.status().get("done");
         assertThat(done).containsKey("pick updated");
+        jdbc.update("UPDATE users SET username = 'pro' WHERE id = ?", DemoWorld.PRO);
+        jdbc.update("UPDATE users SET username = 'intermediate' WHERE id = ?", DemoWorld.INTERMEDIATE);
     }
 
     @Test

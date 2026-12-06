@@ -158,11 +158,9 @@ public class DemoBots {
     }
 
     private World world(Instant now) {
-        Map<String, UUID> main = new HashMap<>();
-        jdbc.query("SELECT id, username::text AS name FROM users WHERE username::text = ANY (?::text[]) AND status = 'ACTIVE'",
-                rs -> { main.put(rs.getString("name"), rs.getObject("id", UUID.class)); },
-                "{" + String.join(",", MAIN_PLAYERS) + "}");
-        Set<UUID> mainIds = new HashSet<>(main.values());
+        // By their fixed demo ids, not usernames: a main account renamed in the app still counts.
+        Set<UUID> mainIds = new HashSet<>(jdbc.queryForList(
+                "SELECT id FROM users WHERE id = ANY (?::uuid[]) AND status = 'ACTIVE'", UUID.class, BotKit.array(MAIN_PLAYERS.stream().map(DemoRoster::idFor).toList())));
         Set<UUID> botIds = new HashSet<>(jdbc.queryForList(
                 "SELECT id FROM users WHERE id = ANY (?::uuid[]) AND status = 'ACTIVE'", UUID.class, BotKit.array(bots.keySet())));
         Map<UUID, Table> tables = new LinkedHashMap<>();
@@ -182,7 +180,7 @@ public class DemoBots {
                 """, (rs, row) -> new Member(rs.getObject("table_id", UUID.class), rs.getObject("user_id", UUID.class),
                         rs.getString("role").equals("HOST"), rs.getBoolean("can_bet"), rs.getBoolean("can_text"),
                         rs.getBoolean("can_react"), rs.getBoolean("can_send_gifs")), BotKit.array(tables.keySet()));
-        UUID pro = main.get("pro");
+        UUID pro = mainIds.contains(DemoWorld.PRO) ? DemoWorld.PRO : null;
         Set<UUID> proTables = members.stream().filter(m -> m.user().equals(pro)).map(Member::table)
                 .collect(Collectors.toSet());
         members = members.stream().filter(m -> !bots.containsKey(m.user()) || botIds.contains(m.user())).toList();
