@@ -41,8 +41,8 @@ export function GamePage({ user, expire }: { user: User; expire: () => void }) {
   const pages = useClientPages(mine);
 
   const heading = "font-mono text-[11px] font-bold uppercase tracking-widest text-muted-foreground";
-  // On desktop each list scrolls inside its column, below the header, strip and page padding.
-  const column = "lg:max-h-[calc(100dvh-15rem)]";
+  // On desktop each list scrolls inside its column, below the page header and padding (no score strip here).
+  const column = "lg:max-h-[calc(100dvh-12.5rem)]";
 
   return (
     <div className="space-y-6">

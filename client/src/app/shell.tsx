@@ -148,7 +148,7 @@ function SignOutButton({ onSignOut, busy }: { onSignOut: () => void; busy: boole
 
 /**
 - The signed-in frame: a sidebar on desktop (navigation, your tables and requests, net points), a top bar and bottom tab bar on
-- phones, and the score ticker everywhere except a table page.
+- phones, and the score ticker everywhere except a table page and the game page (which lists the same games).
  */
 export function AppShell({
   user,
@@ -166,6 +166,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const isTable = pathname.startsWith("/tables/");
+  // The game page lists the ticker's games itself, so the strip would only repeat them.
+  const showTicker = !isTable && pathname !== "/games";
   const devAvailable = useDevAvailable(user.id);
   const devActive = isActive(pathname, "/dev");
   // Tickets stays greyed out until there's a bet at one of your tables.
@@ -176,7 +178,7 @@ export function AppShell({
       className={cn(
         // Never wider than the screen: a sideways scroll lets phones zoom out and shift the page.
         "min-h-dvh overflow-x-clip bg-field [--app-bottom-height:4rem] nav:[--app-bottom-height:0rem]",
-        isTable
+        !showTicker
           ? "[--app-top-height:3.5rem] nav:[--app-top-height:0rem]"
           : "[--app-top-height:6rem] nav:[--app-top-height:2.5rem]",
       )}
@@ -247,7 +249,7 @@ export function AppShell({
             <SignOutButton onSignOut={onSignOut} busy={signingOut} />
           </div>
         </header>
-        {!isTable && <ScoreTicker user={user} expire={expire} />}
+        {showTicker && <ScoreTicker user={user} expire={expire} />}
       </div>
 
       <main className={cn("nav:pl-64", !isTable && "pb-20 nav:pb-0")}>{children}</main>

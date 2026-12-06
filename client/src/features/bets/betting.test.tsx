@@ -448,6 +448,8 @@ describe("U2Pick betting", () => {
     expect(await screen.findByText("Only hosts can start bets at this table.")).toBeInTheDocument();
     expect(screen.getByText(table.name).closest("a")).not.toBeNull();
     expect(screen.getByText("Hosts").closest("[aria-disabled]")).not.toBeNull();
+    // The page lists the games itself, so the score strip isn't shown above it.
+    expect(screen.queryByRole("region", { name: "Live games" })).not.toBeInTheDocument();
   });
 
   it("game page: a finished game is listed greyed and asks for another", async () => {
@@ -894,6 +896,8 @@ describe("desktop home", () => {
       nextCursor: null,
     }));
     renderApp();
+    // Home shows the score strip (the game page and table pages don't).
+    expect(await screen.findByRole("region", { name: "Live games" })).toBeInTheDocument();
     const column = (await screen.findByRole("heading", { name: "Tickets" })).closest("section")!;
     await waitFor(() =>
       expect(

@@ -315,7 +315,8 @@ earlier prototype (git tag `prototype-ui`).
 
 - **Ticker:** a strip under the header (games sized to their content on phones) shows today's NBA and NFL games from
   `GET /ticker`, live first, and says when live scores are unavailable rather
-  than showing no games. Each game links to the game page.
+  than showing no games. Each game links to the game page. It isn't shown on a
+  table page or on the game page, which lists the same games.
 - **Game page** (`/games?game=<id>`, `tables/components/game-page.tsx`): the
   quick way to propose on a game. It lists today's games with the one you
   tapped chosen (games still taking bets first, live first; games that are
