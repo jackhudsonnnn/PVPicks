@@ -353,8 +353,11 @@ earlier prototype (git tag `prototype-ui`).
 - **Preferences:** a Tables tab for who can add you (friends and people you
   follow, each Open, Request or Closed), an Account tab for your username
   (also your sign-in name), avatar color and points limit, which can only change
-  while you're not down (players have no password), and a Display tab (theme, text size, motion, 24-hour
-  clock) saved on this device. Light mode keeps the brand colors but deepens
+  while you're not down (players have no password), and a Display tab (theme, text size, felt color, motion,
+  24-hour clock) saved on this device. The felt color is one of 30 cloths
+  (`preferences/felts.ts`) for the table and the card-game tickets: it sets
+  the felt's hue and chroma, and each theme sets the lightness so the felt's
+  text stays readable. Light mode keeps the brand colors but deepens
   the ones that carry text (the green, status badges, the request amber) to
   about 5:1 contrast on light backgrounds. The felts (the table's and the card
   tickets') stay dark in both themes: in light mode everything on them takes

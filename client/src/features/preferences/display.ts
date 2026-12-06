@@ -1,5 +1,7 @@
 /** Display preferences, saved on this device. */
 
+import { DEFAULT_FELT } from "./felts";
+
 export type TextSize = "small" | "default" | "large";
 export type ThemePref = "dark" | "light" | "device";
 export type MotionPref = "device" | "reduced" | "full";
@@ -9,6 +11,8 @@ export interface DisplayPrefs {
   textSize: TextSize;
   motion: MotionPref;
   clock24h: boolean;
+  /** A `FELTS` id (felts.ts). */
+  felt: string;
 }
 
 export const DEFAULT_DISPLAY: DisplayPrefs = {
@@ -16,6 +20,7 @@ export const DEFAULT_DISPLAY: DisplayPrefs = {
   textSize: "default",
   motion: "device",
   clock24h: false,
+  felt: DEFAULT_FELT,
 };
 
 /** Root font size; the whole app is sized in rem so this scales everything. */

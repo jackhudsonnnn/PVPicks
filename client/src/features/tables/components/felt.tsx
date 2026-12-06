@@ -407,7 +407,7 @@ function MiniTicket({
         <span className="truncate font-display text-xs font-extrabold uppercase">{mode.name}</span>
       </span>
       {bet.modeId === "holdem" || bet.modeId === "jackblack" ? (
-        <span className="on-felt mt-2 flex justify-center rounded-md bg-[radial-gradient(ellipse_at_top,#1f6b3a,#0f3d22)] p-1.5">
+        <span className="on-felt mt-2 flex justify-center rounded-md felt-ticket p-1.5">
           {bet.modeId === "holdem" ? (
             <HoldemMiniBoard bet={bet} user={user} />
           ) : (

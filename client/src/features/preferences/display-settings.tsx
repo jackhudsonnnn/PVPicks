@@ -1,8 +1,11 @@
-import { SunMoon, Clock, Sparkles, Type } from "lucide-react";
+import { SunMoon, Clock, Palette, Sparkles, Type } from "lucide-react";
+import type { CSSProperties } from "react";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import type { ThemePref, MotionPref, TextSize } from "./display";
+import { FELTS, feltFor } from "./felts";
 import { useSettings } from "./settings-provider";
 
 export function DisplaySettings() {
@@ -35,6 +38,32 @@ export function DisplaySettings() {
             value={display.textSize}
             onChange={(v) => updateDisplay({ textSize: v })}
           />
+        </SettingRow>
+        <SettingRow
+          icon={Palette}
+          label="Felt color"
+          description={`The tables and card games. ${feltFor(display.felt).name}.`}
+        >
+          <div role="group" aria-label="Felt color" className="flex flex-wrap gap-2">
+            {FELTS.map((felt) => {
+              const chosen = feltFor(display.felt).id === felt.id;
+              return (
+                <button
+                  key={felt.id}
+                  type="button"
+                  aria-label={felt.name}
+                  aria-pressed={chosen}
+                  title={felt.name}
+                  onClick={() => updateDisplay({ felt: felt.id })}
+                  style={{ "--swatch-h": felt.hue, "--swatch-c": felt.chroma } as CSSProperties}
+                  className={cn(
+                    "felt-swatch size-8 rounded-full border border-foreground/15 shadow-inner transition-transform hover:scale-110",
+                    chosen && "ring-2 ring-primary ring-offset-2 ring-offset-surface",
+                  )}
+                />
+              );
+            })}
+          </div>
         </SettingRow>
         <SettingRow
           icon={Sparkles}

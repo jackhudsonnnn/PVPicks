@@ -152,9 +152,22 @@
   --viz-critical: #d03b3b;
   --viz-grid: oklch(1 0 0 / 8%);
 
-  /* Card-room felt */
-  --felt: oklch(0.36 0.08 152);
-  --felt-deep: oklch(0.25 0.06 152);
+  /*
+   * Card-room felt. The color (hue and chroma) is the Felt color setting (preferences/felts.ts, set on the root by the
+   * settings provider); each theme sets the lightness, so every color stays dark under the felt's light text. The
+   * table's cloth, the card-game tickets' brighter cloth, and their deep edges.
+   */
+  --felt-h: 152;
+  --felt-c: 0.08;
+  --felt-l: 0.36;
+  --felt-deep-l: 0.25;
+  --felt-ticket-l: 0.46;
+  --felt-ticket-deep-l: 0.33;
+  --felt-k: 1;
+  --felt: oklch(var(--felt-l) calc(var(--felt-c) * var(--felt-k)) var(--felt-h));
+  --felt-deep: oklch(var(--felt-deep-l) calc(var(--felt-c) * 0.75) var(--felt-h));
+  --felt-ticket: oklch(var(--felt-ticket-l) calc(var(--felt-c) * 1.25) var(--felt-h));
+  --felt-ticket-deep: oklch(var(--felt-ticket-deep-l) calc(var(--felt-c) * 0.875) var(--felt-h));
   --felt-rim: oklch(0.22 0 0);
 
   --sidebar: oklch(0.13 0 0);
@@ -213,8 +226,9 @@
   --invite-foreground: oklch(0.99 0 0);
   --win: oklch(0.52 0.17 142);
   --loss: oklch(0.55 0.22 27);
-  --felt: oklch(0.5 0.1 152);
-  --felt-deep: oklch(0.38 0.08 152);
+  --felt-l: 0.5;
+  --felt-deep-l: 0.38;
+  --felt-k: 1.25;
   --felt-rim: oklch(0.3 0.02 60);
   --sidebar: oklch(0.94 0 0);
   --sidebar-foreground: oklch(0.18 0 0);
@@ -330,6 +344,20 @@
   --win: oklch(0.77 0.21 140);
   --loss: oklch(0.65 0.22 27);
   color: var(--foreground);
+}
+
+/* The card-game tickets' cloth (and the mini felt on table cards): brighter than the table's. */
+@utility felt-ticket {
+  background: radial-gradient(ellipse at top, var(--felt-ticket), var(--felt-ticket-deep));
+}
+
+/* A Felt color choice in Preferences: that color (`--swatch-h`, `--swatch-c`) as this theme's table cloth. */
+@utility felt-swatch {
+  background: radial-gradient(
+    circle at 40% 35%,
+    oklch(var(--felt-l) calc(var(--swatch-c) * var(--felt-k)) var(--swatch-h)),
+    oklch(var(--felt-deep-l) calc(var(--swatch-c) * 0.75) var(--swatch-h))
+  );
 }
 
 @utility felt-line {

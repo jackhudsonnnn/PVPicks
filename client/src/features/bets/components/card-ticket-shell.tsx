@@ -51,8 +51,7 @@ export function CardTicketHeader({
   );
 }
 
-const FELT =
-  "on-felt rounded-xl bg-[radial-gradient(ellipse_at_top,#1f6b3a,#0f3d22)] p-3 shadow-inner";
+const FELT = "on-felt rounded-xl felt-ticket p-3 shadow-inner";
 
 /**
  * The felt's four regions, each a fixed height: the table (the dealer's hand or the board, with the deck), a row of
