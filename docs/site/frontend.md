@@ -317,6 +317,20 @@ earlier prototype (git tag `prototype-ui`).
   `GET /ticker`, live first, and says when live scores are unavailable rather
   than showing no games. Each game links to the game page. It isn't shown on a
   table page or on the game page, which lists the same games.
+- **Page transitions** (`app/page-transitions.ts`, styles under "Page
+  transitions" in `styles.css`): the router starts a View Transition on every
+  page change, typed by direction. Tabs slide the way the tab bar runs; going
+  into a table, the game page or an archive rises into place, and coming back
+  out settles; anything else crossfades. Only the page moves: the top bar,
+  score strip, sidebar and phone tab bar are held still above it. The old page
+  hands off rather than blending (120 ms out, the new page 80 ms in, about
+  0.4 s in all). Same-page changes (`?game=`, `?tab=`), reduced motion, and
+  browsers without typed view transitions switch at once. Pages render from
+  the router's resolved location, and the transition waits (at most 300 ms)
+  until the shell has rendered the new path, so both snapshots show the right
+  page. The lazy tab pages (Guide, Friends, Preferences) are fetched once the
+  app is idle and then render without suspending, which also removes their
+  first-visit spinner.
 - **Game page** (`/games?game=<id>`, `tables/components/game-page.tsx`): the
   quick way to propose on a game. It lists today's games with the one you
   tapped chosen (games still taking bets first, live first; games that are

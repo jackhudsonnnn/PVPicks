@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, LogOut, SlidersHorizontal, Ticket, Users } from "lucide-react";
@@ -15,6 +15,7 @@ import { settlementsFeed } from "@/lib/realtime-connection";
 import { userKey } from "@/lib/query-keys";
 import { useDevAvailable } from "@/features/devdata";
 import { DevLinks } from "./dev-links";
+import { pageRendered } from "./page-transitions";
 
 /** Custom SVG Icon for Home that inherits parent text color via fill="currentColor" */
 function HomeSvgIcon({ className }: { className?: string }) {
@@ -166,6 +167,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const isTable = pathname.startsWith("/tables/");
+  // Lets a page transition capture the new page once it's on screen (app/page-transitions.ts).
+  useLayoutEffect(() => pageRendered(pathname), [pathname]);
   // The game page lists the ticker's games itself, so the strip would only repeat them.
   const showTicker = !isTable && pathname !== "/games";
   const devAvailable = useDevAvailable(user.id);
@@ -183,7 +186,7 @@ export function AppShell({
           : "[--app-top-height:6rem] nav:[--app-top-height:2.5rem]",
       )}
     >
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar nav:flex">
+      <aside className="vt-side fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar nav:flex">
         <div className="flex h-16 shrink-0 items-center justify-between pl-5 pr-3">
           <Logo badge={devAvailable && <DevLinks active={devActive} />} />
           <SignOutButton onSignOut={onSignOut} busy={signingOut} />
@@ -241,7 +244,7 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="sticky top-0 z-30 nav:ml-64">
+      <div className="vt-top sticky top-0 z-30 nav:ml-64">
         <header className="glass-bar flex h-14 items-center justify-between gap-2 border-b px-3 nav:hidden">
           <Logo badge={devAvailable && <DevLinks active={devActive} compact />} />
           <div className="flex shrink-0 items-center gap-1">
@@ -252,11 +255,11 @@ export function AppShell({
         {showTicker && <ScoreTicker user={user} expire={expire} />}
       </div>
 
-      <main className={cn("nav:pl-64", !isTable && "pb-20 nav:pb-0")}>{children}</main>
+      <main className={cn("vt-page nav:pl-64", !isTable && "pb-20 nav:pb-0")}>{children}</main>
 
       <nav
         aria-label="Main (phone)"
-        className="glass-bar fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t nav:hidden"
+        className="vt-tabs glass-bar fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t nav:hidden"
       >
         {NAV.map(({ to, short, icon: Icon }) => {
           const active = isActive(pathname, to);

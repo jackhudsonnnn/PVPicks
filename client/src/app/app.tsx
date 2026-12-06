@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { startPerfReporting } from "@/lib/perf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -38,13 +38,52 @@ const AdminWorkspace = lazy(() =>
 );
 const AdminSignIn = lazy(() => import("@/features/auth").then((m) => ({ default: m.AdminSignIn })));
 const DevPage = lazy(() => import("@/features/devdata").then((m) => ({ default: m.DevPage })));
-const GuidePage = lazy(() => import("@/features/guide").then((m) => ({ default: m.GuidePage })));
-const FriendsPage = lazy(() =>
-  import("@/features/social").then((m) => ({ default: m.FriendsPage })),
+/**
+ * A page loaded on first use that can also be fetched ahead (`preload`). Once fetched it renders at once, as a
+ * normal component: a `lazy` page suspends on its first render even when its code is already here, which would
+ * hold the page change back (and its transition would capture the old page as the new one).
+ */
+function preloadable<P extends object>(load: () => Promise<ComponentType<P>>) {
+  let ready: ComponentType<P> | null = null;
+  let pending: Promise<ComponentType<P>> | null = null;
+  const preload = () =>
+    (pending ??= load().then((component) => {
+      ready = component;
+      return component;
+    }));
+  const Lazy = lazy(() => preload().then((component) => ({ default: component })));
+  function Preloadable(props: P) {
+    const Ready = ready;
+    return Ready ? <Ready {...props} /> : <Lazy {...props} />;
+  }
+  return Object.assign(Preloadable, { preload });
+}
+
+const GuidePage = preloadable(() => import("@/features/guide").then((m) => m.GuidePage));
+const FriendsPage = preloadable(() => import("@/features/social").then((m) => m.FriendsPage));
+const PreferencesPage = preloadable(() =>
+  import("@/features/preferences").then((m) => m.PreferencesPage),
 );
-const PreferencesPage = lazy(() =>
-  import("@/features/preferences").then((m) => ({ default: m.PreferencesPage })),
-);
+
+/**
+ * Fetches the tab pages' code once the app is idle, so opening one shows it at once (no spinner) and its page
+ * transition shows the new page rather than the old one while the code arrives.
+ */
+function usePreloadTabPages() {
+  useEffect(() => {
+    const load = () => {
+      void GuidePage.preload();
+      void FriendsPage.preload();
+      void PreferencesPage.preload();
+    };
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(load, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(load, 1500);
+    return () => clearTimeout(id);
+  }, []);
+}
 const ArchivedTable = lazy(() =>
   import("@/features/tables").then((m) => ({ default: m.ArchivedTable })),
 );
@@ -238,7 +277,12 @@ function TableWorkspace({
   resetWorld: () => void;
 }) {
   const queryClient = useQueryClient();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  usePreloadTabPages();
+  // The page shown follows the resolved location, which the router changes inside a page transition's update step,
+  // so the transition captures the old page before it goes (app/page-transitions.ts).
+  const pathname = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
   const match = /^\/tables\/([^/]+)\/?$/.exec(pathname);
   const archiveId = /^\/archives\/([^/]+)\/?$/.exec(pathname)?.[1];
   const tableId = match?.[1];
