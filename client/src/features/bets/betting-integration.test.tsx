@@ -48,20 +48,19 @@ async function confirm(label: string) {
 // then "result" after it.
 const phase = process.env["PVPICKS_TEST_PORT"] ? process.env["PVPICKS_TEST_PHASE"] : undefined;
 
-/** Opens the bet from the felt's deck and returns the ticket dialog. */
+/** The bet on the felt: its centerpiece and the dock under it, where it's picked and called. */
 async function openTicket() {
-  fireEvent.click(await screen.findByRole("button", { name: "Open ticket: Cats or dogs?" }));
-  return within(await screen.findByRole("dialog"));
+  const felt = within(await screen.findByRole("region", { name: "Table" }));
+  await felt.findByRole("heading", { name: "Cats or dogs?" });
+  return felt;
 }
 
 async function pick(choice: string) {
   const ticket = await openTicket();
   fireEvent.click(ticket.getByRole("button", { name: choice }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-  const reopened = within(screen.getAllByRole("dialog")[0]!);
+  const reopened = await openTicket();
   expect(await reopened.findByRole("button", { name: choice, pressed: true })).toBeInTheDocument();
-  fireEvent.keyDown(screen.getAllByRole("dialog")[0]!, { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 }
 
 describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and picks", () => {
@@ -80,20 +79,16 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     fireEvent.click(screen.getByRole("tab", { name: "10m" }));
     fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
     fireEvent.click(await screen.findByRole("button", { name: /Send/ }));
-    expect((await openTicket()).getByText(/Tap a choice to join/)).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect((await openTicket()).getByText(/goes in the pot when picks lock/)).toBeInTheDocument();
     await pick("Cats");
     // The shell renders Sign out in both the sidebar and the phone top bar.
     fireEvent.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
     await signIn("betuiplayer");
     const ticket = await openTicket();
-    expect(ticket.getByText(/Tap a choice to join/)).toBeInTheDocument();
+    expect(ticket.getByText(/goes in the pot when picks lock/)).toBeInTheDocument();
     // The host's pick stays private: no pressed choice and no tallies before lock.
     expect(ticket.queryByRole("button", { pressed: true })).not.toBeInTheDocument();
     expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await pick("Dogs");
   }, 30000);
 });
@@ -104,18 +99,14 @@ describe.runIf(phase === "result")("isolated U2Pick integration: result and poin
     renderTable();
     await signIn("betuihost");
     const ticket = await openTicket();
-    expect(await ticket.findAllByText("1 · 50%")).toHaveLength(2);
+    expect(await ticket.findByRole("button", { name: "Cats 1" })).toBeInTheDocument();
+    expect(ticket.getByRole("button", { name: "Dogs 1" })).toBeInTheDocument();
     const trigger = await screen.findByRole("button", { name: "Call it" });
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cats" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-    // The open ticket shows the result; resolved bets leave the deck, and points settlement is in
-    // the Host panel.
-    expect(
-      await within(screen.getAllByRole("dialog")[0]!).findByText("You won"),
-    ).toBeInTheDocument();
-    fireEvent.keyDown(screen.getAllByRole("dialog")[0]!, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // The felt shows the result for a moment before the bet leaves it; points settlement is in the Host panel.
+    expect(await ticket.findByText(/You're up/)).toBeInTheDocument();
     fireEvent.click((await screen.findAllByRole("tab", { name: "Host" }))[0]!);
     expect(await screen.findByText(/1 resolved bet is waiting/)).toBeInTheDocument();
     await confirm("Settle table points");

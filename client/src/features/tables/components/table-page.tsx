@@ -15,6 +15,7 @@ import {
   ProposeBetSheet,
   BetTicket,
   useBetActions,
+  type Bet,
   proposeBlock,
   rematchToFollow,
   useBet,
@@ -31,7 +32,7 @@ import { PeersPanel } from "./peers";
 import { userKey } from "@/lib/query-keys";
 import { useRealtimeFeed } from "@/lib/realtime";
 import { tableBetsFeed, tableViewFeed } from "@/lib/realtime-connection";
-import { arrangeSeats, openBets } from "@/features/tables/seating";
+import { arrangeSeats, leavesFeltAt, openBets } from "@/features/tables/seating";
 import { useTableActions } from "@/features/tables/actions";
 import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { LoadingPage } from "@/components/loading";
@@ -111,7 +112,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   const [openId, setOpenId] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
-  const [othersOpen, setOthersOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [balanceId, setBalanceId] = useState<string | null>(null);
   // A ticket's player avatars link here with ?tab=peers, even from this page's own ticket dialog.
   useEffect(() => {
@@ -125,7 +126,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
     if (!requestedProfile) return;
     setProfileId(requestedProfile);
     setOpenId(null);
-    setOthersOpen(false);
+    setDetailsOpen(false);
   }, [requestedProfile]);
   // Switching tabs or closing the profile yourself drops the search, so the same link works again next time.
   const clearSearch = () => {
@@ -182,16 +183,26 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
     },
     expire,
   );
+  // Re-render when a finished bet's result beat ends, so it leaves the felt.
+  const feltNow = useFeltClock(bets.data);
+  const deck = openBets(bets.data ?? [], feltNow, focusId);
+  // A bet on the felt (from chat or a profile) is shown there, on the Table tab; card games still open to be played,
+  // and older bets open as tickets.
   const openBet = (id: string) => {
-    const bet = bets.data?.find((b) => b.id === id);
-    // Open bets are focused on the felt as well, so closing the ticket leaves you on it.
-    if (bet && (bet.status === "ACTIVE" || bet.status === "PENDING")) setFocusId(id);
+    const onFelt = deck.some((b) => b.id === id);
+    if (onFelt) {
+      setFocusId(id);
+      setTab("table");
+      setProfileId(null);
+      const bet = deck.find((b) => b.id === id)!;
+      if (bet.modeId === "jackblack" || bet.modeId === "holdem") setOpenId(id);
+      return;
+    }
     setOpenId(id);
   };
   const hosting = table.hostIds.includes(user.id);
   const block = proposeBlock(table, user.id);
   const hasTickets = useHasTickets(user.id);
-  const deck = openBets(bets.data ?? []);
   const focused = deck.find((bet) => bet.id === focusId) ?? deck[0];
   // Live bets come from the list; older ones (opened from chat or a profile) are fetched.
   const opened = useBet(user.id, table.id, openId, bets.data, expire);
@@ -280,7 +291,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
           role="region"
           aria-label="Table"
           className={cn(
-            "relative min-h-0 min-w-0 flex-1 overflow-hidden px-2 split:block md:px-8",
+            "relative min-h-0 min-w-0 flex-1 overflow-hidden px-2 split:block md:px-6",
             view === "table" ? "block" : "hidden",
           )}
         >
@@ -309,9 +320,11 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
             bets={deck}
             focused={focused}
             onFocus={setFocusId}
-            onOpenBet={openBet}
-            // With a ticket's players around the felt, "+n" opens that ticket's Details (everyone in it).
-            onOpenOthers={() => (fromBet && focused ? setOthersOpen(true) : setRailOpen(true))}
+            actions={betActions}
+            onDetails={() => setDetailsOpen(true)}
+            onPlay={() => focused && setOpenId(focused.id)}
+            // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
+            onOpenOthers={() => (fromBet && focused ? setDetailsOpen(true) : setRailOpen(true))}
             onSelectUser={setProfileId}
             onPropose={block ? undefined : () => setProposing(true)}
             user={user}
@@ -430,8 +443,8 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
           user={user}
           expire={expire}
           peopleKey={peopleKey}
-          open={othersOpen}
-          onOpenChange={setOthersOpen}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
         />
       )}
       <BalanceDialog
@@ -461,4 +474,25 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
       </Dialog>
     </div>
   );
+}
+
+/**
+ * The time the felt's bets are read at: re-reads when the next finished bet's result beat ends, so it leaves the felt
+ * without a ticking clock.
+ */
+function useFeltClock(bets: Bet[] | undefined) {
+  const [now, setNow] = useState(() => Date.now());
+  const next = (bets ?? [])
+    .map(leavesFeltAt)
+    .filter((at): at is number => at !== null && at > now)
+    .sort((a, b) => a - b)[0];
+  useEffect(() => {
+    setNow(Date.now());
+  }, [bets]);
+  useEffect(() => {
+    if (next === undefined) return;
+    const id = setTimeout(() => setNow(Date.now()), next - Date.now() + 50);
+    return () => clearTimeout(id);
+  }, [next]);
+  return now;
 }

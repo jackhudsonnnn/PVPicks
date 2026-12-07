@@ -8,11 +8,18 @@ import { useBetLiveStats } from "@/features/bets/live-stats";
  * Hill) or the margin against the spread (Spreads). Next Score has
  * nothing to fill, so it shows nothing. Text wraps across the card when it's long.
  */
-export function TicketProgress({ bet }: { bet: Bet }) {
+export function TicketProgress({
+  bet,
+  onFelt = false,
+}: {
+  bet: Bet;
+  /** The table's felt, not a ticket. */ onFelt?: boolean;
+}) {
   const pending = bet.status === "PENDING" && !!bet.gameId && bet.modeId !== "next_score";
   const live = useBetLiveStats(bet.id, pending);
   if (!pending || !live.data || live.data.rows.length === 0) return null;
   const rows = live.data.rows;
+  const muted = onFelt ? "text-muted-foreground" : "text-ticket-muted";
 
   if (bet.modeId === "spreads") {
     const row = rows[0]!;
@@ -23,7 +30,7 @@ export function TicketProgress({ bet }: { bet: Bet }) {
     return (
       <p aria-label="Right now" className="text-xs font-semibold">
         {team} by <span className="scoreboard text-sm">{margin > 0 ? `+${margin}` : margin}</span>{" "}
-        <span className="text-ticket-muted">
+        <span className={muted}>
           (spread {spread > 0 ? `+${spread}` : spread}) ·{" "}
           {covering ? `${team} covering` : `${team} not covering`}
         </span>
@@ -45,10 +52,15 @@ export function TicketProgress({ bet }: { bet: Bet }) {
                 <span>{row.label}</span>
                 <span>
                   <span className="scoreboard text-sm">{now}</span>
-                  <span className="text-ticket-muted"> / {target}</span>
+                  <span className={muted}> / {target}</span>
                 </span>
               </p>
-              <div className="h-1.5 overflow-hidden rounded-full bg-ticket-foreground/10">
+              <div
+                className={cn(
+                  "h-1.5 overflow-hidden rounded-full",
+                  onFelt ? "bg-foreground/15" : "bg-ticket-foreground/10",
+                )}
+              >
                 <div
                   className={cn(
                     "h-full rounded-full transition-[width] duration-700",

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Bet } from "@/features/bets/api";
-import { arrangeSeats, openBets, seatPosition, seatStatus } from "./seating";
+import { arrangeSeats, leavesFeltAt, openBets, seatPosition, seatStatus } from "./seating";
 
 const ids = Array.from(
-  { length: 10 },
+  { length: 12 },
   (_, i) => `123e4567-e89b-42d3-a456-4266141740${i.toString().padStart(2, "0")}`,
 );
 const [me, a, b, c] = ids as [string, string, string, string];
@@ -66,15 +66,32 @@ describe("seating", () => {
 
   it("moves overflow to an 'others' spot", () => {
     const { seated, rail } = arrangeSeats(ids, me, undefined);
-    expect(seated).toHaveLength(7);
-    expect(rail).toEqual(ids.slice(7));
-    expect(arrangeSeats(ids.slice(0, 8), me, undefined).rail).toEqual([]);
+    expect(seated).toHaveLength(9);
+    expect(rail).toEqual(ids.slice(9));
+    // Ten seats: a full Hold'em game (nine) and one more sit without an "others" spot.
+    expect(arrangeSeats(ids.slice(0, 10), me, undefined).rail).toEqual([]);
   });
 
-  it("puts seat 0 at the bottom center", () => {
-    const pos = seatPosition(0, 4);
-    expect(pos.left).toBeCloseTo(50);
-    expect(pos.top).toBeCloseTo(100);
+  it("puts seat 0 at the bottom center and goes clockwise: left, top, right", () => {
+    for (const aspect of [0.6, 1, 1.9]) {
+      expect(seatPosition(0, 4, aspect).left).toBeCloseTo(50);
+      expect(seatPosition(0, 4, aspect).top).toBeCloseTo(100);
+      expect(seatPosition(1, 4, aspect).left).toBeLessThan(50);
+      expect(seatPosition(2, 4, aspect).top).toBeCloseTo(0);
+      expect(seatPosition(3, 4, aspect).left).toBeGreaterThan(50);
+    }
+  });
+
+  it("spaces seats evenly along the edge of a long felt, not by angle", () => {
+    // A felt twice as tall as wide: of ten seats, the long straight sides hold more than the round ends.
+    const seats = Array.from({ length: 10 }, (_, i) => seatPosition(i, 10, 2));
+    const onSides = seats.filter((p) => p.left < 1 || p.left > 99);
+    expect(onSides.length).toBeGreaterThanOrEqual(4);
+    // Neighbours are the same distance apart around the edge (in felt units: width 1, height 2).
+    const gap = (a: { left: number; top: number }, b: { left: number; top: number }) =>
+      Math.hypot((a.left - b.left) / 100, ((a.top - b.top) / 100) * 2);
+    const gaps = seats.map((p, i) => gap(p, seats[(i + 1) % seats.length]!));
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.08);
   });
 });
 
@@ -114,9 +131,22 @@ describe("seat chips", () => {
     });
   });
 
-  it("orders the deck newest first and drops closed bets", () => {
+  it("orders the felt's bets newest first and drops closed bets", () => {
     const newer = { ...active, id: "n", createdAt: "2026-11-13T12:05:00Z" };
     const closed = { ...locked, id: "c", status: "SETTLED" as const };
     expect(openBets([active, closed, newer]).map((bet) => bet.id)).toEqual(["n", active.id]);
+  });
+
+  it("keeps a finished bet on the felt for its result beat, or while you're looking at it", () => {
+    const closedAt = "2026-11-13T12:10:00Z";
+    const done = { ...locked, id: "d", status: "SETTLED" as const, closedAt };
+    const at = (ms: number) => Date.parse(closedAt) + ms;
+    expect(openBets([done], at(5_000)).map((b) => b.id)).toEqual(["d"]);
+    expect(openBets([done], at(9_000))).toEqual([]);
+    expect(openBets([done], at(60_000), "d").map((b) => b.id)).toEqual(["d"]);
+    // A card game stays longer, for its last hand and "Run it back".
+    const hand = { ...done, modeId: "holdem" as const };
+    expect(openBets([hand], at(15_000))).toHaveLength(1);
+    expect(leavesFeltAt(active)).toBeNull();
   });
 });

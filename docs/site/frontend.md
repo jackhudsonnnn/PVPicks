@@ -115,12 +115,29 @@ earlier prototype (git tag `prototype-ui`).
   buttons, each asking to confirm. A host can only add people who follow them, and each person's
   invite preferences decide whether they join right away or get an
   invitation.
-- **Table page:** a card-room felt with the focused bet's players seated
-  around it, from the moment they join (you sit only if you're in; with no
-  bet, everyone at the table), each showing "In" while it's open (your own
-  pick for you) and their pick once it locks and the open bets fanned as cards in
-  the middle; tap the front card to open its ticket. With more people than
-  seats, the last seat is "+N others": it opens the focused ticket's Details
+- **Table page:** bets are played on the felt itself, not on ticket previews
+  (owner decision, 2026-12-06; `tables/components/felt.tsx`,
+  `bets/components/felt-bet.tsx`). The felt fills the space it has: a long
+  stadium on a phone, a wide one on a desktop, with up to ten seats spread
+  evenly along its edge (`seatPosition`). Above it, a rail of the open bets
+  scrolls sideways (U2Pick and sports bets by their question, card games by
+  name, with the pick clock or Live), bets waiting on you first with a dot (a
+  pick to make, a result you can call, your move; `bets/needs-you.ts`); tap a
+  chip or swipe the middle to switch. The focused bet's players are seated
+  from the moment they join (you sit only if you're in; with no bet, everyone
+  at the table), each showing "In" while it's open (your own pick for you)
+  and their pick once it locks. The middle shows the bet: its question, a
+  ring that drains toward lock, then the live numbers it follows (the same
+  bars as the ticket's), then the result. Under the felt, the dock holds its
+  choices (tap to pick, after a confirm; tap your pick to clear it; tallies
+  once locked), Call it or Override when the server allows, and Details.
+  A finished bet stays on the felt for 8 seconds (a card game 20), or as
+  long as you keep it focused (`openBets`). A bet card in chat or a profile
+  focuses its bet on the felt when it's there, and opens its ticket
+  otherwise. Card games still open their ticket to be played (Open game in
+  the dock) until they're played on the felt itself (planned, not yet
+  built). With more people than
+  seats, the last seat is "+N others": it opens the focused bet's Details
   when the felt shows that ticket's players, otherwise a list of who didn't
   fit (`others-dialog.tsx`). The felt and the Peers tab are independent.
   Tapping a seat, or a player's picture in Details or the others list, opens
@@ -269,14 +286,11 @@ earlier prototype (git tag `prototype-ui`).
   (who's in the game).
   The games read `GET /bets/{id}/jackblack` and `/holdem`, refreshing when the
   personal feed reports a change to that bet, and every 4 seconds while
-  they're live only if realtime is down (`bets/bet-feed.ts`). The table felt stays
-  light (`bets/components/jackblack-felt.tsx`, `holdem-felt.tsx`): the usual
-  ticket stack, its pill the same for every mode and stage, "N in · i/total"
-  (players in, then this ticket's place among the table's pending and active
-  tickets), pulsing when it's your move; the mini card shows the felt in
-  every stage, from the join window on, with the dealer's cards
-  (`JackblackMiniHand`) or the board (`HoldemMiniBoard`), and cards not yet
-  turned over shown face down (on the ticket too); and chips
+  they're live only if realtime is down (`bets/bet-feed.ts`). On the table's
+  felt a focused card game shows its "N in" (pulsing when it's your move) and,
+  in every stage from the join window on, the dealer's cards
+  (`JackblackMiniHand`) or the board (`HoldemMiniBoard`) in the middle, cards
+  not yet turned over face down (on the ticket too); and chips
   with every player's total, "Dealing" for the round's dealer (with the
   dealer's total once turned), and results at the
   end (`useJackblackSeatChips`). Details shows Jackblack's

@@ -7,9 +7,9 @@ import { MiniCards } from "./holdem-felt";
 import { deciding, playersOf } from "@/features/bets/jackblack";
 
 /**
- * Jackblack on the table's felt stays light: the usual ticket stack, a status line in its pill
- * (`JackblackStatus`, pulsing "Your move" when you have a choice or the dealer's button; tap the ticket to play),
- * and each player's chip from `useJackblackSeatChips`. The game itself is played on the ticket.
+ * Jackblack on the table's felt, until it's played there: the dealer's hand in the middle, "N in" under it
+ * (`JackblackStatus`, pulsing when you have a choice or the dealer's button; Open game in the dock plays it), and each
+ * player's chip from `useJackblackSeatChips`.
  */
 
 /**
@@ -26,8 +26,16 @@ export function JackblackStatus({ bet, user }: { bet: Bet; user: User }) {
   return <span className={cn(yourMove && "animate-pulse text-primary")}>{n} in</span>;
 }
 
-/** The dealer's hand on the felt's ticket card: the up-card and the hole card (face down until it's turned). */
-export function JackblackMiniHand({ bet, user }: { bet: Bet; user: User }) {
+/** The dealer's hand in the middle of the table's felt: the up-card and the hole card (face down until it's turned). */
+export function JackblackMiniHand({
+  bet,
+  user,
+  size,
+}: {
+  bet: Bet;
+  user: User;
+  size?: "sm" | "lg";
+}) {
   const status = ticketStatus(bet);
   const data = useJackblackGame(bet, user, status === "active" || status === "pending").data;
   const cards =
@@ -36,5 +44,5 @@ export function JackblackMiniHand({ bet, user }: { bet: Bet; user: User }) {
       : data?.phase === "results"
         ? (data.history?.at(-1)?.dealer ?? [])
         : [];
-  return <MiniCards cards={cards} slots={2} />;
+  return <MiniCards cards={cards} slots={2} size={size} />;
 }

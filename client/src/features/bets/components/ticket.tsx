@@ -1,15 +1,5 @@
 import { useState } from "react";
 import { Check, EyeOff, Lock, ShieldAlert, Trophy, Undo2 } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { MODES } from "@/features/bets/modes";
 import { StatusBadge } from "./status-badge";
 import { TicketFooter } from "./ticket-footer";
@@ -23,7 +13,8 @@ import { TicketProgress } from "./ticket-progress";
 import type { BetActions } from "./bet-controls";
 import { useNow } from "@/lib/use-now";
 import { useTicker, tickerStatus } from "@/features/sports";
-import { isScoreMode, scoreLine } from "@/features/bets/sports-model";
+import { scoreLine } from "@/features/bets/sports-model";
+import { PickConfirm } from "./pick-confirm";
 import {
   activeHint,
   choiceTallies,
@@ -89,7 +80,8 @@ function PickTicket({
   const proposer = usePerson(bet.proposerId, user, expire, peopleKey);
   const ticker = useTicker(user.id);
   const game = bet.gameId ? ticker.data?.find((g) => g.id === bet.gameId) : undefined;
-  const sports = isScoreMode(bet.modeId);
+  // Every sports bet settles from the feed (U2Pick is called by its settlers).
+  const sports = !!bet.gameId;
   // The server says who may override (hosts, sports bets, before points settle) or call a result.
   const canOverride = !!actions && bet.viewerCanOverride;
   const wager = formatCents(bet.wagerCents);
@@ -310,40 +302,13 @@ function PickTicket({
         />
       </div>
 
-      <AlertDialog open={confirming !== null} onOpenChange={(o) => !o && setConfirming(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {bet.myPick
-                ? `Change your pick from ${bet.myPick} to ${confirming}?`
-                : `Pick ${confirming}?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {bet.forFun
-                ? "4fun: no points at stake."
-                : `${wager} pts goes in the pot when picks lock.`}{" "}
-              You can still change it until the timer runs out.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (confirming)
-                  actions?.start({
-                    kind: "pick",
-                    tableId: table.id,
-                    betId: bet.id,
-                    choice: confirming,
-                  });
-                setConfirming(null);
-              }}
-            >
-              Confirm
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <PickConfirm
+        bet={bet}
+        tableId={table.id}
+        choice={confirming}
+        actions={actions}
+        onClose={() => setConfirming(null)}
+      />
     </article>
   );
 }

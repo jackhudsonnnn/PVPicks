@@ -52,12 +52,15 @@ export function OutcomeMenu({
   actions,
   disabled,
   override = false,
+  variant = "ticketGhost",
 }: {
   bet: Bet;
   tableId: string;
   actions: BetActions;
   disabled: boolean;
   override?: boolean;
+  /** "ticketGhost" on a ticket; "ghost" on the table's dark felt dock. */
+  variant?: "ticketGhost" | "ghost";
 }) {
   // undefined: nothing chosen; null: wash.
   const [choice, setChoice] = useState<string | null | undefined>(undefined);
@@ -66,7 +69,7 @@ export function OutcomeMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ticketGhost" className="h-7 gap-1.5 px-2" disabled={disabled}>
+          <Button size="sm" variant={variant} className="h-7 gap-1.5 px-2" disabled={disabled}>
             {override ? <ShieldAlert className="size-3.5" /> : <Gavel className="size-3.5" />}
             {override ? (resolved ? "Change result" : "Override") : "Call it"}
           </Button>

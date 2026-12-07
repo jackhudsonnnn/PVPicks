@@ -193,5 +193,15 @@ describe("bet types blocks", () => {
       "A host turned off NFL bets at this table.",
     );
     expect(gameBlock({ ...table, leaguesOff: ["NFL"] }, "NBA")).toBeNull();
+    // Every sports mode off greys the game, whichever league.
+    expect(
+      gameBlock(
+        {
+          ...table,
+          sportsModesOff: ["spreads", "totals", "player_props", "king_of_the_hill", "next_score"],
+        },
+        "NBA",
+      ),
+    ).toMatch(/sports bets/);
   });
 });

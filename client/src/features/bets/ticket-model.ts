@@ -1,6 +1,6 @@
 import type { Bet } from "./api";
 import { statusOf, type BetStatus } from "./statuses";
-import type { Table, TableSummary } from "@/features/tables";
+import { BET_TYPE_SPORTS_MODES, type Table, type TableSummary } from "@/features/tables";
 
 /** What a bet ticket shows, derived only from the server's projection of the bet for this viewer. */
 
@@ -120,8 +120,9 @@ export function sportsModeBlock(
 export function gameBlock(table: Table | TableSummary, league: string): string | null {
   if ((table.leaguesOff as readonly string[]).includes(league))
     return `A host turned off ${league} bets at this table.`;
-  // Every sports mode off (all six).
-  if (table.sportsModesOff.length >= 6) return "A host turned off sports bets at this table.";
+  // Every sports mode off.
+  if (table.sportsModesOff.length >= BET_TYPE_SPORTS_MODES.length)
+    return "A host turned off sports bets at this table.";
   return null;
 }
 

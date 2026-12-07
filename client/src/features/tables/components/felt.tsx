@@ -1,25 +1,17 @@
-import { useRef, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotionConfig,
-  type HTMLMotionProps,
-  type Transition,
-  type Variants,
-} from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
 import {
-  JackblackStatus,
   useJackblackSeatChips,
-  HoldemMiniBoard,
-  JackblackMiniHand,
-  HoldemStatus,
   useHoldemSeatChips,
-  StatusBadge,
+  FeltCenter,
+  FeltDock,
+  useNeedsYou,
   MODES,
   type Bet,
-  Countdown,
+  type BetActions,
+  formatClock,
   secondsLeft,
   ticketStatus,
 } from "@/features/bets";
@@ -29,32 +21,6 @@ import { type User, PersonAvatar, usePerson } from "@/features/people";
 import { arrangeSeats, seatPosition, seatStatus, type SeatTone } from "@/features/tables/seating";
 import { useNow } from "@/lib/use-now";
 
-type Slot = "front" | "right" | "left";
-
-/** Card positions in the fan. zIndex animates as an integer, so cards swap layers mid-flight. */
-const CARD_VARIANTS: Variants = {
-  front: { x: 0, y: 0, rotate: 0, scale: 1, opacity: 1, zIndex: 3 },
-  right: { x: 18, y: 0, rotate: 7, scale: 0.92, opacity: 0.85, zIndex: 2 },
-  left: { x: -18, y: 0, rotate: -7, scale: 0.92, opacity: 0.85, zIndex: 1 },
-  enter: (dir: number) => ({
-    x: dir * 46,
-    y: 6,
-    rotate: dir * 16,
-    scale: 0.8,
-    opacity: 0,
-    zIndex: 0,
-  }),
-  exit: (dir: number) => ({
-    x: -dir * 46,
-    y: 6,
-    rotate: -dir * 16,
-    scale: 0.8,
-    opacity: 0,
-    zIndex: 0,
-  }),
-};
-const CARD_SPRING: Transition = { type: "spring", stiffness: 260, damping: 26, mass: 0.8 };
-
 const TONE: Record<SeatTone, string> = {
   pick: "bg-foreground text-background",
   pass: "bg-muted text-muted-foreground",
@@ -63,6 +29,13 @@ const TONE: Record<SeatTone, string> = {
   washed: "bg-status-washed text-primary-foreground",
 };
 
+/** The longest the stadium-shaped felt gets: its long side at most this many times its short side. */
+const MAX_STRETCH = 1.9;
+/** Room around the felt for the seats that sit on its edge (avatar above, name and chip below), in px. */
+const SEAT_ROOM = { x: 40, top: 46, bottom: 52 };
+/** Before the first measurement (and in tests), a phone-sized felt. */
+const FALLBACK = { width: 300, height: 420 };
+
 interface People {
   user: User;
   expire: () => void;
@@ -70,117 +43,342 @@ interface People {
 }
 
 /**
- * The card-room table: members seated around the felt with their points at this table, and the open bets fanned
- * in the middle. A seat opens that person's profile; the "others" spot opens who didn't fit.
+ * The card-room table, which fills the space it's given: a rail of the open bets along the top, the felt (a long
+ * stadium on a phone, a wide one on a desktop) with members seated evenly around its edge and the focused bet played
+ * in the middle, and the dock under it to pick or act. A seat opens that person's profile; the "others" spot opens
+ * who didn't fit.
  */
 export function Felt({
   table,
   bets,
   focused,
   onFocus,
-  onOpenBet,
   onOpenOthers,
   onSelectUser,
   onPropose,
+  actions,
+  onDetails,
+  onPlay,
   ...people
 }: People & {
   table: Table;
   bets: Bet[];
   focused: Bet | undefined;
   onFocus: (id: string) => void;
-  onOpenBet: (id: string) => void;
-  /** The "+n" seat: the focused ticket's Details when they're its players, else a list of who didn't fit. */
+  /** The "+n" seat: the focused bet's Details when they're its players, else a list of who didn't fit. */
   onOpenOthers: () => void;
   onSelectUser: (userId: string) => void;
   /** Omitted when you can't start bets here. */
   onPropose?: (() => void) | undefined;
+  actions: BetActions;
+  /** The focused bet's Details. */
+  onDetails: () => void;
+  /** Opens the focused card game to play it. */
+  onPlay: () => void;
 }) {
   const { user } = people;
   const { seated, rail } = arrangeSeats(table.memberIds, user.id, focused);
-  // A focused card game shows on the felt: its status in the pill and each player's chip.
+  // A focused card game shows on the felt: each player's chip from the game itself.
   const jackblack = focused?.modeId === "jackblack" ? focused : undefined;
   const jackblackChip = useJackblackSeatChips(jackblack, user);
   const holdem = focused?.modeId === "holdem" ? focused : undefined;
   const holdemChip = useHoldemSeatChips(holdem, user);
   const reduced = !!useReducedMotionConfig();
   const seatTransition = { duration: reduced ? 0 : 0.18 };
+  const { ref, size } = useFeltSize();
+  const aspect = size.height / size.width;
   // Keep mounted nodes in table order even when your bottom seat has a different index.
   const slots = seated.map((id, index) => ({ id, index }));
   slots.sort((a, b) => table.memberIds.indexOf(a.id) - table.memberIds.indexOf(b.id));
   const seatCount = seated.length + (rail.length > 0 ? 1 : 0);
-  const othersPos = seatPosition(seated.length, Math.max(seatCount, 2));
+  const othersPos = seatPosition(seated.length, Math.max(seatCount, 2), aspect);
+
+  // Which way the bets moved (+1 next, -1 previous), so the middle slides in from that side.
+  const dirRef = useRef(1);
+  const index = focused ? bets.findIndex((b) => b.id === focused.id) : -1;
+  const go = (d: number) => {
+    if (bets.length < 2) return;
+    dirRef.current = d;
+    onFocus(bets[(index + d + bets.length) % bets.length]!.id);
+  };
+  const choose = (id: string) => {
+    dirRef.current = bets.findIndex((b) => b.id === id) >= index ? 1 : -1;
+    onFocus(id);
+  };
+  const dir = dirRef.current;
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-3xl items-center justify-center px-8 pb-12 pt-10 [container-type:size] sm:px-14 sm:pb-16 sm:pt-14">
-      <div className="felt-table on-felt relative aspect-[5/6] w-[min(100cqw,calc(100cqh*5/6))] sm:aspect-[7/5] sm:w-[min(100cqw,calc(100cqh*7/5))]">
-        <div className="felt-line absolute inset-[7%]" />
-        <span className="pointer-events-none absolute left-1/2 top-[16%] -translate-x-1/2 font-display text-xs font-black uppercase tracking-[0.3em] text-foreground/15 sm:text-sm">
-          P2Picks
-        </span>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <BetStack
-            user={user}
-            bets={bets}
-            focusedId={focused?.id}
-            onFocus={onFocus}
-            onOpen={onOpenBet}
-            onPropose={onPropose}
-            label={
-              jackblack ? (
-                <JackblackStatus bet={jackblack} user={user} />
-              ) : holdem ? (
-                <HoldemStatus bet={holdem} user={user} />
-              ) : undefined
-            }
-          />
-        </div>
-        {slots.map(({ id, index }) => {
-          const pos = seatPosition(index, Math.max(seatCount, 2));
-          return (
-            <motion.div
-              key={id}
-              className="absolute z-10"
-              style={{ x: "-50%", y: "-50%", left: `${pos.left}%`, top: `${pos.top}%` }}
+    <div className="flex h-full min-h-0 flex-col gap-2 pb-2 pt-2">
+      {bets.length > 0 && (
+        <BetRail bets={bets} focusedId={focused?.id} onFocus={choose} table={table} user={user} />
+      )}
+      <div ref={ref} className="relative min-h-0 flex-1">
+        <div
+          className="felt-table on-felt absolute"
+          style={{
+            width: size.width,
+            height: size.height,
+            left: "50%",
+            top: SEAT_ROOM.top + (size.room - size.height) / 2,
+            transform: "translateX(-50%)",
+          }}
+        >
+          <div className="felt-line absolute inset-[5%]" />
+          <motion.div
+            className="absolute inset-x-[14%] inset-y-[13%] flex touch-pan-y items-center justify-center overflow-hidden"
+            onPanEnd={(_, info) => {
+              const { offset, velocity } = info;
+              if (Math.abs(offset.x) < 40 && Math.abs(velocity.x) < 400) return;
+              if (Math.abs(offset.x) < Math.abs(offset.y)) return;
+              go(offset.x < 0 ? 1 : -1);
+            }}
+          >
+            <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+              <motion.div
+                key={focused?.id ?? "none"}
+                className="flex w-full items-center justify-center"
+                custom={dir}
+                initial={reduced ? false : { x: dir * 60, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={reduced ? { opacity: 0 } : { x: -dir * 60, opacity: 0 }}
+                transition={{ duration: reduced ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+              >
+                {focused ? (
+                  <FeltCenter bet={focused} table={table} {...people} />
+                ) : (
+                  <NoBets onPropose={onPropose} />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </motion.div>
+          {slots.map(({ id, index: seat }) => {
+            const pos = seatPosition(seat, Math.max(seatCount, 2), aspect);
+            return (
+              <motion.div
+                key={id}
+                className="absolute z-10"
+                style={{ x: "-50%", y: "-50%", left: `${pos.left}%`, top: `${pos.top}%` }}
+                initial={reduced ? false : { opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={seatTransition}
+              >
+                <Seat
+                  id={id}
+                  focused={focused}
+                  chipOverride={jackblack ? jackblackChip(id) : holdem ? holdemChip(id) : undefined}
+                  onClick={() => onSelectUser(id)}
+                  {...people}
+                />
+              </motion.div>
+            );
+          })}
+          {rail.length > 0 && (
+            <motion.button
+              key="others"
+              onClick={onOpenOthers}
+              className="group absolute z-10 flex w-16 flex-col items-center sm:w-20"
+              style={{
+                x: "-50%",
+                y: "-50%",
+                left: `${othersPos.left}%`,
+                top: `${othersPos.top}%`,
+              }}
               initial={reduced ? false : { opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={seatTransition}
+              aria-label={`${rail.length} other${rail.length === 1 ? "" : "s"} at this table`}
             >
-              <Seat
-                id={id}
-                focused={focused}
-                chipOverride={jackblack ? jackblackChip(id) : holdem ? holdemChip(id) : undefined}
-                onClick={() => onSelectUser(id)}
-                {...people}
-              />
-            </motion.div>
-          );
-        })}
-        {rail.length > 0 && (
-          <motion.button
-            key="others"
-            onClick={onOpenOthers}
-            className="group absolute z-10 flex w-16 flex-col items-center sm:w-20"
-            style={{ x: "-50%", y: "-50%", left: `${othersPos.left}%`, top: `${othersPos.top}%` }}
-            initial={reduced ? false : { opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={seatTransition}
-            aria-label={`${rail.length} other${rail.length === 1 ? "" : "s"} at this table`}
-          >
-            <span className="flex size-8 items-center justify-center rounded-full border-2 border-dashed border-foreground/40 bg-felt-rim font-display text-xs font-black transition-transform group-hover:scale-105 sm:size-10 sm:text-sm">
-              +{rail.length}
-            </span>
-            <span className="relative mt-0.5 w-full rounded-md border bg-felt-rim px-1 py-0.5 text-center shadow-lg">
-              <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
-                {rail.length} other{rail.length === 1 ? "" : "s"}
+              <span className="flex size-8 items-center justify-center rounded-full border-2 border-dashed border-foreground/40 bg-felt-rim font-display text-xs font-black transition-transform group-hover:scale-105 sm:size-10 sm:text-sm">
+                +{rail.length}
               </span>
-              <span className="block font-mono text-[9px] leading-tight text-muted-foreground sm:text-[10px]">
-                Tap to view
+              <span className="relative mt-0.5 w-full rounded-md border bg-felt-rim px-1 py-0.5 text-center shadow-lg">
+                <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
+                  {rail.length} other{rail.length === 1 ? "" : "s"}
+                </span>
               </span>
-            </span>
-          </motion.button>
-        )}
+            </motion.button>
+          )}
+        </div>
       </div>
+      {focused && (
+        <div className="shrink-0 px-1">
+          <FeltDock
+            bet={focused}
+            table={table}
+            actions={actions}
+            onDetails={onDetails}
+            onPlay={onPlay}
+            {...people}
+          />
+        </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * The felt's size inside the space it has, leaving room for the seats on its edge: as wide as it can be, and as tall,
+ * up to MAX_STRETCH times longer than wide (or the other way round on a wide screen). `room` is the height there is.
+ */
+function useFeltSize() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const measure = () => {
+      const { width, height } = node.getBoundingClientRect();
+      if (width > 0 && height > 0) setBox({ width, height });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const roomX = box ? box.width - 2 * SEAT_ROOM.x : FALLBACK.width;
+  const roomY = box ? box.height - SEAT_ROOM.top - SEAT_ROOM.bottom : FALLBACK.height;
+  const w = Math.max(160, roomX);
+  const h = Math.max(160, roomY);
+  const size =
+    h >= w
+      ? { width: w, height: Math.min(h, w * MAX_STRETCH) }
+      : { width: Math.min(w, h * MAX_STRETCH), height: h };
+  return { ref, size: { ...size, room: h } };
+}
+
+function NoBets({ onPropose }: { onPropose?: (() => void) | undefined }) {
+  return (
+    <div className="flex flex-col items-center gap-3 text-center">
+      <p className="font-display text-xl font-bold uppercase text-foreground/80">No open bets</p>
+      {onPropose ? (
+        <Button variant="hero" size="sm" onClick={onPropose}>
+          <Plus /> Propose one
+        </Button>
+      ) : (
+        <p className="text-xs text-foreground/60">You can't start bets here</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The open bets as a row of chips above the felt, scrolling sideways: tap one to put it on the felt. Bets waiting on
+ * you (a pick to make, your move, a result to call) come first, with a dot; then the rest by how soon they lock.
+ */
+function BetRail({
+  bets,
+  focusedId,
+  onFocus,
+  table,
+  user,
+}: {
+  bets: Bet[];
+  focusedId: string | undefined;
+  onFocus: (id: string) => void;
+  table: Table;
+  user: User;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const now = useNow(bets.some((b) => b.status === "ACTIVE"));
+  const rank = (bet: Bet) => {
+    const status = ticketStatus(bet);
+    if (status === "active") return secondsLeft(bet, now);
+    return status === "pending" ? 1e7 : 2e7;
+  };
+  const order = [...bets].sort((a, b) => rank(a) - rank(b)).map((b) => b.id);
+  useEffect(() => {
+    const chip = row.current?.querySelector<HTMLElement>("[aria-current='true']");
+    chip?.scrollIntoView?.({ block: "nearest", inline: "center", behavior: "smooth" });
+  }, [focusedId]);
+  return (
+    <div
+      ref={row}
+      role="toolbar"
+      aria-label="Open bets"
+      className="flex shrink-0 gap-1.5 overflow-x-auto px-1 pb-1 pt-1.5 [scrollbar-width:none]"
+    >
+      {bets.map((bet) => (
+        <RailChip
+          key={bet.id}
+          bet={bet}
+          rank={order.indexOf(bet.id)}
+          total={bets.length}
+          focused={bet.id === focusedId}
+          onClick={() => onFocus(bet.id)}
+          table={table}
+          user={user}
+          now={now}
+        />
+      ))}
+    </div>
+  );
+}
+
+function RailChip({
+  bet,
+  rank,
+  total,
+  focused,
+  onClick,
+  table,
+  user,
+  now,
+}: {
+  bet: Bet;
+  rank: number;
+  total: number;
+  focused: boolean;
+  onClick: () => void;
+  table: Table;
+  user: User;
+  now: number;
+}) {
+  const mode = MODES.find((m) => m.id === bet.modeId)!;
+  const Icon = mode.icon;
+  const status = ticketStatus(bet);
+  const needsYou = useNeedsYou(bet, user, table);
+  const card = bet.modeId === "jackblack" || bet.modeId === "holdem";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={focused}
+      aria-label={`${mode.name}: ${bet.question}${needsYou ? " (waiting on you)" : ""}`}
+      // Bets waiting on you first, by CSS order, since whether one is comes from a hook per chip.
+      style={{ order: needsYou ? rank : total + rank }}
+      className={cn(
+        "relative flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors",
+        focused
+          ? "border-primary bg-primary text-primary-foreground"
+          : "bg-surface hover:bg-accent",
+      )}
+    >
+      <Icon className="size-3.5 shrink-0" />
+      {/* Card games by name; the rest by their question, since a row of "U2Pick"s says nothing. */}
+      <span className="max-w-36 truncate">{card ? mode.name : bet.question}</span>
+      {status === "active" ? (
+        // A plain clock: dozens of rolling ones in a row would be noise.
+        <span className="font-mono text-[11px] tabular-nums opacity-90">
+          {formatClock(secondsLeft(bet, now))}
+        </span>
+      ) : (
+        <span
+          className={cn(
+            "font-mono text-[9px] uppercase opacity-75",
+            status === "resolved" && "text-status-resolved",
+          )}
+        >
+          {status === "pending" ? "Live" : status === "resolved" ? "Done" : "Washed"}
+        </span>
+      )}
+      {needsYou && (
+        <span
+          aria-hidden
+          className="absolute -right-0.5 -top-0.5 size-2.5 animate-pulse rounded-full bg-invite ring-2 ring-background"
+        />
+      )}
+    </button>
   );
 }
 
@@ -245,186 +443,5 @@ function Seat({
         </span>
       )}
     </button>
-  );
-}
-
-/** Open bets fanned out like cards in the middle of the felt. */
-function BetStack({
-  user,
-  bets,
-  focusedId,
-  onFocus,
-  onOpen,
-  onPropose,
-  label,
-}: {
-  user: User;
-  bets: Bet[];
-  focusedId: string | undefined;
-  onFocus: (id: string) => void;
-  onOpen: (id: string) => void;
-  onPropose?: (() => void) | undefined;
-  /** A card game's "N in" for the focused bet (its players aren't picks), pulsing when it's your move. */
-  label?: ReactNode;
-}) {
-  const reduced = !!useReducedMotionConfig();
-  const idx = Math.max(
-    0,
-    bets.findIndex((b) => b.id === focusedId),
-  );
-  // Which way the deck moved (+1 next, -1 previous), so cards enter from one side and leave from the other.
-  const dirRef = useRef(1);
-  const dir = dirRef.current;
-  // Set after a swipe so the click that ends it doesn't also open the ticket.
-  const swipedRef = useRef(false);
-
-  if (bets.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-3 text-center">
-        <p className="font-display text-xl font-bold uppercase text-foreground/80">No open bets</p>
-        {onPropose ? (
-          <Button variant="hero" size="sm" onClick={onPropose}>
-            <Plus /> Propose one
-          </Button>
-        ) : (
-          <p className="text-xs text-foreground/60">You can't start bets here</p>
-        )}
-      </div>
-    );
-  }
-
-  const focused = bets[idx]!;
-  const go = (d: number) => {
-    dirRef.current = d;
-    onFocus(bets[(idx + d + bets.length) % bets.length]!.id);
-  };
-  const behind = [1, -1]
-    .map((d) => bets[(idx + d + bets.length) % bets.length]!)
-    .filter((b, i, arr) => b.id !== focused.id && arr.findIndex((y) => y.id === b.id) === i);
-  const cards: { bet: Bet; slot: Slot }[] = [
-    { bet: focused, slot: "front" },
-    ...behind.map((bet, i) => ({ bet, slot: (i === 0 ? "right" : "left") as Slot })),
-  ];
-  // Keep DOM order stable (zIndex handles stacking): moving nodes would cancel running animations.
-  cards.sort((a, b) => bets.indexOf(a.bet) - bets.indexOf(b.bet));
-
-  return (
-    <div className="relative flex flex-col items-center gap-2">
-      <motion.div
-        className="relative h-28 w-28 touch-pan-y sm:h-40 sm:w-44"
-        onPanEnd={(_, info) => {
-          if (bets.length < 2) return;
-          const { offset, velocity } = info;
-          if (Math.abs(offset.x) < 40 && Math.abs(velocity.x) < 400) return;
-          if (Math.abs(offset.x) < Math.abs(offset.y)) return;
-          swipedRef.current = true;
-          go(offset.x < 0 ? 1 : -1);
-        }}
-        onClickCapture={(e) => {
-          if (swipedRef.current) {
-            swipedRef.current = false;
-            e.stopPropagation();
-          }
-        }}
-      >
-        <AnimatePresence initial={false} custom={dir}>
-          {cards.map(({ bet, slot }) => (
-            <MiniTicket
-              key={bet.id}
-              bet={bet}
-              user={user}
-              custom={dir}
-              variants={CARD_VARIANTS}
-              initial="enter"
-              animate={slot}
-              exit="exit"
-              transition={reduced ? { duration: 0 } : CARD_SPRING}
-              whileHover={slot === "front" ? { scale: 1.03 } : { opacity: 1, y: -4 }}
-              focused={slot === "front"}
-              onClick={() => (slot === "front" ? onOpen(bet.id) : go(slot === "right" ? 1 : -1))}
-              aria-label={slot === "front" ? `Open ticket: ${bet.question}` : "Show this bet"}
-            />
-          ))}
-        </AnimatePresence>
-      </motion.div>
-
-      <div className="flex items-center gap-1 rounded-full bg-felt-rim/85 px-1 py-0.5">
-        {bets.length > 1 && (
-          <button
-            onClick={() => go(-1)}
-            className="flex size-6 items-center justify-center rounded-full text-foreground hover:bg-foreground/10"
-            aria-label="Previous bet"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-        )}
-        <span className="whitespace-nowrap px-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-foreground sm:text-[10px]">
-          {/* The same in every mode and stage: how many are in, and which of the open bets this is. */}
-          {label ?? <>{focused.pickCount} in</>}
-          <span className="text-muted-foreground">
-            {" "}
-            · {idx + 1}/{bets.length}
-          </span>
-        </span>
-        {bets.length > 1 && (
-          <button
-            onClick={() => go(1)}
-            className="flex size-6 items-center justify-center rounded-full text-foreground hover:bg-foreground/10"
-            aria-label="Next bet"
-          >
-            <ChevronRight className="size-4" />
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function MiniTicket({
-  bet,
-  user,
-  focused,
-  className,
-  ...props
-}: { bet: Bet; user: User; focused?: boolean } & HTMLMotionProps<"button">) {
-  const mode = MODES.find((m) => m.id === bet.modeId)!;
-  const Icon = mode.icon;
-  const status = ticketStatus(bet);
-  const now = useNow(status === "active");
-  const left = secondsLeft(bet, now);
-  return (
-    <motion.button
-      type="button"
-      className={cn(
-        "absolute inset-0 flex flex-col rounded-lg bg-ticket p-2 text-left text-ticket-foreground shadow-ticket transition-shadow duration-300 sm:p-3",
-        focused && "ring-2 ring-primary",
-        className,
-      )}
-      {...props}
-    >
-      <span className="flex items-center gap-1.5">
-        <Icon className="size-3.5 shrink-0" />
-        <span className="truncate font-display text-xs font-extrabold uppercase">{mode.name}</span>
-      </span>
-      {bet.modeId === "holdem" || bet.modeId === "jackblack" ? (
-        <span className="on-felt mt-2 flex justify-center rounded-md felt-ticket p-1.5">
-          {bet.modeId === "holdem" ? (
-            <HoldemMiniBoard bet={bet} user={user} />
-          ) : (
-            <JackblackMiniHand bet={bet} user={user} />
-          )}
-        </span>
-      ) : (
-        <span className="mt-1 line-clamp-3 break-words font-display text-xs font-bold leading-tight sm:mt-1.5 sm:line-clamp-4 sm:text-base">
-          {bet.question}
-        </span>
-      )}
-      <span className="mt-auto flex items-center justify-between pt-1">
-        <StatusBadge status={status} className="px-1.5 py-0.5 text-[8px]" />
-        {status === "active" && (
-          <Countdown seconds={left} label="Time left to pick" className="text-sm sm:text-base" />
-        )}
-      </span>
-    </motion.button>
   );
 }
