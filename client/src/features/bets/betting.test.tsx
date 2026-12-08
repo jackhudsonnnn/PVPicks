@@ -188,11 +188,10 @@ const liveGame: TickerGame = {
   dev: false,
 };
 
-/** The bet on the felt: its centerpiece and the dock under it, where it's picked and called. */
+/** Opens the front bet on the felt and returns the ticket dialog. */
 async function openTicket() {
-  const felt = within(await screen.findByRole("region", { name: "Table" }));
-  await felt.findByRole("heading", { name: "Who wins?" });
-  return felt;
+  fireEvent.click(await screen.findByRole("button", { name: /^Open .+ ticket: Who wins\?$/ }));
+  return within(await screen.findByRole("dialog"));
 }
 
 /** The side panel and the phone tab strip both have the tab; either opens it. */
@@ -736,7 +735,7 @@ describe("U2Pick betting", () => {
     expect(details.getByText(/BUF 24 @ NE 21 · at Q4 2:10/)).toBeInTheDocument();
   });
 
-  it("shows a pending sports bet's progress on the felt", async () => {
+  it("shows a pending sports bet's progress on the ticket itself", async () => {
     vi.mocked(getBetLiveStats).mockResolvedValue({
       gameId: liveGame.id,
       league: "NFL",
@@ -791,7 +790,7 @@ describe("U2Pick betting", () => {
     ]);
     renderApp();
     const ticket = await openTicket();
-    expect(ticket.getByText("Locked · settles from the feed")).toBeInTheDocument();
+    expect(ticket.getByText("Locked")).toBeInTheDocument();
     expect(ticket.getByText("NYK 77 @ BOS 80 · Q3 5:12")).toBeInTheDocument();
     fireEvent.keyDown(ticket.getByRole("button", { name: "Override" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Wash it" }));
@@ -845,7 +844,7 @@ describe("U2Pick betting", () => {
         { choice: "No" },
       ),
     );
-    const reopened = await openTicket();
+    const reopened = within(screen.getAllByRole("dialog")[0]!);
     expect(await reopened.findByRole("button", { name: "No", pressed: true })).toBeInTheDocument();
     expect(reopened.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
     fireEvent.click(reopened.getByRole("button", { name: "No", pressed: true }));
@@ -896,8 +895,8 @@ describe("U2Pick betting", () => {
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, viewerCanCall: true }]);
     renderApp();
     const ticket = await openTicket();
-    // Tallies once picks lock: the count on each choice.
-    expect(ticket.getByRole("button", { name: "Yes 1" })).toBeDisabled();
+    expect(ticket.getByText("1 · 100%")).toBeInTheDocument();
+    expect(ticket.getByRole("button", { name: /Yes/ })).toBeDisabled();
     await callIt("Yes");
     await waitFor(() =>
       expect(mutationRequest).toHaveBeenCalledWith(

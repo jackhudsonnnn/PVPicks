@@ -186,17 +186,12 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   // Re-render when a finished bet's result beat ends, so it leaves the felt.
   const feltNow = useFeltClock(bets.data);
   const deck = openBets(bets.data ?? [], feltNow, focusId);
-  // A bet on the felt (from chat or a profile) is shown there, on the Table tab; card games still open to be played,
-  // and older bets open as tickets.
+  // A bet opened from chat or a profile opens its ticket; one still on the felt is also brought to the front there.
   const openBet = (id: string) => {
-    const onFelt = deck.some((b) => b.id === id);
-    if (onFelt) {
+    if (deck.some((b) => b.id === id)) {
       setFocusId(id);
       setTab("table");
       setProfileId(null);
-      const bet = deck.find((b) => b.id === id)!;
-      if (bet.modeId === "jackblack" || bet.modeId === "holdem") setOpenId(id);
-      return;
     }
     setOpenId(id);
   };
@@ -320,9 +315,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
             bets={deck}
             focused={focused}
             onFocus={setFocusId}
-            actions={betActions}
-            onDetails={() => setDetailsOpen(true)}
-            onPlay={() => focused && setOpenId(focused.id)}
+            onOpenTicket={() => focused && setOpenId(focused.id)}
             // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
             onOpenOthers={() => (fromBet && focused ? setDetailsOpen(true) : setRailOpen(true))}
             onSelectUser={setProfileId}

@@ -48,19 +48,20 @@ async function confirm(label: string) {
 // then "result" after it.
 const phase = process.env["PVPICKS_TEST_PORT"] ? process.env["PVPICKS_TEST_PHASE"] : undefined;
 
-/** The bet on the felt: its centerpiece and the dock under it, where it's picked and called. */
+/** Opens the bet from the felt's deck and returns the ticket dialog. */
 async function openTicket() {
-  const felt = within(await screen.findByRole("region", { name: "Table" }));
-  await felt.findByRole("heading", { name: "Cats or dogs?" });
-  return felt;
+  fireEvent.click(await screen.findByRole("button", { name: "Open U2Pick ticket: Cats or dogs?" }));
+  return within(await screen.findByRole("dialog"));
 }
 
 async function pick(choice: string) {
   const ticket = await openTicket();
   fireEvent.click(ticket.getByRole("button", { name: choice }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-  const reopened = await openTicket();
+  const reopened = within(screen.getAllByRole("dialog")[0]!);
   expect(await reopened.findByRole("button", { name: choice, pressed: true })).toBeInTheDocument();
+  fireEvent.keyDown(screen.getAllByRole("dialog")[0]!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 }
 
 describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and picks", () => {
@@ -80,6 +81,8 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
     fireEvent.click(await screen.findByRole("button", { name: /Send/ }));
     expect((await openTicket()).getByText(/goes in the pot when picks lock/)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await pick("Cats");
     // The shell renders Sign out in both the sidebar and the phone top bar.
     fireEvent.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
@@ -89,6 +92,8 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     // The host's pick stays private: no pressed choice and no tallies before lock.
     expect(ticket.queryByRole("button", { pressed: true })).not.toBeInTheDocument();
     expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await pick("Dogs");
   }, 30000);
 });
@@ -99,14 +104,18 @@ describe.runIf(phase === "result")("isolated U2Pick integration: result and poin
     renderTable();
     await signIn("betuihost");
     const ticket = await openTicket();
-    expect(await ticket.findByRole("button", { name: "Cats 1" })).toBeInTheDocument();
-    expect(ticket.getByRole("button", { name: "Dogs 1" })).toBeInTheDocument();
+    expect(await ticket.findAllByText("1 · 50%")).toHaveLength(2);
     const trigger = await screen.findByRole("button", { name: "Call it" });
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cats" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-    // The felt shows the result for a moment before the bet leaves it; points settlement is in the Host panel.
-    expect(await ticket.findByText(/You're up/)).toBeInTheDocument();
+    // The open ticket shows the result; resolved bets leave the deck, and points settlement is in
+    // the Host panel.
+    expect(
+      await within(screen.getAllByRole("dialog")[0]!).findByText("You won"),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(screen.getAllByRole("dialog")[0]!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.click((await screen.findAllByRole("tab", { name: "Host" }))[0]!);
     expect(await screen.findByText(/1 resolved bet is waiting/)).toBeInTheDocument();
     await confirm("Settle table points");

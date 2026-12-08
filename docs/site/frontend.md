@@ -115,8 +115,8 @@ earlier prototype (git tag `prototype-ui`).
   buttons, each asking to confirm. A host can only add people who follow them, and each person's
   invite preferences decide whether they join right away or get an
   invitation.
-- **Table page:** bets are played on the felt itself, not on ticket previews
-  (owner decision, 2026-12-06; `tables/components/felt.tsx`,
+- **Table page:** the felt shows the focused bet live instead of ticket
+  previews (owner decision, 2026-12-06; `tables/components/felt.tsx`,
   `bets/components/felt-bet.tsx`). The felt fills the space it has: a long
   stadium on a phone, a wide one on a desktop, with up to ten seats spread
   evenly along its edge (`seatPosition`). Above it, a rail of the open bets
@@ -128,15 +128,14 @@ earlier prototype (git tag `prototype-ui`).
   at the table), each showing "In" while it's open (your own pick for you)
   and their pick once it locks. The middle shows the bet: its question, a
   ring that drains toward lock, then the live numbers it follows (the same
-  bars as the ticket's), then the result. Under the felt, the dock holds its
-  choices (tap to pick, after a confirm; tap your pick to clear it; tallies
-  once locked), Call it or Override when the server allows, and Details.
-  A finished bet stays on the felt for 8 seconds (a card game 20), or as
-  long as you keep it focused (`openBets`). A bet card in chat or a profile
-  focuses its bet on the felt when it's there, and opens its ticket
-  otherwise. Card games still open their ticket to be played (Open game in
-  the dock) until they're played on the felt itself (planned, not yet
-  built). With more people than
+  bars as the ticket's), then the result and how you came out. Under the
+  felt, one "Open <mode> ticket" button (full width and short on a phone, centered
+  on a desktop) opens the focused bet's ticket, where every mode is picked,
+  called, overridden or played; the felt itself has no controls. A finished
+  bet stays on the felt for 8 seconds (a card game 20), or as long as you
+  keep it focused (`openBets`). A bet card in chat or a profile opens its
+  ticket, and brings the bet to the front of the felt when it's there.
+  With more people than
   seats, the last seat is "+N others": it opens the focused bet's Details
   when the felt shows that ticket's players, otherwise a list of who didn't
   fit (`others-dialog.tsx`). The felt and the Peers tab are independent.

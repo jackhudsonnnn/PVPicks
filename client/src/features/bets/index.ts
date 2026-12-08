@@ -8,7 +8,7 @@ export { StatusBadge } from "./components/status-badge";
 export { Countdown } from "./components/countdown";
 export { BetDetailsDialog } from "./components/bet-details";
 export { BetTicket } from "./components/ticket";
-export { FeltCenter, FeltDock } from "./components/felt-bet";
+export { FeltCenter } from "./components/felt-bet";
 export { useNeedsYou } from "./needs-you";
 export { useJackblackSeatChips } from "./jackblack-game";
 export { useHoldemSeatChips } from "./holdem-game";

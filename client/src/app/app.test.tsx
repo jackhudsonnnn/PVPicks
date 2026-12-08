@@ -194,11 +194,14 @@ beforeEach(() => {
   vi.mocked(getChatWindow).mockResolvedValue({ items: [], previousCursor: null, nextCursor: null });
 });
 
-/** The bet on the felt: its centerpiece and the dock under it. */
+/** Opens a bet from the felt's deck and returns the ticket dialog. */
 async function openTicket(question: string) {
-  const felt = within(await screen.findByRole("region", { name: "Table" }));
-  await felt.findByRole("heading", { name: question });
-  return felt;
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: (name) => /^Open .+ ticket: /.test(name) && name.endsWith(question),
+    }),
+  );
+  return within(await screen.findByRole("dialog"));
 }
 
 /** The sidebar and the phone top bar each have a Sign out button; only one shows at a time. */
@@ -385,7 +388,7 @@ describe("backend app", () => {
     await waitFor(() => expect(screen.getByText(/session expired/i)).toBeInTheDocument());
   });
 
-  it("shows bets on the felt without exposing other active picks", async () => {
+  it("shows bets as tickets without exposing other active picks", async () => {
     route.pathname = `/tables/${table.id}`;
     vi.mocked(currentUser).mockResolvedValue(user);
     vi.mocked(getTable).mockResolvedValue(table);
@@ -393,7 +396,8 @@ describe("backend app", () => {
     renderApp();
     const ticket = await openTicket("Who wins?");
     expect(ticket.getByRole("button", { name: "Yes", pressed: true })).toBeInTheDocument();
-    expect(ticket.getByText(/1\.25 pts/)).toBeInTheDocument();
+    expect(ticket.getByRole("link", { name: table.name })).toBeInTheDocument();
+    expect(ticket.getByText("1.25")).toBeInTheDocument();
     expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));
     // Who's in is public; which side anyone else picked isn't until lock.
@@ -471,9 +475,7 @@ describe("backend app", () => {
       expect(alert).toHaveTextContent(`Profile ${memberId}:`);
       expect(alert).toHaveTextContent("unavailable");
     }
-    // The bet stays on the felt behind Details.
-    const felt = within(screen.getByRole("region", { name: "Table", hidden: true }));
-    expect(felt.getByText("Who wins?", { selector: "h2" })).toBeInTheDocument();
+    expect(screen.getByText("Who wins?", { selector: "h3" })).toBeInTheDocument();
     available = true;
     fireEvent.click(screen.getAllByRole("button", { name: "Retry profile" })[0]!);
     const details = screen.getAllByRole("dialog").at(-1)!;
@@ -523,6 +525,8 @@ describe("backend app", () => {
     await waitFor(() =>
       expect(client.getQueryData(profileKey)).toMatchObject({ username: "player" }),
     );
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.click(signOutButton());
     await screen.findByLabelText("Your code");
     expect(client.getQueryData(profileKey)).toBeUndefined();
@@ -543,7 +547,9 @@ describe("backend app", () => {
     renderApp();
     expect(await screen.findByRole("alert")).toHaveTextContent("503");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("heading", { name: "Who wins?" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /^Open .+ ticket: Who wins\?$/ }),
+    ).toBeInTheDocument();
   });
 
   it("returns to sign-in when the bet list says the session expired", async () => {

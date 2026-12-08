@@ -1,16 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Ticket } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
 import {
   useJackblackSeatChips,
   useHoldemSeatChips,
   FeltCenter,
-  FeltDock,
   useNeedsYou,
   MODES,
   type Bet,
-  type BetActions,
   formatClock,
   secondsLeft,
   ticketStatus,
@@ -56,9 +54,7 @@ export function Felt({
   onOpenOthers,
   onSelectUser,
   onPropose,
-  actions,
-  onDetails,
-  onPlay,
+  onOpenTicket,
   ...people
 }: People & {
   table: Table;
@@ -70,11 +66,8 @@ export function Felt({
   onSelectUser: (userId: string) => void;
   /** Omitted when you can't start bets here. */
   onPropose?: (() => void) | undefined;
-  actions: BetActions;
-  /** The focused bet's Details. */
-  onDetails: () => void;
-  /** Opens the focused card game to play it. */
-  onPlay: () => void;
+  /** Opens the focused bet's ticket, where it's picked, called or played. */
+  onOpenTicket: () => void;
 }) {
   const { user } = people;
   const { seated, rail } = arrangeSeats(table.memberIds, user.id, focused);
@@ -201,15 +194,15 @@ export function Felt({
         </div>
       </div>
       {focused && (
-        <div className="shrink-0 px-1">
-          <FeltDock
-            bet={focused}
-            table={table}
-            actions={actions}
-            onDetails={onDetails}
-            onPlay={onPlay}
-            {...people}
-          />
+        <div className="flex shrink-0 justify-center px-1 pt-1">
+          <Button
+            variant="hero"
+            className="h-9 w-full sm:h-10 sm:w-auto sm:min-w-72"
+            onClick={onOpenTicket}
+            aria-label={`Open ${modeName(focused)} ticket: ${focused.question}`}
+          >
+            <Ticket /> Open {modeName(focused)} ticket
+          </Button>
         </div>
       )}
     </div>
@@ -445,3 +438,5 @@ function Seat({
     </button>
   );
 }
+
+const modeName = (bet: Bet) => MODES.find((m) => m.id === bet.modeId)?.name ?? "bet";
