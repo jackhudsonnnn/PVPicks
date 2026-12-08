@@ -125,8 +125,17 @@ earlier prototype (git tag `prototype-ui`).
   pick to make, a result you can call, your move; `bets/needs-you.ts`); tap a
   chip or swipe the middle to switch. The focused bet's players are seated
   from the moment they join (you sit only if you're in; with no bet, everyone
-  at the table), each showing "In" while it's open (your own pick for you)
-  and their pick once it locks. The middle shows the bet: its question, a
+  at the table). A seat is a picture and a name, with nothing under it; what
+  it shows about the focused bet comes from the mode as data
+  (`bets/seat-marks.ts`, `useSeatMarks`; owner decision, 2026-12-08), drawn
+  the same way for every mode. U2Pick and sports bets show no picks on the
+  seats, only a short win glow on the winners once the bet resolves. Card
+  games show a turn ring that drains toward the player's deadline, a "D" on
+  the round's dealer (Jackblack) or the button (Hold'em), a dimmed seat when
+  that player is out of the hand (folded, or every hand bust), what they have
+  in (Hold'em's street bet, Jackblack's stake) as a chip toward the middle,
+  and each hand's or round's result, then the game's, rising from the seat as
+  +/− and fading. The middle shows the bet: its question, a
   ring that drains toward lock, then the live numbers it follows (the same
   bars as the ticket's), then the result and how you came out. Under the
   felt, one "Open <mode> ticket" button (full width and short on a phone, centered
@@ -289,10 +298,9 @@ earlier prototype (git tag `prototype-ui`).
   felt a focused card game shows its "N in" (pulsing when it's your move) and,
   in every stage from the join window on, the dealer's cards
   (`JackblackMiniHand`) or the board (`HoldemMiniBoard`) in the middle, cards
-  not yet turned over face down (on the ticket too); and chips
-  with every player's total, "Dealing" for the round's dealer (with the
-  dealer's total once turned), and results at the
-  end (`useJackblackSeatChips`). Details shows Jackblack's
+  not yet turned over face down (on the ticket too); its seats' marks come
+  from `useJackblackSeatMarks` and `useHoldemSeatMarks` (see Table page).
+  Details shows Jackblack's
   own sections (`jackblack-details.tsx`): Game, Rules, a Shuffle audit
   (each round's fingerprint; once the game is over, its deck count and a
   check, run in your browser, that it matches and that the dealt cards are the

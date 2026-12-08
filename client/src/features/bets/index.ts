@@ -10,10 +10,9 @@ export { BetDetailsDialog } from "./components/bet-details";
 export { BetTicket } from "./components/ticket";
 export { FeltCenter } from "./components/felt-bet";
 export { useNeedsYou } from "./needs-you";
-export { useJackblackSeatChips } from "./jackblack-game";
-export { useHoldemSeatChips } from "./holdem-game";
+export { useSeatMarks, type SeatMarks } from "./seat-marks";
 export { TicketsPage } from "./components/tickets-page";
-export { MODES } from "./modes";
+export { MODES, isCardGame } from "./modes";
 export { ModeInfoButton } from "./components/mode-info";
 export {
   formatClock,

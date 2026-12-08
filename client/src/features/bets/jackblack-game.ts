@@ -3,8 +3,8 @@ import { userKey } from "@/lib/query-keys";
 import { useBetChanges } from "./bet-feed";
 import type { Bet } from "./api";
 import type { User } from "@/features/people";
-import { getJackblackGame, type JackblackHand, type JackblackSeat } from "./jackblack";
-import { type SeatChip, resultChip } from "@/features/bets/cards";
+import { getJackblackGame, rulesFromConfig, type JackblackGame, type JackblackHand } from "./jackblack";
+import type { SeatMarks, SeatMarksOf } from "./seat-marks";
 
 /**
  * The game as the viewer sees it, shared by the ticket, the felt and Details (one cache entry). Refreshes with the
@@ -41,53 +41,43 @@ export function handLabel(hand: JackblackHand, split: boolean) {
   return hand.soft && hand.total < 21 ? `soft ${hand.total}` : String(hand.total);
 }
 
-/** Every hand of a seat, " / " between splits. */
-function seatTotals(seat: JackblackSeat) {
-  const hands = seat.hands;
-  return hands.map((h) => handLabel(h, hands.length > 1)).join(" / ");
+/**
+ * Each player's marks on the felt for a Jackblack game (`SeatMarks`): in a round, the turn ring on whoever is acting
+ * (the dealer too, when it's theirs), the round's dealer, seats with every hand bust dimmed and each seat's stake as a
+ * chip; after a round, and at the end of the game, each player's result floating up. Nothing for anyone not in it, or
+ * while the join window is open.
+ */
+export function useJackblackSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
+  const live = !!bet && (bet.status === "ACTIVE" || bet.status === "PENDING");
+  const data = useJackblackGame(bet ?? ({ id: "", tableId: "" } as Bet), user, live, !!bet).data;
+  return jackblackSeatMarks(data, bet ? rulesFromConfig(bet.config ?? {}).decisionSec : 0);
 }
 
-/**
- * What each player's chip on the felt says about a Jackblack game: "In" while the join window is open; during a
- * round "Dealing" (with the dealer's total once turned) for the round's dealer and each seat's total; at the end, each
- * player's result. Null for anyone not in it.
- */
-export function useJackblackSeatChips(bet: Bet | undefined, user: User) {
-  const live = !!bet && (bet.status === "ACTIVE" || bet.status === "PENDING");
-  const data = useJackblackGame(
-    bet ?? ({ id: "", tableId: "" } as Bet),
-    user,
-    live,
-    bet?.modeId === "jackblack",
-  ).data;
-  return (userId: string): SeatChip | null => {
-    if (!bet || bet.modeId !== "jackblack" || !data) return null;
-    if (data.phase === "waiting")
-      return data.players?.includes(userId) ? { label: "In", tone: "pick" } : null;
-    if (!data.order?.includes(userId)) return null;
-    if (data.phase === "done") return resultChip(data.totals?.[userId] ?? 0);
+/** `useJackblackSeatMarks` from the game as read: `seconds` is the decision timer. */
+export function jackblackSeatMarks(data: JackblackGame | undefined, seconds: number): SeatMarksOf {
+  return (userId) => {
+    if (!data?.order?.includes(userId)) return {};
+    if (data.phase === "done")
+      return { result: { key: "done", cents: data.totals?.[userId] ?? 0 } };
     if (data.phase === "results") {
-      // The pause after a round: how each player did in it.
       const last = data.history?.at(-1);
-      if (!last) return null;
-      if (userId === last.dealerId) return resultChip(last.dealerDeltaCents);
-      const sat = last.seats.find((s) => s.userId === userId);
-      return sat ? resultChip(sat.deltaCents ?? 0) : null;
+      if (!last) return {};
+      const dealer = last.dealerId === userId;
+      const cents = dealer
+        ? last.dealerDeltaCents
+        : (last.seats.find((s) => s.userId === userId)?.deltaCents ?? 0);
+      return { dealer, result: { key: `round-${last.number}`, cents } };
     }
-    if (userId === data.dealerId)
-      return {
-        label:
-          data.dealerTotal === undefined
-            ? "Dealing"
-            : `Dealer · ${data.dealerTotal > 21 ? "bust" : data.dealerTotal}`,
-        tone: "pick",
-      };
+    if (data.phase !== "play" && data.phase !== "dealer") return {};
+    const marks: SeatMarks = { dealer: data.dealerId === userId };
+    const acting = data.phase === "play" ? data.turnId : data.dealerId;
+    if (acting === userId) marks.turn = { deadline: data.deadline, seconds };
     const seat = data.seats?.find((s) => s.userId === userId);
-    if (!seat) return null;
-    const totals = seatTotals(seat);
-    return {
-      label: totals,
-      tone: totals.split(" / ").every((t) => t === "Bust") ? "loss" : "pick",
-    };
+    if (seat) {
+      marks.out = seat.hands.every((h) => h.result === "bust" || h.total > 21);
+      const stake = seat.hands.reduce((sum, h) => sum + h.stakeCents, 0);
+      if (stake > 0) marks.betCents = stake;
+    }
+    return marks;
   };
 }

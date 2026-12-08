@@ -111,6 +111,9 @@ export const MODES: ModeDef[] = [
   },
 ];
 
+/** Whether a mode is a card game (played and dealt, not picked); `ModeDef.cardGame` decides. */
+export const isCardGame = (modeId: ModeId) => !!MODES.find((m) => m.id === modeId)?.cardGame;
+
 /**
  * Which modes can be proposed, from `GET /modes`. Undefined while loading, so the sheet shows modes as unavailable
  * until the server says otherwise.

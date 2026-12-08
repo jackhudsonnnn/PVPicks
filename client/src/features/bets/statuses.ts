@@ -13,7 +13,7 @@ interface StatusInfo {
 }
 
 /**
- * Every bet status's name and wording, in lifecycle order. The badge, Tickets tabs, bet details, seat chips,
+ * Every bet status's name and wording, in lifecycle order. The badge, Tickets tabs, bet details,
  * chat cards and the guide all read from here, so a status reads the same everywhere.
  */
 export const STATUSES: Record<Bet["status"], StatusInfo> = {

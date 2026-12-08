@@ -12,7 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { ScrollContainer } from "@/components/scroll-container";
-import { MODES } from "@/features/bets/modes";
+import { MODES, isCardGame } from "@/features/bets/modes";
 import { StatusBadge } from "./status-badge";
 import { FactRow, FactSection, PlayerAvatar } from "./details-parts";
 import { formatCents } from "@/lib/money";
@@ -140,7 +140,7 @@ export function BetDetailsDialog({
   const steps: { label: string; at?: string | undefined; reached: boolean }[] = [
     { label: "Proposed", at: dateTimeLabel(bet.createdAt), reached: true },
     {
-      label: bet.modeId === "jackblack" || bet.modeId === "holdem" ? "Cards dealt" : "Picks locked",
+      label: isCardGame(bet.modeId) ? "Cards dealt" : "Picks locked",
       at: dateTimeLabel(bet.lockedAt ?? bet.locksAt),
       reached: status !== "active",
     },

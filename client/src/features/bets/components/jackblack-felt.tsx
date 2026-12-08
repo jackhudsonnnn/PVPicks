@@ -7,9 +7,9 @@ import { MiniCards } from "./holdem-felt";
 import { deciding, playersOf } from "@/features/bets/jackblack";
 
 /**
- * Jackblack on the table's felt, until it's played there: the dealer's hand in the middle, "N in" under it
- * (`JackblackStatus`, pulsing when you have a choice or the dealer's button; Open game in the dock plays it), and each
- * player's chip from `useJackblackSeatChips`.
+ * Jackblack in the middle of the table's felt: the dealer's hand, and "N in" under it (`JackblackStatus`, pulsing
+ * when you have a choice or the dealer's button). The seats' marks come from `useJackblackSeatMarks`; it's played on
+ * its ticket.
  */
 
 /**

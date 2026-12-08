@@ -7,8 +7,8 @@ import { useHoldemGame } from "@/features/bets/holdem-game";
 import { cardFace } from "@/features/bets/cards";
 
 /**
- * Hold'em on the table's felt, until it's played there: the board in the middle, "N in" under it (pulsing on your
- * turn; Open game in the dock plays it), and each player's chip from `useHoldemSeatChips`.
+ * Hold'em in the middle of the table's felt: the board, and "N in" under it (pulsing on your turn). The seats' marks
+ * come from `useHoldemSeatMarks`; it's played on its ticket.
  */
 export function HoldemStatus({ bet, user }: { bet: Bet; user: User }) {
   const status = ticketStatus(bet);

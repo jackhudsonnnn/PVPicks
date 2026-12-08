@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Plus, Ticket } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
 import {
-  useJackblackSeatChips,
-  useHoldemSeatChips,
+  useSeatMarks,
+  type SeatMarks,
   FeltCenter,
   useNeedsYou,
   MODES,
+  isCardGame,
   type Bet,
   formatClock,
   secondsLeft,
@@ -16,16 +17,9 @@ import {
 import { cn } from "@/lib/utils";
 import type { Table } from "@/features/tables/api";
 import { type User, PersonAvatar, usePerson } from "@/features/people";
-import { arrangeSeats, seatPosition, seatStatus, type SeatTone } from "@/features/tables/seating";
+import { arrangeSeats, seatPosition } from "@/features/tables/seating";
+import { formatCents } from "@/lib/money";
 import { useNow } from "@/lib/use-now";
-
-const TONE: Record<SeatTone, string> = {
-  pick: "bg-foreground text-background",
-  pass: "bg-muted text-muted-foreground",
-  win: "bg-win text-primary-foreground",
-  loss: "bg-loss text-primary-foreground",
-  washed: "bg-status-washed text-primary-foreground",
-};
 
 /** The longest the stadium-shaped felt gets: its long side at most this many times its short side. */
 const MAX_STRETCH = 1.9;
@@ -71,11 +65,8 @@ export function Felt({
 }) {
   const { user } = people;
   const { seated, rail } = arrangeSeats(table.memberIds, user.id, focused);
-  // A focused card game shows on the felt: each player's chip from the game itself.
-  const jackblack = focused?.modeId === "jackblack" ? focused : undefined;
-  const jackblackChip = useJackblackSeatChips(jackblack, user);
-  const holdem = focused?.modeId === "holdem" ? focused : undefined;
-  const holdemChip = useHoldemSeatChips(holdem, user);
+  // What each seat shows about the focused bet, from its mode (the same marks, drawn the same way, for every mode).
+  const marksOf = useSeatMarks(focused, user);
   const reduced = !!useReducedMotionConfig();
   const seatTransition = { duration: reduced ? 0 : 0.18 };
   const { ref, size } = useFeltSize();
@@ -146,23 +137,30 @@ export function Felt({
           </motion.div>
           {slots.map(({ id, index: seat }) => {
             const pos = seatPosition(seat, Math.max(seatCount, 2), aspect);
+            const marks = marksOf(id);
             return (
-              <motion.div
-                key={id}
-                className="absolute z-10"
-                style={{ x: "-50%", y: "-50%", left: `${pos.left}%`, top: `${pos.top}%` }}
-                initial={reduced ? false : { opacity: 0, scale: 0.85 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={seatTransition}
-              >
-                <Seat
-                  id={id}
-                  focused={focused}
-                  chipOverride={jackblack ? jackblackChip(id) : holdem ? holdemChip(id) : undefined}
-                  onClick={() => onSelectUser(id)}
-                  {...people}
-                />
-              </motion.div>
+              <Fragment key={id}>
+                <motion.div
+                  className="absolute z-10"
+                  style={{ x: "-50%", y: "-50%", left: `${pos.left}%`, top: `${pos.top}%` }}
+                  initial={reduced ? false : { opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={seatTransition}
+                >
+                  <Seat
+                    id={id}
+                    focused={focused}
+                    marks={marks}
+                    onClick={() => onSelectUser(id)}
+                    {...people}
+                  />
+                </motion.div>
+                <AnimatePresence>
+                  {marks.betCents !== undefined && (
+                    <BetChip key="bet" cents={marks.betCents} pos={pos} size={size} />
+                  )}
+                </AnimatePresence>
+              </Fragment>
             );
           })}
           {rail.length > 0 && (
@@ -331,7 +329,7 @@ function RailChip({
   const Icon = mode.icon;
   const status = ticketStatus(bet);
   const needsYou = useNeedsYou(bet, user, table);
-  const card = bet.modeId === "jackblack" || bet.modeId === "holdem";
+  const card = isCardGame(bet.modeId);
   return (
     <button
       type="button"
@@ -378,28 +376,39 @@ function RailChip({
 function Seat({
   id,
   focused,
-  chipOverride,
+  marks,
   onClick,
   ...people
 }: People & {
   id: string;
   focused: Bet | undefined;
-  /** A Jackblack game's chip for this seat (its total or result), in place of the pick chip. */
-  chipOverride?: { label: string; tone: SeatTone } | null | undefined;
+  /** What this seat shows about the focused bet (`useSeatMarks`). */
+  marks: SeatMarks;
   onClick: () => void;
 }) {
   const { user, expire, peopleKey } = people;
   const person = usePerson(id, user, expire, peopleKey);
-  const chip = chipOverride !== undefined ? chipOverride : seatStatus(focused, id, user.id);
   const name = person?.name ?? "…";
+  const { turn, out, dealer, result } = marks;
+  const state = [
+    turn && "their move",
+    dealer && "dealer",
+    out && "out of this hand",
+    marks.betCents !== undefined && `${formatCents(marks.betCents)} in`,
+  ].filter(Boolean);
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-16 flex-col items-center sm:w-20"
-      aria-label={`${name}'s profile`}
+      className={cn(
+        "group flex w-20 flex-col items-center transition-[opacity,filter] duration-300 sm:w-24",
+        out && "opacity-45 grayscale",
+      )}
+      aria-label={`${name}'s profile${state.length ? ` (${state.join(", ")})` : ""}`}
     >
       <span className="relative">
+        {turn && <TurnRing deadline={turn.deadline} seconds={turn.seconds} />}
+        {result?.won && <WinGlow key={result.key} />}
         <PersonAvatar
           id={id}
           size="md"
@@ -412,12 +421,20 @@ function Seat({
           queryKey={peopleKey}
         />
         {focused?.proposerId === id && (
-          <span
-            className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-foreground font-display text-[9px] font-black text-background"
-            title="Proposer"
-          >
+          <Badge className="-right-1" title="Proposer">
             P
-          </span>
+          </Badge>
+        )}
+        {dealer && (
+          <Badge
+            className="-left-1 bg-background text-foreground ring-1 ring-foreground"
+            title="Dealer"
+          >
+            D
+          </Badge>
+        )}
+        {result?.cents !== undefined && result.cents !== 0 && (
+          <ResultFloat key={result.key} cents={result.cents} />
         )}
       </span>
       <span className="relative mt-0.5 w-full rounded-md border bg-felt-rim px-1 py-0.5 text-center shadow-lg">
@@ -425,17 +442,136 @@ function Seat({
           {name}
         </span>
       </span>
-      {chip && (
-        <span
-          className={cn(
-            "mt-0.5 max-w-full truncate rounded-full px-1.5 py-px font-mono text-[9px] font-bold uppercase",
-            TONE[chip.tone],
-          )}
-        >
-          {chip.label}
-        </span>
-      )}
     </button>
+  );
+}
+
+function Badge({
+  className,
+  title,
+  children,
+}: {
+  className: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "absolute -top-1 flex size-4 items-center justify-center rounded-full bg-foreground font-display text-[9px] font-black text-background",
+        className,
+      )}
+      title={title}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Whose move it is: a ring around their picture that drains toward their deadline (full and pulsing with none). */
+function TurnRing({ deadline, seconds }: { deadline: string | undefined; seconds: number }) {
+  const now = useNow(!!deadline);
+  const share =
+    deadline && seconds > 0
+      ? Math.min(1, Math.max(0, (Date.parse(deadline) - now) / (seconds * 1000)))
+      : 1;
+  const radius = 46;
+  const around = 2 * Math.PI * radius;
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      className={cn(
+        "pointer-events-none absolute -inset-[5px] size-[calc(100%+10px)] -rotate-90",
+        !deadline && "animate-pulse",
+      )}
+      aria-hidden
+    >
+      <circle
+        cx="50"
+        cy="50"
+        r={radius}
+        strokeWidth="7"
+        strokeLinecap="round"
+        strokeDasharray={around}
+        strokeDashoffset={around * (1 - share)}
+        className={cn(
+          "fill-none transition-[stroke-dashoffset] duration-1000 ease-linear",
+          share < 0.25 ? "stroke-loss" : "stroke-status-active",
+        )}
+      />
+    </svg>
+  );
+}
+
+/** A short win-colored ring that swells and fades around a winner's picture. */
+function WinGlow() {
+  const reduced = !!useReducedMotionConfig();
+  return (
+    <motion.span
+      aria-hidden
+      className="pointer-events-none absolute -inset-1 rounded-full ring-4 ring-win"
+      initial={{ opacity: 0, scale: 1 }}
+      animate={{ opacity: [0, 1, 1, 0], scale: reduced ? 1 : [1, 1.15, 1.25, 1.35] }}
+      transition={{ duration: 2.2, times: [0, 0.15, 0.6, 1], ease: "easeOut" }}
+    />
+  );
+}
+
+/** A hand's result rising from the seat as +/− in the win or loss color, then fading. */
+function ResultFloat({ cents }: { cents: number }) {
+  const reduced = !!useReducedMotionConfig();
+  return (
+    <motion.span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute bottom-full left-1/2 z-20 -translate-x-1/2 whitespace-nowrap font-display text-sm font-black drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)] sm:text-base",
+        cents > 0 ? "text-win" : "text-loss",
+      )}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: [0, 1, 1, 0], y: reduced ? 0 : [6, -6, -14, -24] }}
+      transition={{ duration: 2.6, times: [0, 0.15, 0.7, 1], ease: "easeOut" }}
+    >
+      {formatCents(cents, true)}
+    </motion.span>
+  );
+}
+
+/** What a player has in front of them, as a chip between their seat and the middle of the felt. */
+function BetChip({
+  cents,
+  pos,
+  size,
+}: {
+  cents: number;
+  pos: { left: number; top: number };
+  size: { width: number; height: number };
+}) {
+  const reduced = !!useReducedMotionConfig();
+  const dx = ((50 - pos.left) / 100) * size.width;
+  const dy = ((50 - pos.top) / 100) * size.height;
+  const length = Math.hypot(dx, dy) || 1;
+  // Far enough in to clear the seat's picture and name, never past the middle.
+  const reach = Math.min(length * 0.6, 48 + 16 * Math.abs(dx / length));
+  return (
+    <motion.span
+      className="pointer-events-none absolute z-10 flex items-center gap-1 rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums shadow-md sm:text-[11px]"
+      style={{
+        x: "-50%",
+        y: "-50%",
+        left: `calc(${pos.left}% + ${(dx / length) * reach}px)`,
+        top: `calc(${pos.top}% + ${(dy / length) * reach}px)`,
+      }}
+      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: reduced ? 1 : 0.6 }}
+      transition={{ duration: reduced ? 0 : 0.2 }}
+    >
+      <span
+        aria-hidden
+        className="size-2 rounded-full bg-status-resolved ring-1 ring-foreground/40"
+      />
+      {formatCents(cents)}
+    </motion.span>
   );
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Bet } from "@/features/bets/api";
-import { arrangeSeats, leavesFeltAt, openBets, seatPosition, seatStatus } from "./seating";
+import { arrangeSeats, leavesFeltAt, openBets, seatPosition } from "./seating";
 
 const ids = Array.from(
   { length: 12 },
@@ -95,42 +95,7 @@ describe("seating", () => {
   });
 });
 
-describe("seat chips", () => {
-  it("shows your own pick while Active, and everyone else in as just In", () => {
-    expect(seatStatus(active, me, me)).toEqual({ label: "Yes", tone: "pick" });
-    expect(seatStatus(active, b, me)).toEqual({ label: "In", tone: "pass" });
-    expect(seatStatus(active, a, me)).toBeNull();
-    expect(seatStatus({ ...active, myPick: null, myParticipation: "no_guess" }, me, me)).toEqual({
-      label: "No guess",
-      tone: "pass",
-    });
-  });
-
-  it("shows everyone's pick once locked", () => {
-    expect(seatStatus(locked, b, me)).toEqual({ label: "No", tone: "pick" });
-    expect(seatStatus(locked, c, me)).toBeNull();
-    expect(seatStatus(locked, a, me)).toBeNull();
-  });
-
-  it("shows results after resolution", () => {
-    const resolved = {
-      ...locked,
-      status: "SETTLED" as const,
-      winningChoice: "Yes",
-      deltasCents: { [me]: 100, [b]: -100 },
-    };
-    expect(seatStatus(resolved, me, me)).toEqual({ label: "Won +1.00", tone: "win" });
-    expect(seatStatus(resolved, b, me)).toEqual({ label: "Lost 1.00", tone: "loss" });
-    expect(seatStatus({ ...resolved, forFun: true }, b, me)).toEqual({
-      label: "Lost",
-      tone: "loss",
-    });
-    expect(seatStatus({ ...locked, status: "WASHED" }, b, me)).toEqual({
-      label: "Washed",
-      tone: "washed",
-    });
-  });
-
+describe("the felt's bets", () => {
   it("orders the felt's bets newest first and drops closed bets", () => {
     const newer = { ...active, id: "n", createdAt: "2026-11-13T12:05:00Z" };
     const closed = { ...locked, id: "c", status: "SETTLED" as const };

@@ -1,5 +1,4 @@
-import { formatCents } from "@/lib/money";
-import { STATUSES, type Bet } from "@/features/bets";
+import { isCardGame, type Bet } from "@/features/bets";
 
 /**
  * Seats around the felt. With more people than seats, the last seat becomes an "N others" spot. Ten fit the
@@ -71,60 +70,6 @@ export function seatPosition(index: number, count: number, aspect = 1) {
     s -= segment.length;
   }
   return { left: 50, top: 100 };
-}
-
-export type SeatTone = "pick" | "pass" | "win" | "loss" | "washed";
-
-/**
- * The chip under a seat for the focused bet. While Active only your own pick is known, so others show nothing.
- */
-export function seatStatus(
-  bet: Bet | undefined,
-  userId: string,
-  me: string,
-): { label: string; tone: SeatTone } | null {
-  if (!bet) return null;
-  if (isCardGame(bet.modeId)) return cardGameSeat(bet, userId);
-  if (bet.status === "ACTIVE") {
-    // Your own pick; everyone else is just "In" (their side stays private until lock).
-    if (userId === me && bet.myParticipation === "picked")
-      return { label: bet.myPick!, tone: "pick" };
-    if (userId === me && bet.myParticipation === "no_guess")
-      return { label: "No guess", tone: "pass" };
-    return bet.participantIds.includes(userId) ? { label: "In", tone: "pass" } : null;
-  }
-  const pick = bet.picks?.find((p) => p.userId === userId);
-  if (!pick) return null;
-  if (bet.status === "PENDING") return { label: pick.choice, tone: "pick" };
-  if (bet.status === "WASHED") return { label: STATUSES.WASHED.label, tone: "washed" };
-  if (bet.forFun)
-    return pick.choice === bet.winningChoice
-      ? { label: "Won", tone: "win" }
-      : { label: "Lost", tone: "loss" };
-  const delta = bet.deltasCents?.[userId] ?? 0;
-  return delta >= 0
-    ? { label: `Won ${formatCents(delta, true)}`, tone: "win" }
-    : { label: `Lost ${formatCents(-delta)}`, tone: "loss" };
-}
-
-/** The card games (Jackblack, Hold'em) are played on their tickets, never picked. */
-const isCardGame = (modeId: Bet["modeId"]) => modeId === "jackblack" || modeId === "holdem";
-
-/**
- * The card games have no picks: their players are the bet's participants. (The felt shows the live game's chips from
- * the game itself; this is the fallback.)
- */
-function cardGameSeat(bet: Bet, userId: string): { label: string; tone: SeatTone } | null {
-  const playing = bet.participantIds.includes(userId);
-  if (!playing) return null;
-  if (bet.status === "ACTIVE") return { label: "In", tone: "pick" };
-  if (bet.status === "PENDING") return { label: "Playing", tone: "pick" };
-  if (bet.status === "WASHED") return { label: STATUSES.WASHED.label, tone: "washed" };
-  const delta = bet.deltasCents?.[userId] ?? 0;
-  if (bet.forFun || delta === 0) return { label: "Even", tone: "pass" };
-  return delta > 0
-    ? { label: `Up ${formatCents(delta, true)}`, tone: "win" }
-    : { label: `Down ${formatCents(-delta)}`, tone: "loss" };
 }
 
 /**

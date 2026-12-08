@@ -21,14 +21,3 @@ export function secondsUntil(deadline: string | undefined, now: number) {
 export function signed(cents: number) {
   return `${cents > 0 ? "+" : ""}${formatCents(cents)}`;
 }
-
-/** A player's chip on the table felt during a card game. */
-export type SeatChip = { label: string; tone: "pick" | "pass" | "win" | "loss" | "washed" };
-
-/** A finished result as a felt chip: "Up 1.50", "Down 2.00" or "Even". */
-export function resultChip(cents: number): SeatChip {
-  if (cents === 0) return { label: "Even", tone: "pass" };
-  return cents > 0
-    ? { label: `Up ${formatCents(cents, true)}`, tone: "win" }
-    : { label: `Down ${formatCents(-cents)}`, tone: "loss" };
-}

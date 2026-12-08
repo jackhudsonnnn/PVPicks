@@ -8,7 +8,7 @@ import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
 import type { Bet } from "@/features/bets/api";
-import { MODES } from "@/features/bets/modes";
+import { MODES, isCardGame } from "@/features/bets/modes";
 import {
   URGENT_SECONDS,
   myResultCents,
@@ -26,8 +26,6 @@ import { SettlerWho } from "./outcome-menu";
 import { HoldemMiniBoard, HoldemStatus } from "./holdem-felt";
 import { JackblackMiniHand, JackblackStatus } from "./jackblack-felt";
 
-const isCardGame = (bet: Bet) => bet.modeId === "jackblack" || bet.modeId === "holdem";
-
 interface FeltBetProps {
   bet: Bet;
   table: Table;
@@ -41,7 +39,7 @@ export function FeltCenter({ bet, user, expire, peopleKey }: FeltBetProps) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const Icon = mode.icon;
   const status = ticketStatus(bet);
-  const card = isCardGame(bet);
+  const card = isCardGame(bet.modeId);
   const proposer = usePerson(bet.proposerId, user, expire, peopleKey);
   const ticker = useTicker(user.id);
   const game = bet.gameId ? ticker.data?.find((g) => g.id === bet.gameId) : undefined;
