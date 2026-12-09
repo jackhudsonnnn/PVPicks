@@ -154,14 +154,21 @@ earlier prototype (git tag `prototype-ui`).
   games show a turn ring that drains toward the player's deadline, a "D" on
   the round's dealer (Jackblack) or the button (Hold'em), a dimmed seat when
   that player is out of the hand (folded, or every hand bust), what they have
-  in (Hold'em's street bet, Jackblack's stake) as a chip under their name,
-  and each hand's or round's result, then the game's, rising from the seat as
-  +/− and fading. They also show cards (owner decisions, 2026-12-08): the
-  Jackblack dealer's hand sits in front of the dealer's seat with its total;
-  every player's hands sit under their name, beside the points chip, with
-  what they make under them (yours a size bigger): every Jackblack hand, split
-  hands side by side, and Hold'em hole cards (yours face up with your best
-  hand, two backs for everyone else still in, face up at a showdown). The
+  in as a chip under their name (Hold'em's points this betting round;
+  Jackblack's stake only when a double or the split puts it above the wager,
+  since everyone's wager is the same), and each hand's or round's result,
+  then the game's, rising from the seat as +/− and fading. Your own cards sit
+  under your name, beside the chip, with what they make (owner decisions,
+  2026-12-09): your Jackblack hands, split hands side by side, and your
+  Hold'em hole cards with your best hand. Nobody else's Hold'em cards show
+  until a showdown, when everyone still in shows under their name; a folded
+  seat dims with "Fold" under it, and "All in" marks a seat that's all in.
+  Jackblack shows everyone else's totals under their names (a split's two,
+  side by side). The middle of a Jackblack felt shows the dealer's hand,
+  always, with its hole card face down until the flip, and under it the hand
+  being played, with whose it is and its total (a split's finished hand
+  dimmed); on your own turn your hand is the one at your seat, over your
+  buttons (`bets/components/jackblack-felt.tsx`, `JackblackStage`). The
   felt is one size in every mode and state (owner decision, 2026-12-08): the
   room under the names, the rail and the bottom row are always kept, so
   nothing appearing or disappearing moves it. The middle shows the bet: its question, a
@@ -172,7 +179,8 @@ earlier prototype (git tag `prototype-ui`).
   focused bet's ticket, where every mode is picked, called, overridden or
   played (full width and short on a phone, centered on a desktop). While
   you're playing a card game, its buttons take that row on a strip of the
-  table's rail, with the ticket as an icon at the end: Jackblack's Hit /
+  table's rail, with Bet as a + icon at the start and the ticket as a green
+  icon at the end: Jackblack's Hit /
   Stand / Double / Split on your turn and the dealer's button, Hold'em's Fold
   / Check or Call / Raise on your turn and its pre-moves while you wait;
   Raise slides the amount up above the row (quick sizes, slider, confirm, X).

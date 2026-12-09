@@ -23,11 +23,13 @@ export interface SeatMarks {
    */
   result?: { key: string; cents?: number; won?: boolean };
   /**
-   * The seat's cards, one list per hand ("??" face down): in front of the seat, between it and the middle (the
-   * Jackblack dealer's hand), or `under` its name beside the points chip (players' hands: Hold'em hole cards, yours
-   * face up and backs for everyone else until a showdown; every Jackblack hand). `big` for yours; `label` under them.
+   * The seat's cards, one list per hand ("??" face down): in front of the seat, between it and the middle, or `under`
+   * its name beside the points chip (your own Hold'em hole cards and Jackblack hands; everyone's at a Hold'em
+   * showdown). `big` for yours; `label` (what they make) under them.
    */
   cards?: { hands: string[][]; big?: boolean; under?: boolean; label?: string | undefined };
+  /** A word under the name when the seat shows no cards: a Jackblack total, Hold'em's "Fold" or "All in". */
+  tag?: string;
 }
 
 /** The marks for one player of the focused bet. */

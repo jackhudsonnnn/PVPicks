@@ -47,11 +47,12 @@ export function handLabel(hand: JackblackHand, split: boolean) {
 }
 
 /**
- * Each player's marks on the felt for a Jackblack game (`SeatMarks`): in a round, the turn ring on whoever is acting
- * (the dealer too, when it's theirs), the round's dealer, seats with every hand bust dimmed and each seat's stake as a
- * chip; everyone's cards (owner decision, 2026-12-08): the dealer's hand in front of the dealer, each player's hands
- * under their name with their totals (yours bigger); after a round, and at the end of the game, each player's result
- * floating up. Nothing for anyone not in it, or while the join window is open.
+ * Each player's marks on the felt for a Jackblack game (`SeatMarks`; owner decision, 2026-12-09): in a round, the turn
+ * ring on whoever is acting (the dealer too, when it's theirs), the round's dealer badge, seats with every hand bust
+ * dimmed; your own hands under your name, everyone else's total as a tag (their cards, and the dealer's, show in the
+ * middle: `JackblackStage`); a points chip only on a seat that put in more than the wager (a double or the split).
+ * After a round, and at the end of the game, each player's result floating up. Nothing for anyone not in it, or while
+ * the join window is open.
  */
 export function useJackblackSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
   const live = !!bet && (bet.status === "ACTIVE" || bet.status === "PENDING");
@@ -87,30 +88,17 @@ export function jackblackSeatMarks(
     if (!table) return {};
     const dealer = table.dealerId === userId;
     const seat = table.seats.find((s) => s.userId === userId);
-    const shared: SeatMarks = dealer
-      ? {
-          dealer,
-          cards: {
-            hands: [table.dealer],
-            big: true,
-            label:
-              table.dealerTotal === undefined
-                ? undefined
-                : table.dealerTotal > 21
-                  ? "Bust"
-                  : String(table.dealerTotal),
-          },
-        }
-      : seat && seat.hands.length > 0
-        ? {
-            cards: {
-              hands: seat.hands.map((h) => h.cards),
-              big: userId === me,
-              under: true,
-              label: seat.hands.map((h) => handLabel(h, seat.hands.length > 1)).join(" · "),
-            },
-          }
-        : {};
+    const shared: SeatMarks = dealer ? { dealer } : {};
+    if (seat && seat.hands.length > 0) {
+      const split = seat.hands.length > 1;
+      const label = seat.hands.map((h) => handLabel(h, split)).join(" · ");
+      if (userId === me)
+        shared.cards = { hands: seat.hands.map((h) => h.cards), big: true, under: true, label };
+      else shared.tag = label;
+      // The wager is the same for everyone, so its chip says nothing until a double or the split adds to it.
+      if (split || seat.hands.some((h) => h.doubled))
+        shared.betCents = seat.hands.reduce((sum, h) => sum + h.stakeCents, 0);
+    }
     if (data.phase === "results") {
       const last = data.history!.at(-1)!;
       const cents = dealer ? last.dealerDeltaCents : (seat?.deltaCents ?? 0);
@@ -119,11 +107,7 @@ export function jackblackSeatMarks(
     const marks: SeatMarks = { ...shared };
     const acting = data.phase === "play" ? data.turnId : data.dealerId;
     if (acting === userId) marks.turn = { deadline: data.deadline, seconds };
-    if (seat) {
-      marks.out = seat.hands.every((h) => h.result === "bust" || h.total > 21);
-      const stake = seat.hands.reduce((sum, h) => sum + h.stakeCents, 0);
-      if (stake > 0) marks.betCents = stake;
-    }
+    if (seat) marks.out = seat.hands.every((h) => h.result === "bust" || h.total > 21);
     return marks;
   };
 }

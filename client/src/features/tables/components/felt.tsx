@@ -43,8 +43,8 @@ interface People {
  * The card-room table, which fills the space it's given: a rail of the open bets along the top, the felt (a long
  * stadium on a phone, a wide one on a desktop) with members seated evenly around its edge and the focused bet played
  * in the middle, and Bet and Open ticket (or Join bet) under it; while you're playing a card game, its buttons take
- * that row (`useFeltGameControls`, the ticket's own). A seat opens that person's profile (in Jackblack it first shows
- * their hands in the middle); the "others" spot opens who didn't fit.
+ * that row (`useFeltGameControls`, the ticket's own). A seat opens that person's profile; the "others" spot opens who
+ * didn't fit.
  */
 export function Felt({
   table,
@@ -186,16 +186,6 @@ export function Felt({
                     {...people}
                   />
                 </motion.div>
-                <AnimatePresence>
-                  {marks.cards && !marks.cards.under && (
-                    <SeatCards
-                      key={`cards-${focused?.id}`}
-                      cards={marks.cards}
-                      pos={pos}
-                      size={size}
-                    />
-                  )}
-                </AnimatePresence>
               </Fragment>
             );
           })}
@@ -246,12 +236,24 @@ export function Felt({
             )}
           </AnimatePresence>
           <div className="flex items-center gap-1.5 rounded-xl bg-felt-rim p-1.5">
+            {/* Bet stays on the left as an icon, so the moves keep their width (owner decision, 2026-12-09). */}
+            <Button
+              size="icon"
+              variant="outline"
+              className="size-9 shrink-0"
+              disabled={!!proposeBlock}
+              title={proposeBlock ?? undefined}
+              onClick={onPropose}
+              aria-label="Bet"
+            >
+              <Plus />
+            </Button>
             <div className="min-w-0 flex-1">{gameControls}</div>
             {focused && (
               <Button
                 size="icon"
-                variant="outline"
-                className="size-9 shrink-0 border-white/25 bg-black/20 text-white hover:bg-black/35 hover:text-white"
+                variant="hero"
+                className="size-9 shrink-0"
                 onClick={onOpenTicket}
                 aria-label={`Open ticket: ${focused.question}`}
               >
@@ -650,6 +652,7 @@ function Seat({
     dealer && "dealer",
     out && "out of this hand",
     marks.betCents !== undefined && `${formatCents(marks.betCents)} in`,
+    marks.tag,
   ].filter(Boolean);
   return (
     <button
@@ -698,15 +701,19 @@ function Seat({
           {name}
         </span>
       </span>
-      {(marks.betCents !== undefined || marks.cards?.under) && (
+      {(marks.betCents !== undefined || marks.cards?.under || marks.tag) && (
         // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
-        // here) beside the points they have in, then what the cards make.
+        // here) beside the points they have in, then what the cards make (or the seat's tag).
         <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
           <span className="flex items-center gap-1">
             {marks.cards?.under && <Hands cards={marks.cards} />}
             {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
           </span>
-          {marks.cards?.under && marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
+          {marks.cards?.under && marks.cards.label ? (
+            <CardsLabel>{marks.cards.label}</CardsLabel>
+          ) : (
+            marks.tag && <CardsLabel>{marks.tag}</CardsLabel>
+          )}
         </span>
       )}
     </button>
@@ -803,26 +810,6 @@ function ResultFloat({ cents }: { cents: number }) {
   );
 }
 
-/**
- * A point between a seat and the middle of the felt, as left/top: far enough in to clear the seat's picture and name
- * (more along the long sides) plus `beyond` px, never past the middle.
- */
-function towardMiddle(
-  pos: { left: number; top: number },
-  size: { width: number; height: number },
-  { beyond = 0 }: { beyond?: number } = {},
-) {
-  const dx = ((50 - pos.left) / 100) * size.width;
-  const dy = ((50 - pos.top) / 100) * size.height;
-  const length = Math.hypot(dx, dy) || 1;
-  const [ux, uy] = [dx / length, dy / length];
-  const reach = Math.min(length * 0.6, 48 + 16 * Math.abs(ux) + beyond);
-  return {
-    left: `calc(${pos.left}% + ${ux * reach}px)`,
-    top: `calc(${pos.top}% + ${uy * reach}px)`,
-  };
-}
-
 /** A seat's hands side by side (a Jackblack split makes two). */
 function Hands({ cards }: { cards: NonNullable<SeatMarks["cards"]> }) {
   return (
@@ -840,36 +827,6 @@ function CardsLabel({ children }: { children: ReactNode }) {
     <span className="max-w-24 truncate whitespace-nowrap rounded bg-felt-rim/80 px-1 font-mono text-[9px] font-bold uppercase leading-tight text-foreground sm:text-[10px]">
       {children}
     </span>
-  );
-}
-
-/** How much further in than a lone chip cards sit, to clear the seat's badges. */
-const CARDS_IN = 10;
-
-/** Cards in front of a seat (`SeatMarks.cards`), with a short label under them. */
-function SeatCards({
-  cards,
-  pos,
-  size,
-}: {
-  cards: NonNullable<SeatMarks["cards"]>;
-  pos: { left: number; top: number };
-  size: { width: number; height: number };
-}) {
-  const reduced = !!useReducedMotionConfig();
-  return (
-    <motion.span
-      className="pointer-events-none absolute z-10 flex flex-col items-center gap-0.5"
-      // A little further in than a chip, to clear the seat's badges.
-      style={{ x: "-50%", y: "-50%", ...towardMiddle(pos, size, { beyond: CARDS_IN }) }}
-      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: reduced ? 1 : 0.6 }}
-      transition={{ duration: reduced ? 0 : 0.2 }}
-    >
-      <Hands cards={cards} />
-      {cards.label && <CardsLabel>{cards.label}</CardsLabel>}
-    </motion.span>
   );
 }
 

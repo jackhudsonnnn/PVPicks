@@ -28,7 +28,7 @@ export function useHoldemGame(bet: Bet, user: User, live: boolean, enabled = tru
 /**
  * Each player's marks on the felt for a Hold'em game (`SeatMarks`): in a hand, the turn ring on whoever is acting, the
  * button, folded seats dimmed and each street bet as a chip; after a hand, and at the end of the game, each player's
- * result floating up. Cards under the name of each seat still in: yours face up, backs for the rest, face up at a showdown.
+ * result floating up. Your cards under your name, everyone's still in at a showdown; "Fold" or "All in" under the rest.
  * Nothing for anyone not in it, or while the join window is open.
  */
 export function useHoldemSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
@@ -67,10 +67,11 @@ export function holdemSeatMarks(
     const seat = data.seats?.find((s) => s.userId === userId);
     if (data.phase !== "play" || !seat) return {};
     const marks: SeatMarks = { dealer: data.buttonId === userId, out: seat.folded };
-    // Your hole cards face up under your name; everyone else still in shows two backs.
+    // Your hole cards face up under your name; nobody else's show until a showdown (owner decision, 2026-12-09).
     if (userId === me && data.me)
       marks.cards = { hands: [data.me.hole], big: true, under: true, label: data.me.handName };
-    else if (!seat.folded) marks.cards = { hands: [["??", "??"]], under: true };
+    if (seat.folded) marks.tag = "Fold";
+    else if (seat.allIn) marks.tag = "All in";
     if (data.toActId === userId) marks.turn = { deadline: data.deadline, seconds };
     if (seat.committed > 0) marks.betCents = seat.committed;
     return marks;

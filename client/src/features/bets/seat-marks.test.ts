@@ -66,7 +66,7 @@ describe("Hold'em seat marks", () => {
     me: { hole: ["AS", "KD"], handName: "Ace high" },
   } as HoldemGame;
 
-  it("rings whoever acts, marks the button, dims folds, shows street bets as chips and cards under the names", () => {
+  it("rings whoever acts, marks the button, dims folds, shows street bets as chips and only your cards", () => {
     const marks = holdemSeatMarks(hand, 30, me);
     expect(marks(me)).toEqual({
       dealer: false,
@@ -74,14 +74,11 @@ describe("Hold'em seat marks", () => {
       turn: { deadline, seconds: 30 },
       cards: { hands: [["AS", "KD"]], big: true, under: true, label: "Ace high" },
     });
-    expect(marks(a)).toEqual({
-      dealer: true,
-      out: false,
-      betCents: 200,
-      cards: { hands: [["??", "??"]], under: true },
-    });
-    // Folded: no cards left in front of them.
-    expect(marks(b)).toEqual({ dealer: false, out: true });
+    // Nobody else's cards until a showdown, not even backs.
+    expect(marks(a)).toEqual({ dealer: true, out: false, betCents: 200 });
+    expect(marks(b)).toEqual({ dealer: false, out: true, tag: "Fold" });
+    const shoved = { ...hand, seats: [{ ...hand.seats![1]!, allIn: true }] } as HoldemGame;
+    expect(holdemSeatMarks(shoved, 30, me)(a)).toMatchObject({ tag: "All in" });
     expect(marks(c)).toEqual({});
   });
 
@@ -136,9 +133,8 @@ describe("Jackblack seat marks", () => {
       { userId: b, hands: [cardHand(24, 200, "bust")] },
     ],
   } as JackblackGame;
-  const dealerCards = { hands: [["7C", "??"]], big: true, label: undefined };
 
-  it("rings whoever acts, puts the dealer's hand at the dealer and everyone's under their name, with stakes", () => {
+  it("rings whoever acts, shows your hands and everyone else's totals, with a chip only above the wager", () => {
     const marks = jackblackSeatMarks(round, 20, me);
     expect(marks(me)).toEqual({
       cards: {
@@ -154,15 +150,22 @@ describe("Jackblack seat marks", () => {
       out: false,
       betCents: 200,
     });
-    expect(marks(a)).toEqual({ dealer: true, cards: dealerCards });
-    expect(marks(b)).toEqual({
-      cards: { hands: [["KS", "9H"]], big: false, under: true, label: "Bust" },
-      out: true,
+    // The dealer's hand is in the middle (JackblackStage), not at their seat.
+    expect(marks(a)).toEqual({ dealer: true });
+    // One hand at the wager: no chip.
+    expect(marks(b)).toEqual({ tag: "Bust", out: true });
+    const doubled = {
+      ...round,
+      seats: [{ userId: b, hands: [{ ...cardHand(19, 200), doubled: true }] }],
+    } as JackblackGame;
+    expect(jackblackSeatMarks(doubled, 20, me)(b)).toEqual({
+      tag: "19",
       betCents: 200,
+      out: false,
     });
   });
 
-  it("rings the dealer on their turn, with their total under their cards", () => {
+  it("rings the dealer on their turn", () => {
     const dealing = {
       ...round,
       phase: "dealer",
@@ -172,12 +175,11 @@ describe("Jackblack seat marks", () => {
     } as JackblackGame;
     expect(jackblackSeatMarks(dealing, 20)(a)).toEqual({
       dealer: true,
-      cards: { hands: [["7C", "KD"]], big: true, label: "17" },
       turn: { deadline, seconds: 20 },
     });
   });
 
-  it("floats each round's result, the dealer's too, with the round's cards still shown", () => {
+  it("floats each round's result, the dealer's too, with the round's hands still shown", () => {
     const history = [
       {
         number: 2,
@@ -190,11 +192,7 @@ describe("Jackblack seat marks", () => {
     ];
     const results = { ...round, phase: "results", history } as unknown as JackblackGame;
     const marks = jackblackSeatMarks(results, 20, me);
-    expect(marks(a)).toEqual({
-      dealer: true,
-      cards: { hands: [["7C", "KD", "9S"]], big: true, label: "Bust" },
-      result: { key: "round-2", cents: -50 },
-    });
+    expect(marks(a)).toEqual({ dealer: true, result: { key: "round-2", cents: -50 } });
     expect(marks(me)).toEqual({
       cards: { hands: [["KS", "9H"]], big: true, under: true, label: "Win" },
       result: { key: "round-2", cents: 50 },

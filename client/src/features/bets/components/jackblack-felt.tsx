@@ -1,18 +1,102 @@
 import type { Bet } from "@/features/bets/api";
-import type { User } from "@/features/people";
+import { type User, usePerson } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
-import { useJackblackGame } from "@/features/bets/jackblack-game";
+import { handLabel, jackblackTable, useJackblackGame } from "@/features/bets/jackblack-game";
 import { cn } from "@/lib/utils";
-import { deciding, playersOf } from "@/features/bets/jackblack";
+import { deciding, playersOf, type JackblackSeat } from "@/features/bets/jackblack";
+import { MiniCards } from "./holdem-felt";
 
 /**
- * Jackblack in the middle of the table's felt: "N in" (`JackblackStatus`, pulsing
- * when you have a choice or the dealer's button). The seats' marks come from `useJackblackSeatMarks`; it's played on
- * its ticket.
+ * Jackblack in the middle of the table's felt (owner decision, 2026-12-09): the dealer's hand, always (its hole card
+ * face down until the flip), and under it the hand being played, with whose it is; then "N in". The seats show only
+ * totals, and your own cards under your name, so on your turn your hand is at your seat, over your buttons. The seats'
+ * marks come from `useJackblackSeatMarks`.
  */
+export function JackblackStage({
+  bet,
+  user,
+  expire,
+  peopleKey,
+}: {
+  bet: Bet;
+  user: User;
+  expire: () => void;
+  peopleKey: readonly string[];
+}) {
+  const status = ticketStatus(bet);
+  const data = useJackblackGame(bet, user, status === "active" || status === "pending").data;
+  const table = jackblackTable(data);
+  if (!table || table.dealer.length === 0) return null;
+  const acting =
+    data?.phase === "play" && data.turnId !== user.id
+      ? table.seats.find((s) => s.userId === data.turnId)
+      : undefined;
+  const dealerTotal =
+    table.dealerTotal === undefined
+      ? undefined
+      : table.dealerTotal > 21
+        ? "Bust"
+        : String(table.dealerTotal);
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      <StageRow label="Dealer" detail={dealerTotal}>
+        <MiniCards cards={table.dealer} slots={0} size="md" />
+      </StageRow>
+      {acting && <ActingHand seat={acting} user={user} expire={expire} peopleKey={peopleKey} />}
+    </div>
+  );
+}
+
+/** The seat whose turn it is: their hands side by side (a split makes two), the one being played bright. */
+function ActingHand({
+  seat,
+  user,
+  expire,
+  peopleKey,
+}: {
+  seat: JackblackSeat;
+  user: User;
+  expire: () => void;
+  peopleKey: readonly string[];
+}) {
+  const name = usePerson(seat.userId, user, expire, peopleKey)?.name ?? "…";
+  const split = seat.hands.length > 1;
+  const current = seat.hands.find((h) => h.current) ?? seat.hands[0];
+  return (
+    <StageRow label={name} detail={current ? handLabel(current, split) : undefined}>
+      <span className="flex gap-2">
+        {seat.hands.map((hand, i) => (
+          <span key={i} className={cn(split && !hand.current && "opacity-50")}>
+            <MiniCards cards={hand.cards} slots={0} size="md" />
+          </span>
+        ))}
+      </span>
+    </StageRow>
+  );
+}
+
+function StageRow({
+  label,
+  detail,
+  children,
+}: {
+  label: string;
+  detail: string | undefined;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-0.5">
+      {children}
+      <p className="flex max-w-40 items-center gap-1 font-mono text-[9px] font-bold uppercase leading-tight sm:text-[10px]">
+        <span className="truncate text-foreground/70">{label}</span>
+        {detail && <span className="text-foreground">· {detail}</span>}
+      </p>
+    </div>
+  );
+}
 
 /**
- * The felt pill's count for a Jackblack game: how many are in, like every mode's pill, in the brand color and pulsing
+ * The felt's count for a Jackblack game: how many are in, like every mode's pill, in the brand color and pulsing
  * when you have a choice to make or the dealer's button.
  */
 export function JackblackStatus({ bet, user }: { bet: Bet; user: User }) {
