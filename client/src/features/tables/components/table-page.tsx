@@ -35,6 +35,7 @@ import { userKey } from "@/lib/query-keys";
 import { useRealtimeFeed } from "@/lib/realtime";
 import { tableBetsFeed, tableViewFeed } from "@/lib/realtime-connection";
 import { arrangeSeats, leavesFeltAt, openBets } from "@/features/tables/seating";
+import { useFeltFocus } from "@/features/tables/felt-focus";
 import { useTableActions } from "@/features/tables/actions";
 import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { LoadingPage } from "@/components/loading";
@@ -110,7 +111,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   // A table on the game page links here with ?game=<game id>: propose on that game.
   const requestedGame = search?.game ?? null;
   const [tab, setTab] = useState<TabId>(requestedTab === "peers" ? "peers" : "table");
-  const [focusId, setFocusId] = useState<string | undefined>();
   const [openId, setOpenId] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -187,7 +187,9 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   );
   // Re-render when a finished bet's result beat ends, so it leaves the felt.
   const feltNow = useFeltClock(bets.data);
-  const deck = openBets(bets.data ?? [], feltNow, focusId);
+  const deck = openBets(bets.data ?? [], feltNow);
+  // The felt's bet: steady while others come and go, remembered across visits, yours when you propose one.
+  const { focused, setFocusId } = useFeltFocus(table.id, user.id, deck, bets.data !== undefined);
   // A bet opened from chat or a profile opens its ticket; one still on the felt is also brought to the front there.
   const openBet = (id: string) => {
     if (deck.some((b) => b.id === id)) {
@@ -199,7 +201,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   };
   const hosting = table.hostIds.includes(user.id);
   const block = proposeBlock(table, user.id);
-  const focused = deck.find((bet) => bet.id === focusId) ?? deck[0];
   // Live bets come from the list; older ones (opened from chat or a profile) are fetched.
   const opened = useBet(user.id, table.id, openId, bets.data, expire);
   // Run it back: the open ticket (and the felt) moves on to a rematch you're in, without closing anything.
@@ -208,7 +209,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
     if (!follow) return;
     setOpenId(follow);
     setFocusId(follow);
-  }, [follow]);
+  }, [follow, setFocusId]);
   const resending = useBet(user.id, table.id, requestedResend, bets.data, expire);
   useEffect(() => {
     if (!resending) return;

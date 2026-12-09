@@ -21,6 +21,9 @@ import { listSettlementGroups } from "@/features/settlements/api";
 import { useSocialActions } from "@/features/social/actions";
 import { getRelationships, submitReport } from "@/features/social/api";
 import { useTableActions } from "./actions";
+import { Felt } from "./components/felt";
+import { bet as baseBet } from "@/test/api-fixtures";
+import type { Bet } from "@/features/bets/api";
 
 vi.mock("@/features/people/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/people/api")>()),
@@ -335,5 +338,81 @@ describe("quick picks", () => {
     fireEvent.click(dialog.getByRole("button", { name: "All lose" }));
     expect(dialog.getAllByText("-9.50")).toHaveLength(2);
     expect(dialog.getByRole("button", { name: "All lose" })).toBeDisabled();
+  });
+});
+
+describe("the felt's rail", () => {
+  const ticket = (id: string, question: string, participantIds: string[], at: number) =>
+    ({
+      ...(baseBet as Bet),
+      id,
+      tableId: table.id,
+      question,
+      participantIds,
+      proposerId: participantIds[0] ?? me.id,
+      createdAt: new Date(Date.UTC(2026, 11, 8, 12, 0, at)).toISOString(),
+    }) as Bet;
+  const food = ticket(
+    "123e4567-e89b-42d3-a456-426614174201",
+    "Who orders food first?",
+    [friend],
+    2,
+  );
+  const mvp = ticket("123e4567-e89b-42d3-a456-426614174202", "Who is MVP?", [me.id], 1);
+
+  it("lists bets newest first, and search finds them by question or by who's in", async () => {
+    vi.mocked(getProfile).mockResolvedValue({ id: friend, username: "pal", hue: 2 });
+    const onFocus = vi.fn();
+    wrap(
+      <Felt
+        table={table}
+        bets={[food, mvp]}
+        focused={food}
+        onFocus={onFocus}
+        onOpenOthers={() => {}}
+        onSelectUser={() => {}}
+        onPropose={() => {}}
+        proposeBlock={null}
+        onOpenTicket={() => {}}
+        joining={false}
+        onJoin={() => {}}
+        joinDisabled={false}
+        user={me}
+        expire={expire}
+        peopleKey={peopleKey}
+      />,
+    );
+    const rail = screen.getByRole("toolbar", { name: "Open bets" });
+    expect(
+      within(rail)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["U2Pick: Who orders food first?", "U2Pick: Who is MVP?"]);
+    await screen.findByText("pal");
+
+    fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
+    const box = screen.getByPlaceholderText("Search modes, status, peers, etc");
+    const results = () =>
+      within(screen.getByRole("list", { name: "Matching tickets" }))
+        .queryAllByRole("button")
+        .map((b) => b.textContent);
+    fireEvent.change(box, { target: { value: "mvp" } });
+    expect(results()).toEqual([expect.stringContaining("Who is MVP?")]);
+    fireEvent.change(box, { target: { value: "pal" } });
+    expect(results()).toEqual([expect.stringContaining("Who orders food first?")]);
+    fireEvent.change(box, { target: { value: "nothing like this" } });
+    expect(screen.getByText("No tickets match.")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "u2pick active" } });
+    expect(results()).toHaveLength(2);
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Matching tickets" })).getByText("Who is MVP?"),
+    );
+    expect(onFocus).toHaveBeenCalledWith(mvp.id);
+    // Picking closes search and brings the rail back.
+    expect(screen.getByRole("toolbar", { name: "Open bets" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+    expect(screen.queryByRole("list", { name: "Matching tickets" })).not.toBeInTheDocument();
   });
 });

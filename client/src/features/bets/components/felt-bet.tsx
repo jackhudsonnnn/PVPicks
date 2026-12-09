@@ -49,10 +49,16 @@ export function FeltCenter({ bet, user, expire, peopleKey, viewing }: FeltBetPro
 
   return (
     <div className="flex w-full flex-col items-center gap-2 text-center sm:gap-3">
-      <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-foreground/70 sm:text-xs">
-        <Icon className="size-3.5" /> {mode.name}
-        {bet.forFun ? " · 4fun" : ` · ${formatCents(bet.wagerCents)} pts`}
-      </p>
+      {/* The mode and the wager on their own lines (white, then green), the icon as tall as both. */}
+      <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase leading-tight tracking-[0.2em] sm:text-xs">
+        <Icon className="size-6 shrink-0 text-foreground sm:size-8" aria-hidden />
+        <div className="text-left">
+          <p className="text-foreground">{mode.name}</p>
+          <p className="text-primary">
+            {bet.forFun ? "4fun" : `${formatCents(bet.wagerCents)} pts`}
+          </p>
+        </div>
+      </div>
       {!card && (
         <h2 className="line-clamp-4 break-words font-display text-lg font-bold leading-tight sm:text-2xl">
           {bet.question}

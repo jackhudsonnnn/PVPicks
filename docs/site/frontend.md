@@ -126,9 +126,23 @@ earlier prototype (git tag `prototype-ui`).
   stadium on a phone, a wide one on a desktop, with up to ten seats spread
   evenly along its edge (`seatPosition`). Above it, a rail of the open bets
   scrolls sideways (U2Pick and sports bets by their question, card games by
-  name, with the pick clock or Live), bets waiting on you first with a dot (a
-  pick to make, a result you can call, your move; `bets/needs-you.ts`); tap a
-  chip or swipe the middle to switch. The focused bet's players are seated
+  name, with the pick clock or Live), newest first and never reordered, even
+  when a bet changes status (owner decision, 2026-12-08), with a dot on bets
+  waiting on you (a pick to make, a result you can call, your move;
+  `bets/needs-you.ts`); tap a chip or swipe the middle to switch. A new bet
+  joins at the start without shifting a rail you've scrolled. Search, at the
+  rail's start, opens over the whole rail ("Search modes, status, peers,
+  etc", with a back caret or Escape to close): it matches the table's active
+  and pending tickets by mode, question, status words (open, live, …), 4fun
+  and the names of who's in (from the people already loaded), and lists them
+  in a dropdown over the felt; picking one puts it on the felt. The felt's bet
+  stays put while others come and go (`tables/felt-focus.ts`,
+  `useFeltFocus`): with one bet it's that one; the bet you were on is
+  remembered per table on this device and shown again when you come back if
+  it's still open or live; a bet you propose (from any device) is brought to
+  the felt, at the start of the rail; anything else goes to the start. The
+  middle's header is the mode's icon beside two lines, the mode name and the
+  wager (or 4fun) in the brand color. The focused bet's players are seated
   from the moment they join (you sit if you're in, or while you can still
   join, at the bottom, faded with a dashed ring; with no bet, everyone
   at the table). A seat is a picture and a name, with nothing under it; what
@@ -171,8 +185,9 @@ earlier prototype (git tag `prototype-ui`).
   On that ticket, where the table's name would link
   to the table you're already at, "View more tickets" links to it on the
   Tickets page instead. A finished
-  bet stays on the felt for 8 seconds (a card game 20), or as long as you
-  keep it focused (`openBets`). A bet card in chat or a profile opens its
+  bet stays on the felt for 8 seconds (a card game 20) for its result, then
+  leaves even if it's the one shown, and the felt goes to the start
+  (`openBets`). A bet card in chat or a profile opens its
   ticket, and brings the bet to the front of the felt when it's there.
   With more people than
   seats, the last seat is "+N others": it opens the focused bet's Details

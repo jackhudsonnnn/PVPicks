@@ -88,14 +88,14 @@ export function leavesFeltAt(bet: Bet): number | null {
 }
 
 /**
- * The bets on the felt, newest first: the open ones, any that finished a moment ago (their result beat), and `keepId`
- * when it's finished but you're still looking at it.
+ * The bets on the felt, newest first: the open ones and any that finished a moment ago (their result beat). Once
+ * the beat ends a finished bet leaves, even if it's the one on the felt (the felt goes back to the start).
  */
-export function openBets(bets: Bet[], now = Date.now(), keepId?: string) {
+export function openBets(bets: Bet[], now = Date.now()) {
   return bets
     .filter((bet) => {
       const leaves = leavesFeltAt(bet);
-      return bet.status === "ACTIVE" || bet.status === "PENDING" || bet.id === keepId
+      return bet.status === "ACTIVE" || bet.status === "PENDING"
         ? true
         : leaves !== null && now < leaves;
     })

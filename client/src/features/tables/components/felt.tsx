@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Plus, Ticket } from "lucide-react";
+import { ChevronLeft, Plus, Search, Ticket } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
 import {
@@ -121,7 +122,14 @@ export function Felt({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 pb-2 pt-2">
       {bets.length > 0 && (
-        <BetRail bets={bets} focusedId={focused?.id} onFocus={choose} table={table} user={user} />
+        <BetRail
+          bets={bets}
+          focusedId={focused?.id}
+          onFocus={choose}
+          table={table}
+          user={user}
+          peopleKey={people.peopleKey}
+        />
       )}
       <div ref={ref} className="relative min-h-0 flex-1">
         <div
@@ -353,8 +361,9 @@ function NoBets({ block }: { block: string | null }) {
 }
 
 /**
- * The open bets as a row of chips above the felt, scrolling sideways: tap one to put it on the felt. Bets waiting on
- * you (a pick to make, your move, a result to call) come first, with a dot; then the rest by how soon they lock.
+ * The open bets as a row of chips above the felt, newest first and never reordered (owner decision, 2026-12-08: a
+ * new bet goes to the start and nothing else moves): tap one to put it on the felt. Bets waiting on you (a pick to
+ * make, your move, a result to call) have a dot. Search, at its start, opens over the whole row (`RailSearch`).
  */
 function BetRail({
   bets,
@@ -362,53 +371,198 @@ function BetRail({
   onFocus,
   table,
   user,
+  peopleKey,
 }: {
   bets: Bet[];
   focusedId: string | undefined;
   onFocus: (id: string) => void;
   table: Table;
   user: User;
+  peopleKey: readonly string[];
 }) {
   const row = useRef<HTMLDivElement>(null);
+  const [searching, setSearching] = useState(false);
   const now = useNow(bets.some((b) => b.status === "ACTIVE"));
-  const rank = (bet: Bet) => {
-    const status = ticketStatus(bet);
-    if (status === "active") return secondsLeft(bet, now);
-    return status === "pending" ? 1e7 : 2e7;
-  };
-  const order = [...bets].sort((a, b) => rank(a) - rank(b)).map((b) => b.id);
   useEffect(() => {
     const chip = row.current?.querySelector<HTMLElement>("[aria-current='true']");
     chip?.scrollIntoView?.({ block: "nearest", inline: "center", behavior: "smooth" });
   }, [focusedId]);
+  // A new chip at the start doesn't shove the row along when you've scrolled it: the focused chip stays put.
+  const anchor = useRef<{ id: string; left: number } | null>(null);
+  const ids = bets.map((b) => b.id).join();
+  useLayoutEffect(() => {
+    const node = row.current;
+    const chip = node?.querySelector<HTMLElement>("[aria-current='true']");
+    const before = anchor.current;
+    if (node && chip && before && before.id === focusedId && node.scrollLeft > 0)
+      node.scrollLeft += chip.offsetLeft - before.left;
+    anchor.current = chip && focusedId ? { id: focusedId, left: chip.offsetLeft } : null;
+  }, [ids, focusedId]);
+  if (searching)
+    return (
+      <RailSearch
+        bets={bets}
+        now={now}
+        user={user}
+        peopleKey={peopleKey}
+        onPick={(id) => {
+          setSearching(false);
+          onFocus(id);
+        }}
+        onClose={() => setSearching(false)}
+      />
+    );
   return (
-    <div
-      ref={row}
-      role="toolbar"
-      aria-label="Open bets"
-      className="flex shrink-0 gap-1.5 overflow-x-auto px-1 pb-1 pt-1.5 [scrollbar-width:none]"
-    >
-      {bets.map((bet) => (
-        <RailChip
-          key={bet.id}
-          bet={bet}
-          rank={order.indexOf(bet.id)}
-          total={bets.length}
-          focused={bet.id === focusedId}
-          onClick={() => onFocus(bet.id)}
-          table={table}
-          user={user}
-          now={now}
+    <div className="flex shrink-0 items-center gap-1.5 pt-1.5">
+      <Button
+        variant="outline"
+        size="icon"
+        className="size-9 shrink-0 rounded-full"
+        onClick={() => setSearching(true)}
+        aria-label="Search tickets"
+      >
+        <Search />
+      </Button>
+      <div
+        ref={row}
+        role="toolbar"
+        aria-label="Open bets"
+        className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 pb-1 pt-1.5 [scrollbar-width:none]"
+      >
+        {bets.map((bet) => (
+          <RailChip
+            key={bet.id}
+            bet={bet}
+            focused={bet.id === focusedId}
+            onClick={() => onFocus(bet.id)}
+            table={table}
+            user={user}
+            now={now}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const STATUS_WORDS: Record<ReturnType<typeof ticketStatus>, string> = {
+  active: "active open picking",
+  pending: "pending live locked in play",
+  resolved: "resolved settled done",
+  washed: "washed",
+};
+
+/**
+ * Search over the table's active and pending tickets, covering the whole rail: by mode, question, status and who's in
+ * (names come from the people already loaded for the seats). Results drop down over the felt; picking one puts it on
+ * the felt. The back caret (or Escape) closes it.
+ */
+function RailSearch({
+  bets,
+  now,
+  user,
+  peopleKey,
+  onPick,
+  onClose,
+}: {
+  bets: Bet[];
+  now: number;
+  user: User;
+  peopleKey: readonly string[];
+  onPick: (id: string) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const queryClient = useQueryClient();
+  const nameOf = (id: string) => {
+    if (id === user.id) return `you ${user.username}`;
+    const data = queryClient.getQueryData<{ username?: string; displayName?: string }>([
+      ...peopleKey,
+      "profile",
+      id,
+    ]);
+    return data?.username ?? data?.displayName ?? "";
+  };
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const results = bets
+    .filter((bet) => bet.status === "ACTIVE" || bet.status === "PENDING")
+    .filter((bet) => {
+      if (tokens.length === 0) return true;
+      const mode = MODES.find((m) => m.id === bet.modeId);
+      const text = [
+        mode?.name,
+        bet.question,
+        STATUS_WORDS[ticketStatus(bet)],
+        bet.forFun ? "4fun" : "",
+        ...[...new Set([bet.proposerId, ...bet.participantIds])].map(nameOf),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return tokens.every((t) => text.includes(t));
+    });
+  return (
+    <div className="relative z-30 shrink-0 pt-1.5">
+      <div className="flex items-center gap-1.5">
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-9 shrink-0 rounded-full"
+          onClick={onClose}
+          aria-label="Close search"
+        >
+          <ChevronLeft />
+        </Button>
+        <input
+          autoFocus
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onClose();
+            if (e.key === "Enter" && results[0]) onPick(results[0].id);
+          }}
+          placeholder="Search modes, status, peers, etc"
+          aria-label="Search tickets"
+          className="h-9 min-w-0 flex-1 rounded-full border bg-surface px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
-      ))}
+      </div>
+      <ul
+        aria-label="Matching tickets"
+        className="absolute inset-x-0 top-full mt-1.5 max-h-[min(20rem,50dvh)] overflow-y-auto rounded-xl border bg-surface p-1 shadow-xl"
+      >
+        {results.length === 0 ? (
+          <li className="px-3 py-2 text-sm text-muted-foreground">No tickets match.</li>
+        ) : (
+          results.map((bet) => {
+            const mode = MODES.find((m) => m.id === bet.modeId)!;
+            const Icon = mode.icon;
+            const status = ticketStatus(bet);
+            return (
+              <li key={bet.id}>
+                <button
+                  type="button"
+                  onClick={() => onPick(bet.id)}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-accent"
+                >
+                  <Icon className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {isCardGame(bet.modeId) ? mode.name : bet.question}
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] uppercase text-muted-foreground">
+                    {status === "active" ? formatClock(secondsLeft(bet, now)) : "Live"}
+                  </span>
+                </button>
+              </li>
+            );
+          })
+        )}
+      </ul>
     </div>
   );
 }
 
 function RailChip({
   bet,
-  rank,
-  total,
   focused,
   onClick,
   table,
@@ -416,8 +570,6 @@ function RailChip({
   now,
 }: {
   bet: Bet;
-  rank: number;
-  total: number;
   focused: boolean;
   onClick: () => void;
   table: Table;
@@ -435,8 +587,6 @@ function RailChip({
       onClick={onClick}
       aria-current={focused}
       aria-label={`${mode.name}: ${bet.question}${needsYou ? " (waiting on you)" : ""}`}
-      // Bets waiting on you first, by CSS order, since whether one is comes from a hook per chip.
-      style={{ order: needsYou ? rank : total + rank }}
       className={cn(
         "relative flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors",
         focused

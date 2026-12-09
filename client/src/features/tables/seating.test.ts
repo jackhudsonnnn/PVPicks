@@ -114,7 +114,6 @@ describe("the felt's bets", () => {
     const at = (ms: number) => Date.parse(closedAt) + ms;
     expect(openBets([done], at(5_000)).map((b) => b.id)).toEqual(["d"]);
     expect(openBets([done], at(9_000))).toEqual([]);
-    expect(openBets([done], at(60_000), "d").map((b) => b.id)).toEqual(["d"]);
     // A card game stays longer, for its last hand and "Run it back".
     const hand = { ...done, modeId: "holdem" as const };
     expect(openBets([hand], at(15_000))).toHaveLength(1);
