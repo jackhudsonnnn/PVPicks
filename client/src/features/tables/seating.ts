@@ -8,21 +8,23 @@ const SEAT_CAP = 10;
 
 /**
  * Who sits at the felt: with a bet focused, the people in it (owner decision, 2026-11-24: who's in is public from the
- * start), so you sit only if you've joined; with none, everyone at the table. You take the bottom seat when you're
+ * start), so you sit only if you've joined or can still join (`joining`: your seat offers Join); with none, everyone
+ * at the table. You take the bottom seat when you're
  * seated; the rest keep joining order (table order with no bet).
  */
 export function arrangeSeats(
   memberIds: string[],
   me: string,
   focused: Bet | undefined,
-  cap = SEAT_CAP,
+  { joining = false, cap = SEAT_CAP }: { joining?: boolean; cap?: number } = {},
 ) {
   const inBet = focused ? new Set(focused.participantIds) : null;
   const eligible = inBet
     ? focused!.participantIds.filter((id) => memberIds.includes(id))
     : memberIds;
   const others = eligible.filter((id) => id !== me);
-  const all = eligible.includes(me) ? [me, ...others] : others;
+  // `joining`: you can still join the focused bet, so you sit (with Join) before you're in it.
+  const all = eligible.includes(me) || joining ? [me, ...others] : others;
   // `fromBet`: everyone seated (and on the rail) is in the focused ticket, not just at the table.
   const fromBet = inBet !== null;
   if (all.length <= cap) return { seated: all, rail: [] as string[], fromBet };

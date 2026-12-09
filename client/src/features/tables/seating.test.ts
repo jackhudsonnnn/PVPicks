@@ -57,6 +57,12 @@ describe("seating", () => {
     });
   });
 
+  it("seats you at the bottom of a bet you can still join, before you're in it", () => {
+    const open = { ...active, participantIds: [b, c] };
+    expect(arrangeSeats([a, me, b, c], me, open).seated).toEqual([b, c]);
+    expect(arrangeSeats([a, me, b, c], me, open, { joining: true }).seated).toEqual([me, b, c]);
+  });
+
   it("seats only the people in a locked bet, in joining order", () => {
     expect(arrangeSeats([a, b, me, c], me, locked).seated).toEqual([me, b]);
     // Everyone around the felt is in the locked ticket, so "+n" opens its Details.

@@ -196,7 +196,11 @@ beforeEach(() => {
 
 /** Opens a bet from the felt's deck and returns the ticket dialog. */
 async function openTicket(question: string) {
-  fireEvent.click(await screen.findByRole("button", { name: `Open ticket: ${question}` }));
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: new RegExp(`^(Open ticket|Join bet): ${question.replace("?", "\\?")}$`),
+    }),
+  );
   return within(await screen.findByRole("dialog"));
 }
 
@@ -545,7 +549,7 @@ describe("backend app", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("503");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
-      await screen.findByRole("button", { name: "Open ticket: Who wins?" }),
+      await screen.findByRole("button", { name: /^(Open ticket|Join bet): Who wins\?$/ }),
     ).toBeInTheDocument();
   });
 

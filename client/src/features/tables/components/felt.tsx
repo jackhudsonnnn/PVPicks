@@ -37,7 +37,7 @@ interface People {
 /**
  * The card-room table, which fills the space it's given: a rail of the open bets along the top, the felt (a long
  * stadium on a phone, a wide one on a desktop) with members seated evenly around its edge and the focused bet played
- * in the middle, and the dock under it to pick or act. A seat opens that person's profile; the "others" spot opens
+ * in the middle, and Bet and Open ticket (or Join bet) under it. A seat opens that person's profile; the "others" spot opens
  * who didn't fit.
  */
 export function Felt({
@@ -50,6 +50,9 @@ export function Felt({
   onPropose,
   proposeBlock,
   onOpenTicket,
+  joining,
+  onJoin,
+  joinDisabled,
   ...people
 }: People & {
   table: Table;
@@ -65,9 +68,15 @@ export function Felt({
   proposeBlock: string | null;
   /** Opens the focused bet's ticket, where it's picked, called or played. */
   onOpenTicket: () => void;
+  /** You can still join the focused bet (`useCanJoin`): your seat is held at the bottom and Open ticket says Join bet. */
+  joining: boolean;
+  /** Joins it: takes a card game seat, or opens a pick bet's ticket to pick a side. */
+  onJoin: () => void;
+  /** Another bet action is running or uncertain. */
+  joinDisabled: boolean;
 }) {
   const { user } = people;
-  const { seated, rail } = arrangeSeats(table.memberIds, user.id, focused);
+  const { seated, rail } = arrangeSeats(table.memberIds, user.id, focused, { joining });
   // What each seat shows about the focused bet, from its mode (the same marks, drawn the same way, for every mode).
   const marksOf = useSeatMarks(focused, user);
   const reduced = !!useReducedMotionConfig();
@@ -154,6 +163,7 @@ export function Felt({
                     id={id}
                     focused={focused}
                     marks={marks}
+                    held={joining && id === user.id}
                     onClick={() => onSelectUser(id)}
                     {...people}
                   />
@@ -194,7 +204,8 @@ export function Felt({
           )}
         </div>
       </div>
-      {/* The table's two actions: start a bet, and open the focused one's ticket (where it's picked, called or played). */}
+      {/* The table's two actions: start a bet, and open the focused one's ticket (where it's picked, called or played),
+          or join it while you aren't in it yet. */}
       <div className="flex shrink-0 justify-center gap-2 px-1 pt-1">
         <Button
           variant="outline"
@@ -205,16 +216,28 @@ export function Felt({
         >
           <Plus /> Bet
         </Button>
-        {focused && (
-          <Button
-            variant="hero"
-            className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"
-            onClick={onOpenTicket}
-            aria-label={`Open ticket: ${focused.question}`}
-          >
-            <Ticket /> Open ticket
-          </Button>
-        )}
+        {focused &&
+          (joining ? (
+            // Until you're in: a card game seats you right here, a pick bet opens its ticket to pick a side.
+            <Button
+              variant="hero"
+              className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"
+              onClick={onJoin}
+              disabled={joinDisabled}
+              aria-label={`Join bet: ${focused.question}`}
+            >
+              <Plus /> Join bet
+            </Button>
+          ) : (
+            <Button
+              variant="hero"
+              className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"
+              onClick={onOpenTicket}
+              aria-label={`Open ticket: ${focused.question}`}
+            >
+              <Ticket /> Open ticket
+            </Button>
+          ))}
       </div>
     </div>
   );
@@ -384,6 +407,7 @@ function Seat({
   id,
   focused,
   marks,
+  held = false,
   onClick,
   ...people
 }: People & {
@@ -391,6 +415,8 @@ function Seat({
   focused: Bet | undefined;
   /** What this seat shows about the focused bet (`useSeatMarks`). */
   marks: SeatMarks;
+  /** Your seat at a bet you can still join, held for you: faded, with a dashed ring, until you're in. */
+  held?: boolean;
   onClick: () => void;
 }) {
   const { user, expire, peopleKey } = people;
@@ -411,7 +437,7 @@ function Seat({
         "group flex w-20 flex-col items-center transition-[opacity,filter] duration-300 sm:w-24",
         out && "opacity-45 grayscale",
       )}
-      aria-label={`${name}'s profile${state.length ? ` (${state.join(", ")})` : ""}`}
+      aria-label={`${id === user.id ? "Your" : `${name}'s`} profile${state.length ? ` (${state.join(", ")})` : ""}`}
     >
       <span className="relative">
         {turn && <TurnRing deadline={turn.deadline} seconds={turn.seconds} />}
@@ -422,6 +448,7 @@ function Seat({
           className={cn(
             "size-8 text-xs ring-felt-rim transition-transform group-hover:scale-105 sm:size-10 sm:text-sm",
             id === user.id && "ring-primary",
+            held && "opacity-50 outline-dashed outline-2 outline-offset-2 outline-primary",
           )}
           user={user}
           expire={expire}

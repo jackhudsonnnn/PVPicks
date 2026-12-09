@@ -50,7 +50,9 @@ const phase = process.env["PVPICKS_TEST_PORT"] ? process.env["PVPICKS_TEST_PHASE
 
 /** Opens the bet from the felt's deck and returns the ticket dialog. */
 async function openTicket() {
-  fireEvent.click(await screen.findByRole("button", { name: "Open ticket: Cats or dogs?" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^(Open ticket|Join bet): Cats or dogs\?$/ }),
+  );
   return within(await screen.findByRole("dialog"));
 }
 

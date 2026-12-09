@@ -20,6 +20,8 @@ import {
   rematchToFollow,
   useBet,
   BetDetailsDialog,
+  useCanJoin,
+  joinIntent,
 } from "@/features/bets";
 import type { User } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
@@ -217,8 +219,17 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
     setOpenId(null);
     setProposing(true);
   }, [requestedGame]);
+  // You sit at the focused bet with Join while you can still join it: a card game takes your seat right there, a pick
+  // bet opens its ticket to pick a side (owner decision, 2026-12-08).
+  const joining = useCanJoin(focused, user, table);
+  const join = () => {
+    if (!focused) return;
+    const intent = joinIntent(focused);
+    if (intent) betActions.start(intent);
+    else setOpenId(focused.id);
+  };
   // "+N others" on the felt: the focused ticket's Details when the felt shows its players, else who didn't fit.
-  const { rail, fromBet } = arrangeSeats(table.memberIds, user.id, focused);
+  const { rail, fromBet } = arrangeSeats(table.memberIds, user.id, focused, { joining });
   const [railOpen, setRailOpen] = useState(false);
   const tabs = TABS.filter((t) => (t.id === "host" ? hosting : t.id === "about" ? !hosting : true));
   const sideTabs = tabs.filter((t) => t.id !== "table");
@@ -272,6 +283,9 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
             focused={focused}
             onFocus={setFocusId}
             onOpenTicket={() => focused && setOpenId(focused.id)}
+            joining={joining}
+            onJoin={join}
+            joinDisabled={betActions.busy || !!betActions.pending || !!betActions.storageError}
             // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
             onOpenOthers={() => (fromBet && focused ? setDetailsOpen(true) : setRailOpen(true))}
             onSelectUser={setProfileId}

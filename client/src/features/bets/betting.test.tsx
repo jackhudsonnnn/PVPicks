@@ -210,7 +210,9 @@ const liveGame: TickerGame = {
 
 /** Opens the front bet on the felt and returns the ticket dialog. */
 async function openTicket() {
-  fireEvent.click(await screen.findByRole("button", { name: "Open ticket: Who wins?" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^(Open ticket|Join bet): Who wins\?$/ }),
+  );
   return within(await screen.findByRole("dialog"));
 }
 
@@ -970,6 +972,34 @@ describe("U2Pick betting", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Resolved" }));
     expect(await screen.findByText("You won")).toBeInTheDocument();
     expect(screen.getByText("+1.50 pts")).toBeInTheDocument();
+  });
+
+  it("holds your seat at an open bet you haven't picked; Join bet opens its ticket", async () => {
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    expect(await felt.findByRole("button", { name: "Your profile" })).toBeInTheDocument();
+    fireEvent.click(await felt.findByRole("button", { name: "Join bet: Who wins?" }));
+    const ticket = within(await screen.findByRole("dialog"));
+    expect(ticket.getByRole("button", { name: "Yes" })).toBeEnabled();
+  });
+
+  it("offers no Join once picks lock", async () => {
+    vi.mocked(listTableBets).mockResolvedValue([{ ...locked, participantIds: [table.id] }]);
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    await felt.findByRole("heading", { name: "Who wins?" });
+    expect(felt.getByRole("button", { name: "Open ticket: Who wins?" })).toBeInTheDocument();
+  });
+
+  it("offers no Join when a host turned betting off for you", async () => {
+    vi.mocked(getTable).mockResolvedValue({
+      ...table,
+      disabledPermissions: { [user.id]: ["bets"] },
+    });
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    await felt.findByRole("heading", { name: "Who wins?" });
+    expect(felt.getByRole("button", { name: "Open ticket: Who wins?" })).toBeInTheDocument();
   });
 
   it("links a ticket on its table's page to that ticket on Tickets, filtered to the table", async () => {

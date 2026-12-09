@@ -11,6 +11,7 @@ export { BetTicket } from "./components/ticket";
 export { FeltCenter } from "./components/felt-bet";
 export { useNeedsYou } from "./needs-you";
 export { useSeatMarks, type SeatMarks } from "./seat-marks";
+export { useCanJoin, joinIntent } from "./join";
 export { TicketsPage } from "./components/tickets-page";
 export { MODES, isCardGame } from "./modes";
 export { ModeInfoButton } from "./components/mode-info";

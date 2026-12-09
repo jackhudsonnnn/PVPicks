@@ -129,7 +129,8 @@ earlier prototype (git tag `prototype-ui`).
   name, with the pick clock or Live), bets waiting on you first with a dot (a
   pick to make, a result you can call, your move; `bets/needs-you.ts`); tap a
   chip or swipe the middle to switch. The focused bet's players are seated
-  from the moment they join (you sit only if you're in; with no bet, everyone
+  from the moment they join (you sit if you're in, or while you can still
+  join, at the bottom, faded with a dashed ring; with no bet, everyone
   at the table). A seat is a picture and a name, with nothing under it; what
   it shows about the focused bet comes from the mode as data
   (`bets/seat-marks.ts`, `useSeatMarks`; owner decision, 2026-12-08), drawn
@@ -146,7 +147,11 @@ earlier prototype (git tag `prototype-ui`).
   felt sit the table's two actions: Bet, which starts one (disabled, with
   the reason as its hint, when you can't), and Open ticket, which opens the
   focused bet's ticket, where every mode is picked, called, overridden or
-  played (full width and short on a phone, centered on a desktop); the felt
+  played (full width and short on a phone, centered on a desktop). While you
+  can still join the focused bet it reads Join bet instead (`bets/join.ts`,
+  `useCanJoin`: picks open and betting not off for you; for a card game its
+  join window open and the game not full): a card game takes your seat right
+  away, a pick bet opens its ticket to pick a side (you're in once you pick); the felt
   itself has no controls. On that ticket, where the table's name would link
   to the table you're already at, "View more tickets" links to it on the
   Tickets page instead. A finished
