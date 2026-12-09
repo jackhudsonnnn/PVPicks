@@ -281,7 +281,7 @@ export function Felt({
               disabled={!!proposeBlock}
               title={proposeBlock ?? undefined}
               onClick={onPropose}
-              aria-label="Bet"
+              aria-label="New Bet"
             >
               <Plus />
             </Button>
@@ -311,7 +311,7 @@ export function Felt({
             title={proposeBlock ?? undefined}
             onClick={onPropose}
           >
-            <Plus /> Bet
+            <Plus /> New Bet
           </Button>
           {focused &&
             (joining ? (

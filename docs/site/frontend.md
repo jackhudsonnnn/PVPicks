@@ -200,7 +200,7 @@ earlier prototype (git tag `prototype-ui`).
   focused bet's ticket, where every mode is picked, called, overridden or
   played (full width and short on a phone, centered on a desktop). While
   you're playing a card game, its buttons take that row on a strip of the
-  table's rail, with Bet as a + icon at the start and the ticket as a green
+  table's rail, with New Bet as a + icon at the start and the ticket as a green
   icon at the end: Jackblack's Hit /
   Stand / Double / Split on your turn and the dealer's button, Hold'em's Fold
   / Check or Call / Raise on your turn and its pre-moves while you wait;
@@ -298,7 +298,7 @@ earlier prototype (git tag `prototype-ui`).
   worked Examples (their own settings and results) and Good to know
   (`bets/components/mode-info.tsx`, content in `bets/mode-info.ts`). The
   Guide's Game modes cards open the same info in a dialog (`ModeInfoButton`).
-- **Betting:** "+ Bet" opens the proposal sheet (`propose-sheet.tsx`; a
+- **Betting:** "+ New Bet" opens the proposal sheet (`propose-sheet.tsx`; a
   sports bet's state lives in `use-sports-draft.ts` and its form in
   `sports-setup.tsx`): pick a mode (every mode but
   Predict Drive, which shows as coming soon), set up a U2Pick, set up a
@@ -463,7 +463,7 @@ earlier prototype (git tag `prototype-ui`).
   offering only the sports modes ("Choose a mode for KC @ BUF."), each mode
   starts on that game and its league's default line, and from there it's the
   usual setup (the game can still be changed). Closing the sheet drops the
-  game, so "+ Bet" shows every mode again. The game list is the sheet's own
+  game, so "+ New Bet" shows every mode again. The game list is the sheet's own
   (`sports/game-choices.tsx`, `GameChoices`).
 
 - **Preferences:** a Tables tab for who can add you (friends and people you

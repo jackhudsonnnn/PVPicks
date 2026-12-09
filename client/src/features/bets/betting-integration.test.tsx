@@ -21,7 +21,7 @@ afterEach(() => {
 async function signIn(username: string) {
   await signInWithCode(username);
   // The table page loads after sign-in; give it longer than the default second on a busy test machine.
-  expect(await screen.findByRole("button", { name: "Bet" }, { timeout: 5000 })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "New Bet" }, { timeout: 5000 })).toBeInTheDocument();
 }
 
 function renderTable() {
@@ -68,7 +68,7 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     useIsolatedBackend();
     renderTable();
     await signIn("betuihost");
-    fireEvent.click(screen.getByRole("button", { name: "Bet" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Bet" }));
     // Mode availability (GET /modes) arrives with the table page; wait until U2Pick can be picked.
     const u2pick = await screen.findByRole("button", { name: /U2Pick/ });
     await waitFor(() => expect(u2pick).toBeEnabled());
