@@ -357,8 +357,9 @@ earlier prototype (git tag `prototype-ui`).
   four fixed regions in every phase: the table (the shoe and the dealer's hand;
   the deck, board and pot), a row of people that scrolls sideways (who's in;
   in Jackblack every seat with its cards, live, for everyone (owner decision,
-  2026-11-25), and in Hold'em your hand then every
-  seat with stack, position and To act / Folded / All in / Bet, the player to
+  2026-11-25), and in Hold'em every seat in table order with stack, position
+  and To act / Folded / All in / Bet, your hand inside your own seat so it never
+  scrolls away from you (owner decision, 2026-12-09), the player to
   act sliding into view; between rounds or hands everyone's result; at the end
   the standings), one status line, and a controls bar (Join / Leave, Hit /
   Stand / Double / Split, the dealer's button, Fold / Check or Call / Raise

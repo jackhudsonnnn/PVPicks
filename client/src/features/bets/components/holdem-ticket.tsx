@@ -56,17 +56,23 @@ export function Board({ board }: { board: string[] }) {
   );
 }
 
-/** Someone at the hand: position, stack, and whether they're to act, folded, all in or betting. */
+/**
+ * Someone at the hand: position, stack, and whether they're to act, folded, all in or betting. Your own tile carries
+ * your cards beside you (owner decision, 2026-12-09), so they're never scrolled out of view apart from you.
+ */
 function SeatTile({
   game,
   seat,
   timeLeft,
+  mine,
   ...people
 }: People & {
   game: HoldemGame;
   seat: NonNullable<HoldemGame["seats"]>[number];
   /** The share of the turn timer left, for whoever's to act. */
   timeLeft: number | null;
+  /** Your hole cards and what they make, on your own tile. */
+  mine?: NonNullable<HoldemGame["me"]> | undefined;
 }) {
   const turn = game.toActId === seat.userId;
   const position = positionOf(game, seat.userId);
@@ -74,60 +80,74 @@ function SeatTile({
     <li
       data-to-act={turn || undefined}
       className={cn(
-        "flex w-24 shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-muted p-1.5 text-center",
+        "flex shrink-0 snap-start items-center gap-2 rounded-lg border border-border bg-muted p-1.5 text-center",
         turn && "border-primary/70 bg-primary/10",
         seat.folded && "opacity-50",
       )}
     >
-      <span className="relative">
-        {turn && timeLeft !== null ? (
-          <TimerRing fraction={timeLeft}>
-            <PersonAvatar
-              id={seat.userId}
-              size="sm"
-              user={people.user}
-              expire={people.expire}
-              queryKey={people.peopleKey}
-            />
-          </TimerRing>
-        ) : (
-          <span className="inline-flex p-1">
-            <PersonAvatar
-              id={seat.userId}
-              size="sm"
-              user={people.user}
-              expire={people.expire}
-              queryKey={people.peopleKey}
-            />
+      {mine && (
+        <span className="flex flex-col items-center justify-center gap-1 pl-0.5">
+          <span className="flex -space-x-2">
+            {mine.hole.map((c, i) => (
+              <Card key={`${game.hand}-${i}-${c}`} code={c} from={{ x: -40, y: -60 }} />
+            ))}
           </span>
-        )}
-        {position && (
-          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-foreground px-1 font-mono text-[8px] font-black text-background">
-            {position}
+          <span className="max-w-[6rem] truncate font-mono text-[9px] font-bold uppercase text-muted-foreground">
+            {mine.handName ?? "Your hand"}
           </span>
-        )}
-      </span>
-      <span className="mt-1 w-full truncate text-[11px] font-semibold text-foreground">
-        <PlayerName id={seat.userId} {...people} />
-      </span>
-      <span className="font-mono text-[10px] font-bold text-foreground/80">
-        {formatCents(game.stacks?.[seat.userId] ?? 0)}
-      </span>
-      <span
-        className={cn(
-          "w-full truncate font-mono text-[9px] font-bold uppercase",
-          turn ? "animate-pulse text-primary" : "text-muted-foreground",
-        )}
-      >
-        {turn
-          ? "To act"
-          : seat.folded
-            ? "Folded"
-            : seat.allIn
-              ? "All in"
-              : seat.committed > 0
-                ? `Bet ${formatCents(seat.committed)}`
-                : " "}
+        </span>
+      )}
+      <span className="flex w-[5.25rem] flex-col items-center justify-center gap-0.5">
+        <span className="relative">
+          {turn && timeLeft !== null ? (
+            <TimerRing fraction={timeLeft}>
+              <PersonAvatar
+                id={seat.userId}
+                size="sm"
+                user={people.user}
+                expire={people.expire}
+                queryKey={people.peopleKey}
+              />
+            </TimerRing>
+          ) : (
+            <span className="inline-flex p-1">
+              <PersonAvatar
+                id={seat.userId}
+                size="sm"
+                user={people.user}
+                expire={people.expire}
+                queryKey={people.peopleKey}
+              />
+            </span>
+          )}
+          {position && (
+            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-foreground px-1 font-mono text-[8px] font-black text-background">
+              {position}
+            </span>
+          )}
+        </span>
+        <span className="mt-1 w-full truncate text-[11px] font-semibold text-foreground">
+          <PlayerName id={seat.userId} {...people} />
+        </span>
+        <span className="font-mono text-[10px] font-bold text-foreground/80">
+          {formatCents(game.stacks?.[seat.userId] ?? 0)}
+        </span>
+        <span
+          className={cn(
+            "w-full truncate font-mono text-[9px] font-bold uppercase",
+            turn ? "animate-pulse text-primary" : "text-muted-foreground",
+          )}
+        >
+          {turn
+            ? "To act"
+            : seat.folded
+              ? "Folded"
+              : seat.allIn
+                ? "All in"
+                : seat.committed > 0
+                  ? `Bet ${formatCents(seat.committed)}`
+                  : " "}
+        </span>
       </span>
     </li>
   );
@@ -135,7 +155,7 @@ function SeatTile({
 
 /**
  * The people row for each phase, the same height and scrolling sideways: who's in while the join window is open; in
- * a hand your cards first, then every seat (the one to act slides into view); between hands everyone's result and
+ * a hand every seat in table order, your cards on your own (the one to act slides into view); between hands everyone's result and
  * the hands shown at a showdown; at the end the standings.
  */
 function PeopleRow({
@@ -211,20 +231,15 @@ function PeopleRow({
   return (
     <div ref={row} className="h-full">
       <FeltRow label="Seats">
-        {game.me && (
-          <li className="flex shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted px-2">
-            <span className="flex -space-x-2">
-              {game.me.hole.map((c, i) => (
-                <Card key={`${game.hand}-${i}-${c}`} code={c} from={{ x: -40, y: -60 }} />
-              ))}
-            </span>
-            <span className="max-w-[6rem] truncate font-mono text-[9px] font-bold uppercase text-muted-foreground">
-              {game.me.handName ?? "Your hand"}
-            </span>
-          </li>
-        )}
         {seats.map((seat) => (
-          <SeatTile key={seat.userId} game={game} seat={seat} timeLeft={timeLeft} {...people} />
+          <SeatTile
+            key={seat.userId}
+            game={game}
+            seat={seat}
+            timeLeft={timeLeft}
+            mine={seat.userId === user.id ? game.me : undefined}
+            {...people}
+          />
         ))}
       </FeltRow>
     </div>
