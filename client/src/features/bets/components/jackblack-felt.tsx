@@ -8,8 +8,9 @@ import { MiniCards } from "./holdem-felt";
 
 /**
  * Jackblack in the middle of the table's felt (owner decision, 2026-12-09): the dealer's hand, always (its hole card
- * face down until the flip), and under it the hand being played, with whose it is; then "N in". The seats show only
- * totals, and your own cards under your name, so on your turn your hand is at your seat, over your buttons. The seats'
+ * face down until the flip), and under it the hand being played, with whose it is (its room kept when it's yours or
+ * nobody's, so the dealer's hand stays put); then "N in". The seats show only totals, and your own cards under your
+ * name, so on your turn your hand is at your seat, over your buttons. The seats'
  * marks come from `useJackblackSeatMarks`.
  */
 export function JackblackStage({
@@ -42,7 +43,16 @@ export function JackblackStage({
       <StageRow label="Dealer" detail={dealerTotal}>
         <MiniCards cards={table.dealer} slots={0} size="md" />
       </StageRow>
-      {acting && <ActingHand seat={acting} user={user} expire={expire} peopleKey={peopleKey} />}
+      {/* Its room is kept when nobody else is playing (your turn, the dealer's), so the dealer's hand never moves. */}
+      {acting ? (
+        <ActingHand seat={acting} user={user} expire={expire} peopleKey={peopleKey} />
+      ) : (
+        <div className="invisible" aria-hidden>
+          <StageRow label="-" detail={undefined}>
+            <MiniCards cards={["??"]} slots={0} size="md" />
+          </StageRow>
+        </div>
+      )}
     </div>
   );
 }

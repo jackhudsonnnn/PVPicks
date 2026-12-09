@@ -134,7 +134,7 @@ describe("Jackblack seat marks", () => {
     ],
   } as JackblackGame;
 
-  it("rings whoever acts, shows your hands and everyone else's totals, with a chip only above the wager", () => {
+  it("rings whoever acts, shows your hands and everyone else's totals, with a pill only above the wager", () => {
     const marks = jackblackSeatMarks(round, 20, me);
     expect(marks(me)).toEqual({
       cards: {
@@ -144,15 +144,16 @@ describe("Jackblack seat marks", () => {
         ],
         big: true,
         under: true,
-        label: "19 · 12",
+        badges: ["19", "12"],
       },
+      // The split: two wagers in, as a pill on the felt.
+      pill: "2x",
       turn: { deadline, seconds: 20 },
       out: false,
-      betCents: 200,
     });
     // The dealer's hand is in the middle (JackblackStage), not at their seat.
     expect(marks(a)).toEqual({ dealer: true });
-    // One hand at the wager: no chip.
+    // One hand at the wager: no pill.
     expect(marks(b)).toEqual({ tag: "Bust", out: true });
     const doubled = {
       ...round,
@@ -160,7 +161,7 @@ describe("Jackblack seat marks", () => {
     } as JackblackGame;
     expect(jackblackSeatMarks(doubled, 20, me)(b)).toEqual({
       tag: "19",
-      betCents: 200,
+      pill: "2x",
       out: false,
     });
   });
@@ -194,7 +195,7 @@ describe("Jackblack seat marks", () => {
     const marks = jackblackSeatMarks(results, 20, me);
     expect(marks(a)).toEqual({ dealer: true, result: { key: "round-2", cents: -50 } });
     expect(marks(me)).toEqual({
-      cards: { hands: [["KS", "9H"]], big: true, under: true, label: "Win" },
+      cards: { hands: [["KS", "9H"]], big: true, under: true, badges: ["Win"] },
       result: { key: "round-2", cents: 50 },
     });
   });

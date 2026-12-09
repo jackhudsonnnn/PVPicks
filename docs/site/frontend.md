@@ -154,13 +154,14 @@ earlier prototype (git tag `prototype-ui`).
   games show a turn ring that drains toward the player's deadline, a "D" on
   the round's dealer (Jackblack) or the button (Hold'em), a dimmed seat when
   that player is out of the hand (folded, or every hand bust), what they have
-  in as a chip under their name (Hold'em's points this betting round;
-  Jackblack's stake only when a double or the split puts it above the wager,
-  since everyone's wager is the same), and each hand's or round's result,
+  in (Hold'em's points this betting round, as a chip under their name;
+  Jackblack's only once a double or the split puts it above the wager, since
+  everyone's wager is the same, as a "2x"-style pill on the felt in front of
+  the seat), and each hand's or round's result,
   then the game's, rising from the seat as +/− and fading. Your own cards sit
-  under your name, beside the chip, with what they make (owner decisions,
-  2026-12-09): your Jackblack hands, split hands side by side, and your
-  Hold'em hole cards with your best hand. Nobody else's Hold'em cards show
+  under your name (owner decisions, 2026-12-09): your Jackblack hands, split
+  hands side by side, each total as a badge on its hand's last card, and your
+  Hold'em hole cards beside the chip, with your best hand under them. Nobody else's Hold'em cards show
   until a showdown, when everyone still in shows under their name; a folded
   seat dims with "Fold" under it, and "All in" marks a seat that's all in.
   Jackblack shows everyone else's totals under their names (a split's two,
@@ -168,7 +169,8 @@ earlier prototype (git tag `prototype-ui`).
   always, with its hole card face down until the flip, and under it the hand
   being played, with whose it is and its total (a split's finished hand
   dimmed); on your own turn your hand is the one at your seat, over your
-  buttons (`bets/components/jackblack-felt.tsx`, `JackblackStage`). The
+  buttons, and the hand's room in the middle stays empty, so the dealer's hand
+  never moves (`bets/components/jackblack-felt.tsx`, `JackblackStage`). The
   felt is one size in every mode and state (owner decision, 2026-12-08): the
   room under the names, the rail and the bottom row are always kept, so
   nothing appearing or disappearing moves it. The middle shows the bet: its question, a

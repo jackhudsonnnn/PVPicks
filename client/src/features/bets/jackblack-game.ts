@@ -49,8 +49,9 @@ export function handLabel(hand: JackblackHand, split: boolean) {
 /**
  * Each player's marks on the felt for a Jackblack game (`SeatMarks`; owner decision, 2026-12-09): in a round, the turn
  * ring on whoever is acting (the dealer too, when it's theirs), the round's dealer badge, seats with every hand bust
- * dimmed; your own hands under your name, everyone else's total as a tag (their cards, and the dealer's, show in the
- * middle: `JackblackStage`); a points chip only on a seat that put in more than the wager (a double or the split).
+ * dimmed; your own hands under your name with each total on its last card, everyone else's total as a tag (their
+ * cards, and the dealer's, show in the middle: `JackblackStage`); a "2x" pill on the felt in front of a seat that a
+ * double or the split put above the wager.
  * After a round, and at the end of the game, each player's result floating up. Nothing for anyone not in it, or while
  * the join window is open.
  */
@@ -91,13 +92,18 @@ export function jackblackSeatMarks(
     const shared: SeatMarks = dealer ? { dealer } : {};
     if (seat && seat.hands.length > 0) {
       const split = seat.hands.length > 1;
-      const label = seat.hands.map((h) => handLabel(h, split)).join(" · ");
       if (userId === me)
-        shared.cards = { hands: seat.hands.map((h) => h.cards), big: true, under: true, label };
-      else shared.tag = label;
-      // The wager is the same for everyone, so its chip says nothing until a double or the split adds to it.
-      if (split || seat.hands.some((h) => h.doubled))
-        shared.betCents = seat.hands.reduce((sum, h) => sum + h.stakeCents, 0);
+        shared.cards = {
+          hands: seat.hands.map((h) => h.cards),
+          big: true,
+          under: true,
+          badges: seat.hands.map((h) => handLabel(h, split)),
+        };
+      else shared.tag = seat.hands.map((h) => handLabel(h, split)).join(" · ");
+      // The wager is the same for everyone, so it shows only as how many wagers a double or the split puts in, on
+      // the felt in front of the seat (owner decision, 2026-12-09).
+      const wagers = seat.hands.reduce((n, h) => n + (h.doubled ? 2 : 1), 0);
+      if (wagers > 1) shared.pill = `${wagers}x`;
     }
     if (data.phase === "results") {
       const last = data.history!.at(-1)!;

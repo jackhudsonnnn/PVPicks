@@ -186,6 +186,13 @@ export function Felt({
                     {...people}
                   />
                 </motion.div>
+                <AnimatePresence>
+                  {marks.pill && (
+                    <FeltPill key={`pill-${focused?.id}`} pos={pos} size={size}>
+                      {marks.pill}
+                    </FeltPill>
+                  )}
+                </AnimatePresence>
               </Fragment>
             );
           })}
@@ -495,7 +502,7 @@ function RailSearch({
     // Only the bar is clipped as it slides; the results hang below it.
     <motion.div className="absolute inset-0 z-30" exit={{ opacity: 1 }}>
       <motion.div
-        className="flex h-full w-full items-center gap-1.5 bg-background pt-1.5"
+        className="flex h-full w-full items-center gap-1.5 bg-background pr-1 pt-1.5"
         initial={reduced ? false : { clipPath: "inset(0 calc(100% - 2.5rem) 0 0)" }}
         animate={{ clipPath: "inset(0 0% 0 0)" }}
         exit={reduced ? { opacity: 0 } : { clipPath: "inset(0 calc(100% - 2.5rem) 0 0)" }}
@@ -653,6 +660,7 @@ function Seat({
     out && "out of this hand",
     marks.betCents !== undefined && `${formatCents(marks.betCents)} in`,
     marks.tag,
+    marks.pill && `${marks.pill} in`,
   ].filter(Boolean);
   return (
     <button
@@ -810,14 +818,68 @@ function ResultFloat({ cents }: { cents: number }) {
   );
 }
 
-/** A seat's hands side by side (a Jackblack split makes two). */
+/** A seat's hands side by side (a Jackblack split makes two), each with its badge on its last card. */
 function Hands({ cards }: { cards: NonNullable<SeatMarks["cards"]> }) {
   return (
-    <span className="flex gap-1.5">
+    <span className="flex gap-2">
       {cards.hands.map((hand, i) => (
-        <MiniCards key={i} cards={hand} slots={0} size={cards.big ? "md" : "sm"} />
+        <span key={i} className="relative">
+          <MiniCards cards={hand} slots={0} size={cards.big ? "md" : "sm"} />
+          {cards.badges?.[i] && (
+            <span className="absolute -bottom-3 -right-3 whitespace-nowrap rounded-full bg-felt-rim px-1 font-mono text-[9px] font-bold uppercase leading-snug text-foreground ring-1 ring-foreground/30 sm:text-[10px]">
+              {cards.badges[i]}
+            </span>
+          )}
+        </span>
       ))}
     </span>
+  );
+}
+
+/**
+ * A point between a seat and the middle of the felt, as left/top: far enough in to clear the seat's picture and name
+ * (more along the long sides, and below what's under a top seat's name), never past the middle.
+ */
+function towardMiddle(pos: { left: number; top: number }, size: { width: number; height: number }) {
+  const dx = ((50 - pos.left) / 100) * size.width;
+  const dy = ((50 - pos.top) / 100) * size.height;
+  const length = Math.hypot(dx, dy) || 1;
+  const [ux, uy] = [dx / length, dy / length];
+  // Seats across the top also clear what's under their name (a total, cards), which hangs toward the middle.
+  const reach = Math.min(length * 0.6, 48 + 16 * Math.abs(ux) + 26 * Math.max(0, uy));
+  return {
+    left: `calc(${pos.left}% + ${ux * reach}px)`,
+    top: `calc(${pos.top}% + ${uy * reach}px)`,
+  };
+}
+
+/** A pill on the felt in front of a seat (`SeatMarks.pill`: Jackblack's "2x"). */
+function FeltPill({
+  pos,
+  size,
+  children,
+}: {
+  pos: { left: number; top: number };
+  size: { width: number; height: number };
+  children: ReactNode;
+}) {
+  const reduced = !!useReducedMotionConfig();
+  return (
+    <motion.span
+      aria-hidden
+      className="pointer-events-none absolute z-10 flex items-center gap-1 rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]"
+      style={{ x: "-50%", y: "-50%", ...towardMiddle(pos, size) }}
+      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: reduced ? 1 : 0.6 }}
+      transition={{ duration: reduced ? 0 : 0.2 }}
+    >
+      <span
+        aria-hidden
+        className="size-2 rounded-full bg-status-resolved ring-1 ring-foreground/40"
+      />
+      {children}
+    </motion.span>
   );
 }
 

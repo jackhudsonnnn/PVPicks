@@ -25,11 +25,20 @@ export interface SeatMarks {
   /**
    * The seat's cards, one list per hand ("??" face down): in front of the seat, between it and the middle, or `under`
    * its name beside the points chip (your own Hold'em hole cards and Jackblack hands; everyone's at a Hold'em
-   * showdown). `big` for yours; `label` (what they make) under them.
+   * showdown). `big` for yours; `label` (what they make) under them, or `badges`, one per hand, on each hand's
+   * last card (your Jackblack totals).
    */
-  cards?: { hands: string[][]; big?: boolean; under?: boolean; label?: string | undefined };
+  cards?: {
+    hands: string[][];
+    big?: boolean;
+    under?: boolean;
+    label?: string | undefined;
+    badges?: string[];
+  };
   /** A word under the name when the seat shows no cards: a Jackblack total, Hold'em's "Fold" or "All in". */
   tag?: string;
+  /** A pill on the felt in front of the seat: Jackblack's "2x" once a double or the split raises the stake. */
+  pill?: string;
 }
 
 /** The marks for one player of the focused bet. */
