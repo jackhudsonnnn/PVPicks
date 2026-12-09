@@ -46,8 +46,8 @@ export function MiniCards({
 }: {
   cards: string[];
   slots: number;
-  /** Overlap the cards a little, as held in a hand (your cards beside your seat on the felt). */
-  fan?: boolean;
+  /** Overlap the cards, as held in a hand (your own cards at your seat); "tight" for a lot of them. */
+  fan?: boolean | "tight";
   /** "lg" in the middle of the table's felt, "md" in front of a seat or for split hands. */
   size?: "sm" | "md" | "lg" | undefined;
 }) {
@@ -59,7 +59,10 @@ export function MiniCards({
       className={cn(
         "flex",
         fan
-          ? "[&>*+*]:-ml-3 [&>*]:shadow-[-1px_0_2px_rgb(0_0_0/0.35)]"
+          ? cn(
+              fan === "tight" ? "[&>*+*]:-ml-3.5" : "[&>*+*]:-ml-3",
+              "[&>*]:shadow-[-1px_0_2px_rgb(0_0_0/0.35)]",
+            )
           : lg
             ? "gap-1.5"
             : md

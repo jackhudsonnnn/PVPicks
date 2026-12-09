@@ -30,6 +30,12 @@ const MAX_STRETCH = 1.9;
  * The same in every mode and state, so the felt never resizes (owner decision, 2026-12-08).
  */
 const SEAT_ROOM = { x: 40, top: 46, bottom: 52 };
+/**
+ * The shortest felt that has room for the bottom seat's cards on it, between the middle and the seat (measured with
+ * the tallest middle: a Jackblack dealer hand over a hand being played). Shorter (an SE-size phone, a phone on its
+ * side), they sit beside the seat instead. It depends on the screen, never on the game, so nothing moves mid-hand.
+ */
+const CARDS_ON_FELT_HEIGHT = 330;
 /** Before the first measurement (and in tests), a phone-sized felt. */
 const FALLBACK = { width: 300, height: 420 };
 
@@ -95,6 +101,7 @@ export function Felt({
   const seatTransition = { duration: reduced ? 0 : 0.18 };
   const { ref, size } = useFeltSize();
   const aspect = size.height / size.width;
+  const cardsWhere = size.height >= CARDS_ON_FELT_HEIGHT ? "felt" : "beside";
   // Keep mounted nodes in table order even when your bottom seat has a different index.
   const slots = seated.map((id, index) => ({ id, index }));
   slots.sort((a, b) => table.memberIds.indexOf(a.id) - table.memberIds.indexOf(b.id));
@@ -182,16 +189,20 @@ export function Felt({
                     focused={focused}
                     marks={marks}
                     held={joining && id === user.id}
-                    beside={seat === 0}
+                    bottom={seat === 0 ? cardsWhere : undefined}
+                    pillUnder={cardsWhere === "beside"}
                     onClick={() => onSelectUser(id)}
                     {...people}
                   />
                 </motion.div>
                 <AnimatePresence>
-                  {marks.pill && (
+                  {marks.pill && seat !== 0 && cardsWhere === "felt" && (
                     <FeltPill key={`pill-${focused?.id}`} pos={pos} size={size}>
                       {marks.pill}
                     </FeltPill>
+                  )}
+                  {seat === 0 && cardsWhere === "felt" && marks.cards?.under && (
+                    <CardsOnFelt key={`cards-${focused?.id}`} cards={marks.cards} pos={pos} />
                   )}
                 </AnimatePresence>
               </Fragment>
@@ -640,15 +651,19 @@ function Seat({
   focused,
   marks,
   held = false,
-  beside = false,
+  bottom,
+  pillUnder = false,
   onClick,
   ...people
 }: People & {
   /**
-   * The bottom seat (yours, when you're in): its cards sit to the right of it and its chip to the left, so the felt
-   * needs no room under it (owner decision, 2026-12-09).
+   * The bottom seat (yours, when you're in) keeps nothing under its name, so the felt needs no room there (owner
+   * decisions, 2026-12-09): its chip, pill or tag sit to the left of the picture, and its cards on the felt above it
+   * (`CardsOnFelt`), or to the right of the picture where the felt is too short for them.
    */
-  beside?: boolean;
+  bottom?: "felt" | "beside" | undefined;
+  /** On a short felt there's no room in front of the seats: a pill sits under the name with the tag. */
+  pillUnder?: boolean;
   id: string;
   focused: Bet | undefined;
   /** What this seat shows about the focused bet (`useSeatMarks`). */
@@ -716,34 +731,40 @@ function Seat({
           {name}
         </span>
       </span>
-      {beside ? (
+      {bottom ? (
         <>
-          {marks.cards?.under && (
-            <span className="pointer-events-none absolute left-full top-0 ml-1 flex flex-col items-start gap-1">
+          {bottom === "beside" && marks.cards?.under && (
+            // Right beside the picture (not the name's edge), so a long split still fits a narrow phone.
+            <span className="pointer-events-none absolute left-[calc(50%+22px)] top-0 flex flex-col items-start gap-1 sm:left-[calc(50%+26px)]">
               <Hands cards={marks.cards} fan />
               {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
             </span>
           )}
-          {(marks.betCents !== undefined || (marks.tag && !marks.cards?.under)) && (
+          {(marks.betCents !== undefined || marks.pill || (marks.tag && !marks.cards?.under)) && (
             <span className="pointer-events-none absolute right-full top-1 mr-1 flex flex-col items-end gap-1">
               {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
+              {marks.pill && <PillBody>{marks.pill}</PillBody>}
               {marks.tag && !marks.cards?.under && <CardsLabel>{marks.tag}</CardsLabel>}
             </span>
           )}
         </>
       ) : (
-        (marks.betCents !== undefined || marks.cards?.under || marks.tag) && (
+        (marks.betCents !== undefined ||
+          marks.cards?.under ||
+          marks.tag ||
+          (pillUnder && marks.pill)) && (
           // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
           // here) beside the points they have in, then what the cards make (or the seat's tag).
           <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
             <span className="flex items-center gap-1">
               {marks.cards?.under && <Hands cards={marks.cards} />}
               {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
+              {/* With no cards, the tag shares the row (a short felt has no height to spare). */}
+              {!marks.cards?.under && marks.tag && <CardsLabel>{marks.tag}</CardsLabel>}
+              {pillUnder && marks.pill && <PillBody>{marks.pill}</PillBody>}
             </span>
-            {marks.cards?.under && marks.cards.label ? (
+            {marks.cards?.under && marks.cards.label && (
               <CardsLabel>{marks.cards.label}</CardsLabel>
-            ) : (
-              marks.tag && <CardsLabel>{marks.tag}</CardsLabel>
             )}
           </span>
         )
@@ -852,7 +873,7 @@ function Hands({ cards, fan = false }: { cards: NonNullable<SeatMarks["cards"]>;
             cards={hand}
             slots={0}
             size={cards.big ? "md" : "sm"}
-            fan={fan && hand.length > 2}
+            fan={fan && hand.length > 2 ? (cards.hands.flat().length > 8 ? "tight" : true) : false}
           />
           {cards.badges?.[i] && (
             <span className="absolute -bottom-3 -right-3 whitespace-nowrap rounded-full bg-felt-rim px-1 font-mono text-[9px] font-bold uppercase leading-snug text-foreground ring-1 ring-foreground/30 sm:text-[10px]">
@@ -880,6 +901,44 @@ function towardMiddle(pos: { left: number; top: number }, size: { width: number;
     left: `calc(${pos.left}% + ${ux * reach}px)`,
     top: `calc(${pos.top}% + ${uy * reach}px)`,
   };
+}
+
+/** The bottom seat's cards on the felt above it, what they make under them. */
+function CardsOnFelt({
+  cards,
+  pos,
+}: {
+  cards: NonNullable<SeatMarks["cards"]>;
+  pos: { left: number; top: number };
+}) {
+  const reduced = !!useReducedMotionConfig();
+  return (
+    <motion.span
+      className="pointer-events-none absolute z-10 flex flex-col items-center gap-1.5"
+      // Bottom edge, with the totals hanging off it, just clear of the seat's picture and its turn ring.
+      style={{ left: `${pos.left}%`, top: `${pos.top}%`, x: "-50%", y: "calc(-100% - 40px)" }}
+      initial={reduced ? false : { opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: reduced ? 1 : 0.8 }}
+      transition={{ duration: reduced ? 0 : 0.2 }}
+    >
+      <Hands cards={cards} fan />
+      {cards.label && <CardsLabel>{cards.label}</CardsLabel>}
+    </motion.span>
+  );
+}
+
+/** A pill's look: a chip dot and a short word ("2x"). */
+function PillBody({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1 whitespace-nowrap rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]">
+      <span
+        aria-hidden
+        className="size-2 rounded-full bg-status-resolved ring-1 ring-foreground/40"
+      />
+      {children}
+    </span>
+  );
 }
 
 /** A pill on the felt in front of a seat (`SeatMarks.pill`: Jackblack's "2x"). */

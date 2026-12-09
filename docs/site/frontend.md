@@ -157,14 +157,17 @@ earlier prototype (git tag `prototype-ui`).
   in (Hold'em's points this betting round, as a chip under their name;
   Jackblack's only once a double or the split puts it above the wager, since
   everyone's wager is the same, as a "2x"-style pill on the felt in front of
-  the seat), and each hand's or round's result,
-  then the game's, rising from the seat as +/− and fading. Your own cards sit
-  beside your seat, to the right of your picture (owner decisions,
-  2026-12-09; whoever has the bottom seat, so the felt keeps no room under
-  it), fanned once a hand has three or more cards: your Jackblack hands, split
-  hands side by side, each total as a badge on its hand's last card, and your
-  Hold'em hole cards with your best hand under them; your chip sits to the
-  left of your picture. Nobody else's Hold'em cards show
+  the seat, yours beside your picture), and each hand's or round's result,
+  then the game's, rising from the seat as +/− and fading. Your own cards
+  (whoever has the bottom seat; owner decisions, 2026-12-09) sit on the felt
+  just above your seat, fanned once a hand has three or more cards: your
+  Jackblack hands, split hands side by side, each total as a badge on its
+  hand's last card, and your Hold'em hole cards with your best hand under
+  them. Your chip or "2x" pill sits to the left of your picture, so the felt
+  keeps no room under it. On a felt too short for them (under 330px: an
+  SE-size phone, a phone on its side) your cards sit to the right of your
+  picture instead, and everyone's pill sits under their name; that depends on
+  the screen, never the game, so nothing moves mid-hand. Nobody else's Hold'em cards show
   until a showdown, when everyone still in shows under their name; a folded
   seat dims with "Fold" under it, and "All in" marks a seat that's all in.
   Jackblack shows everyone else's totals under their names (a split's two,
