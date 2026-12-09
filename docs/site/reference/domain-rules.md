@@ -1036,7 +1036,9 @@ like Jackblack:
   see it, and it's played the moment the action reaches you, for that one
   decision. When at most one player
   can still bet, the rest of the board comes out with no more betting.
-- **Pots.** Main and side pots from what everyone put in; folded chips stay in
+- **Pots.** One pot each hand: everyone starts on the same stack, so all-ins
+  are always equal and no side pot forms (the engine still builds side pots
+  from what everyone put in, should stacks ever differ). Folded chips stay in
   but folded players can't win. A pot splits evenly between the best hands;
   chips that don't divide go one each to its winners in a random order (fixed
   by the hand's secret, so it replays the same). An uncalled bet comes back.
