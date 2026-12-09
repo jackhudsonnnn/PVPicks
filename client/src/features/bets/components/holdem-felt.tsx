@@ -44,7 +44,9 @@ export function HoldemMiniBoard({ bet, user, size }: { bet: Bet; user: User; siz
 const CARD_SIZE = {
   sm: "h-7 w-5 rounded-sm sm:h-8 sm:w-6",
   md: "h-9 w-6 rounded-sm shadow sm:h-11 sm:w-8",
-  lg: "h-14 w-10 rounded-md shadow-md sm:h-20 sm:w-14",
+  // The middle's board: a width to aim for that gives way (keeping the card's shape) when the felt's middle is
+  // narrower than five of them, since the felt's size doesn't follow the screen's breakpoints.
+  lg: "aspect-[5/7] w-10 min-w-0 shrink rounded-md shadow-md sm:w-14",
 } as const;
 const CARD_TEXT = {
   sm: "text-[10px] sm:text-[11px]",
@@ -107,7 +109,7 @@ export function MiniCards({
               "[&>*]:shadow-[-1px_0_2px_rgb(0_0_0/0.35)]",
             )
           : lg
-            ? "gap-1.5"
+            ? "max-w-full gap-1.5"
             : md
               ? "gap-1"
               : "gap-0.5",
