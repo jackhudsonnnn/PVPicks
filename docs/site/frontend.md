@@ -378,10 +378,11 @@ earlier prototype (git tag `prototype-ui`).
   The games read `GET /bets/{id}/jackblack` and `/holdem`, refreshing when the
   personal feed reports a change to that bet, and every 4 seconds while
   they're live only if realtime is down (`bets/bet-feed.ts`). On the table's
-  felt a focused card game shows its "N in" (Hold'em adds the pot; pulsing
-  when it's your move) and, in every stage from the join window on,
-  Hold'em's board (`HoldemMiniBoard`) in the middle, cards not yet turned over
-  face down (on the ticket too; Jackblack's cards are all at the seats); its seats'
+  felt a focused card game shows "N in" while its seats fill, then nothing
+  (Hold'em: the pot) once it starts (owner decision, 2026-12-09), and, in
+  every stage from the join window on, Hold'em's board (`HoldemMiniBoard`) in
+  the middle, cards not yet turned over face down (on the ticket too), or
+  Jackblack's stage (`JackblackStage`); its seats'
   marks and cards come from `useJackblackSeatMarks` and `useHoldemSeatMarks`,
   and its buttons from the same hooks as the ticket's (see Table page).
   Details shows Jackblack's

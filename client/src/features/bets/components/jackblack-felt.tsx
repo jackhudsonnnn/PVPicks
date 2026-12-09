@@ -10,7 +10,7 @@ import { MiniCards } from "./holdem-felt";
 /**
  * Jackblack in the middle of the table's felt (owner decision, 2026-12-09): the dealer's hand, always (its hole card
  * face down until the flip), and under it the hand being played, with whose it is (its room kept when it's yours or
- * nobody's, so the dealer's hand stays put); then "N in". The seats show only totals, and your own cards under your
+ * nobody's, so the dealer's hand stays put); then "N in" while seats fill. The seats show only totals, and your own cards under your
  * name, so on your turn your hand is at your seat, over your buttons. The seats'
  * marks come from `useJackblackSeatMarks`.
  */
@@ -139,5 +139,7 @@ export function JackblackStatus({ bet, user }: { bet: Bet; user: User }) {
   const status = ticketStatus(bet);
   const live = status === "active" || status === "pending";
   const data = useJackblackGame(bet, user, live).data;
+  // Who's in matters only while seats are filling; once the game starts the seats say it (owner decision, 2026-12-09).
+  if (data && data.phase !== "waiting") return null;
   return <span>{data ? playersOf(data).length : 1} in</span>;
 }

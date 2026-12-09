@@ -10,7 +10,7 @@ import { cardFace } from "@/features/bets/cards";
 import { formatCents } from "@/lib/money";
 
 /**
- * Hold'em in the middle of the table's felt: the board, and "N in · Pot" under it (pulsing on your turn). The seats' marks
+ * Hold'em in the middle of the table's felt: the board, and under it "N in" while seats fill, then the pot. The seats' marks
  * come from `useHoldemSeatMarks`; it's played on its ticket.
  */
 export function HoldemStatus({ bet, user }: { bet: Bet; user: User }) {
@@ -18,11 +18,11 @@ export function HoldemStatus({ bet, user }: { bet: Bet; user: User }) {
   const data = useHoldemGame(bet, user, status === "active" || status === "pending").data;
   const n = data ? holdemPlayers(data).length : 1;
   // No "your move" pulse: the turn ring and the move buttons already say it (owner decision, 2026-12-09).
-  return (
-    <span>
-      {n} in{data?.phase === "play" && ` · Pot ${formatCents(data.pot ?? 0)}`}
-    </span>
-  );
+  // "N in" only while seats are filling; once the game starts the seats say it, and the pot is what's left to read
+  // (owner decision, 2026-12-09).
+  if (data?.phase === "play") return <span>Pot {formatCents(data.pot ?? 0)}</span>;
+  if (data && data.phase !== "waiting") return null;
+  return <span>{n} in</span>;
 }
 
 /**
