@@ -2,7 +2,7 @@
 
 The app (`src/app/app.tsx`) is the same in every mode; it asks the backend
 which one it's in (`GET /config`, below). From 1100px wide (the `nav` breakpoint) a sidebar holds Tickets, Friends, Home, Guide and
-Preferences, your tables and table requests (below), and your balance (every table plus open settle-ups, `GET /me/balance`); narrower screens get a top bar
+Preferences, your tables and table requests (below), and your balance (every table plus open settle-ups, `GET /me/balance`); narrower screens get the score strip over a top bar (none on a table page)
 and a bottom tab bar. It is the only app: every route renders it, and the
 route files only supply paths and page metadata. The design came from an
 earlier prototype (git tag `prototype-ui`).
@@ -118,9 +118,10 @@ earlier prototype (git tag `prototype-ui`).
 - **Table page:** the felt shows the focused bet live instead of ticket
   previews (owner decision, 2026-12-06; `tables/components/felt.tsx`,
   `bets/components/felt-bet.tsx`). The page has no header bar, and on a phone
-  no app top bar either (owner decision, 2026-12-08): only the view tabs
-  (Table, Chat, Peers, Host or About, below the `split` width) sit above the
-  felt, and the table's name is the page's heading for screen readers only.
+  no app top bar either (owner decision, 2026-12-08): only the score strip
+  and the view tabs (Table, Chat, Peers, Host or About, below the `split`
+  width) sit above the felt, and the table's name is the page's heading for
+  screen readers only.
   The felt fills the space it has: a long
   stadium on a phone, a wide one on a desktop, with up to ten seats spread
   evenly along its edge (`seatPosition`). Above it, a rail of the open bets
@@ -146,8 +147,9 @@ earlier prototype (git tag `prototype-ui`).
   the reason as its hint, when you can't), and Open ticket, which opens the
   focused bet's ticket, where every mode is picked, called, overridden or
   played (full width and short on a phone, centered on a desktop); the felt
-  itself has no controls. On that ticket the table's name links to it on the
-  Tickets page instead of to the table you're already at. A finished
+  itself has no controls. On that ticket, where the table's name would link
+  to the table you're already at, "View more tickets" links to it on the
+  Tickets page instead. A finished
   bet stays on the felt for 8 seconds (a card game 20), or as long as you
   keep it focused (`openBets`). A bet card in chat or a profile opens its
   ticket, and brings the bet to the front of the felt when it's there.
@@ -355,10 +357,12 @@ earlier prototype (git tag `prototype-ui`).
   which receipt actions you may take, and which modes can be proposed are all
   sent by the backend; the client only renders them.
 
-- **Ticker:** a strip under the header (games sized to their content on phones) shows today's NBA and NFL games from
-  `GET /ticker`, live first, and says when live scores are unavailable rather
-  than showing no games. Each game links to the game page. It isn't shown on a
-  table page or on the game page, which lists the same games.
+- **Ticker:** a strip at the very top (above the phone top bar; games sized to their content on phones) shows today's
+  NBA and NFL games from `GET /ticker`, live first, and says when live scores
+  are unavailable rather than showing no games. Each game proposes a bet on it:
+  on a table page it opens that table's proposal sheet on the game
+  (`/tables/<id>?game=<id>`), elsewhere it links to the game page, which asks
+  which table. It isn't shown on the game page, which lists the same games.
 - **Page transitions** (`app/page-transitions.ts`, styles under "Page
   transitions" in `styles.css`): the router starts a View Transition on every
   page change, typed by direction. Tabs slide the way the tab bar runs; going
@@ -374,7 +378,8 @@ earlier prototype (git tag `prototype-ui`).
   app is idle and then render without suspending, which also removes their
   first-visit spinner.
 - **Game page** (`/games?game=<id>`, `tables/components/game-page.tsx`): the
-  quick way to propose on a game. It lists today's games with the one you
+  quick way to propose on a game. One line says what to do ("Pick a game and
+  a table to propose a bet."), with no page header. It lists today's games with the one you
   tapped chosen (games still taking bets first, live first; games that are
   over or postponed greyed and not choosable), and your tables. Tapping
   another game switches the choice in place. On desktop the two lists sit

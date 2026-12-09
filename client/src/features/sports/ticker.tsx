@@ -10,9 +10,19 @@ import { LoadingChips } from "@/components/loading";
 /**
  * Sports-only score strip. Refreshes when the realtime ticker feed says scores changed and once a minute as a
  * fallback. Slides on its own (pauses on hover/focus); with reduced motion it stays still and scrolls instead. Each
- * game links to the game page (`/games?game=<id>`) to propose a bet on it at one of your tables.
+ * game proposes a bet on it: on a table's page at that table (`/tables/<id>?game=<id>`, the proposal sheet on that
+ * game), elsewhere through the game page (`/games?game=<id>`), which asks which table.
  */
-export function ScoreTicker({ user, expire }: { user: User; expire: () => void }) {
+export function ScoreTicker({
+  user,
+  expire,
+  tableId,
+}: {
+  user: User;
+  expire: () => void;
+  /** The table whose page this is, if it's one. */
+  tableId?: string | undefined;
+}) {
   const query = useTicker(user.id);
   useExpireOnUnauthorized([query.error], expire);
   const games = useMemo(() => repeatForTicker(query.data ?? []), [query.data]);
@@ -41,9 +51,9 @@ export function ScoreTicker({ user, expire }: { user: User; expire: () => void }
             className="ticker-track flex h-full w-max items-center"
             style={{ animationDuration: `${games.length * 11}s` }}
           >
-            <TickerItems games={games} sourceCount={count} />
+            <TickerItems games={games} sourceCount={count} tableId={tableId} />
             <div aria-hidden className="ticker-dup flex h-full shrink-0 items-center">
-              <TickerItems games={games} sourceCount={count} />
+              <TickerItems games={games} sourceCount={count} tableId={tableId} />
             </div>
           </div>
         </div>
@@ -52,7 +62,15 @@ export function ScoreTicker({ user, expire }: { user: User; expire: () => void }
   );
 }
 
-function TickerItems({ games, sourceCount }: { games: TickerGame[]; sourceCount: number }) {
+function TickerItems({
+  games,
+  sourceCount,
+  tableId,
+}: {
+  games: TickerGame[];
+  sourceCount: number;
+  tableId: string | undefined;
+}) {
   return (
     <>
       {games.map((game, index) => {
@@ -60,8 +78,9 @@ function TickerItems({ games, sourceCount }: { games: TickerGame[]; sourceCount:
         return (
           <Link
             key={`${game.id}:${index}`}
-            to="/games"
-            search={{ game: game.id }}
+            {...(tableId
+              ? { to: "/tables/$tableId", params: { tableId }, search: { game: game.id } }
+              : { to: "/games", search: { game: game.id } })}
             data-ticker-repeat={index >= sourceCount ? "true" : undefined}
             aria-hidden={index >= sourceCount || undefined}
             // The repeats are copies for the loop; only the first of each game is reachable by keyboard.

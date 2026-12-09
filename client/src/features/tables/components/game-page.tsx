@@ -4,7 +4,6 @@ import { ChevronRight } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingList } from "@/components/loading";
 import { PageEdge } from "@/components/client-pages";
-import { PageHeader } from "@/components/page-header";
 import { ScrollContainer } from "@/components/scroll-container";
 import { useClientPages } from "@/components/use-client-pages";
 import { userKey } from "@/lib/query-keys";
@@ -46,7 +45,9 @@ export function GamePage({ user, expire }: { user: User; expire: () => void }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Propose a bet" title="Pick a game" />
+      <h1 className="font-sans text-sm font-semibold normal-case tracking-normal text-muted-foreground">
+        Pick a game and a table to propose a bet.
+      </h1>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <section className="min-w-0 space-y-2.5">
           <h2 className={heading}>Game</h2>

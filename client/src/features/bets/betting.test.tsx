@@ -575,7 +575,10 @@ describe("U2Pick betting", () => {
     expect(screen.queryByRole("button", { name: /U2Pick/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Jackblack/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Hold'em/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Totals/ }));
+    // Mode availability (GET /modes) arrives with the page; wait until Totals can be picked.
+    const totals = screen.getByRole("button", { name: /Totals/ });
+    await waitFor(() => expect(totals).toBeEnabled());
+    fireEvent.click(totals);
     expect(
       await screen.findByRole("radio", { name: /KC.*BUF/, checked: true }),
     ).toBeInTheDocument();
@@ -972,7 +975,7 @@ describe("U2Pick betting", () => {
   it("links a ticket on its table's page to that ticket on Tickets, filtered to the table", async () => {
     renderApp();
     const ticket = await openTicket();
-    const link = ticket.getByRole("link", { name: `${table.name}'s tickets` });
+    const link = ticket.getByRole("link", { name: "View more tickets" });
     expect(link).toHaveAttribute("data-to", "/tickets");
     expect(JSON.parse(link.getAttribute("data-search")!)).toEqual({
       table: table.id,

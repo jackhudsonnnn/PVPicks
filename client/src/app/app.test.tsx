@@ -392,8 +392,8 @@ describe("backend app", () => {
     renderApp();
     const ticket = await openTicket("Who wins?");
     expect(ticket.getByRole("button", { name: "Yes", pressed: true })).toBeInTheDocument();
-    // On the table's own page, its name links to this ticket on Tickets.
-    expect(ticket.getByRole("link", { name: `${table.name}'s tickets` })).toBeInTheDocument();
+    // On the table's own page, the table link goes to this ticket on Tickets.
+    expect(ticket.getByRole("link", { name: "View more tickets" })).toBeInTheDocument();
     expect(ticket.getByText("1.25")).toBeInTheDocument();
     expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));

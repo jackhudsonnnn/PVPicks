@@ -169,8 +169,10 @@ export function AppShell({
   const isTable = pathname.startsWith("/tables/");
   // Lets a page transition capture the new page once it's on screen (app/page-transitions.ts).
   useLayoutEffect(() => pageRendered(pathname), [pathname]);
-  // The game page lists the ticker's games itself, so the strip would only repeat them.
-  const showTicker = !isTable && pathname !== "/games";
+  // The game page lists the ticker's games itself, so the strip would only repeat them. On a table page a game in it
+  // proposes on that game at this table.
+  const showTicker = pathname !== "/games";
+  const tableId = isTable ? pathname.split("/")[2] : undefined;
   const devAvailable = useDevAvailable(user.id);
   const devActive = isActive(pathname, "/dev");
   // Tickets stays greyed out until there's a bet at one of your tables.
@@ -181,11 +183,12 @@ export function AppShell({
       className={cn(
         // Never wider than the screen: a sideways scroll lets phones zoom out and shift the page.
         "min-h-dvh overflow-x-clip bg-field [--app-bottom-height:4rem] nav:[--app-bottom-height:0rem]",
-        // A table page has no top bar on a phone either: the felt gets the height (owner decision, 2026-12-08).
-        isTable
-          ? "[--app-top-height:0rem]"
-          : !showTicker
-            ? "[--app-top-height:3.5rem] nav:[--app-top-height:0rem]"
+        // Phones: the score strip (2.5rem) over the top bar (3.5rem), but a table page has no top bar, so the felt gets
+        // the height (owner decision, 2026-12-08). Wider screens have no top bar, only the strip.
+        !showTicker
+          ? "[--app-top-height:3.5rem] nav:[--app-top-height:0rem]"
+          : isTable
+            ? "[--app-top-height:2.5rem]"
             : "[--app-top-height:6rem] nav:[--app-top-height:2.5rem]",
       )}
     >
@@ -251,6 +254,7 @@ export function AppShell({
       </aside>
 
       <div className="vt-top sticky top-0 z-30 nav:ml-64">
+        {showTicker && <ScoreTicker user={user} expire={expire} tableId={tableId} />}
         {!isTable && (
           <header className="glass-bar flex h-14 items-center justify-between gap-2 border-b px-3 nav:hidden">
             <Logo badge={devAvailable && <DevLinks active={devActive} compact />} />
@@ -260,7 +264,6 @@ export function AppShell({
             </div>
           </header>
         )}
-        {showTicker && <ScoreTicker user={user} expire={expire} />}
       </div>
 
       <main className={cn("vt-page nav:pl-64", !isTable && "pb-20 nav:pb-0")}>{children}</main>

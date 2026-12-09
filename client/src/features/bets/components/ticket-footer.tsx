@@ -4,9 +4,9 @@ import type { Bet } from "@/features/bets/api";
 
 /**
  * The bottom of every ticket (pick modes, sports and card games alike): the table it's at, and the ticket's numbers on
- * the right ("Wager · Participants" or "Pot" after lock, "Ante · Participants"). The table links to the table, unless
- * the ticket is open on that table's own page: there it links to this ticket on the Tickets page instead (its status's
- * tab, filtered to the table). A preview links nowhere.
+ * the right ("Wager · Participants" or "Pot" after lock, "Ante · Participants"). The table's name links to the table,
+ * unless the ticket is open on that table's own page: there "View more tickets" links to this ticket on the Tickets
+ * page instead (its status's tab, filtered to the table). A preview links nowhere.
  */
 export function TicketFooter({
   table,
@@ -39,12 +39,11 @@ export function TicketFooter({
               ? {
                   to: "/tickets",
                   search: { table: table.id, bet: bet.id, status: bet.status },
-                  "aria-label": `${table.name}'s tickets`,
                 }
               : { to: "/tables/$tableId", params: { tableId: table.id } })}
             className="truncate font-semibold text-ticket-foreground underline underline-offset-2"
           >
-            {table.name}
+            {atTable ? "View more tickets" : table.name}
           </Link>
         )}
       </p>
