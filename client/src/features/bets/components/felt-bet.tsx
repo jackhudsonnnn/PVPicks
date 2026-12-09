@@ -1,6 +1,7 @@
 /**
- * The focused bet in the middle of the table's felt: what it is and the one live thing about it right now. Picking,
- * calling and playing happen on its ticket, opened from under the felt. The server's projection decides everything
+ * The focused bet in the middle of the table's felt: what it is and the one live thing about it right now. Picking and
+ * calling happen on its ticket, opened from under the felt; a card game is also played from the felt's bottom row
+ * (`useFeltGameControls`). The server's projection decides everything
  * shown; nothing here re-derives a rule.
  */
 import { Lock, Trophy, Undo2 } from "lucide-react";
@@ -32,10 +33,12 @@ interface FeltBetProps {
   user: User;
   expire: () => void;
   peopleKey: readonly string[];
+  /** The seat tapped to show its cards in the middle (Jackblack). */
+  viewing?: string | undefined;
 }
 
 /** The middle of the felt: what the bet is, and the one live thing about it right now. */
-export function FeltCenter({ bet, user, expire, peopleKey }: FeltBetProps) {
+export function FeltCenter({ bet, user, expire, peopleKey, viewing }: FeltBetProps) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const Icon = mode.icon;
   const status = ticketStatus(bet);
@@ -65,7 +68,14 @@ export function FeltCenter({ bet, user, expire, peopleKey }: FeltBetProps) {
           {bet.modeId === "holdem" ? (
             <HoldemMiniBoard bet={bet} user={user} size="lg" />
           ) : (
-            <JackblackMiniHand bet={bet} user={user} size="lg" />
+            <JackblackMiniHand
+              bet={bet}
+              user={user}
+              expire={expire}
+              peopleKey={peopleKey}
+              viewing={viewing}
+              size="lg"
+            />
           )}
           <p className="font-mono text-[10px] font-bold uppercase tracking-wider sm:text-xs">
             {bet.modeId === "holdem" ? (

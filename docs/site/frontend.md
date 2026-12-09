@@ -141,18 +141,34 @@ earlier prototype (git tag `prototype-ui`).
   that player is out of the hand (folded, or every hand bust), what they have
   in (Hold'em's street bet, Jackblack's stake) as a chip toward the middle,
   and each hand's or round's result, then the game's, rising from the seat as
-  +/− and fading. The middle shows the bet: its question, a
+  +/− and fading. They also show cards (owner decisions, 2026-12-08): the
+  Jackblack dealer's hand sits in front of the dealer's seat with its total,
+  always visible; Hold'em hole cards sit under each name, off the felt (yours
+  face up with your best hand, two backs for everyone else still in, face up
+  at a showdown). The middle shows one Jackblack player's hands at a time
+  (splits get tight): yours on your turn, otherwise the seat you tapped
+  (its name is outlined), else yours, else whoever's turn it is
+  (`jackblackViewedId`); tapping that seat again opens the profile. The middle shows the bet: its question, a
   ring that drains toward lock, then the live numbers it follows (the same
   bars as the ticket's), then the result and how you came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with
   the reason as its hint, when you can't), and Open ticket, which opens the
   focused bet's ticket, where every mode is picked, called, overridden or
-  played (full width and short on a phone, centered on a desktop). While you
+  played (full width and short on a phone, centered on a desktop). While
+  you're playing a card game, its buttons take that row on a strip of the
+  table's rail, with the ticket as an icon at the end: Jackblack's Hit /
+  Stand / Double / Split on your turn and the dealer's button, Hold'em's Fold
+  / Check or Call / Raise on your turn and its pre-moves while you wait;
+  Raise slides the amount up above the row (quick sizes, slider, confirm, X).
+  They're the ticket's own buttons from the same decision
+  (`bets/components/game-controls.tsx`: `useJackblackControls` and
+  `useHoldemControls` serve the ticket, `useFeltGameControls` picks the
+  in-game ones for the felt), on the same game cache and the same intents. While you
   can still join the focused bet it reads Join bet instead (`bets/join.ts`,
   `useCanJoin`: picks open and betting not off for you; for a card game its
   join window open and the game not full): a card game takes your seat right
-  away, a pick bet opens its ticket to pick a side (you're in once you pick); the felt
-  itself has no controls. On that ticket, where the table's name would link
+  away, a pick bet opens its ticket to pick a side (you're in once you pick).
+  On that ticket, where the table's name would link
   to the table you're already at, "View more tickets" links to it on the
   Tickets page instead. A finished
   bet stays on the felt for 8 seconds (a card game 20), or as long as you
@@ -162,7 +178,8 @@ earlier prototype (git tag `prototype-ui`).
   seats, the last seat is "+N others": it opens the focused bet's Details
   when the felt shows that ticket's players, otherwise a list of who didn't
   fit (`others-dialog.tsx`). The felt and the Peers tab are independent.
-  Tapping a seat, or a player's picture in Details or the others list, opens
+  Tapping a seat (in Jackblack, a seat not yet shown in the middle shows its
+  hands first), or a player's picture in Details or the others list, opens
   their profile. A side panel beside the felt from 1455px wide (the `split`
   breakpoint; tabs below that, where both get crowded) holds Chat, Peers (everyone's balance at
   the table; a name opens the profile, a balance opens a what-if dialog that
@@ -312,11 +329,12 @@ earlier prototype (git tag `prototype-ui`).
   The games read `GET /bets/{id}/jackblack` and `/holdem`, refreshing when the
   personal feed reports a change to that bet, and every 4 seconds while
   they're live only if realtime is down (`bets/bet-feed.ts`). On the table's
-  felt a focused card game shows its "N in" (pulsing when it's your move) and,
-  in every stage from the join window on, the dealer's cards
-  (`JackblackMiniHand`) or the board (`HoldemMiniBoard`) in the middle, cards
-  not yet turned over face down (on the ticket too); its seats' marks come
-  from `useJackblackSeatMarks` and `useHoldemSeatMarks` (see Table page).
+  felt a focused card game shows its "N in" (Hold'em adds the pot; pulsing
+  when it's your move) and, in every stage from the join window on, one
+  player's hands (`JackblackMiniHand`) or the board (`HoldemMiniBoard`) in the
+  middle, cards not yet turned over face down (on the ticket too); its seats'
+  marks and cards come from `useJackblackSeatMarks` and `useHoldemSeatMarks`,
+  and its buttons from the same hooks as the ticket's (see Table page).
   Details shows Jackblack's
   own sections (`jackblack-details.tsx`): Game, Rules, a Shuffle audit
   (each round's fingerprint; once the game is over, its deck count and a

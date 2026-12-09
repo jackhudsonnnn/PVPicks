@@ -1,5 +1,4 @@
 import { secondsUntil, signed } from "@/features/bets/cards";
-import { useState } from "react";
 import { Club } from "lucide-react";
 import { useActingInView } from "./use-acting-in-view";
 import { formatCents } from "@/lib/money";
@@ -16,13 +15,12 @@ import {
   holdemRulesFromConfig,
   positionOf,
   type HoldemGame,
-  type HoldemMove,
 } from "@/features/bets/holdem";
 import { useHoldemGame } from "@/features/bets/holdem-game";
 import { TicketByline } from "./ticket-byline";
 import type { BetActions } from "./bet-controls";
 import { TicketFooter } from "./ticket-footer";
-import { Moves, PreMoves, RaisePanel } from "./holdem-controls";
+import { useHoldemControls } from "./game-controls";
 import {
   Card,
   CardTicketHeader,
@@ -31,13 +29,11 @@ import {
   Felt,
   FeltNote,
   FeltRow,
-  JoinControls,
   type People,
   PlayerName,
   Tile,
   TimerRing,
   Standings,
-  RunItBack,
 } from "./card-ticket-shell";
 
 /** The deck and the five board cards: face down before the flop, then three, four and five turned over. */
@@ -296,7 +292,6 @@ export function HoldemTicket({
   const query = useHoldemGame(bet, user, live, !preview);
   const now = useNow(live);
   const left = secondsLeft(bet, now);
-  const blocked = !actions || actions.busy || !!actions.pending || !!actions.storageError;
   const game = query.data;
   const players = game ? holdemPlayers(game) : [];
   const joined = players.includes(user.id);
@@ -310,52 +305,9 @@ export function HoldemTicket({
         : (game.hand ?? 0);
   const bigBlind = game?.bigBlindCents ?? bet.wagerCents;
   const toAct = usePerson(game?.toActId ?? bet.proposerId, user, expire, peopleKey);
-  const [raising, setRaising] = useState(false);
-  const myTurn = game?.phase === "play" && game.toActId === user.id && !!game.me;
-  const mySeat = game?.seats?.find((s) => s.userId === user.id);
-  const stillIn = game?.phase === "play" && !!mySeat && !mySeat.folded && !mySeat.allIn;
-  // A raise panel left open closes when the turn moves on.
-  if (raising && !myTurn) setRaising(false);
+  // The same decision as the felt's buttons (`useHoldemControls`), raise amount included.
   const canBet = canBetAt(table, user.id);
-  const move = (action: HoldemMove, amount?: number) =>
-    actions?.start({
-      kind: "holdem-act",
-      tableId: table.id,
-      betId: bet.id,
-      action,
-      ...(amount === undefined ? {} : { amount }),
-    });
-
-  const controls = !game ? null : status === "resolved" || status === "washed" ? (
-    <RunItBack
-      rematch={bet.rematch}
-      canBet={canBet}
-      disabled={blocked}
-      onRun={() => actions?.start({ kind: "rematch", tableId: table.id, betId: bet.id })}
-    />
-  ) : status === "active" && canBet && left > 0 ? (
-    <JoinControls
-      joined={joined}
-      full={players.length >= rules.maxPlayers}
-      disabled={blocked}
-      onJoin={() => actions?.start({ kind: "holdem-join", tableId: table.id, betId: bet.id })}
-      onLeave={() => actions?.start({ kind: "holdem-leave", tableId: table.id, betId: bet.id })}
-    />
-  ) : stillIn && !myTurn ? (
-    <PreMoves
-      armed={game.me?.preMove ?? null}
-      disabled={blocked}
-      onArm={(next) => move(next ?? "no_pre_move")}
-    />
-  ) : myTurn ? (
-    <Moves
-      key={`${game.hand}-${game.street}-${game.currentBet}`}
-      game={game}
-      disabled={blocked}
-      onMove={move}
-      onRaise={() => setRaising(true)}
-    />
-  ) : null;
+  const { node: controls, raise } = useHoldemControls({ bet, table, user, game, actions, left });
 
   const board =
     game?.phase === "play"
@@ -445,17 +397,7 @@ export function HoldemTicket({
                   )
             }
             controls={controls}
-            takeover={
-              raising && myTurn ? (
-                <RaisePanel
-                  key={`${game.hand}-${game.street}-${game.currentBet}`}
-                  game={game}
-                  disabled={blocked}
-                  onMove={move}
-                  onClose={() => setRaising(false)}
-                />
-              ) : undefined
-            }
+            takeover={raise}
           />
         )}
 

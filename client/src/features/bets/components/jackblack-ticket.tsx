@@ -21,7 +21,7 @@ import {
   type JackblackGame,
   type JackblackSeat,
 } from "@/features/bets/jackblack";
-import { DealerButton, PlayControls } from "./jackblack-parts";
+import { useJackblackControls } from "./game-controls";
 import { RESULT, handLabel, useJackblackGame } from "@/features/bets/jackblack-game";
 import {
   Card,
@@ -31,13 +31,11 @@ import {
   Felt,
   FeltNote,
   FeltRow,
-  JoinControls,
   type People,
   PlayerName,
   Tile,
   TimerRing,
   Standings,
-  RunItBack,
 } from "./card-ticket-shell";
 
 /** Cards in the ticket come out of the shoe at the felt's top left. */
@@ -337,11 +335,9 @@ export function JackblackTicket({
   const query = useJackblackGame(bet, user, live, !preview);
   const now = useNow(live);
   const left = secondsLeft(bet, now);
-  const blocked = !actions || actions.busy || !!actions.pending || !!actions.storageError;
   const game = query.data;
   const players = game ? playersOf(game) : [];
   const joined = players.includes(user.id);
-  const mine = game ? mySeat(game, user.id) : undefined;
   const revealed = !!game?.dealer && game.dealer[1] !== undefined && game.dealer[1] !== "??";
   const dealerId =
     game?.phase === "results" ? game.history?.at(-1)?.dealerId : (game?.dealerId ?? undefined);
@@ -356,43 +352,10 @@ export function JackblackTicket({
       : game.phase === "done"
         ? rounds
         : (game.round ?? 0);
-  const start = (intent: Parameters<BetActions["start"]>[0]) => actions?.start(intent);
   const canBet = canBetAt(table, user.id);
 
-  const controls =
-    !game || preview ? null : status === "resolved" || status === "washed" ? (
-      <RunItBack
-        rematch={bet.rematch}
-        canBet={canBet}
-        disabled={blocked}
-        onRun={() => start({ kind: "rematch", tableId: table.id, betId: bet.id })}
-      />
-    ) : status === "active" && canBet && left > 0 ? (
-      <JoinControls
-        joined={joined}
-        full={players.length >= rules.maxPlayers}
-        disabled={blocked}
-        onJoin={() => start({ kind: "jackblack-join", tableId: table.id, betId: bet.id })}
-        onLeave={() => start({ kind: "jackblack-leave", tableId: table.id, betId: bet.id })}
-      />
-    ) : mine && game.phase === "play" && stillToPlay(mine) ? (
-      <PlayControls
-        seat={mine}
-        myTurn={deciding(game, user.id)}
-        disabled={blocked}
-        onMove={(action) =>
-          start({ kind: "jackblack-act", tableId: table.id, betId: bet.id, action })
-        }
-      />
-    ) : game.dealerId === user.id && game.dealerMove ? (
-      <DealerButton
-        move={game.dealerMove}
-        disabled={blocked}
-        onTap={() =>
-          start({ kind: "jackblack-act", tableId: table.id, betId: bet.id, action: "deal" })
-        }
-      />
-    ) : null;
+  // The same decision as the felt's buttons (`useJackblackControls`).
+  const { node: controls } = useJackblackControls({ bet, table, user, game, actions, left });
 
   return (
     <article className={cn("ticket w-full max-w-md overflow-hidden", className)}>

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Plus, Ticket } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import {
   FeltCenter,
   useNeedsYou,
   MODES,
+  MiniCards,
   isCardGame,
   type Bet,
   formatClock,
@@ -25,6 +26,8 @@ import { useNow } from "@/lib/use-now";
 const MAX_STRETCH = 1.9;
 /** Room around the felt for the seats that sit on its edge (avatar above, name and chip below), in px. */
 const SEAT_ROOM = { x: 40, top: 46, bottom: 52 };
+/** More room under the felt when the seats show cards under their names (Hold'em), in px. */
+const CARDS_UNDER_ROOM = 44;
 /** Before the first measurement (and in tests), a phone-sized felt. */
 const FALLBACK = { width: 300, height: 420 };
 
@@ -37,8 +40,9 @@ interface People {
 /**
  * The card-room table, which fills the space it's given: a rail of the open bets along the top, the felt (a long
  * stadium on a phone, a wide one on a desktop) with members seated evenly around its edge and the focused bet played
- * in the middle, and Bet and Open ticket (or Join bet) under it. A seat opens that person's profile; the "others" spot opens
- * who didn't fit.
+ * in the middle, and Bet and Open ticket (or Join bet) under it; while you're playing a card game, its buttons take
+ * that row (`useFeltGameControls`, the ticket's own). A seat opens that person's profile (in Jackblack it first shows
+ * their hands in the middle); the "others" spot opens who didn't fit.
  */
 export function Felt({
   table,
@@ -53,6 +57,8 @@ export function Felt({
   joining,
   onJoin,
   joinDisabled,
+  gameControls,
+  raisePanel,
   ...people
 }: People & {
   table: Table;
@@ -74,14 +80,23 @@ export function Felt({
   onJoin: () => void;
   /** Another bet action is running or uncertain. */
   joinDisabled: boolean;
+  /** The focused card game's buttons while you're playing it: they take the bottom row, with the ticket as an icon. */
+  gameControls?: ReactNode;
+  /** Hold'em's raise amount, sliding up over the bottom of the felt. */
+  raisePanel?: ReactNode;
 }) {
   const { user } = people;
   const { seated, rail } = arrangeSeats(table.memberIds, user.id, focused, { joining });
+  // The seat tapped to show its cards in the middle (Jackblack), forgotten when another bet comes to the felt.
+  const [view, setView] = useState<{ betId: string; userId: string } | null>(null);
+  const viewing = view && view.betId === focused?.id ? view.userId : undefined;
   // What each seat shows about the focused bet, from its mode (the same marks, drawn the same way, for every mode).
-  const marksOf = useSeatMarks(focused, user);
+  const marksOf = useSeatMarks(focused, user, viewing);
   const reduced = !!useReducedMotionConfig();
   const seatTransition = { duration: reduced ? 0 : 0.18 };
-  const { ref, size } = useFeltSize();
+  // Cards under the names need room under the bottom seat.
+  const cardsUnder = seated.some((id) => marksOf(id).cards?.under);
+  const { ref, size } = useFeltSize(cardsUnder ? CARDS_UNDER_ROOM : 0);
   const aspect = size.height / size.width;
   // Keep mounted nodes in table order even when your bottom seat has a different index.
   const slots = seated.map((id, index) => ({ id, index }));
@@ -140,7 +155,7 @@ export function Felt({
                 transition={{ duration: reduced ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
               >
                 {focused ? (
-                  <FeltCenter bet={focused} table={table} {...people} />
+                  <FeltCenter bet={focused} table={table} viewing={viewing} {...people} />
                 ) : (
                   <NoBets block={proposeBlock} />
                 )}
@@ -164,13 +179,32 @@ export function Felt({
                     focused={focused}
                     marks={marks}
                     held={joining && id === user.id}
-                    onClick={() => onSelectUser(id)}
+                    onClick={() =>
+                      marks.viewable && !marks.viewed && focused
+                        ? setView({ betId: focused.id, userId: id })
+                        : onSelectUser(id)
+                    }
                     {...people}
                   />
                 </motion.div>
                 <AnimatePresence>
+                  {marks.cards && !marks.cards.under && (
+                    <SeatCards
+                      key={`cards-${focused?.id}`}
+                      cards={marks.cards}
+                      pos={pos}
+                      size={size}
+                    />
+                  )}
                   {marks.betCents !== undefined && (
-                    <BetChip key="bet" cents={marks.betCents} pos={pos} size={size} />
+                    <BetChip
+                      key="bet"
+                      cents={marks.betCents}
+                      pos={pos}
+                      size={size}
+                      // Beside the cards when there are some in front of the seat.
+                      beside={marks.cards && !marks.cards.under ? (marks.cards.big ? 52 : 34) : 0}
+                    />
                   )}
                 </AnimatePresence>
               </Fragment>
@@ -204,41 +238,76 @@ export function Felt({
           )}
         </div>
       </div>
-      {/* The table's two actions: start a bet, and open the focused one's ticket (where it's picked, called or played),
-          or join it while you aren't in it yet. */}
-      <div className="flex shrink-0 justify-center gap-2 px-1 pt-1">
-        <Button
-          variant="outline"
-          className="h-9 shrink-0 px-4 sm:h-10"
-          disabled={!!proposeBlock}
-          title={proposeBlock ?? undefined}
-          onClick={onPropose}
-        >
-          <Plus /> Bet
-        </Button>
-        {focused &&
-          (joining ? (
-            // Until you're in: a card game seats you right here, a pick bet opens its ticket to pick a side.
-            <Button
-              variant="hero"
-              className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"
-              onClick={onJoin}
-              disabled={joinDisabled}
-              aria-label={`Join bet: ${focused.question}`}
-            >
-              <Plus /> Join bet
-            </Button>
-          ) : (
-            <Button
-              variant="hero"
-              className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"
-              onClick={onOpenTicket}
-              aria-label={`Open ticket: ${focused.question}`}
-            >
-              <Ticket /> Open ticket
-            </Button>
-          ))}
-      </div>
+      {gameControls ? (
+        // Your move (or your pre-moves) in the card game, from its ticket's own buttons, on a strip of the table's rail;
+        // the ticket stays a tap away.
+        <div className="on-felt relative mx-auto w-full shrink-0 px-1 pt-1 sm:max-w-lg">
+          <AnimatePresence>
+            {raisePanel && (
+              <motion.div
+                key="raise"
+                className="absolute inset-x-1 bottom-full z-30 mb-2 rounded-xl bg-felt-rim p-2 shadow-xl"
+                initial={reduced ? false : { y: 24, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={reduced ? { opacity: 0 } : { y: 24, opacity: 0 }}
+                transition={{ duration: reduced ? 0 : 0.18 }}
+              >
+                {raisePanel}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <div className="flex items-center gap-1.5 rounded-xl bg-felt-rim p-1.5">
+            <div className="min-w-0 flex-1">{gameControls}</div>
+            {focused && (
+              <Button
+                size="icon"
+                variant="outline"
+                className="size-9 shrink-0 border-white/25 bg-black/20 text-white hover:bg-black/35 hover:text-white"
+                onClick={onOpenTicket}
+                aria-label={`Open ticket: ${focused.question}`}
+              >
+                <Ticket />
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
+        // The table's two actions: start a bet, and open the focused one's ticket (where it's picked, called or played),
+        // or join it while you aren't in it yet.
+        <div className="flex shrink-0 justify-center gap-2 px-1 pt-1">
+          <Button
+            variant="outline"
+            className="h-9 shrink-0 px-4 sm:h-10"
+            disabled={!!proposeBlock}
+            title={proposeBlock ?? undefined}
+            onClick={onPropose}
+          >
+            <Plus /> Bet
+          </Button>
+          {focused &&
+            (joining ? (
+              // Until you're in: a card game seats you right here, a pick bet opens its ticket to pick a side.
+              <Button
+                variant="hero"
+                className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"
+                onClick={onJoin}
+                disabled={joinDisabled}
+                aria-label={`Join bet: ${focused.question}`}
+              >
+                <Plus /> Join bet
+              </Button>
+            ) : (
+              <Button
+                variant="hero"
+                className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"
+                onClick={onOpenTicket}
+                aria-label={`Open ticket: ${focused.question}`}
+              >
+                <Ticket /> Open ticket
+              </Button>
+            ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -247,7 +316,7 @@ export function Felt({
  * The felt's size inside the space it has, leaving room for the seats on its edge: as wide as it can be, and as tall,
  * up to MAX_STRETCH times longer than wide (or the other way round on a wide screen). `room` is the height there is.
  */
-function useFeltSize() {
+function useFeltSize(extraBottom = 0) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
@@ -264,7 +333,7 @@ function useFeltSize() {
     return () => observer.disconnect();
   }, []);
   const roomX = box ? box.width - 2 * SEAT_ROOM.x : FALLBACK.width;
-  const roomY = box ? box.height - SEAT_ROOM.top - SEAT_ROOM.bottom : FALLBACK.height;
+  const roomY = box ? box.height - SEAT_ROOM.top - SEAT_ROOM.bottom - extraBottom : FALLBACK.height;
   const w = Math.max(160, roomX);
   const h = Math.max(160, roomY);
   const size =
@@ -422,7 +491,7 @@ function Seat({
   const { user, expire, peopleKey } = people;
   const person = usePerson(id, user, expire, peopleKey);
   const name = person?.name ?? "…";
-  const { turn, out, dealer, result } = marks;
+  const { turn, out, dealer, result, viewable, viewed } = marks;
   const state = [
     turn && "their move",
     dealer && "dealer",
@@ -434,10 +503,11 @@ function Seat({
       type="button"
       onClick={onClick}
       className={cn(
-        "group flex w-20 flex-col items-center transition-[opacity,filter] duration-300 sm:w-24",
+        "group relative flex w-20 flex-col items-center transition-[opacity,filter] duration-300 sm:w-24",
         out && "opacity-45 grayscale",
       )}
-      aria-label={`${id === user.id ? "Your" : `${name}'s`} profile${state.length ? ` (${state.join(", ")})` : ""}`}
+      aria-label={`${viewable && !viewed ? `Show ${id === user.id ? "your" : `${name}'s`} cards` : `${id === user.id ? "Your" : `${name}'s`} profile`}${state.length ? ` (${state.join(", ")})` : ""}`}
+      aria-pressed={viewable ? !!viewed : undefined}
     >
       <span className="relative">
         {turn && <TurnRing deadline={turn.deadline} seconds={turn.seconds} />}
@@ -471,11 +541,24 @@ function Seat({
           <ResultFloat key={result.key} cents={result.cents} />
         )}
       </span>
-      <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/50 px-1 py-0.5 text-center text-foreground/85 backdrop-blur-[2px]">
+      <span
+        className={cn(
+          "relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/50 px-1 py-0.5 text-center text-foreground/85 backdrop-blur-[2px]",
+          // Whose cards are in the middle.
+          viewed && "border-primary text-foreground",
+        )}
+      >
         <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
           {name}
         </span>
       </span>
+      {marks.cards?.under && (
+        // Under the name and out of the seat's layout, so the picture stays on the rim.
+        <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
+          <MiniCards cards={marks.cards.codes} slots={0} size={marks.cards.big ? "md" : "sm"} />
+          {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
+        </span>
+      )}
     </button>
   );
 }
@@ -570,30 +653,89 @@ function ResultFloat({ cents }: { cents: number }) {
   );
 }
 
+/**
+ * A point between a seat and the middle of the felt, as left/top: far enough in to clear the seat's picture and name
+ * (more along the long sides) plus `beyond` px, never past the middle; then `beside` px across that line (so a chip
+ * sits next to the seat's cards instead of further in, where the middle's content is).
+ */
+function towardMiddle(
+  pos: { left: number; top: number },
+  size: { width: number; height: number },
+  { beyond = 0, beside = 0 }: { beyond?: number; beside?: number } = {},
+) {
+  const dx = ((50 - pos.left) / 100) * size.width;
+  const dy = ((50 - pos.top) / 100) * size.height;
+  const length = Math.hypot(dx, dy) || 1;
+  const [ux, uy] = [dx / length, dy / length];
+  const reach = Math.min(length * 0.6, 48 + 16 * Math.abs(ux) + beyond);
+  return {
+    left: `calc(${pos.left}% + ${ux * reach - uy * beside}px)`,
+    top: `calc(${pos.top}% + ${uy * reach + ux * beside}px)`,
+  };
+}
+
+/** What a seat's cards make, under them. */
+function CardsLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="max-w-24 truncate whitespace-nowrap rounded bg-felt-rim/80 px-1 font-mono text-[9px] font-bold uppercase leading-tight text-foreground sm:text-[10px]">
+      {children}
+    </span>
+  );
+}
+
+/** How much further in than a lone chip cards sit, to clear the seat's badges. */
+const CARDS_IN = 10;
+
+/** Cards in front of a seat (`SeatMarks.cards`), with a short label under them. */
+function SeatCards({
+  cards,
+  pos,
+  size,
+}: {
+  cards: NonNullable<SeatMarks["cards"]>;
+  pos: { left: number; top: number };
+  size: { width: number; height: number };
+}) {
+  const reduced = !!useReducedMotionConfig();
+  return (
+    <motion.span
+      className="pointer-events-none absolute z-10 flex flex-col items-center gap-0.5"
+      // A little further in than a chip, to clear the seat's badges.
+      style={{ x: "-50%", y: "-50%", ...towardMiddle(pos, size, { beyond: CARDS_IN }) }}
+      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: reduced ? 1 : 0.6 }}
+      transition={{ duration: reduced ? 0 : 0.2 }}
+    >
+      <MiniCards cards={cards.codes} slots={0} size={cards.big ? "md" : "sm"} />
+      {cards.label && <CardsLabel>{cards.label}</CardsLabel>}
+    </motion.span>
+  );
+}
+
 /** What a player has in front of them, as a chip between their seat and the middle of the felt. */
 function BetChip({
   cents,
   pos,
   size,
+  beside,
 }: {
   cents: number;
   pos: { left: number; top: number };
   size: { width: number; height: number };
+  /** How far across it sits, next to cards in front of the seat (none: straight in from the seat). */
+  beside: number;
 }) {
   const reduced = !!useReducedMotionConfig();
-  const dx = ((50 - pos.left) / 100) * size.width;
-  const dy = ((50 - pos.top) / 100) * size.height;
-  const length = Math.hypot(dx, dy) || 1;
-  // Far enough in to clear the seat's picture and name, never past the middle.
-  const reach = Math.min(length * 0.6, 48 + 16 * Math.abs(dx / length));
   return (
     <motion.span
       className="pointer-events-none absolute z-10 flex items-center gap-1 rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums shadow-md sm:text-[11px]"
       style={{
         x: "-50%",
         y: "-50%",
-        left: `calc(${pos.left}% + ${(dx / length) * reach}px)`,
-        top: `calc(${pos.top}% + ${(dy / length) * reach}px)`,
+        ...(beside
+          ? towardMiddle(pos, size, { beyond: CARDS_IN, beside })
+          : towardMiddle(pos, size)),
       }}
       initial={reduced ? false : { opacity: 0, scale: 0.6 }}
       animate={{ opacity: 1, scale: 1 }}

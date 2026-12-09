@@ -9,6 +9,8 @@ export { Countdown } from "./components/countdown";
 export { BetDetailsDialog } from "./components/bet-details";
 export { BetTicket } from "./components/ticket";
 export { FeltCenter } from "./components/felt-bet";
+export { MiniCards } from "./components/holdem-felt";
+export { useFeltGameControls } from "./components/game-controls";
 export { useNeedsYou } from "./needs-you";
 export { useSeatMarks, type SeatMarks } from "./seat-marks";
 export { useCanJoin, joinIntent } from "./join";

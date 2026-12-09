@@ -22,6 +22,16 @@ export interface SeatMarks {
    * alone gives the seat a short win glow (picks).
    */
   result?: { key: string; cents?: number; won?: boolean };
+  /**
+   * The seat's cards ("??" face down): in front of it, between it and the middle (the Jackblack dealer's hand), or
+   * `under` its name, off the felt, where the middle has no room for them (Hold'em hole cards: yours face up, everyone
+   * else's backs until a showdown). `big` for the ones you read; `label` under them.
+   */
+  cards?: { codes: string[]; big?: boolean; under?: boolean; label?: string | undefined };
+  /** Their cards can be shown in the middle of the felt: tapping the seat shows them (tapping again opens the profile). */
+  viewable?: boolean;
+  /** Their cards are the ones in the middle right now. */
+  viewed?: boolean;
 }
 
 /** The marks for one player of the focused bet. */
@@ -34,8 +44,17 @@ const NONE: SeatMarks = {};
  * mode), each one idle unless the bet is its mode, and the bet's own mode answers. A new card game adds its hook
  * here; a new pick mode needs nothing.
  */
-export function useSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
-  const jackblack = useJackblackSeatMarks(bet?.modeId === "jackblack" ? bet : undefined, user);
+export function useSeatMarks(
+  bet: Bet | undefined,
+  user: User,
+  /** The seat picked to show in the middle, when the mode shows one player's cards there. */
+  viewing?: string,
+): SeatMarksOf {
+  const jackblack = useJackblackSeatMarks(
+    bet?.modeId === "jackblack" ? bet : undefined,
+    user,
+    viewing,
+  );
   const holdem = useHoldemSeatMarks(bet?.modeId === "holdem" ? bet : undefined, user);
   if (!bet) return () => NONE;
   if (bet.modeId === "jackblack") return jackblack;

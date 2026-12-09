@@ -28,16 +28,25 @@ export function useHoldemGame(bet: Bet, user: User, live: boolean, enabled = tru
 /**
  * Each player's marks on the felt for a Hold'em game (`SeatMarks`): in a hand, the turn ring on whoever is acting, the
  * button, folded seats dimmed and each street bet as a chip; after a hand, and at the end of the game, each player's
- * result floating up. Nothing for anyone not in it, or while the join window is open.
+ * result floating up. Cards under the name of each seat still in: yours face up, backs for the rest, face up at a showdown.
+ * Nothing for anyone not in it, or while the join window is open.
  */
 export function useHoldemSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
   const live = !!bet && (bet.status === "ACTIVE" || bet.status === "PENDING");
   const data = useHoldemGame(bet ?? ({ id: "", tableId: "" } as Bet), user, live, !!bet).data;
-  return holdemSeatMarks(data, bet ? holdemRulesFromConfig(bet.config ?? {}).decisionSec : 0);
+  return holdemSeatMarks(
+    data,
+    bet ? holdemRulesFromConfig(bet.config ?? {}).decisionSec : 0,
+    user.id,
+  );
 }
 
-/** `useHoldemSeatMarks` from the game as read: `seconds` is the decision timer. */
-export function holdemSeatMarks(data: HoldemGame | undefined, seconds: number): SeatMarksOf {
+/** `useHoldemSeatMarks` from the game as read: `seconds` is the decision timer, `me` the viewer. */
+export function holdemSeatMarks(
+  data: HoldemGame | undefined,
+  seconds: number,
+  me?: string,
+): SeatMarksOf {
   return (userId) => {
     if (!data?.order?.includes(userId)) return {};
     if (data.phase === "done")
@@ -45,14 +54,23 @@ export function holdemSeatMarks(data: HoldemGame | undefined, seconds: number): 
     if (data.phase === "results") {
       const last = data.history?.at(-1);
       if (!last) return {};
+      const shown = last.shown[userId];
       return {
         dealer: last.buttonId === userId,
         result: { key: `hand-${last.number}`, cents: last.deltas[userId] ?? 0 },
+        // At a showdown everyone still in shows, face up under their name.
+        ...(shown
+          ? { cards: { codes: shown, big: true, under: true, label: last.handNames[userId] } }
+          : {}),
       };
     }
     const seat = data.seats?.find((s) => s.userId === userId);
     if (data.phase !== "play" || !seat) return {};
     const marks: SeatMarks = { dealer: data.buttonId === userId, out: seat.folded };
+    // Your hole cards face up under your name; everyone else still in shows two backs.
+    if (userId === me && data.me)
+      marks.cards = { codes: data.me.hole, big: true, under: true, label: data.me.handName };
+    else if (!seat.folded) marks.cards = { codes: ["??", "??"], under: true };
     if (data.toActId === userId) marks.turn = { deadline: data.deadline, seconds };
     if (seat.committed > 0) marks.betCents = seat.committed;
     return marks;

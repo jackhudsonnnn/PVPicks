@@ -21,6 +21,7 @@ import {
   useBet,
   BetDetailsDialog,
   useCanJoin,
+  useFeltGameControls,
   joinIntent,
 } from "@/features/bets";
 import type { User } from "@/features/people";
@@ -228,6 +229,8 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
     if (intent) betActions.start(intent);
     else setOpenId(focused.id);
   };
+  // While you're playing the focused card game, its ticket's buttons take the felt's bottom row.
+  const game = useFeltGameControls(focused, table, user, betActions);
   // "+N others" on the felt: the focused ticket's Details when the felt shows its players, else who didn't fit.
   const { rail, fromBet } = arrangeSeats(table.memberIds, user.id, focused, { joining });
   const [railOpen, setRailOpen] = useState(false);
@@ -286,6 +289,8 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
             joining={joining}
             onJoin={join}
             joinDisabled={betActions.busy || !!betActions.pending || !!betActions.storageError}
+            gameControls={game.node}
+            raisePanel={game.raise}
             // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
             onOpenOthers={() => (fromBet && focused ? setDetailsOpen(true) : setRailOpen(true))}
             onSelectUser={setProfileId}

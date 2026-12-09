@@ -5,9 +5,10 @@ import { cn } from "@/lib/utils";
 import { holdemPlayers } from "@/features/bets/holdem";
 import { useHoldemGame } from "@/features/bets/holdem-game";
 import { cardFace } from "@/features/bets/cards";
+import { formatCents } from "@/lib/money";
 
 /**
- * Hold'em in the middle of the table's felt: the board, and "N in" under it (pulsing on your turn). The seats' marks
+ * Hold'em in the middle of the table's felt: the board, and "N in · Pot" under it (pulsing on your turn). The seats' marks
  * come from `useHoldemSeatMarks`; it's played on its ticket.
  */
 export function HoldemStatus({ bet, user }: { bet: Bet; user: User }) {
@@ -15,7 +16,11 @@ export function HoldemStatus({ bet, user }: { bet: Bet; user: User }) {
   const data = useHoldemGame(bet, user, status === "active" || status === "pending").data;
   const n = data ? holdemPlayers(data).length : 1;
   const yourMove = data?.phase === "play" && data.toActId === user.id;
-  return <span className={cn(yourMove && "animate-pulse text-primary")}>{n} in</span>;
+  return (
+    <span className={cn(yourMove && "animate-pulse text-primary")}>
+      {n} in{data?.phase === "play" && ` · Pot ${formatCents(data.pot ?? 0)}`}
+    </span>
+  );
 }
 
 /**
@@ -40,14 +45,15 @@ export function MiniCards({
 }: {
   cards: string[];
   slots: number;
-  /** "lg" in the middle of the table's felt. */
-  size?: "sm" | "lg" | undefined;
+  /** "lg" in the middle of the table's felt, "md" in front of a seat or for split hands. */
+  size?: "sm" | "md" | "lg" | undefined;
 }) {
   const board = cards;
   const lg = size === "lg";
+  const md = size === "md";
   return (
     <span
-      className={cn("flex", lg ? "gap-1.5" : "gap-0.5")}
+      className={cn("flex", lg ? "gap-1.5" : md ? "gap-1" : "gap-0.5")}
       aria-label={`Cards: ${board.join(" ") || "none yet"}`}
     >
       {Array.from({ length: Math.max(slots, board.length) }, (_, i) => {
@@ -57,7 +63,11 @@ export function MiniCards({
             key={i}
             className={cn(
               "rounded-sm border border-white/40 bg-[repeating-linear-gradient(45deg,#b91c1c_0_2px,#7f1d1d_2px_4px)]",
-              lg ? "h-12 w-8 rounded-md sm:h-20 sm:w-14" : "h-6 w-4 sm:h-7 sm:w-5",
+              lg
+                ? "h-12 w-8 rounded-md sm:h-20 sm:w-14"
+                : md
+                  ? "h-8 w-[1.4rem] sm:h-10 sm:w-7"
+                  : "h-6 w-4 sm:h-7 sm:w-5",
             )}
           />
         ) : (
@@ -67,7 +77,9 @@ export function MiniCards({
               "flex flex-col items-center justify-center bg-white font-bold leading-none",
               lg
                 ? "h-12 w-8 rounded-md text-sm shadow-md sm:h-20 sm:w-14 sm:text-lg"
-                : "h-6 w-4 rounded-sm text-[8px] sm:h-7 sm:w-5 sm:text-[9px]",
+                : md
+                  ? "h-8 w-[1.4rem] rounded-sm text-[10px] shadow sm:h-10 sm:w-7 sm:text-xs"
+                  : "h-6 w-4 rounded-sm text-[8px] sm:h-7 sm:w-5 sm:text-[9px]",
               face.red ? "text-red-600" : "text-zinc-900",
             )}
           >
