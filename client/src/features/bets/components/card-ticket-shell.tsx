@@ -298,7 +298,7 @@ export function Standings({
 }
 
 /**
- * One playing card; "??" is face down. A new card slides in from {@code from} (pixels from where it lands, the
+ * One playing card on a ticket, black with white clubs and spades; "??" is face down. A new card slides in from {@code from} (pixels from where it lands, the
  * shoe on the felt); a hole card turning over flips.
  */
 export function Card({
@@ -330,10 +330,11 @@ export function Card({
       className={cn(
         "inline-flex shrink-0 flex-col items-center justify-center rounded-md border font-bold leading-none shadow-md",
         tiny ? "h-8 w-6 text-[10px]" : small ? "h-10 w-7 text-xs" : "h-14 w-10 text-sm",
+        // Black faces on the ticket's white paper, clubs and spades in white (owner decision, 2026-12-09).
         face
-          ? "border-black/15 bg-white"
+          ? "border-white/10 bg-zinc-900"
           : "border-white/40 bg-[repeating-linear-gradient(45deg,#b91c1c_0_3px,#7f1d1d_3px_6px)]",
-        face && (face.red ? "text-red-600" : "text-zinc-900"),
+        face && (face.red ? "text-red-500" : "text-white"),
       )}
       aria-label={face ? `${face.rank}${face.suit}` : "Face-down card"}
     >
