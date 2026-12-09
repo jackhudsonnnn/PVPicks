@@ -209,9 +209,13 @@ export function Felt({
                     {...people}
                   />
                 </motion.div>
+                {/* A pick bet's winner (won) or a card game's (points up). */}
+                {marks.result && (marks.result.won || (marks.result.cents ?? 0) > 0) && (
+                  <PotFlight key={`pot-${marks.result.key}`} pos={pos} size={size} />
+                )}
                 <AnimatePresence>
                   {marks.pill && seat !== 0 && cardsWhere === "felt" && (
-                    <FeltPill key={`pill-${focused?.id}`} pos={pos} size={size}>
+                    <FeltPill key={`pill-${focused?.id}-${marks.pill}`} pos={pos} size={size}>
                       {marks.pill}
                     </FeltPill>
                   )}
@@ -781,13 +785,16 @@ function Seat({
           {bottom === "beside" && marks.cards?.under && (
             // Right beside the picture (not the name's edge), so a long split still fits a narrow phone.
             <span className="pointer-events-none absolute left-[calc(50%+22px)] top-0 flex flex-col items-start gap-1 sm:left-[calc(50%+26px)]">
-              <Hands cards={marks.cards} fan />
+              {/* Keyed by bet: switching bets shows their cards, it doesn't deal them. */}
+              <Hands key={focused?.id} cards={marks.cards} fan />
               {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
             </span>
           )}
           {(marks.betCents !== undefined || marks.pill || (marks.tag && !marks.cards?.under)) && (
             <span className="pointer-events-none absolute right-full top-1 mr-1 flex flex-col items-end gap-1">
-              {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
+              {marks.betCents !== undefined && (
+                <PointsIn key={marks.betCents} cents={marks.betCents} />
+              )}
               {marks.pill && <PillBody>{marks.pill}</PillBody>}
               {marks.tag && !marks.cards?.under && <CardsLabel>{marks.tag}</CardsLabel>}
             </span>
@@ -802,8 +809,10 @@ function Seat({
           // here) beside the points they have in, then what the cards make (or the seat's tag).
           <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
             <span className="flex items-center gap-1">
-              {marks.cards?.under && <Hands cards={marks.cards} />}
-              {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
+              {marks.cards?.under && <Hands key={focused?.id} cards={marks.cards} />}
+              {marks.betCents !== undefined && (
+                <PointsIn key={marks.betCents} cents={marks.betCents} />
+              )}
               {/* With no cards, the tag shares the row (a short felt has no height to spare). */}
               {!marks.cards?.under && marks.tag && <CardsLabel>{marks.tag}</CardsLabel>}
               {pillUnder && marks.pill && <PillBody>{marks.pill}</PillBody>}
@@ -889,6 +898,42 @@ function WinGlow() {
   );
 }
 
+/** At a result, a stack of chips sliding from the pot in the middle to a winner's seat, then gone. */
+function PotFlight({
+  pos,
+  size,
+}: {
+  pos: { left: number; top: number };
+  size: { width: number; height: number };
+}) {
+  const reduced = !!useReducedMotionConfig();
+  if (reduced) return null;
+  const dx = ((50 - pos.left) / 100) * size.width;
+  const dy = ((50 - pos.top) / 100) * size.height;
+  return (
+    <motion.span
+      aria-hidden
+      className="pointer-events-none absolute z-20 flex -translate-x-1/2 -translate-y-1/2"
+      style={{ left: `${pos.left}%`, top: `${pos.top}%` }}
+      initial={{ x: dx, y: dy, opacity: 0, scale: 0.8 }}
+      animate={{
+        x: [dx, dx, 0, 0],
+        y: [dy, dy, 0, 0],
+        opacity: [0, 1, 1, 0],
+        scale: [0.8, 1, 1, 0.6],
+      }}
+      transition={{ duration: 0.9, times: [0, 0.15, 0.8, 1], ease: [0.4, 0, 0.2, 1] }}
+    >
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className="-ml-1 size-3 rounded-full bg-status-resolved shadow ring-1 ring-foreground/50 first:ml-0"
+        />
+      ))}
+    </motion.span>
+  );
+}
+
 /** A hand's result rising from the seat as +/− in the win or loss color, then fading. */
 function ResultFloat({ cents }: { cents: number }) {
   const reduced = !!useReducedMotionConfig();
@@ -945,6 +990,9 @@ function towardMiddle(pos: { left: number; top: number }, size: { width: number;
   return {
     left: `calc(${pos.left}% + ${ux * reach}px)`,
     top: `calc(${pos.top}% + ${uy * reach}px)`,
+    /** From the seat to here, in px: where a pill slides from. */
+    dx: ux * reach,
+    dy: uy * reach,
   };
 }
 
@@ -986,7 +1034,10 @@ function PillBody({ children }: { children: ReactNode }) {
   );
 }
 
-/** A pill on the felt in front of a seat (`SeatMarks.pill`: Jackblack's "2x"). */
+/**
+ * A pill on the felt in front of a seat (`SeatMarks.pill`: Jackblack's "2x"), pushed out from the seat like a stake
+ * (keyed by its text, so a "3x" slides out again).
+ */
 function FeltPill({
   pos,
   size,
@@ -997,15 +1048,17 @@ function FeltPill({
   children: ReactNode;
 }) {
   const reduced = !!useReducedMotionConfig();
+  const { left, top, dx, dy } = towardMiddle(pos, size);
   return (
     <motion.span
       aria-hidden
-      className="pointer-events-none absolute z-10 flex items-center gap-1 rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]"
-      style={{ x: "-50%", y: "-50%", ...towardMiddle(pos, size) }}
-      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
-      animate={{ opacity: 1, scale: 1 }}
+      // The centering is `translate`, so motion's x/y (the slide) add to it.
+      className="pointer-events-none absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]"
+      style={{ left, top }}
+      initial={reduced ? false : { opacity: 0, scale: 0.6, x: -dx, y: -dy }}
+      animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
       exit={{ opacity: 0, scale: reduced ? 1 : 0.6 }}
-      transition={{ duration: reduced ? 0 : 0.2 }}
+      transition={{ duration: reduced ? 0 : 0.32, ease: [0.2, 0.8, 0.2, 1] }}
     >
       <span
         aria-hidden
@@ -1025,7 +1078,10 @@ function CardsLabel({ children }: { children: ReactNode }) {
   );
 }
 
-/** The points a player has in right now (Hold'em's street bet, Jackblack's stake), as a chip under their name. */
+/**
+ * The points a player has in right now (Hold'em's street bet, Jackblack's stake), as a chip under their name. Keyed by
+ * the amount where it's used, so a raise pops it again.
+ */
 function PointsIn({ cents }: { cents: number }) {
   const reduced = !!useReducedMotionConfig();
   return (

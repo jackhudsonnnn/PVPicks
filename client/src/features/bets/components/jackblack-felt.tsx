@@ -1,3 +1,4 @@
+import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import type { Bet } from "@/features/bets/api";
 import { type User, usePerson } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
@@ -28,6 +29,7 @@ export function JackblackStage({
   roomy?: boolean;
 }) {
   const size = roomy ? "lg" : "md";
+  const reduced = !!useReducedMotionConfig();
   const status = ticketStatus(bet);
   const data = useJackblackGame(bet, user, status === "active" || status === "pending").data;
   const table = jackblackTable(data);
@@ -47,16 +49,34 @@ export function JackblackStage({
       <StageRow label="Dealer" detail={dealerTotal}>
         <MiniCards cards={table.dealer} slots={0} size={size} />
       </StageRow>
-      {/* Its room is kept when nobody else is playing (your turn, the dealer's), so the dealer's hand never moves. */}
-      {acting ? (
-        <ActingHand seat={acting} user={user} expire={expire} peopleKey={peopleKey} size={size} />
-      ) : (
+      {/* Its room is always kept (the invisible row), even when nobody else is playing (your turn, the dealer's), so
+          the dealer's hand never moves; one player's hand slides out as the next one's slides in, in the same spot. */}
+      <div className="grid justify-items-center [&>*]:[grid-area:1/1]">
         <div className="invisible" aria-hidden>
           <StageRow label="-" detail={undefined}>
             <MiniCards cards={["??"]} slots={0} size={size} />
           </StageRow>
         </div>
-      )}
+        <AnimatePresence initial={false}>
+          {acting && (
+            <motion.div
+              key={acting.userId}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, x: 28 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, x: -28 }}
+              transition={{ duration: reduced ? 0 : 0.26, ease: [0.2, 0.8, 0.2, 1] }}
+            >
+              <ActingHand
+                seat={acting}
+                user={user}
+                expire={expire}
+                peopleKey={peopleKey}
+                size={size}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

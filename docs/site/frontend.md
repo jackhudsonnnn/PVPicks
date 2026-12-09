@@ -159,7 +159,13 @@ earlier prototype (git tag `prototype-ui`).
   Jackblack's only once a double or the split puts it above the wager, since
   everyone's wager is the same, as a "2x"-style pill on the felt in front of
   the seat, yours beside your picture), and each hand's or round's result,
-  then the game's, rising from the seat as +/− and fading. Your own cards
+  then the game's, rising from the seat as +/− and fading. Motion (owner
+  decision, 2026-12-09; none with reduced motion): cards that arrive slide in
+  one after another and face-down cards turn over (`MiniCards`; only changes
+  after the felt opens, never a bet you switch to), a pill slides out from its
+  seat, a chip pops when its points change, a stack of chips slides from the
+  middle to each winner at a result, and Jackblack's acting hand slides
+  across as the turn passes, in the room kept for it. Your own cards
   (owner decisions, 2026-12-09) sit on the felt just above your seat (a
   spectator's bottom seat keeps its showdown cards beside it), fanned once a hand has three or more cards: your
   Jackblack hands, split hands side by side, each total as a badge on its

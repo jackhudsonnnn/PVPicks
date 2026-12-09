@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import type { Bet } from "@/features/bets/api";
 import type { User } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
@@ -54,6 +56,35 @@ export function MiniCards({
   const board = cards;
   const lg = size === "lg";
   const md = size === "md";
+  const reduced = !!useReducedMotionConfig();
+  // The cards before the latest change (null until one), so only cards that arrive later are dealt or turned over:
+  // a felt that opens mid-hand just shows its cards.
+  const [seen, setSeen] = useState<{ key: string; before: string[] | null }>({
+    key: board.join(),
+    before: null,
+  });
+  if (seen.key !== board.join())
+    setSeen({ key: board.join(), before: seen.key ? seen.key.split(",") : [] });
+  const before = reduced ? null : seen.before;
+  const shownBefore = before ? Math.max(slots, before.length) : 0;
+  /** A card that's new since the last change slides in (one after another); one that was face down turns over. */
+  const deal = (i: number, faceUp: boolean) => {
+    if (!before) return false;
+    if (i >= shownBefore)
+      return { initial: { opacity: 0, y: -14, scale: 0.8 }, delay: (i - shownBefore) * 0.09 };
+    const was = before[i];
+    if (faceUp && (was === undefined || was === "??"))
+      return { initial: { rotateY: 90 }, delay: 0 };
+    return false;
+  };
+  const motionOf = (i: number, faceUp: boolean) => {
+    const how = deal(i, faceUp);
+    return {
+      initial: how ? how.initial : (false as const),
+      animate: { opacity: 1, y: 0, scale: 1, rotateY: 0 },
+      transition: { duration: 0.24, ease: [0.2, 0.8, 0.2, 1] as const, delay: how ? how.delay : 0 },
+    };
+  };
   return (
     <span
       className={cn(
@@ -71,43 +102,49 @@ export function MiniCards({
       )}
       aria-label={`Cards: ${board.join(" ") || "none yet"}`}
     >
-      {Array.from({ length: Math.max(slots, board.length) }, (_, i) => {
-        const face = board[i] && board[i] !== "??" ? cardFace(board[i]) : null;
-        return !face ? (
-          <span
-            key={i}
-            className={cn(
-              "rounded-sm border border-white/40 bg-[repeating-linear-gradient(45deg,#b91c1c_0_2px,#7f1d1d_2px_4px)]",
-              lg
-                ? "h-12 w-8 rounded-md sm:h-20 sm:w-14"
-                : md
-                  ? "h-8 w-[1.4rem] sm:h-10 sm:w-7"
-                  : "h-6 w-4 sm:h-7 sm:w-5",
-            )}
-          />
-        ) : (
-          <span
-            key={i}
-            className={cn(
-              // Black faces with white clubs and spades, like the tickets' (owner decision, 2026-12-09).
-              "flex flex-col bg-zinc-900 font-bold leading-none ring-1 ring-white/25",
-              // Fanned, the corner is all that shows of the cards underneath.
-              fan
-                ? "items-start justify-start gap-0.5 px-[3px] pt-[3px]"
-                : "items-center justify-center",
-              lg
-                ? "h-12 w-8 rounded-md text-sm shadow-md sm:h-20 sm:w-14 sm:text-lg"
-                : md
-                  ? "h-8 w-[1.4rem] rounded-sm text-[10px] shadow sm:h-10 sm:w-7 sm:text-xs"
-                  : "h-6 w-4 rounded-sm text-[8px] sm:h-7 sm:w-5 sm:text-[9px]",
-              face.red ? "text-red-500" : "text-white",
-            )}
-          >
-            <span>{face.rank}</span>
-            <span>{face.suit}</span>
-          </span>
-        );
-      })}
+      {/* Its own presence: an `AnimatePresence initial={false}` around the felt's middle would otherwise block every
+          card's entrance, not only on the first render. */}
+      <AnimatePresence>
+        {Array.from({ length: Math.max(slots, board.length) }, (_, i) => {
+          const face = board[i] && board[i] !== "??" ? cardFace(board[i]) : null;
+          return !face ? (
+            <motion.span
+              key={`${i}b`}
+              {...motionOf(i, false)}
+              className={cn(
+                "rounded-sm border border-white/40 bg-[repeating-linear-gradient(45deg,#b91c1c_0_2px,#7f1d1d_2px_4px)]",
+                lg
+                  ? "h-12 w-8 rounded-md sm:h-20 sm:w-14"
+                  : md
+                    ? "h-8 w-[1.4rem] sm:h-10 sm:w-7"
+                    : "h-6 w-4 sm:h-7 sm:w-5",
+              )}
+            />
+          ) : (
+            <motion.span
+              key={`${i}f`}
+              {...motionOf(i, true)}
+              className={cn(
+                // Black faces with white clubs and spades, like the tickets' (owner decision, 2026-12-09).
+                "flex flex-col bg-zinc-900 font-bold leading-none ring-1 ring-white/25",
+                // Fanned, the corner is all that shows of the cards underneath.
+                fan
+                  ? "items-start justify-start gap-0.5 px-[3px] pt-[3px]"
+                  : "items-center justify-center",
+                lg
+                  ? "h-12 w-8 rounded-md text-sm shadow-md sm:h-20 sm:w-14 sm:text-lg"
+                  : md
+                    ? "h-8 w-[1.4rem] rounded-sm text-[10px] shadow sm:h-10 sm:w-7 sm:text-xs"
+                    : "h-6 w-4 rounded-sm text-[8px] sm:h-7 sm:w-5 sm:text-[9px]",
+                face.red ? "text-red-500" : "text-white",
+              )}
+            >
+              <span>{face.rank}</span>
+              <span>{face.suit}</span>
+            </motion.span>
+          );
+        })}
+      </AnimatePresence>
     </span>
   );
 }
