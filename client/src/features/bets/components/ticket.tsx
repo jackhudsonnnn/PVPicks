@@ -291,6 +291,7 @@ function PickTicket({
 
         <TicketFooter
           table={table}
+          bet={bet}
           preview={preview}
           stats={[
             { label: "Wager", value: bet.forFun ? "4fun" : wager },

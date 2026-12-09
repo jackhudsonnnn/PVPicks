@@ -196,11 +196,7 @@ beforeEach(() => {
 
 /** Opens a bet from the felt's deck and returns the ticket dialog. */
 async function openTicket(question: string) {
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: (name) => /^Open .+ ticket: /.test(name) && name.endsWith(question),
-    }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: `Open ticket: ${question}` }));
   return within(await screen.findByRole("dialog"));
 }
 
@@ -396,7 +392,8 @@ describe("backend app", () => {
     renderApp();
     const ticket = await openTicket("Who wins?");
     expect(ticket.getByRole("button", { name: "Yes", pressed: true })).toBeInTheDocument();
-    expect(ticket.getByRole("link", { name: table.name })).toBeInTheDocument();
+    // On the table's own page, its name links to this ticket on Tickets.
+    expect(ticket.getByRole("link", { name: `${table.name}'s tickets` })).toBeInTheDocument();
     expect(ticket.getByText("1.25")).toBeInTheDocument();
     expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));
@@ -548,7 +545,7 @@ describe("backend app", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("503");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
-      await screen.findByRole("button", { name: /^Open .+ ticket: Who wins\?$/ }),
+      await screen.findByRole("button", { name: "Open ticket: Who wins?" }),
     ).toBeInTheDocument();
   });
 

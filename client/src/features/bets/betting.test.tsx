@@ -22,7 +22,27 @@ import { PICK_WINDOW_DEFAULT } from "./wager";
 
 const route = vi.hoisted(() => ({ pathname: "/", search: {} as Record<string, string> }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+  // Where a link goes, for the tests that check it.
+  Link: ({
+    children,
+    to,
+    search,
+    "aria-label": label,
+  }: {
+    children: ReactNode;
+    to?: string;
+    search?: Record<string, string>;
+    "aria-label"?: string;
+  }) => (
+    <a
+      href={to ?? "#"}
+      data-to={to}
+      data-search={search && JSON.stringify(search)}
+      aria-label={label}
+    >
+      {children}
+    </a>
+  ),
   useNavigate: () => () => Promise.resolve(),
   useRouterState: ({
     select,
@@ -190,7 +210,7 @@ const liveGame: TickerGame = {
 
 /** Opens the front bet on the felt and returns the ticket dialog. */
 async function openTicket() {
-  fireEvent.click(await screen.findByRole("button", { name: /^Open .+ ticket: Who wins\?$/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open ticket: Who wins?" }));
   return within(await screen.findByRole("dialog"));
 }
 
@@ -947,6 +967,36 @@ describe("U2Pick betting", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Resolved" }));
     expect(await screen.findByText("You won")).toBeInTheDocument();
     expect(screen.getByText("+1.50 pts")).toBeInTheDocument();
+  });
+
+  it("links a ticket on its table's page to that ticket on Tickets, filtered to the table", async () => {
+    renderApp();
+    const ticket = await openTicket();
+    const link = ticket.getByRole("link", { name: `${table.name}'s tickets` });
+    expect(link).toHaveAttribute("data-to", "/tickets");
+    expect(JSON.parse(link.getAttribute("data-search")!)).toEqual({
+      table: table.id,
+      bet: bet.id,
+      status: "ACTIVE",
+    });
+  });
+
+  it("opens Tickets on the linked ticket's tab and scrolls to it", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    route.pathname = "/tickets";
+    const resolved = { ...locked, status: "SETTLED" as const, winningChoice: "Yes" };
+    route.search = { table: table.id, bet: resolved.id, status: "SETTLED" };
+    vi.mocked(listMyBets).mockImplementation(async ({ status }) => ({
+      items: status === "SETTLED" ? [resolved] : [],
+      nextCursor: null,
+    }));
+    renderApp();
+    expect(
+      await screen.findByRole("tab", { name: "Resolved", selected: true }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(scrolled).toHaveBeenCalled());
+    expect(scrolled.mock.contexts[0]).toHaveAttribute("data-ticket-id", resolved.id);
   });
 
   it("lets a host settle the table's resolved points", async () => {

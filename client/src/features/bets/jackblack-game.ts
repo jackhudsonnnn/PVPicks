@@ -3,7 +3,12 @@ import { userKey } from "@/lib/query-keys";
 import { useBetChanges } from "./bet-feed";
 import type { Bet } from "./api";
 import type { User } from "@/features/people";
-import { getJackblackGame, rulesFromConfig, type JackblackGame, type JackblackHand } from "./jackblack";
+import {
+  getJackblackGame,
+  rulesFromConfig,
+  type JackblackGame,
+  type JackblackHand,
+} from "./jackblack";
 import type { SeatMarks, SeatMarksOf } from "./seat-marks";
 
 /**

@@ -19,6 +19,12 @@ vi.mock("@/features/people/api", async (importOriginal) => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+  // The ticket shown on the Tickets page (its table link goes to the table).
+  useRouterState: ({
+    select,
+  }: {
+    select: (state: { location: { pathname: string } }) => unknown;
+  }) => select({ location: { pathname: "/tickets" } }),
 }));
 vi.mock("@/lib/realtime", () => ({ useRealtimeFeed: () => {}, useRealtimeStatus: () => "live" }));
 

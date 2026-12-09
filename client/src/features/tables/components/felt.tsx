@@ -48,6 +48,7 @@ export function Felt({
   onOpenOthers,
   onSelectUser,
   onPropose,
+  proposeBlock,
   onOpenTicket,
   ...people
 }: People & {
@@ -58,8 +59,10 @@ export function Felt({
   /** The "+n" seat: the focused bet's Details when they're its players, else a list of who didn't fit. */
   onOpenOthers: () => void;
   onSelectUser: (userId: string) => void;
-  /** Omitted when you can't start bets here. */
-  onPropose?: (() => void) | undefined;
+  /** Starts a bet here (the proposal sheet). */
+  onPropose: () => void;
+  /** Why you can't start a bet here, or null when you can; Bet is disabled with it as its hint. */
+  proposeBlock: string | null;
   /** Opens the focused bet's ticket, where it's picked, called or played. */
   onOpenTicket: () => void;
 }) {
@@ -130,7 +133,7 @@ export function Felt({
                 {focused ? (
                   <FeltCenter bet={focused} table={table} {...people} />
                 ) : (
-                  <NoBets onPropose={onPropose} />
+                  <NoBets block={proposeBlock} />
                 )}
               </motion.div>
             </AnimatePresence>
@@ -182,7 +185,7 @@ export function Felt({
               <span className="flex size-8 items-center justify-center rounded-full border-2 border-dashed border-foreground/40 bg-felt-rim font-display text-xs font-black transition-transform group-hover:scale-105 sm:size-10 sm:text-sm">
                 +{rail.length}
               </span>
-              <span className="relative mt-0.5 w-full rounded-md border bg-felt-rim px-1 py-0.5 text-center shadow-lg">
+              <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/50 px-1 py-0.5 text-center text-foreground/85 backdrop-blur-[2px]">
                 <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
                   {rail.length} other{rail.length === 1 ? "" : "s"}
                 </span>
@@ -191,18 +194,28 @@ export function Felt({
           )}
         </div>
       </div>
-      {focused && (
-        <div className="flex shrink-0 justify-center px-1 pt-1">
+      {/* The table's two actions: start a bet, and open the focused one's ticket (where it's picked, called or played). */}
+      <div className="flex shrink-0 justify-center gap-2 px-1 pt-1">
+        <Button
+          variant="outline"
+          className="h-9 shrink-0 px-4 sm:h-10"
+          disabled={!!proposeBlock}
+          title={proposeBlock ?? undefined}
+          onClick={onPropose}
+        >
+          <Plus /> Bet
+        </Button>
+        {focused && (
           <Button
             variant="hero"
-            className="h-9 w-full sm:h-10 sm:w-auto sm:min-w-72"
+            className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"
             onClick={onOpenTicket}
-            aria-label={`Open ${modeName(focused)} ticket: ${focused.question}`}
+            aria-label={`Open ticket: ${focused.question}`}
           >
-            <Ticket /> Open {modeName(focused)} ticket
+            <Ticket /> Open ticket
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -238,17 +251,11 @@ function useFeltSize() {
   return { ref, size: { ...size, room: h } };
 }
 
-function NoBets({ onPropose }: { onPropose?: (() => void) | undefined }) {
+function NoBets({ block }: { block: string | null }) {
   return (
-    <div className="flex flex-col items-center gap-3 text-center">
+    <div className="flex flex-col items-center gap-1.5 text-center">
       <p className="font-display text-xl font-bold uppercase text-foreground/80">No open bets</p>
-      {onPropose ? (
-        <Button variant="hero" size="sm" onClick={onPropose}>
-          <Plus /> Propose one
-        </Button>
-      ) : (
-        <p className="text-xs text-foreground/60">You can't start bets here</p>
-      )}
+      <p className="text-xs text-foreground/60">{block ?? "Start one with Bet below."}</p>
     </div>
   );
 }
@@ -437,7 +444,7 @@ function Seat({
           <ResultFloat key={result.key} cents={result.cents} />
         )}
       </span>
-      <span className="relative mt-0.5 w-full rounded-md border bg-felt-rim px-1 py-0.5 text-center shadow-lg">
+      <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/50 px-1 py-0.5 text-center text-foreground/85 backdrop-blur-[2px]">
         <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
           {name}
         </span>
@@ -574,5 +581,3 @@ function BetChip({
     </motion.span>
   );
 }
-
-const modeName = (bet: Bet) => MODES.find((m) => m.id === bet.modeId)?.name ?? "bet";

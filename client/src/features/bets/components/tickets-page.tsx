@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/empty-state";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
@@ -24,7 +25,10 @@ type Status = Bet["status"];
 
 const TABS = STATUS_ORDER.map((id) => ({ ...STATUSES[id], id }));
 
-/** Every bet at your tables by status, newest first; `?table=` narrows it to one table. */
+/**
+ * Every bet at your tables by status, newest first; `?table=` narrows it to one table, and `?status=` with `?bet=`
+ * opens that tab at that ticket (a ticket's table link on the table's own page).
+ */
 export function TicketsPage({ user, expire }: { user: User; expire: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -37,7 +41,13 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
     retry: false,
   });
   const tableId = tables.data?.some((t) => t.id === requested) ? requested : undefined;
-  const [picked, setTab] = useState<Status>("ACTIVE");
+  const target = useRouterState({
+    select: (state) => (state.location.search as { bet?: string } | undefined)?.bet,
+  });
+  const requestedStatus = useRouterState({
+    select: (state) => (state.location.search as { status?: Status } | undefined)?.status,
+  });
+  const [picked, setTab] = useState<Status>(requestedStatus ?? "ACTIVE");
   // One ticket per status says which tabs have any; empty ones are disabled, and if yours empties (your last
   // Active ticket locks) you move to the next one with tickets. Refreshed with the list (same "my-bets" prefix).
   const probes = useQueries({
@@ -80,6 +90,11 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
   // Scrolled down, the list holds still: new tickets wait behind a pill instead of pushing everything down.
   const { shown, held, showNew } = useHeldFeed(all, key.join(":"));
   const byId = new Map((tables.data ?? []).map((t) => [t.id, t]));
+  const flash = useScrollToTicket(
+    target,
+    shown.map((b) => b.id),
+    bets,
+  );
 
   return (
     <div className="space-y-6">
@@ -160,7 +175,15 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
               {shown.map((bet) => {
                 const table = byId.get(bet.tableId);
                 return table ? (
-                  <AnimatedItem key={bet.id} className="mb-4 min-w-0 break-inside-avoid">
+                  <AnimatedItem
+                    key={bet.id}
+                    data-ticket-id={bet.id}
+                    className={cn(
+                      "mb-4 min-w-0 break-inside-avoid rounded-2xl transition-shadow duration-500",
+                      flash === bet.id &&
+                        "ring-4 ring-primary ring-offset-2 ring-offset-background",
+                    )}
+                  >
                     <BetTicket
                       bet={bet}
                       table={table}
@@ -189,4 +212,49 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
       )}
     </div>
   );
+}
+
+/** How many more pages of a tab are read looking for a linked ticket before giving up (it's left at the top). */
+const FIND_PAGES = 5;
+
+/**
+ * The ticket `?bet=` points at: once it's in the list it's scrolled to the middle of the screen and highlighted for a
+ * moment (the id returned). Older tickets are found by loading a few more pages, as Load more would.
+ */
+function useScrollToTicket(
+  target: string | undefined,
+  ids: string[],
+  pages: {
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    fetchNextPage: () => Promise<unknown>;
+  },
+) {
+  const [flash, setFlash] = useState<string | null>(null);
+  const found = useRef<string | null>(null);
+  const loaded = useRef(0);
+  const here = !!target && ids.includes(target);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
+  useEffect(() => {
+    if (!target || found.current === target) return;
+    if (here) {
+      found.current = target;
+      const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      requestAnimationFrame(() =>
+        document
+          .querySelector(`[data-ticket-id="${target}"]`)
+          ?.scrollIntoView?.({ block: "center", behavior: smooth ? "smooth" : "auto" }),
+      );
+      setFlash(target);
+    } else if (hasNextPage && !isFetchingNextPage && loaded.current < FIND_PAGES) {
+      loaded.current += 1;
+      void fetchNextPage();
+    }
+  }, [target, here, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), 2500);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  return flash;
 }

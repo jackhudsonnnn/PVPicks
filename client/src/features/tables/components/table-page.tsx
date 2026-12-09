@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ArrowLeft, Crown, Info, MessageCircle, Plus, Spade, Ticket, Users } from "lucide-react";
+import { Crown, Info, MessageCircle, Spade, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedTabs } from "@/components/segmented-tabs";
@@ -19,7 +19,6 @@ import {
   proposeBlock,
   rematchToFollow,
   useBet,
-  useHasTickets,
   BetDetailsDialog,
 } from "@/features/bets";
 import type { User } from "@/features/people";
@@ -197,7 +196,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   };
   const hosting = table.hostIds.includes(user.id);
   const block = proposeBlock(table, user.id);
-  const hasTickets = useHasTickets(user.id);
   const focused = deck.find((bet) => bet.id === focusId) ?? deck[0];
   // Live bets come from the list; older ones (opened from chat or a profile) are fetched.
   const opened = useBet(user.id, table.id, openId, bets.data, expire);
@@ -229,50 +227,8 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
 
   return (
     <div className="flex h-[calc(100dvh-var(--app-top-height)-var(--app-bottom-height))] min-h-0 flex-col overflow-hidden">
-      <div className="glass-bar grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b px-3 py-2 md:gap-3 md:px-6 md:py-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Button asChild variant="ghost" size="icon" className="-ml-2 shrink-0 nav:hidden">
-            <Link to="/" aria-label="Back">
-              <ArrowLeft />
-            </Link>
-          </Button>
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-lg md:size-10 md:text-xl">
-            {table.emoji}
-          </span>
-          <h1 className="line-clamp-2 min-w-0 break-words text-lg font-black uppercase leading-none sm:text-2xl">
-            {table.name}
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {hasTickets ? (
-            <Button asChild variant="outline" className="h-10 px-3">
-              <Link to="/tickets" search={{ table: table.id }} aria-label="This table's tickets">
-                <Ticket /> <span className="hidden sm:inline">Tickets</span>
-              </Link>
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              className="h-10 px-3"
-              disabled
-              aria-label="This table's tickets"
-              title="Tickets show up once a bet starts at one of your tables."
-            >
-              <Ticket /> <span className="hidden sm:inline">Tickets</span>
-            </Button>
-          )}
-          <Button
-            variant="hero"
-            className="h-10 shrink-0 px-4"
-            disabled={!!block}
-            title={block ?? undefined}
-            onClick={() => setProposing(true)}
-          >
-            <Plus /> Bet
-          </Button>
-        </div>
-      </div>
-
+      {/* No header bar here (the felt gets the height); the name stays as the page's heading for screen readers. */}
+      <h1 className="sr-only">{table.name}</h1>
       <SegmentedTabs
         ariaLabel="Table sections"
         className="shrink-0 rounded-none border-b split:hidden"
@@ -319,7 +275,8 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
             // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
             onOpenOthers={() => (fromBet && focused ? setDetailsOpen(true) : setRailOpen(true))}
             onSelectUser={setProfileId}
-            onPropose={block ? undefined : () => setProposing(true)}
+            onPropose={() => setProposing(true)}
+            proposeBlock={block}
             user={user}
             expire={expire}
             peopleKey={peopleKey}

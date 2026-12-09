@@ -181,9 +181,12 @@ export function AppShell({
       className={cn(
         // Never wider than the screen: a sideways scroll lets phones zoom out and shift the page.
         "min-h-dvh overflow-x-clip bg-field [--app-bottom-height:4rem] nav:[--app-bottom-height:0rem]",
-        !showTicker
-          ? "[--app-top-height:3.5rem] nav:[--app-top-height:0rem]"
-          : "[--app-top-height:6rem] nav:[--app-top-height:2.5rem]",
+        // A table page has no top bar on a phone either: the felt gets the height (owner decision, 2026-12-08).
+        isTable
+          ? "[--app-top-height:0rem]"
+          : !showTicker
+            ? "[--app-top-height:3.5rem] nav:[--app-top-height:0rem]"
+            : "[--app-top-height:6rem] nav:[--app-top-height:2.5rem]",
       )}
     >
       <aside className="vt-side fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar nav:flex">
@@ -248,13 +251,15 @@ export function AppShell({
       </aside>
 
       <div className="vt-top sticky top-0 z-30 nav:ml-64">
-        <header className="glass-bar flex h-14 items-center justify-between gap-2 border-b px-3 nav:hidden">
-          <Logo badge={devAvailable && <DevLinks active={devActive} compact />} />
-          <div className="flex shrink-0 items-center gap-1">
-            <PointsPill user={user} />
-            <SignOutButton onSignOut={onSignOut} busy={signingOut} />
-          </div>
-        </header>
+        {!isTable && (
+          <header className="glass-bar flex h-14 items-center justify-between gap-2 border-b px-3 nav:hidden">
+            <Logo badge={devAvailable && <DevLinks active={devActive} compact />} />
+            <div className="flex shrink-0 items-center gap-1">
+              <PointsPill user={user} />
+              <SignOutButton onSignOut={onSignOut} busy={signingOut} />
+            </div>
+          </header>
+        )}
         {showTicker && <ScoreTicker user={user} expire={expire} />}
       </div>
 

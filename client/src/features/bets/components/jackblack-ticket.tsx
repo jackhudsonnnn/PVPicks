@@ -464,6 +464,7 @@ export function JackblackTicket({
 
         <TicketFooter
           table={table}
+          bet={bet}
           preview={preview}
           stats={[
             { label: "Ante", value: bet.forFun ? "4fun" : formatCents(bet.wagerCents) },

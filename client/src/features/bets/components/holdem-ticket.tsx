@@ -461,6 +461,7 @@ export function HoldemTicket({
 
         <TicketFooter
           table={table}
+          bet={bet}
           preview={preview}
           stats={[
             {

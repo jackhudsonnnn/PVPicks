@@ -117,7 +117,11 @@ earlier prototype (git tag `prototype-ui`).
   invitation.
 - **Table page:** the felt shows the focused bet live instead of ticket
   previews (owner decision, 2026-12-06; `tables/components/felt.tsx`,
-  `bets/components/felt-bet.tsx`). The felt fills the space it has: a long
+  `bets/components/felt-bet.tsx`). The page has no header bar, and on a phone
+  no app top bar either (owner decision, 2026-12-08): only the view tabs
+  (Table, Chat, Peers, Host or About, below the `split` width) sit above the
+  felt, and the table's name is the page's heading for screen readers only.
+  The felt fills the space it has: a long
   stadium on a phone, a wide one on a desktop, with up to ten seats spread
   evenly along its edge (`seatPosition`). Above it, a rail of the open bets
   scrolls sideways (U2Pick and sports bets by their question, card games by
@@ -138,9 +142,12 @@ earlier prototype (git tag `prototype-ui`).
   +/− and fading. The middle shows the bet: its question, a
   ring that drains toward lock, then the live numbers it follows (the same
   bars as the ticket's), then the result and how you came out. Under the
-  felt, one "Open <mode> ticket" button (full width and short on a phone, centered
-  on a desktop) opens the focused bet's ticket, where every mode is picked,
-  called, overridden or played; the felt itself has no controls. A finished
+  felt sit the table's two actions: Bet, which starts one (disabled, with
+  the reason as its hint, when you can't), and Open ticket, which opens the
+  focused bet's ticket, where every mode is picked, called, overridden or
+  played (full width and short on a phone, centered on a desktop); the felt
+  itself has no controls. On that ticket the table's name links to it on the
+  Tickets page instead of to the table you're already at. A finished
   bet stays on the felt for 8 seconds (a card game 20), or as long as you
   keep it focused (`openBets`). A bet card in chat or a profile opens its
   ticket, and brings the bet to the front of the felt when it's there.
@@ -174,7 +181,10 @@ earlier prototype (git tag `prototype-ui`).
 - **Tickets:** every bet at your tables as tickets, by status (Active,
   Pending, Resolved, Washed; it opens on Active), optionally for one table (a
   dropdown under the status tabs: full width on phones, at the right on wider
-  screens), paged. Scrolled away from the top, the list holds still
+  screens), paged. `?table=` sets that filter; `?status=` with `?bet=` (a
+  ticket's table link on the table's own page) opens that tab, scrolls to the
+  ticket and highlights it for a moment, reading up to five more pages to
+  find it. Elsewhere a ticket's table name links to its table. Scrolled away from the top, the list holds still
   (`bets/held-feed.ts`): new tickets aren't slotted in above you (which would
   shift everything and reflow the two columns), only counted in a pinned
   "↑ N new tickets" pill; they appear once you're back at the top, or when the
