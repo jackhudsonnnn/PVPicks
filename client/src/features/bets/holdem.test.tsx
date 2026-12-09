@@ -7,7 +7,7 @@ import { bet as baseBet, summaryOf, table, user } from "@/test/api-fixtures";
 import { getProfile } from "@/features/people/api";
 import type { Bet } from "./api";
 import { getHoldemGame, holdemWorstCase, positionOf, type HoldemGame } from "./holdem";
-import { HoldemTicket } from "./components/holdem-ticket";
+import { HoldemTicket } from "./components/holdem/holdem-ticket";
 
 vi.mock("./holdem", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./holdem")>()),

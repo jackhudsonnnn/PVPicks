@@ -20,10 +20,13 @@ import {
 } from "@/features/bets/holdem";
 import { useJackblackGame } from "@/features/bets/jackblack-game";
 import { useHoldemGame } from "@/features/bets/holdem-game";
-import type { BetActions } from "./bet-controls";
-import { JoinControls, RunItBack } from "./card-ticket-shell";
-import { DealerButton, PlayControls } from "./jackblack-parts";
-import { Moves, PreMoves, RaisePanel } from "./holdem-controls";
+import type { BetActions } from "@/features/bets/components/bet-controls";
+import { JoinControls, RunItBack } from "@/features/bets/components/card-game/play-area";
+import {
+  DealerButton,
+  PlayControls,
+} from "@/features/bets/components/jackblack/jackblack-controls";
+import { Moves, PreMoves, RaisePanel } from "@/features/bets/components/holdem/holdem-controls";
 
 /**
  * Which buttons a card game shows you right now, and the buttons themselves: one decision per game, used by its

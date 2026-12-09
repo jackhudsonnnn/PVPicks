@@ -1,11 +1,12 @@
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
-import type { Bet } from "@/features/bets/api";
 import { type User, usePerson } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
 import { handLabel, jackblackTable, useJackblackGame } from "@/features/bets/jackblack-game";
 import { cn } from "@/lib/utils";
 import { playersOf, type JackblackSeat } from "@/features/bets/jackblack";
-import { MiniCards } from "./holdem-felt";
+import type { StageProps } from "@/features/bets/components/mode-views";
+import { CardRow } from "@/features/bets/components/widgets/playing-cards";
+import { StageNote } from "@/features/bets/components/widgets/stage-note";
 
 /**
  * Jackblack in the middle of the table's felt (owner decision, 2026-12-09): the dealer's hand, always (its hole card
@@ -14,25 +15,16 @@ import { MiniCards } from "./holdem-felt";
  * name, so on your turn your hand is at your seat, over your buttons. The seats'
  * marks come from `useJackblackSeatMarks`.
  */
-export function JackblackStage({
-  bet,
-  user,
-  expire,
-  peopleKey,
-  roomy = false,
-}: {
-  bet: Bet;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-  /** A big phone: the hands a size up. */
-  roomy?: boolean;
-}) {
-  const size = roomy ? "lg" : "md";
+export function JackblackStage({ bet, user, expire, peopleKey, roomy }: StageProps) {
+  // A big phone: the hands a size up.
+  const size = roomy ? "fluid" : "md";
   const reduced = !!useReducedMotionConfig();
   const status = ticketStatus(bet);
   const data = useJackblackGame(bet, user, status === "active" || status === "pending").data;
   const table = jackblackTable(data);
+  // Who's in matters only while seats are filling; once the game starts the seats say it (owner decision, 2026-12-09).
+  if (!data || data.phase === "waiting")
+    return <StageNote>{data ? playersOf(data).length : 1} in</StageNote>;
   if (!table || table.dealer.length === 0) return null;
   const acting =
     data?.phase === "play" && data.turnId !== user.id
@@ -47,14 +39,14 @@ export function JackblackStage({
   return (
     <div className="flex flex-col items-center gap-1.5">
       <StageRow label="Dealer" detail={dealerTotal}>
-        <MiniCards cards={table.dealer} slots={0} size={size} />
+        <CardRow cards={table.dealer} size={size} />
       </StageRow>
       {/* Its room is always kept (the invisible row), even when nobody else is playing (your turn, the dealer's), so
           the dealer's hand never moves; one player's hand slides out as the next one's slides in, in the same spot. */}
       <div className="grid justify-items-center [&>*]:[grid-area:1/1]">
         <div className="invisible" aria-hidden>
           <StageRow label="-" detail={undefined}>
-            <MiniCards cards={["??"]} slots={0} size={size} />
+            <CardRow cards={["??"]} size={size} />
           </StageRow>
         </div>
         <AnimatePresence initial={false}>
@@ -93,7 +85,7 @@ function ActingHand({
   user: User;
   expire: () => void;
   peopleKey: readonly string[];
-  size: "md" | "lg";
+  size: "md" | "fluid";
 }) {
   const name = usePerson(seat.userId, user, expire, peopleKey)?.name ?? "…";
   const split = seat.hands.length > 1;
@@ -103,7 +95,7 @@ function ActingHand({
       <span className="flex gap-2">
         {seat.hands.map((hand, i) => (
           <span key={i} className={cn(split && !hand.current && "opacity-50")}>
-            <MiniCards cards={hand.cards} slots={0} size={size} />
+            <CardRow cards={hand.cards} size={size} />
           </span>
         ))}
       </span>
@@ -129,17 +121,4 @@ function StageRow({
       </p>
     </div>
   );
-}
-
-/**
- * The felt's count for a Jackblack game: how many are in, like every mode's pill. No "your move" pulse: the turn ring
- * and the move buttons already say it (owner decision, 2026-12-09).
- */
-export function JackblackStatus({ bet, user }: { bet: Bet; user: User }) {
-  const status = ticketStatus(bet);
-  const live = status === "active" || status === "pending";
-  const data = useJackblackGame(bet, user, live).data;
-  // Who's in matters only while seats are filling; once the game starts the seats say it (owner decision, 2026-12-09).
-  if (data && data.phase !== "waiting") return null;
-  return <span>{data ? playersOf(data).length : 1} in</span>;
 }

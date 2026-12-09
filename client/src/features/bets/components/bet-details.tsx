@@ -23,8 +23,11 @@ import { useBetLiveStats } from "@/features/bets/live-stats";
 import type { TableRef } from "@/features/tables";
 import { type User, PersonName } from "@/features/people";
 import { formatClock, potCents, ticketStatus } from "@/features/bets/ticket-model";
-import { JackblackFacts, JackblackPlayers } from "./jackblack-details";
-import { HoldemFacts, HoldemPlayers } from "./holdem-details";
+import {
+  JackblackFacts,
+  JackblackPlayers,
+} from "@/features/bets/components/jackblack/jackblack-details";
+import { HoldemFacts, HoldemPlayers } from "@/features/bets/components/holdem/holdem-details";
 
 const SETTLER = {
   anyone: "Anyone at the table",

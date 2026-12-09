@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { formatCents } from "@/lib/money";
 import type { Bet } from "@/features/bets/api";
-import type { BetActions } from "./bet-controls";
+import type { BetActions } from "@/features/bets/components/bet-controls";
 
 /** "Pick X?" before a pick goes in, on a ticket or the table's dock. Open while `choice` isn't null. */
 export function PickConfirm({

@@ -4,7 +4,7 @@ import { LoadingList } from "@/components/loading";
 import { GameChoices, type TickerGame } from "@/features/sports";
 import { LINE_LIMITS, stepLine } from "@/features/bets/sports-model";
 import type { SportsDraft } from "@/features/bets/use-sports-draft";
-import { Section, ValueSlider } from "./form-parts";
+import { Section, ValueSlider } from "@/features/bets/components/form-parts";
 import { PlayerSetup } from "./player-setup";
 
 /** How many games in a league switch the game list to a sideways-scrolling row. */

@@ -1,14 +1,10 @@
 import { secondsUntil, signed } from "@/features/bets/cards";
-import { Club } from "lucide-react";
-import { useActingInView } from "./use-acting-in-view";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
-import type { Bet } from "@/features/bets/api";
-import { canBetAt, type Table, type TableSummary } from "@/features/tables";
+import { canBetAt } from "@/features/tables";
 import { type User, PersonAvatar, usePerson } from "@/features/people";
-import { formatClock, secondsLeft, ticketStatus, windowLeft } from "@/features/bets/ticket-model";
-import { PickFuse } from "./countdown";
+import { secondsLeft, ticketStatus } from "@/features/bets/ticket-model";
 import {
   STREET_LABEL,
   holdemPlayers,
@@ -17,27 +13,27 @@ import {
   type HoldemGame,
 } from "@/features/bets/holdem";
 import { useHoldemGame } from "@/features/bets/holdem-game";
-import { TicketByline } from "./ticket-byline";
-import type { BetActions } from "./bet-controls";
-import { TicketFooter } from "./ticket-footer";
-import { useHoldemControls } from "./game-controls";
+import type { TicketProps } from "@/features/bets/components/mode-views";
+import { TicketFrame } from "@/features/bets/components/ticket-frame";
+import { TicketByline } from "@/features/bets/components/ticket-byline";
+import { useActingInView } from "@/features/bets/components/card-game/use-acting-in-view";
+import { useHoldemControls } from "@/features/bets/components/card-game/game-controls";
 import {
-  Card,
-  CardTicketHeader,
-  Deck,
-  FaceDown,
-  Felt,
-  FeltNote,
-  FeltRow,
+  PlayArea,
+  PlayNote,
+  PlayRow,
   type People,
   PlayerName,
+  Standings,
   Tile,
   TimerRing,
-  Standings,
-} from "./card-ticket-shell";
+  finalLine,
+  joinLine,
+} from "@/features/bets/components/card-game/play-area";
+import { DealtCard, Deck, PlayingCard } from "@/features/bets/components/widgets/playing-cards";
 
 /** The deck and the five board cards: face down before the flop, then three, four and five turned over. */
-export function Board({ board }: { board: string[] }) {
+function Board({ board }: { board: string[] }) {
   return (
     <div
       className="flex items-center gap-1.5"
@@ -47,9 +43,9 @@ export function Board({ board }: { board: string[] }) {
       <span className="w-0.5" />
       {Array.from({ length: 5 }, (_, i) =>
         board[i] ? (
-          <Card key={`${i}-${board[i]}`} code={board[i]} small />
+          <DealtCard key={`${i}-${board[i]}`} code={board[i]} size="lg" />
         ) : (
-          <FaceDown key={i} small />
+          <PlayingCard key={i} code="??" size="lg" />
         ),
       )}
     </div>
@@ -89,7 +85,12 @@ function SeatTile({
         <span className="flex flex-col items-center justify-center gap-1 pl-0.5">
           <span className="flex -space-x-2">
             {mine.hole.map((c, i) => (
-              <Card key={`${game.hand}-${i}-${c}`} code={c} from={{ x: -40, y: -60 }} />
+              <DealtCard
+                key={`${game.hand}-${i}-${c}`}
+                code={c}
+                size="xl"
+                from={{ x: -40, y: -60 }}
+              />
             ))}
           </span>
           <span className="max-w-[6rem] truncate font-mono text-[9px] font-bold uppercase text-muted-foreground">
@@ -174,14 +175,14 @@ function PeopleRow({
   // Keep whoever's to act in view.
   const row = useActingInView(`${game.hand}-${game.toActId}`);
 
-  if (status === "washed") return <FeltNote>{washReason ?? "Washed"}</FeltNote>;
+  if (status === "washed") return <PlayNote>{washReason ?? "Washed"}</PlayNote>;
   if (game.phase === "waiting") {
     return (
-      <FeltRow label="Players">
+      <PlayRow label="Players">
         {holdemPlayers(game).map((id) => (
           <Tile key={id} id={id} line="In" highlight={id === user.id} {...people} />
         ))}
-      </FeltRow>
+      </PlayRow>
     );
   }
   if (game.phase === "done") return <Standings totals={game.totals} {...people} />;
@@ -190,7 +191,7 @@ function PeopleRow({
     if (!hand) return null;
     const winners = new Set(hand.pots.flatMap((pot) => pot.winners));
     return (
-      <FeltRow label="Hand results">
+      <PlayRow label="Hand results">
         {Object.entries(hand.deltas).map(([id, delta]) => (
           <li
             key={id}
@@ -205,7 +206,7 @@ function PeopleRow({
             {hand.shown[id] ? (
               <span className="flex -space-x-2">
                 {hand.shown[id].map((c) => (
-                  <Card key={c} code={c} tiny />
+                  <PlayingCard key={c} code={c} size="sm" />
                 ))}
               </span>
             ) : (
@@ -224,13 +225,13 @@ function PeopleRow({
             </span>
           </li>
         ))}
-      </FeltRow>
+      </PlayRow>
     );
   }
   const seats = game.seats ?? [];
   return (
     <div ref={row} className="h-full">
-      <FeltRow label="Seats">
+      <PlayRow label="Seats">
         {seats.map((seat) => (
           <SeatTile
             key={seat.userId}
@@ -241,7 +242,7 @@ function PeopleRow({
             {...people}
           />
         ))}
-      </FeltRow>
+      </PlayRow>
     </div>
   );
 }
@@ -255,21 +256,8 @@ function statusLine(
 ) {
   const left = secondsUntil(game.deadline, now);
   const timer = left !== null ? ` · ${left}s` : "";
-  if (game.phase === "waiting") {
-    const clock = formatClock(Math.max(0, join.left));
-    if (join.joined)
-      return join.left > 0 ? `You're in · deal in ${clock}` : "You're in. Dealing now.";
-    if (!join.canBet) return "You can't bet at this table.";
-    if (join.full) return "The game is full.";
-    return `Not in · join within ${clock}`;
-  }
-  if (game.phase === "done") {
-    const mine = game.totals?.[user.id];
-    if (mine === undefined) return "Game over.";
-    return mine === 0
-      ? "You came out even."
-      : `You ${mine > 0 ? "won" : "lost"} ${formatCents(Math.abs(mine))}.`;
-  }
+  if (game.phase === "waiting") return joinLine(join);
+  if (game.phase === "done") return finalLine(game.totals, user.id);
   if (game.phase === "results")
     return `Hand ${game.hand} done.${left !== null ? ` Next deal in ${left}s.` : ""}`;
   const street = game.street ? STREET_LABEL[game.street] : "";
@@ -291,15 +279,7 @@ export function HoldemTicket({
   peopleKey,
   className,
   actions,
-}: {
-  bet: Bet;
-  table: Table | TableSummary;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-  className?: string;
-  actions?: BetActions;
-}) {
+}: TicketProps) {
   const people = { user, expire, peopleKey };
   const preview = !actions;
   const status = ticketStatus(bet);
@@ -338,100 +318,89 @@ export function HoldemTicket({
         : null;
 
   return (
-    <article className={cn("ticket w-full max-w-md overflow-hidden", className)}>
-      <CardTicketHeader
-        icon={<Club className="size-5" />}
-        name="Hold'em"
-        status={status}
-        joinLeft={left}
-        progress={`Hand ${hand} / ${hands}`}
-      />
-
-      <PickFuse
-        left={status === "active" && !preview ? windowLeft(bet, now) : null}
-        seconds={left}
-      />
-
-      <div className="space-y-4 px-4 pb-4 pt-4">
-        <TicketByline bet={bet} table={table} {...people} preview={preview} />
-        {preview ? (
-          <p className="text-sm text-ticket-muted">
-            No-limit Texas hold'em: the button moving round, everyone on a fresh 10-big-blind stack
-            every hand. You only see your own cards until a showdown, where everyone still in shows.
-          </p>
-        ) : !game ? (
-          <Felt
-            table={<Board board={[]} />}
-            people={
-              <FeltNote>
-                {query.isPending ? "Shuffling…" : "The game can't be shown right now."}
-              </FeltNote>
-            }
-            status=""
-          />
-        ) : (
-          <Felt
-            table={
-              <div className="flex w-full items-center justify-between gap-2">
-                <Board board={board} />
-                {pot !== null && (
-                  <p className="shrink-0 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-foreground/80">
-                    Pot
-                    <span className="block text-base text-primary">{formatCents(pot)}</span>
-                  </p>
-                )}
-              </div>
-            }
-            people={
-              <PeopleRow
-                game={game}
-                status={status}
-                washReason={bet.washReason}
-                timeLeft={
-                  game.phase === "play" && game.deadline
-                    ? (secondsUntil(game.deadline, now) ?? 0) / rules.decisionSec
-                    : null
-                }
-                {...people}
-              />
-            }
-            status={
-              status === "washed"
-                ? "Washed: nothing was played."
-                : statusLine(
-                    game,
-                    user,
-                    now,
-                    {
-                      left,
-                      joined,
-                      full: players.length >= rules.maxPlayers,
-                      canBet,
-                    },
-                    toAct?.name ?? "…",
-                  )
-            }
-            controls={controls}
-            takeover={raise}
-          />
-        )}
-
-        <TicketFooter
-          table={table}
-          bet={bet}
-          preview={preview}
-          stats={[
-            {
-              label: "Blinds",
-              value: bet.forFun
-                ? "4fun"
-                : `${formatCents(Math.floor(bigBlind / 2))}/${formatCents(bigBlind)}`,
-            },
-            // Who's in the game: the joined players, then the seating order.
-            { label: "Participants", value: game ? players.length : bet.pickCount },
-          ]}
+    <TicketFrame
+      bet={bet}
+      table={table}
+      preview={preview}
+      now={now}
+      clockLabel="Time left to join"
+      subtitle={
+        <span className="font-bold uppercase tracking-wider">{`Hand ${hand} / ${hands}`}</span>
+      }
+      stats={[
+        {
+          label: "Blinds",
+          value: bet.forFun
+            ? "4fun"
+            : `${formatCents(Math.floor(bigBlind / 2))}/${formatCents(bigBlind)}`,
+        },
+        // Who's in the game: the joined players, then the seating order.
+        { label: "Participants", value: game ? players.length : bet.pickCount },
+      ]}
+      className={className}
+    >
+      <TicketByline bet={bet} table={table} {...people} preview={preview} />
+      {preview ? (
+        <p className="text-sm text-ticket-muted">
+          No-limit Texas hold'em: the button moving round, everyone on a fresh 10-big-blind stack
+          every hand. You only see your own cards until a showdown, where everyone still in shows.
+        </p>
+      ) : !game ? (
+        <PlayArea
+          table={<Board board={[]} />}
+          people={
+            <PlayNote>
+              {query.isPending ? "Shuffling…" : "The game can't be shown right now."}
+            </PlayNote>
+          }
+          status=""
         />
-      </div>
-    </article>
+      ) : (
+        <PlayArea
+          table={
+            <div className="flex w-full items-center justify-between gap-2">
+              <Board board={board} />
+              {pot !== null && (
+                <p className="shrink-0 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-foreground/80">
+                  Pot
+                  <span className="block text-base text-primary">{formatCents(pot)}</span>
+                </p>
+              )}
+            </div>
+          }
+          people={
+            <PeopleRow
+              game={game}
+              status={status}
+              washReason={bet.washReason}
+              timeLeft={
+                game.phase === "play" && game.deadline
+                  ? (secondsUntil(game.deadline, now) ?? 0) / rules.decisionSec
+                  : null
+              }
+              {...people}
+            />
+          }
+          status={
+            status === "washed"
+              ? "Washed: nothing was played."
+              : statusLine(
+                  game,
+                  user,
+                  now,
+                  {
+                    left,
+                    joined,
+                    full: players.length >= rules.maxPlayers,
+                    canBet,
+                  },
+                  toAct?.name ?? "…",
+                )
+          }
+          controls={controls}
+          takeover={raise}
+        />
+      )}
+    </TicketFrame>
   );
 }

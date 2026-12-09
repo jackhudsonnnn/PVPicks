@@ -117,7 +117,7 @@ earlier prototype (git tag `prototype-ui`).
   invitation.
 - **Table page:** the felt shows the focused bet live instead of ticket
   previews (owner decision, 2026-12-06; `tables/components/felt.tsx`,
-  `bets/components/felt-bet.tsx`). The page has no header bar, and on a phone
+  `bets/components/felt-bet.tsx`: the bet's hero, then its mode's stage from `mode-views.tsx`). The page has no header bar, and on a phone
   no app top bar either (owner decision, 2026-12-08): only the score strip
   and the view tabs (Table, Chat, Peers, Host or About, below the `split`
   width) sit above the felt, and the table's name is the page's heading for
@@ -161,7 +161,7 @@ earlier prototype (git tag `prototype-ui`).
   the seat's totals ("20, 19" for a split), yours beside your picture), and each hand's or round's result,
   then the game's, rising from the seat as +/− and fading. Motion (owner
   decision, 2026-12-09; none with reduced motion): cards that arrive slide in
-  one after another and face-down cards turn over (`MiniCards`; only changes
+  one after another and face-down cards turn over (`CardRow`; only changes
   after the felt opens, never a bet you switch to), a pill or chip pops when it
   changes, a stack of chips slides from the
   middle to each winner at a result, and Jackblack's acting hand slides
@@ -183,7 +183,7 @@ earlier prototype (git tag `prototype-ui`).
   being played, with whose it is and its total (a split's finished hand
   dimmed); on your own turn your hand is the one at your seat, over your
   buttons, and the hand's room in the middle stays empty, so the dealer's hand
-  never moves (`bets/components/jackblack-felt.tsx`, `JackblackStage`). The
+  never moves (`bets/components/jackblack/jackblack-stage.tsx`, `JackblackStage`). The
   felt is one size in every mode and state (owner decision, 2026-12-08): the
   rail, the bottom seat's name and the bottom row are always kept, and
   nothing hangs below the bottom seat's name, so nothing appearing or
@@ -206,7 +206,7 @@ earlier prototype (git tag `prototype-ui`).
   / Check or Call / Raise on your turn and its pre-moves while you wait;
   Raise slides the amount up above the row (quick sizes, slider, confirm, X).
   They're the ticket's own buttons from the same decision
-  (`bets/components/game-controls.tsx`: `useJackblackControls` and
+  (`bets/components/card-game/game-controls.tsx`: `useJackblackControls` and
   `useHoldemControls` serve the ticket, `useFeltGameControls` picks the
   in-game ones for the felt), on the same game cache and the same intents. While you
   can still join the focused bet it reads Join bet instead (`bets/join.ts`,
@@ -329,8 +329,10 @@ earlier prototype (git tag `prototype-ui`).
   the pick window, preview the ticket (sports bets add **Right now**: the
   score and clock and the numbers the bet follows, `game-now.tsx`), send.
   A pending sports ticket shows its progress above the byline
-  (`ticket-progress.tsx`, the same live stats as Details): a bar toward the
-  line or target, or Spreads' margin and who's covering.
+  (`sports/sports-live.tsx`, the same live stats as Details): a bar toward the
+  line or target, or Spreads' margin and who's covering, each mode's choice of
+  widgets in `SPORTS_LIVE`. The felt shows the same widgets under a locked
+  sports bet's hero.
   **Resend** on a resolved or washed ticket (`resend-button.tsx`) opens its
   table's proposal sheet filled in with the same terms (`?resend=<bet id>`);
   anyone who may propose there can, and it's checked like any new bet, so a
@@ -343,17 +345,19 @@ earlier prototype (git tag `prototype-ui`).
   tickets show the game's score and settle from the feed; hosts can override
   them (wash or set the result) until the table's points are settled.
   Jackblack and Hold'em are played on their tickets
-  (`bets/components/jackblack-ticket.tsx`, `holdem-ticket.tsx`), on a shared
-  frame (`card-ticket-shell.tsx`, owner decisions 2026-11-23: the play area, cards,
-  tiles, join button and timer ring both games use; card faces, timers and
+  (`bets/components/jackblack/jackblack-ticket.tsx`, `holdem/holdem-ticket.tsx`),
+  in every ticket's frame (`ticket-frame.tsx`) with a shared play area
+  (`card-game/play-area.tsx`, owner decisions 2026-11-23: the regions, tiles,
+  join button and timer ring both games use; cards are `widgets/playing-cards.tsx`; card faces, timers and
   result chips are in `bets/cards.ts`, and Details' sections, rows and shuffle
   audit in `details-parts.tsx`) that keeps the
   card the same height from the join window to the final standings. Under the
   title is the game's progress ("Round 2 / 7", "Hand 3 / 9"; 0 and a total from
   who's in while the join window is open), and, under the perforation like every ticket, the byline: Proposed by, then Resend (once it's finished) and Details (`ticket-byline.tsx`). The play area sits straight on
-  the ticket's paper, with no felt behind it (owner decision, 2026-12-09; it
-  takes light mode's colors in either theme, `.on-paper` in `styles.css`, so
-  the move buttons it shares with the table's felt read on paper too). It has
+  the ticket's paper, with no felt behind it (owner decision, 2026-12-09; every
+  ticket takes light mode's colors in either theme, `.on-paper` in
+  `styles.css`, so the widgets and move buttons it shares with the table's felt
+  read on paper too). It has
   four fixed regions in every phase: the table (the shoe and the dealer's hand;
   the deck, board and pot), a row of people that scrolls sideways (who's in;
   in Jackblack every seat with its cards, live, for everyone (owner decision,
@@ -380,7 +384,7 @@ earlier prototype (git tag `prototype-ui`).
   they're live only if realtime is down (`bets/bet-feed.ts`). On the table's
   felt a focused card game shows "N in" while its seats fill, then nothing
   (Hold'em: the pot) once it starts (owner decision, 2026-12-09), and, in
-  every stage from the join window on, Hold'em's board (`HoldemMiniBoard`) in
+  every stage from the join window on, Hold'em's board (`HoldemStage`) in
   the middle, cards not yet turned over face down (on the ticket too), or
   Jackblack's stage (`JackblackStage`); its seats'
   marks and cards come from `useJackblackSeatMarks` and `useHoldemSeatMarks`,
@@ -565,6 +569,28 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
   `*-model.ts`, one file per screen or panel), with their tests beside them.
   A `components/` subfolder is used only once a feature passes about 15 files.
   Other code reaches a feature only through its `index.ts`.
+- `features/bets/components/` is split by mode, since a mode draws itself in
+  two places, its ticket and the table's felt (owner decision, 2026-12-09):
+  - `mode-views.tsx` is the one place that picks a mode's views: its
+    `Ticket` and its `Stage` (what's live under the bet's hero on the felt).
+    `BetTicket` and `FeltCenter` only look them up.
+  - `pick/` holds U2Pick and the sports modes (one ticket, one stage),
+    `sports/` what only sports bets show (`SportsLive`, the setup forms),
+    `holdem/` and `jackblack/` each card game's ticket, stage, controls,
+    setup and Details, and `card-game/` what both card games share (the
+    ticket's play area, the move hooks).
+  - `widgets/` holds pieces any mode can draw on a ticket or the felt:
+    `PlayingCard`/`CardRow`/`Deck`, `DrainRing`, `StatBar` (the player
+    progress bar), `MarginLine`, `BetHero` and `StageNote`. A widget takes
+    plain values (no queries, no mode checks), so it can be tested alone and
+    swapped in a mode's view in one line.
+  - **Spacing and color.** A widget has no outer margin; the container it
+    sits in owns the gaps: `TicketFrame`'s body (`gap-4` between sections,
+    `gap-3` inside the question block) and the felt's middle (`gap-2`,
+    `sm:gap-3`). A widget's size comes from a `size` prop (cards) or from its
+    container's width, never from where it is. Colors use the theme's own
+    names (`foreground`, `muted-foreground`, `primary`, `win`, `loss`);
+    the surface sets them: a ticket is `.on-paper`, the felt `.on-felt`.
 - `src/components/` and `src/lib/`: shared UI and infrastructure. This covers
   the HTTP client, retryable mutations, query keys, the realtime client,
   storage and small hooks such as `use-debounced.ts` (search boxes). They never

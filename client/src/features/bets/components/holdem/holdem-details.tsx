@@ -1,6 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { formatCents } from "@/lib/money";
-import { Delta, FactRow, FactSection, PlayerAvatar, ShuffleAudit } from "./details-parts";
+import {
+  Delta,
+  FactRow,
+  FactSection,
+  PlayerAvatar,
+  ShuffleAudit,
+} from "@/features/bets/components/details-parts";
 import type { Bet } from "@/features/bets/api";
 import type { TableRef } from "@/features/tables";
 import { type User, PersonName } from "@/features/people";

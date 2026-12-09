@@ -5,7 +5,7 @@ import { bet as baseBet, table, user } from "@/test/api-fixtures";
 import type { Bet } from "./api";
 import { getHoldemGame, type HoldemGame } from "./holdem";
 import { getJackblackGame, type JackblackGame } from "./jackblack";
-import { useFeltGameControls } from "./components/game-controls";
+import { useFeltGameControls } from "./components/card-game/game-controls";
 
 vi.mock("./holdem", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./holdem")>()),

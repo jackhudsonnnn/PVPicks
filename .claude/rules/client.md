@@ -10,7 +10,10 @@ paths:
   `no-restricted-imports`). `components/` and `lib/` are shared and never
   import features. Tests sit beside their files and may import any module
   (mock the defining module, not the barrel). A `components/` subfolder only
-  appears past about 15 files. `routes/` are stubs. `routeTree.gen.ts` is
+  appears past about 15 files. In `bets/components`, a mode's views are picked
+  only in `mode-views.tsx`, and shared `widgets/` take plain values, bring no
+  outer margins (the container owns the gaps) and use theme color names (the
+  surface, `.on-paper` or `.on-felt`, sets them). `routes/` are stubs. `routeTree.gen.ts` is
   generated, so don't edit it. Details: `docs/site/frontend.md`.
 - **Render, don't decide.** Permissions and outcomes come from the API
   (`viewerCanCall`, `viewerCanOverride`, `actions`, `blockedByReview`,

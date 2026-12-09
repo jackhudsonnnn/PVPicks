@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import type { SettlerRule } from "@/features/bets/types";
 import { MAX_OPTIONS, SETTLER_RULES } from "@/features/bets/u2pick";
-import { Section } from "./form-parts";
+import { Section } from "@/features/bets/components/form-parts";
 
 /** U2Pick (custom) bet: the question, 2–6 options and who calls the result. */
 export function U2PickEditor({

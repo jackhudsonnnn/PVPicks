@@ -1,12 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { getBetLiveStats } from "./api";
+import type { User } from "@/features/people";
+import { tickerStatus, useTicker } from "@/features/sports";
+import { getBetLiveStats, type Bet } from "./api";
+import { scoreLine } from "./sports-model";
 
 /** Refresh while the game is live: stats arrive every few seconds, scores every 15. */
 const LIVE_REFRESH_MS = 15_000;
 
 /**
- * What a sports bet follows (a score, a margin, each player's stat) when proposed, at lock and now; the ticket's
- * progress bar and Details share it. It stops refreshing once the game isn't live or the bet is called.
+ * What a sports bet follows (a score, a margin, each player's stat) when proposed, at lock and now; the live widgets
+ * on the ticket and the felt, and Details, share it. It stops refreshing once the game isn't live or the bet is
+ * called.
  */
 export function useBetLiveStats(betId: string, enabled = true) {
   return useQuery({
@@ -17,4 +21,11 @@ export function useBetLiveStats(betId: string, enabled = true) {
     refetchInterval: (query) =>
       query.state.data?.status === "LIVE" && !query.state.data.closed ? LIVE_REFRESH_MS : false,
   });
+}
+
+/** The bet's game as "NYK 98 @ BOS 101 · Q4 1:22", from the score strip; undefined for a bet without one. */
+export function useBetScoreLine(bet: Bet, user: User): string | undefined {
+  const ticker = useTicker(user.id);
+  const game = bet.gameId ? ticker.data?.find((g) => g.id === bet.gameId) : undefined;
+  return game ? scoreLine(game, tickerStatus(game)) : undefined;
 }

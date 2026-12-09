@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GamePlayers } from "@/features/sports";
-import { PlayerSetup } from "./components/player-setup";
+import { PlayerSetup } from "./components/sports/player-setup";
 
 const roster: GamePlayers = {
   stats: [

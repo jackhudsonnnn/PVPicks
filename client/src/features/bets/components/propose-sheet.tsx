@@ -11,9 +11,12 @@ import {
 import { ScrollContainer } from "@/components/scroll-container";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { Section, ValueSlider } from "./form-parts";
-import { U2PickEditor } from "./u2pick-editor";
-import { JackblackSetup, JackblackWorstCase } from "./jackblack-setup";
-import { HoldemSetup, HoldemWorstCase } from "./holdem-setup";
+import { U2PickEditor } from "@/features/bets/components/pick/u2pick-editor";
+import {
+  JackblackSetup,
+  JackblackWorstCase,
+} from "@/features/bets/components/jackblack/jackblack-setup";
+import { HoldemSetup, HoldemWorstCase } from "@/features/bets/components/holdem/holdem-setup";
 import {
   DEFAULT_HOLDEM_RULES,
   holdemRulesFromConfig,
@@ -29,8 +32,8 @@ import {
 import { MODES, type ModeDef, useModeAvailability } from "@/features/bets/modes";
 import { ModeGrid } from "./mode-grid";
 import { ModeInfo } from "./mode-info";
-import { GameNow } from "./game-now";
-import { SportsSetup } from "./sports-setup";
+import { GameNow } from "@/features/bets/components/sports/game-now";
+import { SportsSetup } from "@/features/bets/components/sports/sports-setup";
 import { useSportsDraft } from "@/features/bets/use-sports-draft";
 import type { SettlerRule } from "@/features/bets/types";
 import { cleanOptions, customBetProblem } from "@/features/bets/u2pick";

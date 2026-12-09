@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { type HoldemGame, type HoldemMove, type HoldemPreMove } from "@/features/bets/holdem";
-import { ValueSlider } from "./form-parts";
-import { FELT_OUTLINE } from "./card-ticket-shell";
+import { ValueSlider } from "@/features/bets/components/form-parts";
+import { GAME_OUTLINE } from "@/features/bets/components/card-game/play-area";
 
 /** Hold'em's controls: your moves on your turn, the raise panel, and pre-moves while you wait. */
 
@@ -50,7 +50,7 @@ export function RaisePanel({
             variant="outline"
             className={cn(
               "h-8 min-w-0 flex-1 px-1 text-xs",
-              FELT_OUTLINE,
+              GAME_OUTLINE,
               raiseTo === q.to && "border-primary",
             )}
             onClick={() => setTo(q.to)}
@@ -61,7 +61,7 @@ export function RaisePanel({
         <Button
           size="icon"
           variant="outline"
-          className={cn("size-8 shrink-0", FELT_OUTLINE)}
+          className={cn("size-8 shrink-0", GAME_OUTLINE)}
           onClick={onClose}
           aria-label="Cancel raise"
         >
@@ -117,7 +117,7 @@ export function Moves({
       <Button
         size="sm"
         variant="outline"
-        className={cn("h-9", FELT_OUTLINE)}
+        className={cn("h-9", GAME_OUTLINE)}
         disabled={disabled}
         onClick={() => onMove("fold")}
       >
@@ -126,7 +126,7 @@ export function Moves({
       <Button
         size="sm"
         variant="outline"
-        className={cn("h-9", FELT_OUTLINE)}
+        className={cn("h-9", GAME_OUTLINE)}
         disabled={disabled}
         onClick={() => onMove(toCall === 0 ? "check" : "call")}
       >
@@ -171,7 +171,7 @@ export function PreMoves({
           size="sm"
           variant={armed === move ? "default" : "outline"}
           aria-pressed={armed === move}
-          className={cn("h-9", armed !== move && FELT_OUTLINE)}
+          className={cn("h-9", armed !== move && GAME_OUTLINE)}
           disabled={disabled}
           onClick={() => toggle(move)}
         >

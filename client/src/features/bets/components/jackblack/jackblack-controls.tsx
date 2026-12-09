@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type JackblackChoice, type JackblackSeat } from "@/features/bets/jackblack";
-import { FELT_OUTLINE } from "./card-ticket-shell";
+import { GAME_OUTLINE } from "@/features/bets/components/card-game/play-area";
 
 /** Pieces of the Jackblack ticket: the player's and the dealer's controls. */
 
@@ -36,7 +36,7 @@ export function PlayControls({
           key={move}
           size="sm"
           variant={move === "hit" ? "default" : "outline"}
-          className={cn("h-9", move !== "hit" && FELT_OUTLINE)}
+          className={cn("h-9", move !== "hit" && GAME_OUTLINE)}
           disabled={disabled || !myTurn || !allowed(move)}
           onClick={() => onMove(move)}
         >

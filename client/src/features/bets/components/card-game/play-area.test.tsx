@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { user } from "@/test/api-fixtures";
 import { getProfile } from "@/features/people/api";
-import { Standings } from "./card-ticket-shell";
+import { Standings } from "@/features/bets/components/card-game/play-area";
 
 vi.mock("@/features/people/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/people/api")>()),

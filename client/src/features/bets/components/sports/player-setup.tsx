@@ -13,7 +13,7 @@ import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LoadingList } from "@/components/loading";
 import { forStat, type GamePlayer, type GamePlayers } from "@/features/sports";
 import { halfLine, playerCount, startingLine, type PlayerMode } from "@/features/bets/sports-model";
-import { Section, ValueSlider } from "./form-parts";
+import { Section, ValueSlider } from "@/features/bets/components/form-parts";
 
 /**
  * Setup for the player modes: the stat, one or two players from the game (with their current number), and the line

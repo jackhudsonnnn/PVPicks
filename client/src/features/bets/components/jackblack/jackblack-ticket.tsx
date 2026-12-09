@@ -1,17 +1,10 @@
 import { secondsUntil, signed } from "@/features/bets/cards";
-import { Spade } from "lucide-react";
-import { useActingInView } from "./use-acting-in-view";
-import { TicketFooter } from "./ticket-footer";
-import { TicketByline } from "./ticket-byline";
-import type { BetActions } from "./bet-controls";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
-import type { Bet } from "@/features/bets/api";
-import { canBetAt, type Table, type TableSummary } from "@/features/tables";
+import { canBetAt } from "@/features/tables";
 import { type User, PersonAvatar, usePerson } from "@/features/people";
-import { formatClock, secondsLeft, ticketStatus, windowLeft } from "@/features/bets/ticket-model";
-import { PickFuse } from "./countdown";
+import { secondsLeft, ticketStatus } from "@/features/bets/ticket-model";
 import {
   deciding,
   mySeat,
@@ -21,22 +14,25 @@ import {
   type JackblackGame,
   type JackblackSeat,
 } from "@/features/bets/jackblack";
-import { useJackblackControls } from "./game-controls";
 import { RESULT, handLabel, useJackblackGame } from "@/features/bets/jackblack-game";
+import type { TicketProps } from "@/features/bets/components/mode-views";
+import { TicketFrame } from "@/features/bets/components/ticket-frame";
+import { TicketByline } from "@/features/bets/components/ticket-byline";
+import { useActingInView } from "@/features/bets/components/card-game/use-acting-in-view";
+import { useJackblackControls } from "@/features/bets/components/card-game/game-controls";
 import {
-  Card,
-  CardTicketHeader,
-  Deck,
-  FaceDown,
-  Felt,
-  FeltNote,
-  FeltRow,
+  PlayArea,
+  PlayNote,
+  PlayRow,
   type People,
   PlayerName,
+  Standings,
   Tile,
   TimerRing,
-  Standings,
-} from "./card-ticket-shell";
+  finalLine,
+  joinLine,
+} from "@/features/bets/components/card-game/play-area";
+import { DealtCard, Deck, PlayingCard } from "@/features/bets/components/widgets/playing-cards";
 
 /** Cards in the ticket come out of the shoe at the felt's top left. */
 const SHOE_FROM_DEALER = { x: -64, y: 0 };
@@ -122,10 +118,10 @@ function Spot({
           >
             <div className="flex -space-x-2">
               {h.cards.map((code, c) => (
-                <Card
+                <DealtCard
                   key={`${c}-${code}`}
                   code={code}
-                  small
+                  size="lg"
                   from={SHOE_FROM_SEAT}
                   delay={
                     h.cards.length <= 2 && seat.hands.length === 1
@@ -166,14 +162,14 @@ function PeopleRow({
   const { user } = people;
   // Keep whoever's turn it is in view.
   const row = useActingInView(`${game.round}-${game.turnId}`);
-  if (status === "washed") return <FeltNote>{washReason ?? "Washed"}</FeltNote>;
+  if (status === "washed") return <PlayNote>{washReason ?? "Washed"}</PlayNote>;
   if (game.phase === "waiting") {
     return (
-      <FeltRow label="Players">
+      <PlayRow label="Players">
         {playersOf(game).map((id) => (
           <Tile key={id} id={id} line="In" highlight={id === user.id} {...people} />
         ))}
-      </FeltRow>
+      </PlayRow>
     );
   }
   if (game.phase === "done") return <Standings totals={game.totals} {...people} />;
@@ -189,7 +185,7 @@ function PeopleRow({
       })),
     ];
     return (
-      <FeltRow label="Round results">
+      <PlayRow label="Round results">
         {rows.map((row) => (
           <Tile
             key={row.id}
@@ -200,13 +196,13 @@ function PeopleRow({
             {...people}
           />
         ))}
-      </FeltRow>
+      </PlayRow>
     );
   }
   const seats = game.seats ?? [];
   return (
     <div ref={row} className="h-full">
-      <FeltRow label="Seats">
+      <PlayRow label="Seats">
         {seats.map((seat, order) => (
           <Spot
             key={`${game.round}-${seat.userId}`}
@@ -218,7 +214,7 @@ function PeopleRow({
             {...people}
           />
         ))}
-      </FeltRow>
+      </PlayRow>
     </div>
   );
 }
@@ -245,15 +241,16 @@ function TableRegion({
         <div className="flex -space-x-3">
           {cards.length > 0
             ? cards.map((code, c) => (
-                <Card
+                <DealtCard
                   key={`${game.round}-${c}-${code}`}
                   code={code}
+                  size="xl"
                   // Face down, cards slide from the shoe in deal order; turned over, the hole card flips.
                   from={round || (revealed && c === 1) ? undefined : SHOE_FROM_DEALER}
                   delay={!revealed && !round ? (c * (seats + 1) + seats) * DEAL_GAP : 0}
                 />
               ))
-            : [0, 1].map((i) => <FaceDown key={i} />)}
+            : [0, 1].map((i) => <PlayingCard key={i} code="??" size="xl" />)}
         </div>
         <p className="mt-1 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-foreground/80">
           {round || live
@@ -277,21 +274,8 @@ function statusLine(
 ) {
   const left = secondsUntil(game.deadline, now);
   const timer = left !== null ? ` · ${left}s` : "";
-  if (game.phase === "waiting") {
-    const clock = formatClock(Math.max(0, join.left));
-    if (join.joined)
-      return join.left > 0 ? `You're in · deal in ${clock}` : "You're in. Dealing now.";
-    if (!join.canBet) return "You can't bet at this table.";
-    if (join.full) return "The game is full.";
-    return `Not in · join within ${clock}`;
-  }
-  if (game.phase === "done") {
-    const mine = game.totals?.[user.id];
-    if (mine === undefined) return "Game over.";
-    return mine === 0
-      ? "You came out even."
-      : `You ${mine > 0 ? "won" : "lost"} ${formatCents(Math.abs(mine))}.`;
-  }
+  if (game.phase === "waiting") return joinLine(join);
+  if (game.phase === "done") return finalLine(game.totals, user.id);
   if (game.phase === "results") {
     const last = game.round !== undefined && game.round === game.rounds;
     const after = left !== null ? ` ${last ? "Final standings" : "Next deal"} in ${left}s.` : "";
@@ -322,15 +306,7 @@ export function JackblackTicket({
   peopleKey,
   className,
   actions,
-}: {
-  bet: Bet;
-  table: Table | TableSummary;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-  className?: string;
-  actions?: BetActions;
-}) {
+}: TicketProps) {
   const people = { user, expire, peopleKey };
   const preview = !actions;
   const status = ticketStatus(bet);
@@ -362,84 +338,73 @@ export function JackblackTicket({
   const { node: controls } = useJackblackControls({ bet, table, user, game, actions, left });
 
   return (
-    <article className={cn("ticket w-full max-w-md overflow-hidden", className)}>
-      <CardTicketHeader
-        icon={<Spade className="size-5" />}
-        name="Jackblack"
-        status={status}
-        joinLeft={left}
-        progress={`Round ${round} / ${rounds}`}
-      />
-
-      <PickFuse
-        left={status === "active" && !preview ? windowLeft(bet, now) : null}
-        seconds={left}
-      />
-
-      <div className="space-y-4 px-4 pb-4 pt-4">
-        <TicketByline bet={bet} table={table} {...people} preview={preview} />
-        {preview ? (
-          <p className="text-sm text-ticket-muted">
-            Everyone who joins deals once, in a random order, and banks that round against the rest.
-            Players act in turn from the dealer's left, as at a card table.
-          </p>
-        ) : !game ? (
-          <Felt
-            table={<Deck label="Shoe" />}
-            people={
-              <FeltNote>
-                {query.isPending ? "Shuffling…" : "The game can't be shown right now."}
-              </FeltNote>
-            }
-            status=""
-          />
-        ) : (
-          <Felt
-            table={<TableRegion game={game} revealed={revealed} dealerName={dealerName} />}
-            people={
-              <PeopleRow
-                game={game}
-                status={status}
-                washReason={bet.washReason}
-                timeLeft={
-                  game.phase === "play" && game.deadline
-                    ? (secondsUntil(game.deadline, now) ?? 0) / rules.decisionSec
-                    : null
-                }
-                {...people}
-              />
-            }
-            status={
-              status === "washed"
-                ? "Washed: nothing was played."
-                : statusLine(
-                    game,
-                    user,
-                    now,
-                    {
-                      left,
-                      joined,
-                      full: players.length >= rules.maxPlayers,
-                      canBet,
-                    },
-                    turnPerson?.name ?? "…",
-                  )
-            }
-            controls={controls}
-          />
-        )}
-
-        <TicketFooter
-          table={table}
-          bet={bet}
-          preview={preview}
-          stats={[
-            { label: "Ante", value: bet.forFun ? "4fun" : formatCents(bet.wagerCents) },
-            // Who's in the game: the joined players, then the dealing order.
-            { label: "Participants", value: game ? players.length : bet.pickCount },
-          ]}
+    <TicketFrame
+      bet={bet}
+      table={table}
+      preview={preview}
+      now={now}
+      clockLabel="Time left to join"
+      subtitle={
+        <span className="font-bold uppercase tracking-wider">{`Round ${round} / ${rounds}`}</span>
+      }
+      stats={[
+        { label: "Ante", value: bet.forFun ? "4fun" : formatCents(bet.wagerCents) },
+        // Who's in the game: the joined players, then the dealing order.
+        { label: "Participants", value: game ? players.length : bet.pickCount },
+      ]}
+      className={className}
+    >
+      <TicketByline bet={bet} table={table} {...people} preview={preview} />
+      {preview ? (
+        <p className="text-sm text-ticket-muted">
+          Everyone who joins deals once, in a random order, and banks that round against the rest.
+          Players act in turn from the dealer's left, as at a card table.
+        </p>
+      ) : !game ? (
+        <PlayArea
+          table={<Deck label="Shoe" />}
+          people={
+            <PlayNote>
+              {query.isPending ? "Shuffling…" : "The game can't be shown right now."}
+            </PlayNote>
+          }
+          status=""
         />
-      </div>
-    </article>
+      ) : (
+        <PlayArea
+          table={<TableRegion game={game} revealed={revealed} dealerName={dealerName} />}
+          people={
+            <PeopleRow
+              game={game}
+              status={status}
+              washReason={bet.washReason}
+              timeLeft={
+                game.phase === "play" && game.deadline
+                  ? (secondsUntil(game.deadline, now) ?? 0) / rules.decisionSec
+                  : null
+              }
+              {...people}
+            />
+          }
+          status={
+            status === "washed"
+              ? "Washed: nothing was played."
+              : statusLine(
+                  game,
+                  user,
+                  now,
+                  {
+                    left,
+                    joined,
+                    full: players.length >= rules.maxPlayers,
+                    canBet,
+                  },
+                  turnPerson?.name ?? "…",
+                )
+          }
+          controls={controls}
+        />
+      )}
+    </TicketFrame>
   );
 }

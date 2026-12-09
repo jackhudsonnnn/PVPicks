@@ -1,5 +1,5 @@
 import { tickerStatus, type GamePlayer, type TickerGame } from "@/features/sports";
-import { FactRow, FactSection } from "./details-parts";
+import { FactRow, FactSection } from "@/features/bets/components/details-parts";
 
 /**
  * A sports proposal's preview: where the game stands right now, and the numbers the bet follows (each chosen

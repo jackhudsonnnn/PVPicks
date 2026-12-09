@@ -1,66 +1,27 @@
 import type { ReactNode } from "react";
-import { motion, useReducedMotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type User, PersonAvatar, usePerson } from "@/features/people";
-import { cardFace, signed } from "@/features/bets/cards";
+import { signed } from "@/features/bets/cards";
 import { useNow } from "@/lib/use-now";
-import { formatClock, type ticketStatus } from "@/features/bets/ticket-model";
-import { StatusBadge } from "./status-badge";
-import { Countdown } from "./countdown";
+import { formatClock } from "@/features/bets/ticket-model";
+import { formatCents } from "@/lib/money";
+import { DrainRing } from "@/features/bets/components/widgets/drain-ring";
 
 /**
- * The frame both card-game tickets (Jackblack, Hold'em) share (owner decisions, 2026-11-23): a header with the game's
- * progress, and a play area (no felt since 2026-12-09: the widgets sit on the paper) with the same fixed regions in every phase, so the card keeps its height from the join window
- * to the final standings. Anything wider than the felt scrolls sideways (`FeltRow`), never down.
+ * The play area both card-game tickets (Jackblack, Hold'em) share (owner decisions, 2026-11-23), inside the ticket's
+ * frame (`TicketFrame`): the same fixed regions in every phase, so the card keeps its height from the join window to
+ * the final standings. Anything wider scrolls sideways (`PlayRow`), never down. It sits straight on the ticket's
+ * paper (no felt since 2026-12-09).
  */
 
-export function CardTicketHeader({
-  icon,
-  name,
-  status,
-  joinLeft,
-  progress,
-}: {
-  icon: ReactNode;
-  name: string;
-  status: ReturnType<typeof ticketStatus>;
-  /** Seconds left to join (shown while the join window is open). */
-  joinLeft: number;
-  /** "Round 2 / 7", "Hand 0 / 4". */
-  progress: string;
-}) {
-  return (
-    <header className="flex min-h-19 items-center gap-3 py-3 pl-4 pr-10">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-ticket-foreground text-ticket">
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="font-display text-lg font-extrabold uppercase leading-none">{name}</p>
-          <StatusBadge status={status} />
-          {status === "active" && (
-            <Countdown seconds={joinLeft} label="Time left to join" className="text-lg" />
-          )}
-        </div>
-        <p className="mt-1 font-mono text-[11px] font-bold uppercase tracking-wider text-ticket-muted">
-          {progress}
-        </p>
-      </div>
-    </header>
-  );
-}
-
-/** The play area: straight on the ticket's paper, in light colors (`on-paper`), no felt behind it. */
-const FELT = "on-paper";
-
 /**
- * The felt's four regions, each a fixed height: the table (the dealer's hand or the board, with the deck), a row of
+ * The play area's four regions, each a fixed height: the table (the dealer's hand or the board, with the deck), a row of
  * people (seats, players, results or standings, scrolling sideways), one status line, and the controls (an empty
  * bar when there's nothing to press). `takeover` replaces those last three with one panel of exactly their combined
  * height (Hold'em's raise), so the card never changes height.
  */
-export function Felt({
+export function PlayArea({
   table,
   people,
   status,
@@ -74,7 +35,7 @@ export function Felt({
   takeover?: ReactNode;
 }) {
   return (
-    <div className={cn("relative grid gap-2", FELT)}>
+    <div className="relative grid gap-2">
       <div className="flex h-[5.5rem] items-center">{table}</div>
       {takeover ? (
         // People (7.5rem) + gap + status (1px rule, 0.5rem padding, 1.25rem line) + gap + controls (2.25rem).
@@ -97,8 +58,8 @@ export function Felt({
   );
 }
 
-/** A row that scrolls sideways inside the felt's people region, at its full height. */
-export function FeltRow({
+/** A row that scrolls sideways inside the people region, at its full height. */
+export function PlayRow({
   label,
   children,
   className,
@@ -121,50 +82,11 @@ export function FeltRow({
 }
 
 /** A quiet message filling the people region (washed, watching, nobody yet). */
-export function FeltNote({ children }: { children: ReactNode }) {
+export function PlayNote({ children }: { children: ReactNode }) {
   return (
     <p className="flex h-full items-center justify-center rounded-lg bg-muted px-4 text-center text-xs text-muted-foreground">
       {children}
     </p>
-  );
-}
-
-const CARD_BACK =
-  "border-white/40 bg-[repeating-linear-gradient(45deg,#b91c1c_0_3px,#7f1d1d_3px_6px)]";
-
-/** The undealt deck on the felt. */
-export function Deck({ label }: { label?: string }) {
-  return (
-    <span className="flex shrink-0 flex-col items-center gap-1">
-      <span className="relative block h-14 w-10" aria-hidden>
-        <span
-          className={cn(
-            "absolute inset-0 translate-x-1 translate-y-1 rounded-md border shadow",
-            CARD_BACK,
-          )}
-        />
-        <span className={cn("absolute inset-0 rounded-md border shadow-md", CARD_BACK)} />
-      </span>
-      {label && (
-        <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-          {label}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** A card still face down where it will be turned over (the board before the flop, the dealer before the deal). */
-export function FaceDown({ small }: { small?: boolean }) {
-  return (
-    <span
-      className={cn(
-        "shrink-0 rounded-md border shadow",
-        CARD_BACK,
-        small ? "h-10 w-7" : "h-14 w-10",
-      )}
-      aria-hidden
-    />
   );
 }
 
@@ -173,35 +95,15 @@ export function FaceDown({ small }: { small?: boolean }) {
  * whose clock is running shows at a glance in the people row.
  */
 export function TimerRing({ fraction, children }: { fraction: number; children: ReactNode }) {
-  const r = 20;
-  const c = 2 * Math.PI * r;
-  const left = Math.max(0, Math.min(1, fraction));
   return (
     <span className="relative inline-flex items-center justify-center p-1">
-      <svg className="absolute inset-0 -rotate-90" viewBox="0 0 44 44" aria-hidden>
-        <circle
-          cx="22"
-          cy="22"
-          r={r}
-          fill="none"
-          strokeWidth="3"
-          className="stroke-foreground/15"
-        />
-        <circle
-          cx="22"
-          cy="22"
-          r={r}
-          fill="none"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - left)}
-          className={cn(
-            "transition-[stroke-dashoffset] duration-1000 ease-linear",
-            left <= 0.25 ? "stroke-loss" : "stroke-primary",
-          )}
-        />
-      </svg>
+      <DrainRing
+        share={fraction}
+        urgent={fraction <= 0.25}
+        thickness={7}
+        track
+        className="absolute inset-0"
+      />
       {children}
     </span>
   );
@@ -211,7 +113,7 @@ export function TimerRing({ fraction, children }: { fraction: number; children: 
  * The game's outline buttons, shared by the ticket (on paper) and the table's felt: see-through, in whatever colors
  * they sit on (`on-paper`, `on-felt`).
  */
-export const FELT_OUTLINE =
+export const GAME_OUTLINE =
   "border-foreground/25 bg-transparent text-foreground hover:bg-foreground/10 hover:text-foreground";
 
 /** What naming and drawing players needs: the viewer and the people cache. */
@@ -282,7 +184,7 @@ export function Standings({
 }: People & { totals: Record<string, number> | undefined }) {
   const ranked = Object.entries(totals ?? {}).sort(([, a], [, b]) => b - a);
   return (
-    <FeltRow label="Standings">
+    <PlayRow label="Standings">
       {ranked.map(([id, cents]) => (
         <Tile
           key={id}
@@ -293,58 +195,7 @@ export function Standings({
           {...people}
         />
       ))}
-    </FeltRow>
-  );
-}
-
-/**
- * One playing card on a ticket, black with white clubs and spades; "??" is face down. A new card slides in from {@code from} (pixels from where it lands, the
- * shoe on the felt); a hole card turning over flips.
- */
-export function Card({
-  code,
-  small,
-  tiny,
-  from,
-  delay = 0,
-}: {
-  code: string;
-  small?: boolean;
-  tiny?: boolean;
-  from?: { x: number; y: number } | undefined;
-  delay?: number;
-}) {
-  const reduced = !!useReducedMotionConfig();
-  const face = cardFace(code);
-  return (
-    <motion.span
-      initial={
-        reduced
-          ? false
-          : from
-            ? { x: from.x, y: from.y, rotate: -25, opacity: 0, scale: 0.7 }
-            : { rotateY: 90, opacity: 0 }
-      }
-      animate={{ x: 0, y: 0, rotate: 0, rotateY: 0, opacity: 1, scale: 1 }}
-      transition={{ type: "spring", stiffness: 260, damping: 26, delay }}
-      className={cn(
-        "inline-flex shrink-0 flex-col items-center justify-center rounded-md border font-bold leading-none shadow-md",
-        tiny ? "h-8 w-6 text-[10px]" : small ? "h-10 w-7 text-xs" : "h-14 w-10 text-sm",
-        // Black faces on the ticket's white paper, clubs and spades in white (owner decision, 2026-12-09).
-        face
-          ? "border-white/10 bg-zinc-900"
-          : "border-white/40 bg-[repeating-linear-gradient(45deg,#b91c1c_0_3px,#7f1d1d_3px_6px)]",
-        face && (face.red ? "text-red-400" : "text-white"),
-      )}
-      aria-label={face ? `${face.rank}${face.suit}` : "Face-down card"}
-    >
-      {face && (
-        <>
-          <span>{face.rank}</span>
-          <span className={tiny ? "text-xs" : small ? "text-sm" : "text-base"}>{face.suit}</span>
-        </>
-      )}
-    </motion.span>
+    </PlayRow>
   );
 }
 
@@ -371,7 +222,7 @@ export function JoinControls({
     <Button
       size="sm"
       variant={joined ? "outline" : "default"}
-      className={cn("h-9 w-full", joined && FELT_OUTLINE)}
+      className={cn("h-9 w-full", joined && GAME_OUTLINE)}
       disabled={disabled}
       onClick={joined ? onLeave : onJoin}
     >
@@ -407,11 +258,30 @@ export function RunItBack({
     <Button
       size="sm"
       variant={rematch?.joined ? "outline" : "default"}
-      className={cn("h-9 w-full", rematch?.joined && FELT_OUTLINE)}
+      className={cn("h-9 w-full", rematch?.joined && GAME_OUTLINE)}
       disabled={disabled || rematch?.joined || (left === 0 && !!rematch)}
       onClick={onRun}
     >
       {label}
     </Button>
   );
+}
+
+/** The status line while the join window is open, from where you stand. */
+export function joinLine(join: { left: number; joined: boolean; full: boolean; canBet: boolean }) {
+  const clock = formatClock(Math.max(0, join.left));
+  if (join.joined)
+    return join.left > 0 ? `You're in · deal in ${clock}` : "You're in. Dealing now.";
+  if (!join.canBet) return "You can't bet at this table.";
+  if (join.full) return "The game is full.";
+  return `Not in · join within ${clock}`;
+}
+
+/** The status line once the game is over: how you came out. */
+export function finalLine(totals: Record<string, number> | undefined, userId: string) {
+  const mine = totals?.[userId];
+  if (mine === undefined) return "Game over.";
+  return mine === 0
+    ? "You came out even."
+    : `You ${mine > 0 ? "won" : "lost"} ${formatCents(Math.abs(mine))}.`;
 }

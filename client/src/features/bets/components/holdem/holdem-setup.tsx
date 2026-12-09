@@ -5,7 +5,7 @@ import {
   holdemWorstCase,
   type HoldemRules,
 } from "@/features/bets/holdem";
-import { Field, RangeSlider, Section, Stepper } from "./form-parts";
+import { Field, RangeSlider, Section, Stepper } from "@/features/bets/components/form-parts";
 
 /**
  * Hold'em's setup, laid out like every proposal's Game and Setup sections. The big blind and the join window are

@@ -10,7 +10,8 @@ import {
   FeltCenter,
   useNeedsYou,
   MODES,
-  MiniCards,
+  CardRow,
+  DrainRing,
   isCardGame,
   type Bet,
   formatClock,
@@ -178,7 +179,7 @@ export function Felt({
                 transition={{ duration: reduced ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
               >
                 {focused ? (
-                  <FeltCenter bet={focused} table={table} roomy={roomy} {...people} />
+                  <FeltCenter bet={focused} roomy={roomy} {...people} />
                 ) : (
                   <NoBets block={proposeBlock} />
                 )}
@@ -793,9 +794,9 @@ function Seat({
           {(marks.betCents !== undefined || marks.pill) && (
             <span className="pointer-events-none absolute right-full top-1 mr-1 flex flex-col items-end gap-1">
               {marks.betCents !== undefined && (
-                <PointsIn key={marks.betCents} cents={marks.betCents} />
+                <SeatChip key={marks.betCents}>{formatCents(marks.betCents)}</SeatChip>
               )}
-              {marks.pill && <PillBody key={marks.pill}>{marks.pill}</PillBody>}
+              {marks.pill && <SeatChip key={marks.pill}>{marks.pill}</SeatChip>}
             </span>
           )}
           {/* The tag (Fold, All in, a split's totals) under the name, as at every other seat. */}
@@ -813,12 +814,12 @@ function Seat({
             <span className="flex items-center gap-1">
               {marks.cards?.under && <Hands key={focused?.id} cards={marks.cards} />}
               {marks.betCents !== undefined && (
-                <PointsIn key={marks.betCents} cents={marks.betCents} />
+                <SeatChip key={marks.betCents}>{formatCents(marks.betCents)}</SeatChip>
               )}
               {/* With no cards, the tag shares the row (a short felt has no height to spare). */}
               {!marks.cards?.under && marks.tag && <CardsLabel>{marks.tag}</CardsLabel>}
               {/* Under the name with the totals, not out on the felt (owner decision, 2026-12-09). */}
-              {marks.pill && <PillBody key={marks.pill}>{marks.pill}</PillBody>}
+              {marks.pill && <SeatChip key={marks.pill}>{marks.pill}</SeatChip>}
             </span>
             {marks.cards?.under && marks.cards.label && (
               <CardsLabel>{marks.cards.label}</CardsLabel>
@@ -855,35 +856,15 @@ function Badge({
 /** Whose move it is: a ring around their picture that drains toward their deadline (full and pulsing with none). */
 function TurnRing({ deadline, seconds }: { deadline: string | undefined; seconds: number }) {
   const now = useNow(!!deadline);
-  const share =
-    deadline && seconds > 0
-      ? Math.min(1, Math.max(0, (Date.parse(deadline) - now) / (seconds * 1000)))
-      : 1;
-  const radius = 46;
-  const around = 2 * Math.PI * radius;
+  const share = deadline && seconds > 0 ? (Date.parse(deadline) - now) / (seconds * 1000) : 1;
   return (
-    <svg
-      viewBox="0 0 100 100"
-      className={cn(
-        "pointer-events-none absolute -inset-[5px] size-[calc(100%+10px)] -rotate-90",
-        !deadline && "animate-pulse",
-      )}
-      aria-hidden
-    >
-      <circle
-        cx="50"
-        cy="50"
-        r={radius}
-        strokeWidth="7"
-        strokeLinecap="round"
-        strokeDasharray={around}
-        strokeDashoffset={around * (1 - share)}
-        className={cn(
-          "fill-none transition-[stroke-dashoffset] duration-1000 ease-linear",
-          share < 0.25 ? "stroke-loss" : "stroke-status-active",
-        )}
-      />
-    </svg>
+    <DrainRing
+      share={share}
+      urgent={share < 0.25}
+      thickness={7}
+      pulse={!deadline}
+      className="absolute -inset-[5px] size-[calc(100%+10px)]"
+    />
   );
 }
 
@@ -962,10 +943,9 @@ function Hands({ cards, fan = false }: { cards: NonNullable<SeatMarks["cards"]>;
     <span className="flex gap-2">
       {cards.hands.map((hand, i) => (
         <span key={i} className="relative">
-          <MiniCards
+          <CardRow
             cards={hand}
-            slots={0}
-            size={cards.big ? "md" : "sm"}
+            size={cards.big ? "md" : "xs"}
             fan={fan && hand.length > 2 ? (cards.hands.flat().length > 8 ? "tight" : true) : false}
           />
           {cards.badges?.[i] && (
@@ -1004,25 +984,6 @@ function CardsOnFelt({
   );
 }
 
-/** A seat's pill (`SeatMarks.pill`: Jackblack's "2x"): a chip dot and a short word, popping in when it changes. */
-function PillBody({ children }: { children: ReactNode }) {
-  const reduced = !!useReducedMotionConfig();
-  return (
-    <motion.span
-      className="flex items-center gap-1 whitespace-nowrap rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]"
-      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: reduced ? 0 : 0.2 }}
-    >
-      <span
-        aria-hidden
-        className="size-2 rounded-full bg-status-resolved ring-1 ring-foreground/40"
-      />
-      {children}
-    </motion.span>
-  );
-}
-
 /** What a seat's cards make, under them. */
 function CardsLabel({ children }: { children: ReactNode }) {
   return (
@@ -1033,10 +994,10 @@ function CardsLabel({ children }: { children: ReactNode }) {
 }
 
 /**
- * The points a player has in right now (Hold'em's street bet, Jackblack's stake), as a chip under their name. Keyed by
- * the amount where it's used, so a raise pops it again.
+ * A chip at a seat: the points a player has in right now (Hold'em's street bet) or its pill (`SeatMarks.pill`:
+ * Jackblack's "2x"), a chip dot and a short word. Keyed by its text where it's used, so a change pops it again.
  */
-function PointsIn({ cents }: { cents: number }) {
+function SeatChip({ children }: { children: ReactNode }) {
   const reduced = !!useReducedMotionConfig();
   return (
     <motion.span
@@ -1049,7 +1010,7 @@ function PointsIn({ cents }: { cents: number }) {
         aria-hidden
         className="size-2 rounded-full bg-status-resolved ring-1 ring-foreground/40"
       />
-      {formatCents(cents)}
+      {children}
     </motion.span>
   );
 }

@@ -7,7 +7,7 @@ import {
   worstCase,
   type JackblackRules,
 } from "@/features/bets/jackblack";
-import { Field, RangeSlider, Section, Stepper } from "./form-parts";
+import { Field, RangeSlider, Section, Stepper } from "@/features/bets/components/form-parts";
 
 /**
  * Jackblack's own rules, laid out like every proposal's Game and Setup sections; how the mode works is in its
