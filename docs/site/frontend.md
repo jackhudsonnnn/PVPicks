@@ -464,7 +464,7 @@ earlier prototype (git tag `prototype-ui`).
   while you're not down (players have no password), and a Display tab (theme, text size, felt color, motion,
   24-hour clock) saved on this device. The felt color is one of five cloths,
   each its own color family (`preferences/felts.ts`: classic green, royal
-  blue, crimson, purple, charcoal) for the table: it sets
+  blue, crimson, purple, teal) for the table: it sets
   the felt's hue and chroma, and each theme sets the lightness so the felt's
   text stays readable. Light mode keeps the brand colors but deepens
   the ones that carry text (the green, status badges, the request amber) to

@@ -89,7 +89,8 @@ export function MiniCards({
           <span
             key={i}
             className={cn(
-              "flex flex-col bg-white font-bold leading-none",
+              // Black faces with white clubs and spades, like the tickets' (owner decision, 2026-12-09).
+              "flex flex-col bg-zinc-900 font-bold leading-none ring-1 ring-white/25",
               // Fanned, the corner is all that shows of the cards underneath.
               fan
                 ? "items-start justify-start gap-0.5 px-[3px] pt-[3px]"
@@ -99,7 +100,7 @@ export function MiniCards({
                 : md
                   ? "h-8 w-[1.4rem] rounded-sm text-[10px] shadow sm:h-10 sm:w-7 sm:text-xs"
                   : "h-6 w-4 rounded-sm text-[8px] sm:h-7 sm:w-5 sm:text-[9px]",
-              face.red ? "text-red-600" : "text-zinc-900",
+              face.red ? "text-red-500" : "text-white",
             )}
           >
             <span>{face.rank}</span>
