@@ -33,10 +33,12 @@ interface FeltBetProps {
   user: User;
   expire: () => void;
   peopleKey: readonly string[];
+  /** A big phone's felt: the header and Jackblack's hands a size up (`sm` already is). */
+  roomy?: boolean;
 }
 
 /** The middle of the felt: what the bet is, and the one live thing about it right now. */
-export function FeltCenter({ bet, user, expire, peopleKey }: FeltBetProps) {
+export function FeltCenter({ bet, user, expire, peopleKey, roomy = false }: FeltBetProps) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const Icon = mode.icon;
   const status = ticketStatus(bet);
@@ -48,8 +50,16 @@ export function FeltCenter({ bet, user, expire, peopleKey }: FeltBetProps) {
   return (
     <div className="flex w-full flex-col items-center gap-2 text-center sm:gap-3">
       {/* The mode and the wager on their own lines (white, then green), the icon as tall as both. */}
-      <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase leading-tight tracking-[0.2em] sm:text-xs">
-        <Icon className="size-6 shrink-0 text-foreground sm:size-8" aria-hidden />
+      <div
+        className={cn(
+          "flex items-center gap-2 font-mono font-bold uppercase leading-tight tracking-[0.2em]",
+          roomy ? "text-xs" : "text-[10px] sm:text-xs",
+        )}
+      >
+        <Icon
+          className={cn("shrink-0 text-foreground", roomy ? "size-8" : "size-6 sm:size-8")}
+          aria-hidden
+        />
         <div className="text-left">
           <p className="text-foreground">{mode.name}</p>
           <p className="text-primary">
@@ -73,7 +83,13 @@ export function FeltCenter({ bet, user, expire, peopleKey }: FeltBetProps) {
           {bet.modeId === "holdem" ? (
             <HoldemMiniBoard bet={bet} user={user} size="lg" />
           ) : (
-            <JackblackStage bet={bet} user={user} expire={expire} peopleKey={peopleKey} />
+            <JackblackStage
+              bet={bet}
+              user={user}
+              expire={expire}
+              peopleKey={peopleKey}
+              roomy={roomy}
+            />
           )}
           <p className="font-mono text-[10px] font-bold uppercase tracking-wider sm:text-xs">
             {bet.modeId === "holdem" ? (

@@ -18,12 +18,16 @@ export function JackblackStage({
   user,
   expire,
   peopleKey,
+  roomy = false,
 }: {
   bet: Bet;
   user: User;
   expire: () => void;
   peopleKey: readonly string[];
+  /** A big phone: the hands a size up. */
+  roomy?: boolean;
 }) {
+  const size = roomy ? "lg" : "md";
   const status = ticketStatus(bet);
   const data = useJackblackGame(bet, user, status === "active" || status === "pending").data;
   const table = jackblackTable(data);
@@ -41,15 +45,15 @@ export function JackblackStage({
   return (
     <div className="flex flex-col items-center gap-1.5">
       <StageRow label="Dealer" detail={dealerTotal}>
-        <MiniCards cards={table.dealer} slots={0} size="md" />
+        <MiniCards cards={table.dealer} slots={0} size={size} />
       </StageRow>
       {/* Its room is kept when nobody else is playing (your turn, the dealer's), so the dealer's hand never moves. */}
       {acting ? (
-        <ActingHand seat={acting} user={user} expire={expire} peopleKey={peopleKey} />
+        <ActingHand seat={acting} user={user} expire={expire} peopleKey={peopleKey} size={size} />
       ) : (
         <div className="invisible" aria-hidden>
           <StageRow label="-" detail={undefined}>
-            <MiniCards cards={["??"]} slots={0} size="md" />
+            <MiniCards cards={["??"]} slots={0} size={size} />
           </StageRow>
         </div>
       )}
@@ -63,11 +67,13 @@ function ActingHand({
   user,
   expire,
   peopleKey,
+  size,
 }: {
   seat: JackblackSeat;
   user: User;
   expire: () => void;
   peopleKey: readonly string[];
+  size: "md" | "lg";
 }) {
   const name = usePerson(seat.userId, user, expire, peopleKey)?.name ?? "…";
   const split = seat.hands.length > 1;
@@ -77,7 +83,7 @@ function ActingHand({
       <span className="flex gap-2">
         {seat.hands.map((hand, i) => (
           <span key={i} className={cn(split && !hand.current && "opacity-50")}>
-            <MiniCards cards={hand.cards} slots={0} size="md" />
+            <MiniCards cards={hand.cards} slots={0} size={size} />
           </span>
         ))}
       </span>

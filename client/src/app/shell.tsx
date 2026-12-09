@@ -14,63 +14,14 @@ import { useRealtimeFeed, useRealtimeStatus } from "@/lib/realtime";
 import { settlementsFeed } from "@/lib/realtime-connection";
 import { userKey } from "@/lib/query-keys";
 import { useDevAvailable } from "@/features/devdata";
+import { BrandMark } from "@/components/brand-mark";
 import { DevLinks } from "./dev-links";
 import { pageRendered } from "./page-transitions";
-
-/** Custom SVG Icon for Home that inherits parent text color via fill="currentColor" */
-function HomeSvgIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 1000 1000"
-      fill="currentColor"
-      className={className}
-    >
-      {/* Main Upper P-Shape */}
-      <path
-        d="
-        M 10,800
-        L 235,535
-        C 265,500 305,480 355,480
-        L 740,480
-        C 790,480 830,445 830,400
-        C 830,355 790,320 740,320
-        L 240,320
-        C 210,320 185,330 168,348
-        C 172,328 182,308 198,288
-        L 285,185
-        C 312,153 345,140 390,140
-        L 790,140
-        C 905,140 990,235 990,355
-        C 990,475 905,570 790,570
-        L 365,570
-        C 335,570 312,582 292,606
-        L 206,800
-        Z
-      "
-      />
-      {/* Bottom Right Accent Bar */}
-      <path
-        d="
-        M 300,800
-        L 395,688
-        C 418,660 448,648 485,648
-        L 865,648
-        C 890,648 910,640 924,625
-        C 918,645 906,665 890,685
-        L 835,750
-        C 812,778 782,800 740,800
-        Z
-      "
-      />
-    </svg>
-  );
-}
 
 const NAV = [
   { to: "/tickets", label: "Tickets", short: "Tickets", icon: Ticket },
   { to: "/friends", label: "Friends", short: "Friends", icon: Users },
-  { to: "/", label: "Home", short: "", icon: HomeSvgIcon },
+  { to: "/", label: "Home", short: "", icon: BrandMark },
   { to: "/how-to-play", label: "Guide", short: "Guide", icon: BookOpen },
   { to: "/preferences", label: "Preferences", short: "Prefs", icon: SlidersHorizontal },
 ];

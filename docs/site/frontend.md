@@ -180,7 +180,12 @@ earlier prototype (git tag `prototype-ui`).
   felt is one size in every mode and state (owner decision, 2026-12-08): the
   rail, the bottom seat's name and the bottom row are always kept, and
   nothing hangs below the bottom seat's name, so nothing appearing or
-  disappearing moves it. The middle shows the bet: its question, a
+  disappearing moves it. The P2Picks "P2" mark is stitched into the middle
+  of the cloth (`components/brand-mark.tsx`, the same glyph as the Home
+  tab): a faint thread fill and a running stitch round its edge, under
+  whatever the middle shows. On a Pro Max-size phone (a felt 330–480px wide)
+  the middle's header and Jackblack's hands are a size bigger; a standard
+  phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question, a
   ring that drains toward lock, then the live numbers it follows (the same
   bars as the ticket's), then the result and how you came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with
@@ -454,8 +459,9 @@ earlier prototype (git tag `prototype-ui`).
   follow, each Open, Request or Closed), an Account tab for your username
   (also your sign-in name), avatar color and points limit, which can only change
   while you're not down (players have no password), and a Display tab (theme, text size, felt color, motion,
-  24-hour clock) saved on this device. The felt color is one of 30 cloths
-  (`preferences/felts.ts`) for the table and the card-game tickets: it sets
+  24-hour clock) saved on this device. The felt color is one of five cloths,
+  each its own color family (`preferences/felts.ts`: classic green, royal
+  blue, crimson, purple, charcoal) for the table and the card-game tickets: it sets
   the felt's hue and chroma, and each theme sets the lightness so the felt's
   text stays readable. Light mode keeps the brand colors but deepens
   the ones that carry text (the green, status badges, the request amber) to

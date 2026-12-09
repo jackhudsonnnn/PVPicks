@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Plus, Search, Ticket } from "lucide-react";
+import { BrandMark } from "@/components/brand-mark";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,11 @@ const SEAT_ROOM = { x: 40, top: 46, bottom: 52 };
  * side), they sit beside the seat instead. It depends on the screen, never on the game, so nothing moves mid-hand.
  */
 const CARDS_ON_FELT_HEIGHT = 330;
+/**
+ * A phone felt this wide (a Pro Max-size phone, not a standard one) draws the middle a size up: the header and
+ * Jackblack's hands. Wider felts are tablets and desktops (`sm`), which already draw it bigger.
+ */
+const ROOMY_WIDTH = { min: 330, max: 480 };
 /** Before the first measurement (and in tests), a phone-sized felt. */
 const FALLBACK = { width: 300, height: 420 };
 
@@ -102,6 +108,7 @@ export function Felt({
   const { ref, size } = useFeltSize();
   const aspect = size.height / size.width;
   const cardsWhere = size.height >= CARDS_ON_FELT_HEIGHT ? "felt" : "beside";
+  const roomy = size.width >= ROOMY_WIDTH.min && size.width < ROOMY_WIDTH.max;
   // Keep mounted nodes in table order even when your bottom seat has a different index.
   const slots = seated.map((id, index) => ({ id, index }));
   slots.sort((a, b) => table.memberIds.indexOf(a.id) - table.memberIds.indexOf(b.id));
@@ -145,6 +152,11 @@ export function Felt({
           }}
         >
           <div className="felt-line absolute inset-[5%]" />
+          {/* The P2Picks mark stitched into the cloth: a faint thread fill, a running stitch round its edge, a soft shadow. */}
+          <BrandMark
+            aria-hidden
+            className="pointer-events-none absolute left-1/2 top-1/2 w-[52%] max-w-80 -translate-x-1/2 -translate-y-1/2 text-white/[0.055] [stroke-dasharray:14_10] [stroke-linejoin:round] [stroke-width:7] [stroke:rgb(255_255_255/0.11)] [filter:drop-shadow(0_2px_1px_rgb(0_0_0/0.35))]"
+          />
           <motion.div
             className="absolute inset-x-[14%] inset-y-[13%] flex touch-pan-y items-center justify-center overflow-hidden"
             onPanEnd={(_, info) => {
@@ -165,7 +177,7 @@ export function Felt({
                 transition={{ duration: reduced ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
               >
                 {focused ? (
-                  <FeltCenter bet={focused} table={table} {...people} />
+                  <FeltCenter bet={focused} table={table} roomy={roomy} {...people} />
                 ) : (
                   <NoBets block={proposeBlock} />
                 )}
@@ -916,7 +928,7 @@ function CardsOnFelt({
     <motion.span
       className="pointer-events-none absolute z-10 flex flex-col items-center gap-1.5"
       // Bottom edge, with the totals hanging off it, just clear of the seat's picture and its turn ring.
-      style={{ left: `${pos.left}%`, top: `${pos.top}%`, x: "-50%", y: "calc(-100% - 40px)" }}
+      style={{ left: `${pos.left}%`, top: `${pos.top}%`, x: "-50%", y: "calc(-100% - 46px)" }}
       initial={reduced ? false : { opacity: 0, scale: 0.8 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: reduced ? 1 : 0.8 }}
