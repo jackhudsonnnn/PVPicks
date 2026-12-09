@@ -605,7 +605,9 @@ PVPICKS_FRONTEND_INTEGRATION=true ./gradlew :app:test --rerun \
 ```
 
 They use Testcontainers and a random loopback port, and run the React app
-through real HTTP with a test cookie jar. The betting test runs
+through real HTTP with a test cookie jar. Players sign in on the real code
+form: the backend test hands each player's sign-in code to the client test in
+`PVPICKS_TEST_CODES` (`signInWithCode` in `src/test/isolated-backend.ts`). The betting test runs
 `features/bets/betting-integration.test.tsx` twice: once to create and pick, then, after
 the backend locks the bet, to call the result and settle points. They do not
 exercise a browser.

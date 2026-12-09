@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/app";
-import { useIsolatedBackend } from "@/test/isolated-backend";
+import { signInWithCode, useIsolatedBackend } from "@/test/isolated-backend";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("@tanstack/react-router", () => ({
@@ -19,12 +19,9 @@ afterEach(() => {
 });
 
 async function signIn(username: string) {
-  fireEvent.change(await screen.findByLabelText("Username"), { target: { value: username } });
-  fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: "a secure test password" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-  expect(await screen.findByRole("button", { name: "Bet" })).toBeInTheDocument();
+  await signInWithCode(username);
+  // The table page loads after sign-in; give it longer than the default second on a busy test machine.
+  expect(await screen.findByRole("button", { name: "Bet" }, { timeout: 5000 })).toBeInTheDocument();
 }
 
 function renderTable() {

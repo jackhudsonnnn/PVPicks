@@ -36,7 +36,8 @@ class SettlementFrontendIntegrationTest extends IntegrationTestSupport {
         pointsSettlement.settle(hostJwt, table, "preview-points");
         assertThat(reviewRevision(loginAs("previewpayer"), host)).isNotNull();
 
-        runFrontendTest("src/features/settlements/settlement-integration.test.tsx", Map.of());
+        runFrontendTest("src/features/settlements/settlement-integration.test.tsx",
+                Map.of("PVPICKS_TEST_CODES", "previewpayer:" + signInCodes.ensure(payer)));
         assertThat(reviewRevision(loginAs("previewpayer"), host)).isNull();
         assertThat(reviewRevision(loginAs("previewhost"), payer)).isNotNull();
         // Sent through the ledger: paid now, with the host able to reject it for 48 hours.
