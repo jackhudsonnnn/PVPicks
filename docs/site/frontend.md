@@ -157,13 +157,13 @@ earlier prototype (git tag `prototype-ui`).
   that player is out of the hand (folded, or every hand bust), what they have
   in (Hold'em's points this betting round, as a chip under their name, or just "All in", which is always the whole stack;
   Jackblack's only once a double or the split puts it above the wager, since
-  everyone's wager is the same, as a "2x"-style pill on the felt in front of
-  the seat, yours beside your picture), and each hand's or round's result,
+  everyone's wager is the same, as a "2x"-style pill under the name beside
+  the seat's totals ("20, 19" for a split), yours beside your picture), and each hand's or round's result,
   then the game's, rising from the seat as +/− and fading. Motion (owner
   decision, 2026-12-09; none with reduced motion): cards that arrive slide in
   one after another and face-down cards turn over (`MiniCards`; only changes
-  after the felt opens, never a bet you switch to), a pill slides out from its
-  seat, a chip pops when its points change, a stack of chips slides from the
+  after the felt opens, never a bet you switch to), a pill or chip pops when it
+  changes, a stack of chips slides from the
   middle to each winner at a result, and Jackblack's acting hand slides
   across as the turn passes, in the room kept for it. Your own cards
   (owner decisions, 2026-12-09) sit on the felt just above your seat (a

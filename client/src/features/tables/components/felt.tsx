@@ -204,7 +204,6 @@ export function Felt({
                     held={joining && id === user.id}
                     // Only your own cards go on the felt above you; a spectator's bottom seat keeps them beside it.
                     bottom={seat === 0 ? (id === user.id ? cardsWhere : "beside") : undefined}
-                    pillUnder={cardsWhere === "beside"}
                     onClick={() => onSelectUser(id)}
                     {...people}
                   />
@@ -214,11 +213,6 @@ export function Felt({
                   <PotFlight key={`pot-${marks.result.key}`} pos={pos} size={size} />
                 )}
                 <AnimatePresence>
-                  {marks.pill && seat !== 0 && cardsWhere === "felt" && (
-                    <FeltPill key={`pill-${focused?.id}-${marks.pill}`} pos={pos} size={size}>
-                      {marks.pill}
-                    </FeltPill>
-                  )}
                   {seat === 0 && id === user.id && cardsWhere === "felt" && marks.cards?.under && (
                     <CardsOnFelt key={`cards-${focused?.id}`} cards={marks.cards} pos={pos} />
                   )}
@@ -710,7 +704,6 @@ function Seat({
   marks,
   held = false,
   bottom,
-  pillUnder = false,
   onClick,
   ...people
 }: People & {
@@ -720,8 +713,6 @@ function Seat({
    * (`CardsOnFelt`), or to the right of the picture where the felt is too short for them.
    */
   bottom?: "felt" | "beside" | undefined;
-  /** On a short felt there's no room in front of the seats: a pill sits under the name with the tag. */
-  pillUnder?: boolean;
   id: string;
   focused: Bet | undefined;
   /** What this seat shows about the focused bet (`useSeatMarks`). */
@@ -807,7 +798,7 @@ function Seat({
               {marks.betCents !== undefined && (
                 <PointsIn key={marks.betCents} cents={marks.betCents} />
               )}
-              {marks.pill && <PillBody>{marks.pill}</PillBody>}
+              {marks.pill && <PillBody key={marks.pill}>{marks.pill}</PillBody>}
               {marks.tag && (bottom === "felt" || !marks.cards?.under) && (
                 <CardsLabel>{marks.tag}</CardsLabel>
               )}
@@ -815,10 +806,7 @@ function Seat({
           )}
         </>
       ) : (
-        (marks.betCents !== undefined ||
-          marks.cards?.under ||
-          marks.tag ||
-          (pillUnder && marks.pill)) && (
+        (marks.betCents !== undefined || marks.cards?.under || marks.tag || marks.pill) && (
           // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
           // here) beside the points they have in, then what the cards make (or the seat's tag).
           <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
@@ -829,7 +817,8 @@ function Seat({
               )}
               {/* With no cards, the tag shares the row (a short felt has no height to spare). */}
               {!marks.cards?.under && marks.tag && <CardsLabel>{marks.tag}</CardsLabel>}
-              {pillUnder && marks.pill && <PillBody>{marks.pill}</PillBody>}
+              {/* Under the name with the totals, not out on the felt (owner decision, 2026-12-09). */}
+              {marks.pill && <PillBody key={marks.pill}>{marks.pill}</PillBody>}
             </span>
             {marks.cards?.under && marks.cards.label && (
               <CardsLabel>{marks.cards.label}</CardsLabel>
@@ -990,26 +979,6 @@ function Hands({ cards, fan = false }: { cards: NonNullable<SeatMarks["cards"]>;
   );
 }
 
-/**
- * A point between a seat and the middle of the felt, as left/top: far enough in to clear the seat's picture and name
- * (more along the long sides, and below what's under a top seat's name), never past the middle.
- */
-function towardMiddle(pos: { left: number; top: number }, size: { width: number; height: number }) {
-  const dx = ((50 - pos.left) / 100) * size.width;
-  const dy = ((50 - pos.top) / 100) * size.height;
-  const length = Math.hypot(dx, dy) || 1;
-  const [ux, uy] = [dx / length, dy / length];
-  // Seats across the top also clear what's under their name (a total, cards), which hangs toward the middle.
-  const reach = Math.min(length * 0.6, 48 + 16 * Math.abs(ux) + 26 * Math.max(0, uy));
-  return {
-    left: `calc(${pos.left}% + ${ux * reach}px)`,
-    top: `calc(${pos.top}% + ${uy * reach}px)`,
-    /** From the seat to here, in px: where a pill slides from. */
-    dx: ux * reach,
-    dy: uy * reach,
-  };
-}
-
 /** The bottom seat's cards on the felt above it, what they make under them. */
 function CardsOnFelt({
   cards,
@@ -1035,44 +1004,15 @@ function CardsOnFelt({
   );
 }
 
-/** A pill's look: a chip dot and a short word ("2x"). */
+/** A seat's pill (`SeatMarks.pill`: Jackblack's "2x"): a chip dot and a short word, popping in when it changes. */
 function PillBody({ children }: { children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1 whitespace-nowrap rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]">
-      <span
-        aria-hidden
-        className="size-2 rounded-full bg-status-resolved ring-1 ring-foreground/40"
-      />
-      {children}
-    </span>
-  );
-}
-
-/**
- * A pill on the felt in front of a seat (`SeatMarks.pill`: Jackblack's "2x"), pushed out from the seat like a stake
- * (keyed by its text, so a "3x" slides out again).
- */
-function FeltPill({
-  pos,
-  size,
-  children,
-}: {
-  pos: { left: number; top: number };
-  size: { width: number; height: number };
-  children: ReactNode;
-}) {
   const reduced = !!useReducedMotionConfig();
-  const { left, top, dx, dy } = towardMiddle(pos, size);
   return (
     <motion.span
-      aria-hidden
-      // The centering is `translate`, so motion's x/y (the slide) add to it.
-      className="pointer-events-none absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]"
-      style={{ left, top }}
-      initial={reduced ? false : { opacity: 0, scale: 0.6, x: -dx, y: -dy }}
-      animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
-      exit={{ opacity: 0, scale: reduced ? 1 : 0.6 }}
-      transition={{ duration: reduced ? 0 : 0.32, ease: [0.2, 0.8, 0.2, 1] }}
+      className="flex items-center gap-1 whitespace-nowrap rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]"
+      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: reduced ? 0 : 0.2 }}
     >
       <span
         aria-hidden

@@ -37,7 +37,7 @@ export interface SeatMarks {
   };
   /** A word under the name when the seat shows no cards: a Jackblack total, Hold'em's "Fold" or "All in". */
   tag?: string;
-  /** A pill on the felt in front of the seat: Jackblack's "2x" once a double or the split raises the stake. */
+  /** A pill under the seat's name (beside your picture at the bottom seat): Jackblack's "2x" once a double or the split raises the stake. */
   pill?: string;
 }
 

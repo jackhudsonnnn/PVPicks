@@ -99,9 +99,10 @@ export function jackblackSeatMarks(
           under: true,
           badges: seat.hands.map((h) => handLabel(h, split)),
         };
-      else shared.tag = seat.hands.map((h) => handLabel(h, split)).join(" · ");
-      // The wager is the same for everyone, so it shows only as how many wagers a double or the split puts in, on
-      // the felt in front of the seat (owner decision, 2026-12-09).
+      // A split's totals with a comma ("20, 19"; owner decision, 2026-12-09).
+      else shared.tag = seat.hands.map((h) => handLabel(h, split)).join(", ");
+      // The wager is the same for everyone, so it shows only as how many wagers a double or the split puts in, under
+      // the seat's name with its totals (owner decisions, 2026-12-09).
       const wagers = seat.hands.reduce((n, h) => n + (h.doubled ? 2 : 1), 0);
       if (wagers > 1) shared.pill = `${wagers}x`;
     }
