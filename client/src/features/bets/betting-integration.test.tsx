@@ -21,7 +21,9 @@ afterEach(() => {
 async function signIn(username: string) {
   await signInWithCode(username);
   // The table page loads after sign-in; give it longer than the default second on a busy test machine.
-  expect(await screen.findByRole("button", { name: "New Bet" }, { timeout: 5000 })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("button", { name: "New Bet" }, { timeout: 5000 }),
+  ).toBeInTheDocument();
 }
 
 function renderTable() {

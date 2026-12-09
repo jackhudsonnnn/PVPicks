@@ -73,7 +73,9 @@ export function holdemSeatMarks(
     if (seat.folded) marks.tag = "Fold";
     else if (seat.allIn) marks.tag = "All in";
     if (data.toActId === userId) marks.turn = { deadline: data.deadline, seconds };
-    if (seat.committed > 0) marks.betCents = seat.committed;
+    // All in is always the whole stack (everyone starts each hand on the same one), so the tag says it all; the chip
+    // beside it ran wide seats off the screen's edge.
+    if (seat.committed > 0 && !seat.allIn) marks.betCents = seat.committed;
     return marks;
   };
 }

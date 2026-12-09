@@ -799,13 +799,18 @@ function Seat({
               {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
             </span>
           )}
-          {(marks.betCents !== undefined || marks.pill || (marks.tag && !marks.cards?.under)) && (
+          {/* The tag (Fold, All in) sits here too when your cards are up on the felt, out of its way. */}
+          {(marks.betCents !== undefined ||
+            marks.pill ||
+            (marks.tag && (bottom === "felt" || !marks.cards?.under))) && (
             <span className="pointer-events-none absolute right-full top-1 mr-1 flex flex-col items-end gap-1">
               {marks.betCents !== undefined && (
                 <PointsIn key={marks.betCents} cents={marks.betCents} />
               )}
               {marks.pill && <PillBody>{marks.pill}</PillBody>}
-              {marks.tag && !marks.cards?.under && <CardsLabel>{marks.tag}</CardsLabel>}
+              {marks.tag && (bottom === "felt" || !marks.cards?.under) && (
+                <CardsLabel>{marks.tag}</CardsLabel>
+              )}
             </span>
           )}
         </>

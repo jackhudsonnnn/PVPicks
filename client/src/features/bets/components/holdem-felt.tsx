@@ -109,7 +109,7 @@ export function MiniCards({
               "[&>*]:shadow-[-1px_0_2px_rgb(0_0_0/0.35)]",
             )
           : lg
-            ? "max-w-full gap-1.5"
+            ? "max-w-full gap-1.5 px-px"
             : md
               ? "gap-1"
               : "gap-0.5",

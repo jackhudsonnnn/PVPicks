@@ -79,6 +79,8 @@ describe("Hold'em seat marks", () => {
     expect(marks(b)).toEqual({ dealer: false, out: true, tag: "Fold" });
     const shoved = { ...hand, seats: [{ ...hand.seats![1]!, allIn: true }] } as HoldemGame;
     expect(holdemSeatMarks(shoved, 30, me)(a)).toMatchObject({ tag: "All in" });
+    // All in is the whole (same) stack: the tag alone, no points chip.
+    expect(holdemSeatMarks(shoved, 30, me)(a).betCents).toBeUndefined();
     expect(marks(c)).toEqual({});
   });
 
