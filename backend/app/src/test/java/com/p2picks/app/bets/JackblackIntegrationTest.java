@@ -382,7 +382,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         Player bob = player("bob");
         Player cat = player("cat");
         UUID table = table(pat, ann, bob, cat);
-        UUID bet = proposed(propose(pat, table, Map.of("maxSplits", 1)));
+        UUID bet = proposed(propose(pat, table, Map.of("splitting", true)));
         // Two players: 8.00 each; three: 16.00.
         jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 1000)", ann.id());
         jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 1000)", cat.id());
@@ -432,7 +432,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         assertThat(full.getStatus()).isEqualTo(409);
         assertThat(full.getContentAsString()).contains("debt_cap_exceeded");
         // No doubling or splits: (1.00 + 1.50 for a natural) = 2.50 fits 5.00.
-        proposed(propose(pat, table, Map.of("doubling", false, "maxSplits", 0)));
+        proposed(propose(pat, table, Map.of("doubling", false, "splitting", false)));
     }
 
     @Test

@@ -79,7 +79,7 @@ export function JackblackFacts({
           {rules.doubling ? "Any two cards, after splits too" : "Off"}
         </FactRow>
         <FactRow label="Splits">
-          {rules.maxSplits === 0 ? "None" : `Up to ${rules.maxSplits}; aces get one card each`}
+          {rules.splitting ? "Once a round; aces get one card each" : "Off"}
         </FactRow>
         <FactRow label="Decision timer">{rules.decisionSec}s, then you stand</FactRow>
       </FactSection>

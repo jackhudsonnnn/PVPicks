@@ -5721,7 +5721,7 @@ components:
           additionalProperties: false
           properties:
             doubling: {type: boolean, default: true}
-            maxSplits: {type: integer, minimum: 0, maximum: 3, default: 1}
+            splitting: {type: boolean, default: true, description: "A seat may split once a round."}
             blackjackPays: {type: string, enum: ['3:2', '6:5'], default: '3:2'}
             decisionSec: {type: integer, minimum: 10, maximum: 60, default: 30}
             minPlayers:

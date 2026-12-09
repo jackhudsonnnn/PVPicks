@@ -35,7 +35,7 @@ const sportsProposalSchema = z.object({
 });
 const jackblackRulesSchema = z.object({
   doubling: z.boolean(),
-  maxSplits: z.number().int().min(0).max(3),
+  splitting: z.boolean(),
   blackjackPays: z.enum(["3:2", "6:5"]),
   decisionSec: z.number().int().min(10).max(60),
   minPlayers: z.number().int().min(2).max(7),

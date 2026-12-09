@@ -54,7 +54,7 @@ export function Stepper({
   min?: number | undefined;
   max?: number | undefined;
   format?: (v: number) => string;
-  /** Names the value for screen readers, e.g. "Max splits". */
+  /** Names the value for screen readers, e.g. "Decision timer". */
   label?: string;
   onChange: (v: number) => void;
 }) {

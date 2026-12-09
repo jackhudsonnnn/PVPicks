@@ -907,7 +907,7 @@ one game of several rounds:
   | Rule | Range | Default |
   |---|---|---|
   | Doubling | on/off (any two cards, after splits too) | on |
-  | Max splits | 0–3 | 1 |
+  | Splitting | on/off (one split a round at most; owner decision, 2026-12-09) | on |
   | A natural wins | 3:2 or 6:5 | 3:2 |
   | Decision timer | 10–60 s | 30 s |
   | Players (min–max, one slider) | 2–7 | 2–7 |
@@ -922,7 +922,7 @@ one game of several rounds:
   steps, see the fairness rule's exception): starting with the seat after the
   dealer and going round, one player at a time plays every hand of theirs
   (splits included) to the end before the next goes: hit, stand, double (one
-  card, stake doubled) or split (equal values, up to the max; split aces get
+  card, stake doubled) or split (equal values, once a round when splitting is on; split aces get
   one card each and can't be re-split; a split 21 isn't a natural). Each move
   is dealt at once and everyone sees it. Each decision has its own timer;
   running out stands that hand and play moves on. Reaching 21 stands
@@ -939,7 +939,7 @@ one game of several rounds:
   end (zero-sum).
 - **Points limit** (owner: assume the worst): each player's worst case is
   held as pending while the game is on: every round they sit, a hand split
-  to the max and doubled and lost; every round they deal, every other seat
+  (when splitting is on) and both hands doubled and lost; every round they deal, every other seat
   winning the most a seat can (that worst case, or a natural). That is
   (hand worst case + dealer's worst per seat) × (players − 1).
   It's checked when someone joins (and when proposing, for two players), and

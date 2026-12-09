@@ -54,6 +54,19 @@ export function JackblackSetup({
             aria-label="Doubling"
           />
         </div>
+        <div className="flex items-center justify-between gap-4 rounded-xl border bg-surface p-3">
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">Splitting</span>
+            <span className="block text-xs text-muted-foreground">
+              {rules.splitting ? "Players can split a pair once a round." : "No splitting."}
+            </span>
+          </span>
+          <Switch
+            checked={rules.splitting}
+            onCheckedChange={(on) => set("splitting", on)}
+            aria-label="Splitting"
+          />
+        </div>
       </Section>
 
       <Section label="Setup">
@@ -83,19 +96,6 @@ export function JackblackSetup({
             label="Decision timer"
             format={(v) => `${v}s`}
             onChange={(v) => set("decisionSec", v)}
-          />
-        </Field>
-        <Field
-          label="Max splits"
-          hint={`${RULE_LIMITS.maxSplits.min}–${RULE_LIMITS.maxSplits.max}`}
-        >
-          <Stepper
-            value={rules.maxSplits}
-            step={1}
-            min={RULE_LIMITS.maxSplits.min}
-            max={RULE_LIMITS.maxSplits.max}
-            label="Max splits"
-            onChange={(v) => set("maxSplits", v)}
           />
         </Field>
       </Section>

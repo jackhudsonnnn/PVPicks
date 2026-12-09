@@ -28,7 +28,6 @@ const hand = (cards: string[], current = false) => ({
 describe("jackblack rules", () => {
   it("keeps every number inside its minimum and maximum", () => {
     expect(rulesProblem(DEFAULT_RULES)).toBeNull();
-    expect(rulesProblem({ ...DEFAULT_RULES, maxSplits: 4 })).toMatch(/splits/);
     expect(rulesProblem({ ...DEFAULT_RULES, decisionSec: 5 })).toMatch(/decision/);
   });
 
@@ -36,9 +35,13 @@ describe("jackblack rules", () => {
     // Doubling and one split: 4.00 a hand sitting, 4.00 a seat dealing, one other player.
     expect(worstCase(DEFAULT_RULES, 100, 2)).toBe(800);
     // No doubling or splits: a natural (1.50) is the most a dealer pays a seat.
-    expect(worstCase({ ...DEFAULT_RULES, doubling: false, maxSplits: 0 }, 100, 2)).toBe(250);
+    expect(worstCase({ ...DEFAULT_RULES, doubling: false, splitting: false }, 100, 2)).toBe(250);
     expect(
-      worstCase({ ...DEFAULT_RULES, doubling: false, maxSplits: 0, blackjackPays: "6:5" }, 105, 2),
+      worstCase(
+        { ...DEFAULT_RULES, doubling: false, splitting: false, blackjackPays: "6:5" },
+        105,
+        2,
+      ),
     ).toBe(105 + 126);
   });
 
@@ -46,7 +49,7 @@ describe("jackblack rules", () => {
     expect(
       rulesFromConfig({
         doubling: "no",
-        maxSplits: 0,
+        splitting: "no",
         blackjackPays: "6:5",
         decisionSec: 15,
         minPlayers: 3,
@@ -54,7 +57,7 @@ describe("jackblack rules", () => {
       }),
     ).toEqual({
       doubling: false,
-      maxSplits: 0,
+      splitting: false,
       blackjackPays: "6:5",
       decisionSec: 15,
       minPlayers: 3,

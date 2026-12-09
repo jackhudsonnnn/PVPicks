@@ -7,12 +7,11 @@ import java.util.Set;
 
 /**
  * Jackblack's settings (domain rules, "Jackblack"), each held to a minimum and maximum; anything left out takes its
- * default. The ante and the join window are the bet's wager and pick window, shared with every mode.
+ * default. Splitting is on or off: a seat splits at most once a round (owner decision, 2026-12-09). The ante and the join window are the bet's wager and pick window, shared with every mode.
  */
-public record JackblackRules(boolean doubling, int maxSplits, String blackjackPays, int decisionSec, int minPlayers,
+public record JackblackRules(boolean doubling, boolean splitting, String blackjackPays, int decisionSec, int minPlayers,
         int maxPlayers) {
 
-    static final int MIN_SPLITS = 0, MAX_SPLITS = 3, DEFAULT_SPLITS = 1;
     static final int MIN_DECISION_SEC = 10, MAX_DECISION_SEC = 60, DEFAULT_DECISION_SEC = 30;
     /**
      * The range the proposer can set for players at one game, the dealer included (owner decision, 2026-11-23):
@@ -20,11 +19,10 @@ public record JackblackRules(boolean doubling, int maxSplits, String blackjackPa
      */
     static final int MIN_PLAYERS = 2, MAX_PLAYERS = 7;
     static final Set<String> PAYS = Set.of("3:2", "6:5");
-    private static final Set<String> FIELDS = Set.of("doubling", "maxSplits", "blackjackPays",
+    private static final Set<String> FIELDS = Set.of("doubling", "splitting", "blackjackPays",
             "decisionSec", "minPlayers", "maxPlayers");
 
     public JackblackRules {
-        RuleInput.range("maxSplits", maxSplits, MIN_SPLITS, MAX_SPLITS);
         RuleInput.range("decisionSec", decisionSec, MIN_DECISION_SEC, MAX_DECISION_SEC);
         if (!PAYS.contains(blackjackPays)) throw new IllegalArgumentException("blackjackPays must be 3:2 or 6:5");
         RuleInput.range("minPlayers", minPlayers, MIN_PLAYERS, MAX_PLAYERS);
@@ -32,7 +30,7 @@ public record JackblackRules(boolean doubling, int maxSplits, String blackjackPa
     }
 
     public static JackblackRules defaults() {
-        return new JackblackRules(true, DEFAULT_SPLITS, "3:2", DEFAULT_DECISION_SEC, MIN_PLAYERS,
+        return new JackblackRules(true, true, "3:2", DEFAULT_DECISION_SEC, MIN_PLAYERS,
                 MAX_PLAYERS);
     }
 
@@ -41,7 +39,7 @@ public record JackblackRules(boolean doubling, int maxSplits, String blackjackPa
         RuleInput rules = RuleInput.of(input, FIELDS);
         JackblackRules d = defaults();
         return new JackblackRules(rules.flag("doubling", d.doubling()),
-                rules.integer("maxSplits", d.maxSplits()), rules.text("blackjackPays", d.blackjackPays()),
+                rules.flag("splitting", d.splitting()), rules.text("blackjackPays", d.blackjackPays()),
                 rules.integer("decisionSec", d.decisionSec()), rules.integer("minPlayers", d.minPlayers()),
                 rules.integer("maxPlayers", d.maxPlayers()));
     }
@@ -50,7 +48,7 @@ public record JackblackRules(boolean doubling, int maxSplits, String blackjackPa
     Map<String, Object> toMap() {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("doubling", doubling ? "yes" : "no");
-        map.put("maxSplits", maxSplits);
+        map.put("splitting", splitting ? "yes" : "no");
         map.put("blackjackPays", blackjackPays);
         map.put("decisionSec", decisionSec);
         map.put("minPlayers", minPlayers);
@@ -59,14 +57,14 @@ public record JackblackRules(boolean doubling, int maxSplits, String blackjackPa
     }
 
     static JackblackRules fromConfig(JsonNode config) {
-        return new JackblackRules("yes".equals(config.path("doubling").asText()), config.path("maxSplits").asInt(),
+        return new JackblackRules("yes".equals(config.path("doubling").asText()), "yes".equals(config.path("splitting").asText()),
                 config.path("blackjackPays").asText(), config.path("decisionSec").asInt(),
                 config.path("minPlayers").asInt(), config.path("maxPlayers").asInt());
     }
 
-    /** The most one hand can put at risk: every split taken and every hand doubled. */
+    /** The most one seat can put at risk in a round: split (once, when it's on) and every hand doubled. */
     long handWorstCase(long anteCents) {
-        return Math.multiplyExact(anteCents, (long) (doubling ? 2 : 1) * (maxSplits + 1));
+        return Math.multiplyExact(anteCents, (long) (doubling ? 2 : 1) * (splitting ? 2 : 1));
     }
 
     /** The most a dealer can pay one seat: its worst case won, or a natural (never split or doubled). */

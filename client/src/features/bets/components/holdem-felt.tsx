@@ -42,9 +42,12 @@ export function MiniCards({
   cards,
   slots,
   size = "sm",
+  fan = false,
 }: {
   cards: string[];
   slots: number;
+  /** Overlap the cards a little, as held in a hand (your cards beside your seat on the felt). */
+  fan?: boolean;
   /** "lg" in the middle of the table's felt, "md" in front of a seat or for split hands. */
   size?: "sm" | "md" | "lg" | undefined;
 }) {
@@ -53,7 +56,16 @@ export function MiniCards({
   const md = size === "md";
   return (
     <span
-      className={cn("flex", lg ? "gap-1.5" : md ? "gap-1" : "gap-0.5")}
+      className={cn(
+        "flex",
+        fan
+          ? "[&>*+*]:-ml-3 [&>*]:shadow-[-1px_0_2px_rgb(0_0_0/0.35)]"
+          : lg
+            ? "gap-1.5"
+            : md
+              ? "gap-1"
+              : "gap-0.5",
+      )}
       aria-label={`Cards: ${board.join(" ") || "none yet"}`}
     >
       {Array.from({ length: Math.max(slots, board.length) }, (_, i) => {
@@ -74,7 +86,11 @@ export function MiniCards({
           <span
             key={i}
             className={cn(
-              "flex flex-col items-center justify-center bg-white font-bold leading-none",
+              "flex flex-col bg-white font-bold leading-none",
+              // Fanned, the corner is all that shows of the cards underneath.
+              fan
+                ? "items-start justify-start gap-0.5 px-[3px] pt-[3px]"
+                : "items-center justify-center",
               lg
                 ? "h-12 w-8 rounded-md text-sm shadow-md sm:h-20 sm:w-14 sm:text-lg"
                 : md

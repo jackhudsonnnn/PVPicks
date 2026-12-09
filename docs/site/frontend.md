@@ -159,9 +159,12 @@ earlier prototype (git tag `prototype-ui`).
   everyone's wager is the same, as a "2x"-style pill on the felt in front of
   the seat), and each hand's or round's result,
   then the game's, rising from the seat as +/− and fading. Your own cards sit
-  under your name (owner decisions, 2026-12-09): your Jackblack hands, split
+  beside your seat, to the right of your picture (owner decisions,
+  2026-12-09; whoever has the bottom seat, so the felt keeps no room under
+  it), fanned once a hand has three or more cards: your Jackblack hands, split
   hands side by side, each total as a badge on its hand's last card, and your
-  Hold'em hole cards beside the chip, with your best hand under them. Nobody else's Hold'em cards show
+  Hold'em hole cards with your best hand under them; your chip sits to the
+  left of your picture. Nobody else's Hold'em cards show
   until a showdown, when everyone still in shows under their name; a folded
   seat dims with "Fold" under it, and "All in" marks a seat that's all in.
   Jackblack shows everyone else's totals under their names (a split's two,
@@ -172,8 +175,9 @@ earlier prototype (git tag `prototype-ui`).
   buttons, and the hand's room in the middle stays empty, so the dealer's hand
   never moves (`bets/components/jackblack-felt.tsx`, `JackblackStage`). The
   felt is one size in every mode and state (owner decision, 2026-12-08): the
-  room under the names, the rail and the bottom row are always kept, so
-  nothing appearing or disappearing moves it. The middle shows the bet: its question, a
+  rail, the bottom seat's name and the bottom row are always kept, and
+  nothing hangs below the bottom seat's name, so nothing appearing or
+  disappearing moves it. The middle shows the bet: its question, a
   ring that drains toward lock, then the live numbers it follows (the same
   bars as the ticket's), then the result and how you came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with

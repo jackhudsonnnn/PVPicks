@@ -10,7 +10,8 @@ import { idSchema, read, request } from "@/lib/api-client";
 
 export interface JackblackRules {
   doubling: boolean;
-  maxSplits: number;
+  /** A seat may split once a round (owner decision, 2026-12-09). */
+  splitting: boolean;
   blackjackPays: "3:2" | "6:5";
   decisionSec: number;
   /** Fewer at the deal washes; joins stop at the most (the dealer counts). */
@@ -20,7 +21,6 @@ export interface JackblackRules {
 
 /** Each number's minimum and maximum (the server enforces the same). */
 export const RULE_LIMITS = {
-  maxSplits: { min: 0, max: 3 },
   decisionSec: { min: 10, max: 60 },
 } as const;
 
@@ -29,7 +29,7 @@ export const PLAYER_LIMITS = { min: 2, max: 7 } as const;
 
 export const DEFAULT_RULES: JackblackRules = {
   doubling: true,
-  maxSplits: 1,
+  splitting: true,
   blackjackPays: "3:2",
   decisionSec: 30,
   minPlayers: 2,
@@ -39,7 +39,6 @@ export const DEFAULT_RULES: JackblackRules = {
 /** What's wrong with the rules, or null. */
 export function rulesProblem(rules: JackblackRules): string | null {
   const within = (v: number, { min, max }: { min: number; max: number }) => v >= min && v <= max;
-  if (!within(rules.maxSplits, RULE_LIMITS.maxSplits)) return "Allow 0 to 3 splits.";
   if (!within(rules.decisionSec, RULE_LIMITS.decisionSec))
     return "The decision timer is 10 to 60 seconds.";
   if (
@@ -51,9 +50,9 @@ export function rulesProblem(rules: JackblackRules): string | null {
   return null;
 }
 
-/** The most one hand can put at risk: every split taken and every hand doubled. */
+/** The most one seat can put at risk in a round: split (once, when it's on) and every hand doubled. */
 function handWorstCase(rules: JackblackRules, anteCents: number) {
-  return anteCents * (rules.doubling ? 2 : 1) * (rules.maxSplits + 1);
+  return anteCents * (rules.doubling ? 2 : 1) * (rules.splitting ? 2 : 1);
 }
 
 /**
@@ -70,11 +69,11 @@ export function worstCase(rules: JackblackRules, anteCents: number, players: num
 
 /** Reads rules back from a bet's config (booleans are stored as "yes"/"no"). */
 export function rulesFromConfig(config: Record<string, unknown>): JackblackRules {
-  const num = (key: "maxSplits" | "decisionSec" | "minPlayers" | "maxPlayers") =>
+  const num = (key: "decisionSec" | "minPlayers" | "maxPlayers") =>
     Number(config[key] ?? DEFAULT_RULES[key]);
   return {
     doubling: config["doubling"] !== "no",
-    maxSplits: num("maxSplits"),
+    splitting: config["splitting"] !== "no",
     blackjackPays: config["blackjackPays"] === "6:5" ? "6:5" : "3:2",
     decisionSec: num("decisionSec"),
     minPlayers: num("minPlayers"),

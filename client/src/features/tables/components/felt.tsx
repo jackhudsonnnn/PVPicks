@@ -29,7 +29,7 @@ const MAX_STRETCH = 1.9;
  * Room around the felt for the seats that sit on its edge (avatar above; name, then points and cards below), in px.
  * The same in every mode and state, so the felt never resizes (owner decision, 2026-12-08).
  */
-const SEAT_ROOM = { x: 40, top: 46, bottom: 52 + 58 };
+const SEAT_ROOM = { x: 40, top: 46, bottom: 52 };
 /** Before the first measurement (and in tests), a phone-sized felt. */
 const FALLBACK = { width: 300, height: 420 };
 
@@ -182,6 +182,7 @@ export function Felt({
                     focused={focused}
                     marks={marks}
                     held={joining && id === user.id}
+                    beside={seat === 0}
                     onClick={() => onSelectUser(id)}
                     {...people}
                   />
@@ -639,9 +640,15 @@ function Seat({
   focused,
   marks,
   held = false,
+  beside = false,
   onClick,
   ...people
 }: People & {
+  /**
+   * The bottom seat (yours, when you're in): its cards sit to the right of it and its chip to the left, so the felt
+   * needs no room under it (owner decision, 2026-12-09).
+   */
+  beside?: boolean;
   id: string;
   focused: Bet | undefined;
   /** What this seat shows about the focused bet (`useSeatMarks`). */
@@ -709,20 +716,37 @@ function Seat({
           {name}
         </span>
       </span>
-      {(marks.betCents !== undefined || marks.cards?.under || marks.tag) && (
-        // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
-        // here) beside the points they have in, then what the cards make (or the seat's tag).
-        <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
-          <span className="flex items-center gap-1">
-            {marks.cards?.under && <Hands cards={marks.cards} />}
-            {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
-          </span>
-          {marks.cards?.under && marks.cards.label ? (
-            <CardsLabel>{marks.cards.label}</CardsLabel>
-          ) : (
-            marks.tag && <CardsLabel>{marks.tag}</CardsLabel>
+      {beside ? (
+        <>
+          {marks.cards?.under && (
+            <span className="pointer-events-none absolute left-full top-0 ml-1 flex flex-col items-start gap-1">
+              <Hands cards={marks.cards} fan />
+              {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
+            </span>
           )}
-        </span>
+          {(marks.betCents !== undefined || (marks.tag && !marks.cards?.under)) && (
+            <span className="pointer-events-none absolute right-full top-1 mr-1 flex flex-col items-end gap-1">
+              {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
+              {marks.tag && !marks.cards?.under && <CardsLabel>{marks.tag}</CardsLabel>}
+            </span>
+          )}
+        </>
+      ) : (
+        (marks.betCents !== undefined || marks.cards?.under || marks.tag) && (
+          // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
+          // here) beside the points they have in, then what the cards make (or the seat's tag).
+          <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
+            <span className="flex items-center gap-1">
+              {marks.cards?.under && <Hands cards={marks.cards} />}
+              {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
+            </span>
+            {marks.cards?.under && marks.cards.label ? (
+              <CardsLabel>{marks.cards.label}</CardsLabel>
+            ) : (
+              marks.tag && <CardsLabel>{marks.tag}</CardsLabel>
+            )}
+          </span>
+        )
       )}
     </button>
   );
@@ -819,12 +843,17 @@ function ResultFloat({ cents }: { cents: number }) {
 }
 
 /** A seat's hands side by side (a Jackblack split makes two), each with its badge on its last card. */
-function Hands({ cards }: { cards: NonNullable<SeatMarks["cards"]> }) {
+function Hands({ cards, fan = false }: { cards: NonNullable<SeatMarks["cards"]>; fan?: boolean }) {
   return (
     <span className="flex gap-2">
       {cards.hands.map((hand, i) => (
         <span key={i} className="relative">
-          <MiniCards cards={hand} slots={0} size={cards.big ? "md" : "sm"} />
+          <MiniCards
+            cards={hand}
+            slots={0}
+            size={cards.big ? "md" : "sm"}
+            fan={fan && hand.length > 2}
+          />
           {cards.badges?.[i] && (
             <span className="absolute -bottom-3 -right-3 whitespace-nowrap rounded-full bg-felt-rim px-1 font-mono text-[9px] font-bold uppercase leading-snug text-foreground ring-1 ring-foreground/30 sm:text-[10px]">
               {cards.badges[i]}
