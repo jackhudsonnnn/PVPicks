@@ -68,7 +68,7 @@ function Spot({
     <li
       data-to-act={turn || undefined}
       className={cn(
-        "flex min-w-[10rem] shrink-0 snap-start flex-col gap-1 rounded-lg border border-white/10 bg-black/20 p-2",
+        "flex min-w-[10rem] shrink-0 snap-start flex-col gap-1 rounded-lg border border-border bg-muted p-2",
         turn && "border-primary/70 bg-primary/10",
       )}
     >
@@ -92,13 +92,17 @@ function Spot({
             queryKey={peopleKey}
           />
         )}
-        <span className="min-w-0 flex-1 truncate font-semibold text-white">
+        <span className="min-w-0 flex-1 truncate font-semibold text-foreground">
           <PlayerName id={seat.userId} {...people} />
         </span>
         <span
           className={cn(
             "font-mono text-[10px] font-bold uppercase",
-            thinking ? "animate-pulse text-primary" : waiting ? "text-white/50" : "text-white/70",
+            thinking
+              ? "animate-pulse text-primary"
+              : waiting
+                ? "text-muted-foreground"
+                : "text-muted-foreground",
           )}
         >
           {thinking
@@ -131,7 +135,7 @@ function Spot({
                 />
               ))}
             </div>
-            <p className="font-mono text-[10px] font-bold text-white/80">
+            <p className="font-mono text-[10px] font-bold text-foreground/80">
               {handLabel(h, seat.hands.length > 1)}
               {h.doubled && " · 2×"}
             </p>
@@ -251,7 +255,7 @@ function TableRegion({
               ))
             : [0, 1].map((i) => <FaceDown key={i} />)}
         </div>
-        <p className="mt-1 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-white/80">
+        <p className="mt-1 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-foreground/80">
           {round || live
             ? `Dealer · ${dealerName}${total !== undefined ? ` · ${total > 21 ? "bust" : total}` : ""}`
             : game.phase === "done"

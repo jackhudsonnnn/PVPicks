@@ -69,9 +69,12 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   turn from the dealer's left, as at a card table, each move dealt at once with its
   own timer; the round's dealer flips, hits and stands with one button, and each
   player's worst case is held against their points limit. Hosts choose who
-  can propose it. It's played on the ticket, every seat's cards face up for
-  everyone; the felt shows each player's total and result (see the domain
-  rules, "Jackblack").
+  can propose it; the proposer sets the rules, splitting (once a round) on or
+  off among them. Every seat's
+  cards are face up for everyone. It's played on its ticket or from the
+  table's felt, which shows the dealer's hand and the hand being played in
+  the middle, your own hand above your seat, everyone else's total, and each
+  result (see the domain rules, "Jackblack").
 - Hold'em: no-limit Texas hold'em, one hand per player, everyone on a fresh 10-big-blind stack every hand, a turn timer,
   server-side pre-moves, and a shuffle audit revealed once the game is over.
   The proposer sets the players range; hosts choose who can propose it (see

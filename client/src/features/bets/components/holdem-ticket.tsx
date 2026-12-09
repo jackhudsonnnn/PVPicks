@@ -74,7 +74,7 @@ function SeatTile({
     <li
       data-to-act={turn || undefined}
       className={cn(
-        "flex w-24 shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-lg border border-white/10 bg-black/20 p-1.5 text-center",
+        "flex w-24 shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-muted p-1.5 text-center",
         turn && "border-primary/70 bg-primary/10",
         seat.folded && "opacity-50",
       )}
@@ -102,21 +102,21 @@ function SeatTile({
           </span>
         )}
         {position && (
-          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-white px-1 font-mono text-[8px] font-black text-zinc-900">
+          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-foreground px-1 font-mono text-[8px] font-black text-background">
             {position}
           </span>
         )}
       </span>
-      <span className="mt-1 w-full truncate text-[11px] font-semibold text-white">
+      <span className="mt-1 w-full truncate text-[11px] font-semibold text-foreground">
         <PlayerName id={seat.userId} {...people} />
       </span>
-      <span className="font-mono text-[10px] font-bold text-white/80">
+      <span className="font-mono text-[10px] font-bold text-foreground/80">
         {formatCents(game.stacks?.[seat.userId] ?? 0)}
       </span>
       <span
         className={cn(
           "w-full truncate font-mono text-[9px] font-bold uppercase",
-          turn ? "animate-pulse text-primary" : "text-white/60",
+          turn ? "animate-pulse text-primary" : "text-muted-foreground",
         )}
       >
         {turn
@@ -175,11 +175,11 @@ function PeopleRow({
           <li
             key={id}
             className={cn(
-              "flex w-28 shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-lg border border-white/10 bg-black/20 p-1.5 text-center",
+              "flex w-28 shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted p-1.5 text-center",
               winners.has(id) && "border-primary/70 bg-primary/10",
             )}
           >
-            <span className="w-full truncate text-[11px] font-semibold text-white">
+            <span className="w-full truncate text-[11px] font-semibold text-foreground">
               <PlayerName id={id} {...people} />
             </span>
             {hand.shown[id] ? (
@@ -191,13 +191,13 @@ function PeopleRow({
             ) : (
               <span className="h-8" />
             )}
-            <span className="w-full truncate text-[9px] text-white/70">
+            <span className="w-full truncate text-[9px] text-muted-foreground">
               {hand.handNames[id] ?? (winners.has(id) ? "Everyone folded" : " ")}
             </span>
             <span
               className={cn(
                 "font-mono text-[10px] font-bold",
-                delta > 0 ? "text-win" : delta < 0 ? "text-loss" : "text-white/70",
+                delta > 0 ? "text-win" : delta < 0 ? "text-loss" : "text-muted-foreground",
               )}
             >
               {delta === 0 ? "±0" : signed(delta)}
@@ -212,13 +212,13 @@ function PeopleRow({
     <div ref={row} className="h-full">
       <FeltRow label="Seats">
         {game.me && (
-          <li className="flex shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-lg border border-white/15 bg-black/30 px-2">
+          <li className="flex shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted px-2">
             <span className="flex -space-x-2">
               {game.me.hole.map((c, i) => (
                 <Card key={`${game.hand}-${i}-${c}`} code={c} from={{ x: -40, y: -60 }} />
               ))}
             </span>
-            <span className="max-w-[6rem] truncate font-mono text-[9px] font-bold uppercase text-white/70">
+            <span className="max-w-[6rem] truncate font-mono text-[9px] font-bold uppercase text-muted-foreground">
               {game.me.handName ?? "Your hand"}
             </span>
           </li>
@@ -360,7 +360,7 @@ export function HoldemTicket({
               <div className="flex w-full items-center justify-between gap-2">
                 <Board board={board} />
                 {pot !== null && (
-                  <p className="shrink-0 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-white/80">
+                  <p className="shrink-0 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-foreground/80">
                     Pot
                     <span className="block text-base text-primary">{formatCents(pot)}</span>
                   </p>

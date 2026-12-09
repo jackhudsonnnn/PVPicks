@@ -5,8 +5,8 @@ import { useJackblackSeatMarks } from "./jackblack-game";
 
 /**
  * What a seat on the table's felt shows about the focused bet, as data (owner decision, 2026-12-08). The felt draws
- * the same marks the same way for every mode; each mode only says which ones a player gets. Under the name there's
- * nothing: no pick, status or stack text.
+ * the same marks the same way for every mode; each mode only says which ones a player gets. Picks never show on the
+ * seats; under a name there's only a card game's cards, chip or short tag (`docs/site/frontend.md`, "Table page").
  */
 export interface SeatMarks {
   /** It's their move: the ring around their picture drains toward `deadline` over `seconds` (none: no timer). */
@@ -15,7 +15,7 @@ export interface SeatMarks {
   out?: boolean;
   /** Deals this round, or holds the button: a "D" badge. */
   dealer?: boolean;
-  /** What they have in front of them right now, as a chip between the seat and the middle. */
+  /** What they have in right now (Hold'em's points this betting round), as a chip under their name. */
   betCents?: number;
   /**
    * A result to show once, when `key` is new: `cents` floats up from the seat as +/− and fades (card games); `won`

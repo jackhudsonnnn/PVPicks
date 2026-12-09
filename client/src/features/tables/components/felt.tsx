@@ -155,7 +155,7 @@ export function Felt({
           {/* The P2Picks mark stitched into the cloth: a faint thread fill, a running stitch round its edge, a soft shadow. */}
           <BrandMark
             aria-hidden
-            className="pointer-events-none absolute left-1/2 top-1/2 w-[52%] max-w-80 -translate-x-1/2 -translate-y-1/2 text-white/[0.055] [stroke-dasharray:14_10] [stroke-linejoin:round] [stroke-width:7] [stroke:rgb(255_255_255/0.11)] [filter:drop-shadow(0_2px_1px_rgb(0_0_0/0.35))]"
+            className="pointer-events-none absolute left-1/2 top-[19%] w-[24%] max-w-36 -translate-x-1/2 text-white/[0.055] [stroke-dasharray:14_10] [stroke-linejoin:round] [stroke-width:7] [stroke:rgb(255_255_255/0.11)] [filter:drop-shadow(0_2px_1px_rgb(0_0_0/0.35))]"
           />
           <motion.div
             className="absolute inset-x-[14%] inset-y-[13%] flex touch-pan-y items-center justify-center overflow-hidden"
@@ -201,7 +201,8 @@ export function Felt({
                     focused={focused}
                     marks={marks}
                     held={joining && id === user.id}
-                    bottom={seat === 0 ? cardsWhere : undefined}
+                    // Only your own cards go on the felt above you; a spectator's bottom seat keeps them beside it.
+                    bottom={seat === 0 ? (id === user.id ? cardsWhere : "beside") : undefined}
                     pillUnder={cardsWhere === "beside"}
                     onClick={() => onSelectUser(id)}
                     {...people}
@@ -213,7 +214,7 @@ export function Felt({
                       {marks.pill}
                     </FeltPill>
                   )}
-                  {seat === 0 && cardsWhere === "felt" && marks.cards?.under && (
+                  {seat === 0 && id === user.id && cardsWhere === "felt" && marks.cards?.under && (
                     <CardsOnFelt key={`cards-${focused?.id}`} cards={marks.cards} pos={pos} />
                   )}
                 </AnimatePresence>

@@ -25,7 +25,7 @@ paths:
   numbers they change (worst case, buy-in) and one-line option states. Mode
   explanations and 2–3 examples go in `MODE_INFO` (`features/bets/mode-info.ts`),
   which opens from the (i) beside the mode name. Card-game tickets keep one
-  fixed felt height in every phase, overflow sideways (never a vertical scroll
+  fixed play-area height in every phase, overflow sideways (never a vertical scroll
   inside the card), show progress in the subtitle ("Round x / N") and put
   secondary info in Details.
 - **Settled UI decisions.** No notifications or bell. No ticket counts.

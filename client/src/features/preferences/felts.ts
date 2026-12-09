@@ -1,5 +1,5 @@
 /**
- * Felt colors for the card-room table and the card-game tickets: a hue and chroma (OKLCH). Each theme sets the
+ * Felt colors for the card-room table: a hue and chroma (OKLCH). Each theme sets the
  * lightness (`styles.css`, "Card-room felt"), so every color stays dark enough for the felt's light text.
  */
 export interface Felt {

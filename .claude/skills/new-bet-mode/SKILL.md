@@ -55,7 +55,7 @@ Work through these phases in order. Don't write code until phase 1 is settled.
   examples (settings + outcome) and Good to know. **No explanatory text in the
   setup form**: it holds controls, the numbers they change (worst case, buy-in)
   and one-line option states only.
-- Ticket: card games keep one fixed felt height in every phase, overflow
+- Ticket: card games keep one fixed play-area height in every phase (widgets straight on the ticket, no felt), overflow
   sideways (never a vertical scroll in the card), use a progress subtitle
   ("Round x / N"), and put secondary info in Details.
 - Everything user-facing follows the points language. Run the `copy-reviewer`

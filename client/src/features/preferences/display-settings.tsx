@@ -42,7 +42,7 @@ export function DisplaySettings() {
         <SettingRow
           icon={Palette}
           label="Felt color"
-          description={`The tables and card games. ${feltFor(display.felt).name}.`}
+          description={`The table's felt. ${feltFor(display.felt).name}.`}
         >
           <div role="group" aria-label="Felt color" className="flex flex-wrap gap-2">
             {FELTS.map((felt) => {

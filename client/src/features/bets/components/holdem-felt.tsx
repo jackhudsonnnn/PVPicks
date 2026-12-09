@@ -15,9 +15,9 @@ export function HoldemStatus({ bet, user }: { bet: Bet; user: User }) {
   const status = ticketStatus(bet);
   const data = useHoldemGame(bet, user, status === "active" || status === "pending").data;
   const n = data ? holdemPlayers(data).length : 1;
-  const yourMove = data?.phase === "play" && data.toActId === user.id;
+  // No "your move" pulse: the turn ring and the move buttons already say it (owner decision, 2026-12-09).
   return (
-    <span className={cn(yourMove && "animate-pulse text-primary")}>
+    <span>
       {n} in{data?.phase === "play" && ` · Pot ${formatCents(data.pot ?? 0)}`}
     </span>
   );

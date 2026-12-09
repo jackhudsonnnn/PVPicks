@@ -11,7 +11,7 @@ import { Countdown } from "./countdown";
 
 /**
  * The frame both card-game tickets (Jackblack, Hold'em) share (owner decisions, 2026-11-23): a header with the game's
- * progress, and a felt with the same fixed regions in every phase, so the card keeps its height from the join window
+ * progress, and a play area (no felt since 2026-12-09: the widgets sit on the paper) with the same fixed regions in every phase, so the card keeps its height from the join window
  * to the final standings. Anything wider than the felt scrolls sideways (`FeltRow`), never down.
  */
 
@@ -51,7 +51,8 @@ export function CardTicketHeader({
   );
 }
 
-const FELT = "on-felt rounded-xl felt-ticket p-3 shadow-inner";
+/** The play area: straight on the ticket's paper, in light colors (`on-paper`), no felt behind it. */
+const FELT = "on-paper";
 
 /**
  * The felt's four regions, each a fixed height: the table (the dealer's hand or the board, with the deck), a row of
@@ -81,9 +82,9 @@ export function Felt({
       ) : (
         <>
           <div className="h-[7.5rem] min-w-0">{people}</div>
-          <div className="border-t border-white/10 pt-2">
+          <div className="border-t border-border pt-2">
             <p
-              className="h-5 truncate text-center text-sm font-semibold leading-5 text-white"
+              className="h-5 truncate text-center text-sm font-semibold leading-5 text-foreground"
               aria-live="polite"
             >
               {status}
@@ -122,7 +123,7 @@ export function FeltRow({
 /** A quiet message filling the people region (washed, watching, nobody yet). */
 export function FeltNote({ children }: { children: ReactNode }) {
   return (
-    <p className="flex h-full items-center justify-center rounded-lg bg-black/15 px-4 text-center text-xs text-white/70">
+    <p className="flex h-full items-center justify-center rounded-lg bg-muted px-4 text-center text-xs text-muted-foreground">
       {children}
     </p>
   );
@@ -145,7 +146,7 @@ export function Deck({ label }: { label?: string }) {
         <span className={cn("absolute inset-0 rounded-md border shadow-md", CARD_BACK)} />
       </span>
       {label && (
-        <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-white/60">
+        <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
           {label}
         </span>
       )}
@@ -178,7 +179,14 @@ export function TimerRing({ fraction, children }: { fraction: number; children: 
   return (
     <span className="relative inline-flex items-center justify-center p-1">
       <svg className="absolute inset-0 -rotate-90" viewBox="0 0 44 44" aria-hidden>
-        <circle cx="22" cy="22" r={r} fill="none" strokeWidth="3" className="stroke-white/15" />
+        <circle
+          cx="22"
+          cy="22"
+          r={r}
+          fill="none"
+          strokeWidth="3"
+          className="stroke-foreground/15"
+        />
         <circle
           cx="22"
           cy="22"
@@ -199,9 +207,12 @@ export function TimerRing({ fraction, children }: { fraction: number; children: 
   );
 }
 
-/** Outline buttons on the green felt: see-through instead of the page background. */
+/**
+ * The game's outline buttons, shared by the ticket (on paper) and the table's felt: see-through, in whatever colors
+ * they sit on (`on-paper`, `on-felt`).
+ */
 export const FELT_OUTLINE =
-  "border-white/25 bg-black/20 text-white hover:bg-black/35 hover:text-white";
+  "border-foreground/25 bg-transparent text-foreground hover:bg-foreground/10 hover:text-foreground";
 
 /** What naming and drawing players needs: the viewer and the people cache. */
 export interface People {
@@ -232,7 +243,7 @@ export function Tile({
   return (
     <li
       className={cn(
-        "flex w-20 shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-lg border border-white/10 bg-black/20 p-1.5 text-center",
+        "flex w-20 shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted p-1.5 text-center",
         highlight && "border-primary/70 bg-primary/10",
       )}
     >
@@ -243,7 +254,7 @@ export function Tile({
         expire={people.expire}
         queryKey={people.peopleKey}
       />
-      <span className="w-full truncate text-[11px] font-semibold text-white">
+      <span className="w-full truncate text-[11px] font-semibold text-foreground">
         <PlayerName id={id} {...people} />
       </span>
       <span
@@ -255,7 +266,7 @@ export function Tile({
               ? "text-loss"
               : tone === "live"
                 ? "animate-pulse text-primary"
-                : "text-white/70",
+                : "text-muted-foreground",
         )}
       >
         {line}

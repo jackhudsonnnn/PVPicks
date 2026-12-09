@@ -161,8 +161,6 @@
   --felt-c: 0.08;
   --felt-l: 0.36;
   --felt-deep-l: 0.25;
-  --felt-ticket-l: 0.46;
-  --felt-ticket-deep-l: 0.33;
   --felt-k: 1;
   /* The color's own lift (brighter pinks, golds, silvers), scaled by theme: light mode's cloth starts brighter. */
   --felt-lift: 0;
@@ -173,12 +171,6 @@
   );
   --felt-deep: oklch(
     calc(var(--felt-deep-l) + var(--felt-up) * 0.8) calc(var(--felt-c) * 0.75) var(--felt-h)
-  );
-  --felt-ticket: oklch(
-    calc(var(--felt-ticket-l) + var(--felt-up) * 0.5) calc(var(--felt-c) * 1.25) var(--felt-h)
-  );
-  --felt-ticket-deep: oklch(
-    calc(var(--felt-ticket-deep-l) + var(--felt-up) * 0.5) calc(var(--felt-c) * 0.875) var(--felt-h)
   );
   --felt-rim: oklch(0.22 0 0);
 
@@ -329,7 +321,7 @@
 }
 
 /*
- * The felts (the table's, and the card-game tickets') are dark in either theme, so in light mode everything on them
+ * The table's felt is dark in either theme, so in light mode everything on them
  * (seat plates, the pager, "others", chip counts, wins and losses) takes the dark palette while the table keeps light
  * mode's brighter cloth. Popovers and dialogs open outside it, so they keep the page's theme.
  */
@@ -359,9 +351,34 @@
   color: var(--foreground);
 }
 
-/* The card-game tickets' cloth (and the mini felt on table cards): brighter than the table's. */
-@utility felt-ticket {
-  background: radial-gradient(ellipse at top, var(--felt-ticket), var(--felt-ticket-deep));
+/*
+ * The card-game tickets' play area sits straight on the ticket's paper, which is white in either theme (owner
+ * decision, 2026-12-09: no felt on tickets). Inside it, the theme's colors are light mode's, so the game's widgets and
+ * the move buttons it shares with the table's felt read on paper in dark mode too.
+ */
+@utility on-paper {
+  --background: var(--ticket);
+  --foreground: var(--ticket-foreground);
+  --surface: oklch(1 0 0);
+  --surface-raised: oklch(0.95 0 0);
+  --muted: oklch(0.95 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.92 0 0);
+  --accent-foreground: oklch(0.18 0 0);
+  --border: oklch(0.88 0 0);
+  --input: oklch(0.86 0 0);
+  --primary: oklch(0.52 0.17 142);
+  --primary-foreground: oklch(0.99 0 0);
+  --ring: oklch(0.52 0.17 142);
+  --status-active: oklch(0.52 0.17 142);
+  --status-pending: oklch(0.56 0.17 45);
+  --status-washed: oklch(0.52 0 0);
+  --status-resolved: oklch(0.52 0.12 80);
+  --invite: oklch(0.52 0.11 85);
+  --invite-foreground: oklch(0.99 0 0);
+  --win: oklch(0.52 0.17 142);
+  --loss: oklch(0.55 0.22 27);
+  color: var(--foreground);
 }
 
 /* A Felt color choice in Preferences: that color (`--swatch-h`, `-c`, `-lift`) as this theme's table cloth. */

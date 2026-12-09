@@ -159,8 +159,8 @@ earlier prototype (git tag `prototype-ui`).
   everyone's wager is the same, as a "2x"-style pill on the felt in front of
   the seat, yours beside your picture), and each hand's or round's result,
   then the game's, rising from the seat as +/− and fading. Your own cards
-  (whoever has the bottom seat; owner decisions, 2026-12-09) sit on the felt
-  just above your seat, fanned once a hand has three or more cards: your
+  (owner decisions, 2026-12-09) sit on the felt just above your seat (a
+  spectator's bottom seat keeps its showdown cards beside it), fanned once a hand has three or more cards: your
   Jackblack hands, split hands side by side, each total as a badge on its
   hand's last card, and your Hold'em hole cards with your best hand under
   them. Your chip or "2x" pill sits to the left of your picture, so the felt
@@ -180,10 +180,10 @@ earlier prototype (git tag `prototype-ui`).
   felt is one size in every mode and state (owner decision, 2026-12-08): the
   rail, the bottom seat's name and the bottom row are always kept, and
   nothing hangs below the bottom seat's name, so nothing appearing or
-  disappearing moves it. The P2Picks "P2" mark is stitched into the middle
-  of the cloth (`components/brand-mark.tsx`, the same glyph as the Home
+  disappearing moves it. The P2Picks "P2" mark is stitched small into the
+  cloth near the top (`components/brand-mark.tsx`, the same glyph as the Home
   tab): a faint thread fill and a running stitch round its edge, under
-  whatever the middle shows. On a Pro Max-size phone (a felt 330–480px wide)
+  whatever sits over it. On a Pro Max-size phone (a felt 330–480px wide)
   the middle's header and Jackblack's hands are a size bigger; a standard
   phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question, a
   ring that drains toward lock, then the live numbers it follows (the same
@@ -337,13 +337,16 @@ earlier prototype (git tag `prototype-ui`).
   them (wash or set the result) until the table's points are settled.
   Jackblack and Hold'em are played on their tickets
   (`bets/components/jackblack-ticket.tsx`, `holdem-ticket.tsx`), on a shared
-  frame (`card-ticket-shell.tsx`, owner decisions 2026-11-23: the felt, cards,
+  frame (`card-ticket-shell.tsx`, owner decisions 2026-11-23: the play area, cards,
   tiles, join button and timer ring both games use; card faces, timers and
   result chips are in `bets/cards.ts`, and Details' sections, rows and shuffle
   audit in `details-parts.tsx`) that keeps the
   card the same height from the join window to the final standings. Under the
   title is the game's progress ("Round 2 / 7", "Hand 3 / 9"; 0 and a total from
-  who's in while the join window is open), and, under the perforation like every ticket, the byline: Proposed by, then Resend (once it's finished) and Details (`ticket-byline.tsx`). The felt has
+  who's in while the join window is open), and, under the perforation like every ticket, the byline: Proposed by, then Resend (once it's finished) and Details (`ticket-byline.tsx`). The play area sits straight on
+  the ticket's paper, with no felt behind it (owner decision, 2026-12-09; it
+  takes light mode's colors in either theme, `.on-paper` in `styles.css`, so
+  the move buttons it shares with the table's felt read on paper too). It has
   four fixed regions in every phase: the table (the shoe and the dealer's hand;
   the deck, board and pot), a row of people that scrolls sideways (who's in;
   in Jackblack every seat with its cards, live, for everyone (owner decision,
@@ -357,7 +360,7 @@ earlier prototype (git tag `prototype-ui`).
   `TimerRing`). Hold'em names your best hand under your cards once the flop is
   out (`me.handName` from the server), offers pre-moves while it isn't your
   turn (Check/Fold, Call any; kept on the server, `me.preMove`, and played
-  there the moment your turn arrives, ticket open or not), and Raise takes over the felt below the board (seats,
+  there the moment your turn arrives, ticket open or not), and Raise takes over the play area below the board (seats,
   status and moves, at their exact height, so the card never changes size):
   quick sizes (Min, ½ Pot, Pot, All in) with an X to cancel, the slider, and
   the confirm button. Rules, the shuffle audit and every
@@ -461,13 +464,14 @@ earlier prototype (git tag `prototype-ui`).
   while you're not down (players have no password), and a Display tab (theme, text size, felt color, motion,
   24-hour clock) saved on this device. The felt color is one of five cloths,
   each its own color family (`preferences/felts.ts`: classic green, royal
-  blue, crimson, purple, charcoal) for the table and the card-game tickets: it sets
+  blue, crimson, purple, charcoal) for the table: it sets
   the felt's hue and chroma, and each theme sets the lightness so the felt's
   text stays readable. Light mode keeps the brand colors but deepens
   the ones that carry text (the green, status badges, the request amber) to
-  about 5:1 contrast on light backgrounds. The felts (the table's and the card
-  tickets') stay dark in both themes: in light mode everything on them takes
-  the dark palette (`.on-felt` in `styles.css`).
+  about 5:1 contrast on light backgrounds. The table's felt stays dark in both
+  themes: in light mode everything on it takes the dark palette (`.on-felt`
+  in `styles.css`), the way a card-game ticket's play area always takes the
+  light one (`.on-paper`).
 - **How to play:** the game modes, bet lifecycle and pot rules, and a
   feedback form that sends to the backend.
 - **Admin:** an admin account sees only the admin workspace (Users, Reports,
