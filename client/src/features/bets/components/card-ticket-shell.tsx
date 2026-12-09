@@ -334,7 +334,7 @@ export function Card({
         face
           ? "border-white/10 bg-zinc-900"
           : "border-white/40 bg-[repeating-linear-gradient(45deg,#b91c1c_0_3px,#7f1d1d_3px_6px)]",
-        face && (face.red ? "text-red-500" : "text-white"),
+        face && (face.red ? "text-red-400" : "text-white"),
       )}
       aria-label={face ? `${face.rank}${face.suit}` : "Face-down card"}
     >

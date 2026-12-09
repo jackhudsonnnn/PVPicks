@@ -40,6 +40,18 @@ export function HoldemMiniBoard({ bet, user, size }: { bet: Bet; user: User; siz
  * Cards for the table's felt ("lg" in the middle): `cards` face up ("??" face down), the rest of `slots` face down too (cards
  * still to come), so a game that hasn't dealt yet shows the felt with nothing flipped.
  */
+/** Card sizes on the felt, big enough to read at a glance (owner decision, 2026-12-09). */
+const CARD_SIZE = {
+  sm: "h-7 w-5 rounded-sm sm:h-8 sm:w-6",
+  md: "h-9 w-6 rounded-sm shadow sm:h-11 sm:w-8",
+  lg: "h-14 w-10 rounded-md shadow-md sm:h-20 sm:w-14",
+} as const;
+const CARD_TEXT = {
+  sm: "text-[10px] sm:text-[11px]",
+  md: "text-xs sm:text-sm",
+  lg: "text-base sm:text-lg",
+} as const;
+
 export function MiniCards({
   cards,
   slots,
@@ -91,7 +103,7 @@ export function MiniCards({
         "flex",
         fan
           ? cn(
-              fan === "tight" ? "[&>*+*]:-ml-3.5" : "[&>*+*]:-ml-3",
+              fan === "tight" ? "[&>*+*]:-ml-3" : "[&>*+*]:-ml-2.5",
               "[&>*]:shadow-[-1px_0_2px_rgb(0_0_0/0.35)]",
             )
           : lg
@@ -113,11 +125,7 @@ export function MiniCards({
               {...motionOf(i, false)}
               className={cn(
                 "rounded-sm border border-white/40 bg-[repeating-linear-gradient(45deg,#b91c1c_0_2px,#7f1d1d_2px_4px)]",
-                lg
-                  ? "h-12 w-8 rounded-md sm:h-20 sm:w-14"
-                  : md
-                    ? "h-8 w-[1.4rem] sm:h-10 sm:w-7"
-                    : "h-6 w-4 sm:h-7 sm:w-5",
+                CARD_SIZE[size],
               )}
             />
           ) : (
@@ -131,12 +139,10 @@ export function MiniCards({
                 fan
                   ? "items-start justify-start gap-0.5 px-[3px] pt-[3px]"
                   : "items-center justify-center",
-                lg
-                  ? "h-12 w-8 rounded-md text-sm shadow-md sm:h-20 sm:w-14 sm:text-lg"
-                  : md
-                    ? "h-8 w-[1.4rem] rounded-sm text-[10px] shadow sm:h-10 sm:w-7 sm:text-xs"
-                    : "h-6 w-4 rounded-sm text-[8px] sm:h-7 sm:w-5 sm:text-[9px]",
-                face.red ? "text-red-500" : "text-white",
+                CARD_SIZE[size],
+                CARD_TEXT[size],
+                // A lighter red than the tickets' paper needs, to stand out on the black face.
+                face.red ? "text-red-400" : "text-white",
               )}
             >
               <span>{face.rank}</span>

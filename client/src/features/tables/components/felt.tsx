@@ -502,7 +502,7 @@ const STATUS_WORDS: Record<ReturnType<typeof ticketStatus>, string> = {
 /**
  * Search over the table's active and pending tickets, covering the whole rail: by mode, question, status and who's in
  * (names come from the people already loaded for the seats). Results drop down over the felt; picking one puts it on
- * the felt. The back caret (or Escape) closes it.
+ * the felt. The back caret, Escape or a tap outside it closes it.
  */
 function RailSearch({
   bets,
@@ -549,10 +549,19 @@ function RailSearch({
     });
   const reduced = !!useReducedMotionConfig();
   const ease = [0.2, 0.8, 0.2, 1] as const;
+  // A tap anywhere but the search bar or its results closes it (owner decision, 2026-12-09).
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) onClose();
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [onClose]);
   return (
     // Over the rail at its exact size, opening from the search button on the left.
     // Only the bar is clipped as it slides; the results hang below it.
-    <motion.div className="absolute inset-0 z-30" exit={{ opacity: 1 }}>
+    <motion.div ref={box} className="absolute inset-0 z-30" exit={{ opacity: 1 }}>
       <motion.div
         className="flex h-full w-full items-center gap-1.5 bg-background pr-1 pt-1.5"
         initial={reduced ? false : { clipPath: "inset(0 calc(100% - 2.5rem) 0 0)" }}

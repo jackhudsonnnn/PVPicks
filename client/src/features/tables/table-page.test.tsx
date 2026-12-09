@@ -420,5 +420,15 @@ describe("the felt's rail", () => {
     await waitFor(() =>
       expect(screen.queryByRole("list", { name: "Matching tickets" })).not.toBeInTheDocument(),
     );
+
+    // A tap in the search or its results keeps it open; anywhere else closes it.
+    fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
+    fireEvent.pointerDown(screen.getByPlaceholderText("Search modes, status, peers, etc"));
+    fireEvent.pointerDown(screen.getByRole("list", { name: "Matching tickets" }));
+    expect(screen.getByRole("list", { name: "Matching tickets" })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() =>
+      expect(screen.queryByRole("list", { name: "Matching tickets" })).not.toBeInTheDocument(),
+    );
   });
 });

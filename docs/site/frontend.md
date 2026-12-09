@@ -134,7 +134,7 @@ earlier prototype (git tag `prototype-ui`).
   joins at the start without shifting a rail you've scrolled. Search, at the
   rail's start, opens over the whole rail ("Search modes, status, peers,
   etc", sliding out from the search button over the rail without moving the
-  felt, with a back caret or Escape to close): it matches the table's active
+  felt, closed by its back caret, Escape or a tap anywhere outside it): it matches the table's active
   and pending tickets by mode, question, status words (open, live, …), 4fun
   and the names of who's in (from the people already loaded), and lists them
   in a dropdown over the felt; picking one puts it on the felt. The felt's bet
