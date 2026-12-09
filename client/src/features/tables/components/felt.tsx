@@ -138,6 +138,7 @@ export function Felt({
         onFocus={choose}
         table={table}
         user={user}
+        expire={people.expire}
         peopleKey={people.peopleKey}
       />
       <div ref={ref} className="relative min-h-0 flex-1">
@@ -380,6 +381,7 @@ function NoBets({ block }: { block: string | null }) {
  * The open bets as a row of chips above the felt, newest first and never reordered (owner decision, 2026-12-08: a
  * new bet goes to the start and nothing else moves): tap one to put it on the felt. Bets waiting on you (a pick to
  * make, your move, a result to call) have a dot. Search, at its start, opens over the whole row (`RailSearch`).
+ * Chips that share a title also name their proposer ("Jackblack · Ann"; owner decision, 2026-12-09).
  */
 function BetRail({
   bets,
@@ -387,6 +389,7 @@ function BetRail({
   onFocus,
   table,
   user,
+  expire,
   peopleKey,
 }: {
   bets: Bet[];
@@ -394,8 +397,11 @@ function BetRail({
   onFocus: (id: string) => void;
   table: Table;
   user: User;
+  expire: () => void;
   peopleKey: readonly string[];
 }) {
+  const titles = new Map<string, number>();
+  for (const bet of bets) titles.set(chipTitle(bet), (titles.get(chipTitle(bet)) ?? 0) + 1);
   const row = useRef<HTMLDivElement>(null);
   const [searching, setSearching] = useState(false);
   const now = useNow(bets.some((b) => b.status === "ACTIVE"));
@@ -458,11 +464,28 @@ function BetRail({
             table={table}
             user={user}
             now={now}
+            people={(titles.get(chipTitle(bet)) ?? 0) > 1 ? { expire, peopleKey } : undefined}
           />
         ))}
       </div>
     </div>
   );
+}
+
+/** " · Ann" after a chip's title; mounted only on chips that share a title, so others never load a profile. */
+function ProposerSuffix({
+  id,
+  user,
+  expire,
+  peopleKey,
+}: {
+  id: string;
+  user: User;
+  expire: () => void;
+  peopleKey: readonly string[];
+}) {
+  const person = usePerson(id, user, expire, peopleKey);
+  return person ? <span className="font-normal opacity-80"> · {person.name}</span> : null;
 }
 
 const STATUS_WORDS: Record<ReturnType<typeof ticketStatus>, string> = {
@@ -598,6 +621,12 @@ function RailSearch({
   );
 }
 
+/** A chip's title: card games by name; the rest by their question, since a row of "U2Pick"s says nothing. */
+function chipTitle(bet: Bet): string {
+  return isCardGame(bet.modeId) ? MODES.find((m) => m.id === bet.modeId)!.name : bet.question;
+}
+
+/** `people` is set when another chip shares this one's title, so the chip names its proposer to tell them apart. */
 function RailChip({
   bet,
   focused,
@@ -605,6 +634,7 @@ function RailChip({
   table,
   user,
   now,
+  people,
 }: {
   bet: Bet;
   focused: boolean;
@@ -612,12 +642,12 @@ function RailChip({
   table: Table;
   user: User;
   now: number;
+  people: { expire: () => void; peopleKey: readonly string[] } | undefined;
 }) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const Icon = mode.icon;
   const status = ticketStatus(bet);
   const needsYou = useNeedsYou(bet, user, table);
-  const card = isCardGame(bet.modeId);
   return (
     <button
       type="button"
@@ -632,8 +662,10 @@ function RailChip({
       )}
     >
       <Icon className="size-3.5 shrink-0" />
-      {/* Card games by name; the rest by their question, since a row of "U2Pick"s says nothing. */}
-      <span className="max-w-36 truncate">{card ? mode.name : bet.question}</span>
+      <span className="max-w-36 truncate">
+        {chipTitle(bet)}
+        {people && <ProposerSuffix id={bet.proposerId} user={user} {...people} />}
+      </span>
       {status === "active" ? (
         // A plain clock: dozens of rolling ones in a row would be noise.
         <span className="font-mono text-[11px] tabular-nums opacity-90">

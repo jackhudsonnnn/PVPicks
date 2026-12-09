@@ -126,7 +126,8 @@ earlier prototype (git tag `prototype-ui`).
   stadium on a phone, a wide one on a desktop, with up to ten seats spread
   evenly along its edge (`seatPosition`). Above it, a rail of the open bets
   scrolls sideways (U2Pick and sports bets by their question, card games by
-  name, with the pick clock or Live), newest first and never reordered, even
+  name, plus the proposer when two chips share a title, "Jackblack · Ann",
+  with the pick clock or Live), newest first and never reordered, even
   when a bet changes status (owner decision, 2026-12-08), with a dot on bets
   waiting on you (a pick to make, a result you can call, your move;
   `bets/needs-you.ts`); tap a chip or swipe the middle to switch. A new bet
