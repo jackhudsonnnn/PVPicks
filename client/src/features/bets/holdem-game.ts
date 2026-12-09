@@ -60,7 +60,7 @@ export function holdemSeatMarks(
         result: { key: `hand-${last.number}`, cents: last.deltas[userId] ?? 0 },
         // At a showdown everyone still in shows, face up under their name.
         ...(shown
-          ? { cards: { codes: shown, big: true, under: true, label: last.handNames[userId] } }
+          ? { cards: { hands: [shown], big: true, under: true, label: last.handNames[userId] } }
           : {}),
       };
     }
@@ -69,8 +69,8 @@ export function holdemSeatMarks(
     const marks: SeatMarks = { dealer: data.buttonId === userId, out: seat.folded };
     // Your hole cards face up under your name; everyone else still in shows two backs.
     if (userId === me && data.me)
-      marks.cards = { codes: data.me.hole, big: true, under: true, label: data.me.handName };
-    else if (!seat.folded) marks.cards = { codes: ["??", "??"], under: true };
+      marks.cards = { hands: [data.me.hole], big: true, under: true, label: data.me.handName };
+    else if (!seat.folded) marks.cards = { hands: [["??", "??"]], under: true };
     if (data.toActId === userId) marks.turn = { deadline: data.deadline, seconds };
     if (seat.committed > 0) marks.betCents = seat.committed;
     return marks;

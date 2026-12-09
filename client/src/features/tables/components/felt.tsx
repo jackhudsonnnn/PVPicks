@@ -25,10 +25,11 @@ import { useNow } from "@/lib/use-now";
 
 /** The longest the stadium-shaped felt gets: its long side at most this many times its short side. */
 const MAX_STRETCH = 1.9;
-/** Room around the felt for the seats that sit on its edge (avatar above, name and chip below), in px. */
-const SEAT_ROOM = { x: 40, top: 46, bottom: 52 };
-/** More room under the felt when the seats show cards under their names (Hold'em), in px. */
-const CARDS_UNDER_ROOM = 44;
+/**
+ * Room around the felt for the seats that sit on its edge (avatar above; name, then points and cards below), in px.
+ * The same in every mode and state, so the felt never resizes (owner decision, 2026-12-08).
+ */
+const SEAT_ROOM = { x: 40, top: 46, bottom: 52 + 58 };
 /** Before the first measurement (and in tests), a phone-sized felt. */
 const FALLBACK = { width: 300, height: 420 };
 
@@ -88,16 +89,11 @@ export function Felt({
 }) {
   const { user } = people;
   const { seated, rail } = arrangeSeats(table.memberIds, user.id, focused, { joining });
-  // The seat tapped to show its cards in the middle (Jackblack), forgotten when another bet comes to the felt.
-  const [view, setView] = useState<{ betId: string; userId: string } | null>(null);
-  const viewing = view && view.betId === focused?.id ? view.userId : undefined;
   // What each seat shows about the focused bet, from its mode (the same marks, drawn the same way, for every mode).
-  const marksOf = useSeatMarks(focused, user, viewing);
+  const marksOf = useSeatMarks(focused, user);
   const reduced = !!useReducedMotionConfig();
   const seatTransition = { duration: reduced ? 0 : 0.18 };
-  // Cards under the names need room under the bottom seat.
-  const cardsUnder = seated.some((id) => marksOf(id).cards?.under);
-  const { ref, size } = useFeltSize(cardsUnder ? CARDS_UNDER_ROOM : 0);
+  const { ref, size } = useFeltSize();
   const aspect = size.height / size.width;
   // Keep mounted nodes in table order even when your bottom seat has a different index.
   const slots = seated.map((id, index) => ({ id, index }));
@@ -121,16 +117,15 @@ export function Felt({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 pb-2 pt-2">
-      {bets.length > 0 && (
-        <BetRail
-          bets={bets}
-          focusedId={focused?.id}
-          onFocus={choose}
-          table={table}
-          user={user}
-          peopleKey={people.peopleKey}
-        />
-      )}
+      {/* Always there, empty or not, so the felt keeps its size. */}
+      <BetRail
+        bets={bets}
+        focusedId={focused?.id}
+        onFocus={choose}
+        table={table}
+        user={user}
+        peopleKey={people.peopleKey}
+      />
       <div ref={ref} className="relative min-h-0 flex-1">
         <div
           className="felt-table on-felt absolute"
@@ -163,7 +158,7 @@ export function Felt({
                 transition={{ duration: reduced ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
               >
                 {focused ? (
-                  <FeltCenter bet={focused} table={table} viewing={viewing} {...people} />
+                  <FeltCenter bet={focused} table={table} {...people} />
                 ) : (
                   <NoBets block={proposeBlock} />
                 )}
@@ -187,11 +182,7 @@ export function Felt({
                     focused={focused}
                     marks={marks}
                     held={joining && id === user.id}
-                    onClick={() =>
-                      marks.viewable && !marks.viewed && focused
-                        ? setView({ betId: focused.id, userId: id })
-                        : onSelectUser(id)
-                    }
+                    onClick={() => onSelectUser(id)}
                     {...people}
                   />
                 </motion.div>
@@ -202,16 +193,6 @@ export function Felt({
                       cards={marks.cards}
                       pos={pos}
                       size={size}
-                    />
-                  )}
-                  {marks.betCents !== undefined && (
-                    <BetChip
-                      key="bet"
-                      cents={marks.betCents}
-                      pos={pos}
-                      size={size}
-                      // Beside the cards when there are some in front of the seat.
-                      beside={marks.cards && !marks.cards.under ? (marks.cards.big ? 52 : 34) : 0}
                     />
                   )}
                 </AnimatePresence>
@@ -249,7 +230,7 @@ export function Felt({
       {gameControls ? (
         // Your move (or your pre-moves) in the card game, from its ticket's own buttons, on a strip of the table's rail;
         // the ticket stays a tap away.
-        <div className="on-felt relative mx-auto w-full shrink-0 px-1 pt-1 sm:max-w-lg">
+        <div className="on-felt relative mx-auto h-[52px] w-full shrink-0 px-1 pt-1 sm:max-w-lg">
           <AnimatePresence>
             {raisePanel && (
               <motion.div
@@ -282,7 +263,8 @@ export function Felt({
       ) : (
         // The table's two actions: start a bet, and open the focused one's ticket (where it's picked, called or played),
         // or join it while you aren't in it yet.
-        <div className="flex shrink-0 justify-center gap-2 px-1 pt-1">
+        // The same height as the game's buttons, so the felt doesn't move when they swap.
+        <div className="flex h-[52px] shrink-0 items-center justify-center gap-2 px-1 pt-1">
           <Button
             variant="outline"
             className="h-9 shrink-0 px-4 sm:h-10"
@@ -324,7 +306,7 @@ export function Felt({
  * The felt's size inside the space it has, leaving room for the seats on its edge: as wide as it can be, and as tall,
  * up to MAX_STRETCH times longer than wide (or the other way round on a wide screen). `room` is the height there is.
  */
-function useFeltSize(extraBottom = 0) {
+function useFeltSize() {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
@@ -341,7 +323,7 @@ function useFeltSize(extraBottom = 0) {
     return () => observer.disconnect();
   }, []);
   const roomX = box ? box.width - 2 * SEAT_ROOM.x : FALLBACK.width;
-  const roomY = box ? box.height - SEAT_ROOM.top - SEAT_ROOM.bottom - extraBottom : FALLBACK.height;
+  const roomY = box ? box.height - SEAT_ROOM.top - SEAT_ROOM.bottom : FALLBACK.height;
   const w = Math.max(160, roomX);
   const h = Math.max(160, roomY);
   const size =
@@ -398,22 +380,25 @@ function BetRail({
       node.scrollLeft += chip.offsetLeft - before.left;
     anchor.current = chip && focusedId ? { id: focusedId, left: chip.offsetLeft } : null;
   }, [ids, focusedId]);
-  if (searching)
-    return (
-      <RailSearch
-        bets={bets}
-        now={now}
-        user={user}
-        peopleKey={peopleKey}
-        onPick={(id) => {
-          setSearching(false);
-          onFocus(id);
-        }}
-        onClose={() => setSearching(false)}
-      />
-    );
   return (
-    <div className="flex shrink-0 items-center gap-1.5 pt-1.5">
+    // Search slides out over the rail rather than replacing it, so the felt below never moves.
+    <div className="relative flex shrink-0 items-center gap-1.5 pt-1.5">
+      <AnimatePresence>
+        {searching && (
+          <RailSearch
+            key="search"
+            bets={bets}
+            now={now}
+            user={user}
+            peopleKey={peopleKey}
+            onPick={(id) => {
+              setSearching(false);
+              onFocus(id);
+            }}
+            onClose={() => setSearching(false)}
+          />
+        )}
+      </AnimatePresence>
       <Button
         variant="outline"
         size="icon"
@@ -427,6 +412,7 @@ function BetRail({
         ref={row}
         role="toolbar"
         aria-label="Open bets"
+        inert={searching}
         className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 pb-1 pt-1.5 [scrollbar-width:none]"
       >
         {bets.map((bet) => (
@@ -500,9 +486,19 @@ function RailSearch({
         .toLowerCase();
       return tokens.every((t) => text.includes(t));
     });
+  const reduced = !!useReducedMotionConfig();
+  const ease = [0.2, 0.8, 0.2, 1] as const;
   return (
-    <div className="relative z-30 shrink-0 pt-1.5">
-      <div className="flex items-center gap-1.5">
+    // Over the rail at its exact size, opening from the search button on the left.
+    // Only the bar is clipped as it slides; the results hang below it.
+    <motion.div className="absolute inset-0 z-30" exit={{ opacity: 1 }}>
+      <motion.div
+        className="flex h-full w-full items-center gap-1.5 bg-background pt-1.5"
+        initial={reduced ? false : { clipPath: "inset(0 calc(100% - 2.5rem) 0 0)" }}
+        animate={{ clipPath: "inset(0 0% 0 0)" }}
+        exit={reduced ? { opacity: 0 } : { clipPath: "inset(0 calc(100% - 2.5rem) 0 0)" }}
+        transition={{ duration: reduced ? 0 : 0.22, ease }}
+      >
         <Button
           variant="outline"
           size="icon"
@@ -525,10 +521,17 @@ function RailSearch({
           aria-label="Search tickets"
           className="h-9 min-w-0 flex-1 rounded-full border bg-surface px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
-      </div>
-      <ul
+      </motion.div>
+      <motion.ul
         aria-label="Matching tickets"
         className="absolute inset-x-0 top-full mt-1.5 max-h-[min(20rem,50dvh)] overflow-y-auto rounded-xl border bg-surface p-1 shadow-xl"
+        initial={reduced ? false : { opacity: 0, y: -6 }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          transition: { duration: reduced ? 0 : 0.18, delay: reduced ? 0 : 0.12 },
+        }}
+        exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12 } }}
       >
         {results.length === 0 ? (
           <li className="px-3 py-2 text-sm text-muted-foreground">No tickets match.</li>
@@ -556,8 +559,8 @@ function RailSearch({
             );
           })
         )}
-      </ul>
-    </div>
+      </motion.ul>
+    </motion.div>
   );
 }
 
@@ -641,7 +644,7 @@ function Seat({
   const { user, expire, peopleKey } = people;
   const person = usePerson(id, user, expire, peopleKey);
   const name = person?.name ?? "…";
-  const { turn, out, dealer, result, viewable, viewed } = marks;
+  const { turn, out, dealer, result } = marks;
   const state = [
     turn && "their move",
     dealer && "dealer",
@@ -656,8 +659,7 @@ function Seat({
         "group relative flex w-20 flex-col items-center transition-[opacity,filter] duration-300 sm:w-24",
         out && "opacity-45 grayscale",
       )}
-      aria-label={`${viewable && !viewed ? `Show ${id === user.id ? "your" : `${name}'s`} cards` : `${id === user.id ? "Your" : `${name}'s`} profile`}${state.length ? ` (${state.join(", ")})` : ""}`}
-      aria-pressed={viewable ? !!viewed : undefined}
+      aria-label={`${id === user.id ? "Your" : `${name}'s`} profile${state.length ? ` (${state.join(", ")})` : ""}`}
     >
       <span className="relative">
         {turn && <TurnRing deadline={turn.deadline} seconds={turn.seconds} />}
@@ -691,22 +693,20 @@ function Seat({
           <ResultFloat key={result.key} cents={result.cents} />
         )}
       </span>
-      <span
-        className={cn(
-          "relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/50 px-1 py-0.5 text-center text-foreground/85 backdrop-blur-[2px]",
-          // Whose cards are in the middle.
-          viewed && "border-primary text-foreground",
-        )}
-      >
+      <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/50 px-1 py-0.5 text-center text-foreground/85 backdrop-blur-[2px]">
         <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
           {name}
         </span>
       </span>
-      {marks.cards?.under && (
-        // Under the name and out of the seat's layout, so the picture stays on the rim.
+      {(marks.betCents !== undefined || marks.cards?.under) && (
+        // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
+        // here) beside the points they have in, then what the cards make.
         <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
-          <MiniCards cards={marks.cards.codes} slots={0} size={marks.cards.big ? "md" : "sm"} />
-          {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
+          <span className="flex items-center gap-1">
+            {marks.cards?.under && <Hands cards={marks.cards} />}
+            {marks.betCents !== undefined && <PointsIn cents={marks.betCents} />}
+          </span>
+          {marks.cards?.under && marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
         </span>
       )}
     </button>
@@ -805,13 +805,12 @@ function ResultFloat({ cents }: { cents: number }) {
 
 /**
  * A point between a seat and the middle of the felt, as left/top: far enough in to clear the seat's picture and name
- * (more along the long sides) plus `beyond` px, never past the middle; then `beside` px across that line (so a chip
- * sits next to the seat's cards instead of further in, where the middle's content is).
+ * (more along the long sides) plus `beyond` px, never past the middle.
  */
 function towardMiddle(
   pos: { left: number; top: number },
   size: { width: number; height: number },
-  { beyond = 0, beside = 0 }: { beyond?: number; beside?: number } = {},
+  { beyond = 0 }: { beyond?: number } = {},
 ) {
   const dx = ((50 - pos.left) / 100) * size.width;
   const dy = ((50 - pos.top) / 100) * size.height;
@@ -819,9 +818,20 @@ function towardMiddle(
   const [ux, uy] = [dx / length, dy / length];
   const reach = Math.min(length * 0.6, 48 + 16 * Math.abs(ux) + beyond);
   return {
-    left: `calc(${pos.left}% + ${ux * reach - uy * beside}px)`,
-    top: `calc(${pos.top}% + ${uy * reach + ux * beside}px)`,
+    left: `calc(${pos.left}% + ${ux * reach}px)`,
+    top: `calc(${pos.top}% + ${uy * reach}px)`,
   };
+}
+
+/** A seat's hands side by side (a Jackblack split makes two). */
+function Hands({ cards }: { cards: NonNullable<SeatMarks["cards"]> }) {
+  return (
+    <span className="flex gap-1.5">
+      {cards.hands.map((hand, i) => (
+        <MiniCards key={i} cards={hand} slots={0} size={cards.big ? "md" : "sm"} />
+      ))}
+    </span>
+  );
 }
 
 /** What a seat's cards make, under them. */
@@ -857,39 +867,20 @@ function SeatCards({
       exit={{ opacity: 0, scale: reduced ? 1 : 0.6 }}
       transition={{ duration: reduced ? 0 : 0.2 }}
     >
-      <MiniCards cards={cards.codes} slots={0} size={cards.big ? "md" : "sm"} />
+      <Hands cards={cards} />
       {cards.label && <CardsLabel>{cards.label}</CardsLabel>}
     </motion.span>
   );
 }
 
-/** What a player has in front of them, as a chip between their seat and the middle of the felt. */
-function BetChip({
-  cents,
-  pos,
-  size,
-  beside,
-}: {
-  cents: number;
-  pos: { left: number; top: number };
-  size: { width: number; height: number };
-  /** How far across it sits, next to cards in front of the seat (none: straight in from the seat). */
-  beside: number;
-}) {
+/** The points a player has in right now (Hold'em's street bet, Jackblack's stake), as a chip under their name. */
+function PointsIn({ cents }: { cents: number }) {
   const reduced = !!useReducedMotionConfig();
   return (
     <motion.span
-      className="pointer-events-none absolute z-10 flex items-center gap-1 rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums shadow-md sm:text-[11px]"
-      style={{
-        x: "-50%",
-        y: "-50%",
-        ...(beside
-          ? towardMiddle(pos, size, { beyond: CARDS_IN, beside })
-          : towardMiddle(pos, size)),
-      }}
+      className="flex items-center gap-1 whitespace-nowrap rounded-full border bg-felt-rim px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-foreground shadow-md sm:text-[11px]"
       initial={reduced ? false : { opacity: 0, scale: 0.6 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: reduced ? 1 : 0.6 }}
       transition={{ duration: reduced ? 0 : 0.2 }}
     >
       <span

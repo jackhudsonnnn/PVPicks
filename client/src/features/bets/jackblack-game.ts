@@ -49,21 +49,14 @@ export function handLabel(hand: JackblackHand, split: boolean) {
 /**
  * Each player's marks on the felt for a Jackblack game (`SeatMarks`): in a round, the turn ring on whoever is acting
  * (the dealer too, when it's theirs), the round's dealer, seats with every hand bust dimmed and each seat's stake as a
- * chip; after a round, and at the end of the game, each player's result floating up. Nothing for anyone not in it, or
- * while the join window is open.
+ * chip; everyone's cards (owner decision, 2026-12-08): the dealer's hand in front of the dealer, each player's hands
+ * under their name with their totals (yours bigger); after a round, and at the end of the game, each player's result
+ * floating up. Nothing for anyone not in it, or while the join window is open.
  */
-export function useJackblackSeatMarks(
-  bet: Bet | undefined,
-  user: User,
-  viewing?: string,
-): SeatMarksOf {
+export function useJackblackSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
   const live = !!bet && (bet.status === "ACTIVE" || bet.status === "PENDING");
   const data = useJackblackGame(bet ?? ({ id: "", tableId: "" } as Bet), user, live, !!bet).data;
-  return jackblackSeatMarks(
-    data,
-    bet ? rulesFromConfig(bet.config ?? {}).decisionSec : 0,
-    jackblackViewedId(data, user.id, viewing),
-  );
+  return jackblackSeatMarks(data, bet ? rulesFromConfig(bet.config ?? {}).decisionSec : 0, user.id);
 }
 
 /** The round on the felt: the one being played, or the one just finished during the results beat. */
@@ -80,30 +73,11 @@ export function jackblackTable(data: JackblackGame | undefined) {
   return { ...last, dealerTotal: last.dealerTotal as number | undefined };
 }
 
-/**
- * Whose hands the middle of the felt shows (one player's at a time, owner decision 2026-12-08): yours on your turn,
- * else the seat picked by tapping it, else yours, else whoever's turn it is, else the first seat.
- */
-export function jackblackViewedId(
-  data: JackblackGame | undefined,
-  me: string,
-  viewing: string | undefined,
-) {
-  const seats = jackblackTable(data)?.seats ?? [];
-  const sitting = (id: string | undefined) => !!id && seats.some((s) => s.userId === id);
-  // On your turn, always your own hands.
-  if (data?.phase === "play" && data.turnId === me && sitting(me)) return me;
-  if (sitting(viewing)) return viewing;
-  if (sitting(me)) return me;
-  if (data?.phase === "play" && sitting(data.turnId)) return data.turnId;
-  return seats[0]?.userId;
-}
-
-/** `useJackblackSeatMarks` from the game as read: `seconds` is the decision timer, `viewed` whose hands are shown. */
+/** `useJackblackSeatMarks` from the game as read: `seconds` is the decision timer, `me` the viewer. */
 export function jackblackSeatMarks(
   data: JackblackGame | undefined,
   seconds: number,
-  viewed?: string,
+  me?: string,
 ): SeatMarksOf {
   const table = jackblackTable(data);
   return (userId) => {
@@ -112,12 +86,12 @@ export function jackblackSeatMarks(
       return { result: { key: "done", cents: data.totals?.[userId] ?? 0 } };
     if (!table) return {};
     const dealer = table.dealerId === userId;
-    // The dealer's hand sits in front of the dealer; every seat's hands can be shown in the middle.
+    const seat = table.seats.find((s) => s.userId === userId);
     const shared: SeatMarks = dealer
       ? {
           dealer,
           cards: {
-            codes: table.dealer,
+            hands: [table.dealer],
             big: true,
             label:
               table.dealerTotal === undefined
@@ -127,20 +101,24 @@ export function jackblackSeatMarks(
                   : String(table.dealerTotal),
           },
         }
-      : table.seats.some((s) => s.userId === userId)
-        ? { viewable: true, viewed: viewed === userId }
+      : seat && seat.hands.length > 0
+        ? {
+            cards: {
+              hands: seat.hands.map((h) => h.cards),
+              big: userId === me,
+              under: true,
+              label: seat.hands.map((h) => handLabel(h, seat.hands.length > 1)).join(" · "),
+            },
+          }
         : {};
     if (data.phase === "results") {
       const last = data.history!.at(-1)!;
-      const cents = dealer
-        ? last.dealerDeltaCents
-        : (last.seats.find((s) => s.userId === userId)?.deltaCents ?? 0);
+      const cents = dealer ? last.dealerDeltaCents : (seat?.deltaCents ?? 0);
       return { ...shared, result: { key: `round-${last.number}`, cents } };
     }
     const marks: SeatMarks = { ...shared };
     const acting = data.phase === "play" ? data.turnId : data.dealerId;
     if (acting === userId) marks.turn = { deadline: data.deadline, seconds };
-    const seat = data.seats?.find((s) => s.userId === userId);
     if (seat) {
       marks.out = seat.hands.every((h) => h.result === "bust" || h.total > 21);
       const stake = seat.hands.reduce((sum, h) => sum + h.stakeCents, 0);

@@ -408,11 +408,17 @@ describe("the felt's rail", () => {
       within(screen.getByRole("list", { name: "Matching tickets" })).getByText("Who is MVP?"),
     );
     expect(onFocus).toHaveBeenCalledWith(mvp.id);
-    // Picking closes search and brings the rail back.
-    expect(screen.getByRole("toolbar", { name: "Open bets" })).toBeInTheDocument();
+    // Picking closes search; the rail was under it all along.
+    await waitFor(() =>
+      expect(
+        screen.queryByPlaceholderText("Search modes, status, peers, etc"),
+      ).not.toBeInTheDocument(),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
     fireEvent.click(screen.getByRole("button", { name: "Close search" }));
-    expect(screen.queryByRole("list", { name: "Matching tickets" })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("list", { name: "Matching tickets" })).not.toBeInTheDocument(),
+    );
   });
 });

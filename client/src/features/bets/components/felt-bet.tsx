@@ -25,7 +25,7 @@ import { Countdown } from "./countdown";
 import { TicketProgress } from "./ticket-progress";
 import { SettlerWho } from "./outcome-menu";
 import { HoldemMiniBoard, HoldemStatus } from "./holdem-felt";
-import { JackblackMiniHand, JackblackStatus } from "./jackblack-felt";
+import { JackblackStatus } from "./jackblack-felt";
 
 interface FeltBetProps {
   bet: Bet;
@@ -33,12 +33,10 @@ interface FeltBetProps {
   user: User;
   expire: () => void;
   peopleKey: readonly string[];
-  /** The seat tapped to show its cards in the middle (Jackblack). */
-  viewing?: string | undefined;
 }
 
 /** The middle of the felt: what the bet is, and the one live thing about it right now. */
-export function FeltCenter({ bet, user, expire, peopleKey, viewing }: FeltBetProps) {
+export function FeltCenter({ bet, user, expire, peopleKey }: FeltBetProps) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const Icon = mode.icon;
   const status = ticketStatus(bet);
@@ -71,18 +69,8 @@ export function FeltCenter({ bet, user, expire, peopleKey, viewing }: FeltBetPro
       )}
       {card ? (
         <>
-          {bet.modeId === "holdem" ? (
-            <HoldemMiniBoard bet={bet} user={user} size="lg" />
-          ) : (
-            <JackblackMiniHand
-              bet={bet}
-              user={user}
-              expire={expire}
-              peopleKey={peopleKey}
-              viewing={viewing}
-              size="lg"
-            />
-          )}
+          {/* Hold'em's board; Jackblack's cards are all at the seats (`useJackblackSeatMarks`). */}
+          {bet.modeId === "holdem" && <HoldemMiniBoard bet={bet} user={user} size="lg" />}
           <p className="font-mono text-[10px] font-bold uppercase tracking-wider sm:text-xs">
             {bet.modeId === "holdem" ? (
               <HoldemStatus bet={bet} user={user} />

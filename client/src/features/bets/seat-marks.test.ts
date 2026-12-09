@@ -3,7 +3,7 @@ import type { Bet } from "./api";
 import type { HoldemGame } from "./holdem";
 import type { JackblackGame } from "./jackblack";
 import { holdemSeatMarks } from "./holdem-game";
-import { jackblackSeatMarks, jackblackViewedId } from "./jackblack-game";
+import { jackblackSeatMarks } from "./jackblack-game";
 import { pickSeatMarks } from "./seat-marks";
 
 const [me, a, b, c] = ["a", "b", "c", "d"].map(
@@ -72,13 +72,13 @@ describe("Hold'em seat marks", () => {
       dealer: false,
       out: false,
       turn: { deadline, seconds: 30 },
-      cards: { codes: ["AS", "KD"], big: true, under: true, label: "Ace high" },
+      cards: { hands: [["AS", "KD"]], big: true, under: true, label: "Ace high" },
     });
     expect(marks(a)).toEqual({
       dealer: true,
       out: false,
       betCents: 200,
-      cards: { codes: ["??", "??"], under: true },
+      cards: { hands: [["??", "??"]], under: true },
     });
     // Folded: no cards left in front of them.
     expect(marks(b)).toEqual({ dealer: false, out: true });
@@ -100,7 +100,7 @@ describe("Hold'em seat marks", () => {
     expect(marks(me)).toEqual({
       dealer: false,
       result: { key: "hand-3", cents: 150 },
-      cards: { codes: ["AS", "KD"], big: true, under: true, label: "Pair of kings" },
+      cards: { hands: [["AS", "KD"]], big: true, under: true, label: "Pair of kings" },
     });
     expect(marks(a)).toEqual({ dealer: true, result: { key: "hand-3", cents: -150 } });
     const done = { ...hand, phase: "done", totals: { [a]: -40 } } as HoldemGame;
@@ -136,19 +136,30 @@ describe("Jackblack seat marks", () => {
       { userId: b, hands: [cardHand(24, 200, "bust")] },
     ],
   } as JackblackGame;
-  const dealerCards = { codes: ["7C", "??"], big: true, label: undefined };
+  const dealerCards = { hands: [["7C", "??"]], big: true, label: undefined };
 
-  it("rings whoever acts, puts the dealer's hand at the dealer, dims all-bust seats and shows each stake", () => {
+  it("rings whoever acts, puts the dealer's hand at the dealer and everyone's under their name, with stakes", () => {
     const marks = jackblackSeatMarks(round, 20, me);
     expect(marks(me)).toEqual({
-      viewable: true,
-      viewed: true,
+      cards: {
+        hands: [
+          ["KS", "9H"],
+          ["KS", "9H"],
+        ],
+        big: true,
+        under: true,
+        label: "19 · 12",
+      },
       turn: { deadline, seconds: 20 },
       out: false,
       betCents: 200,
     });
     expect(marks(a)).toEqual({ dealer: true, cards: dealerCards });
-    expect(marks(b)).toEqual({ viewable: true, viewed: false, out: true, betCents: 200 });
+    expect(marks(b)).toEqual({
+      cards: { hands: [["KS", "9H"]], big: false, under: true, label: "Bust" },
+      out: true,
+      betCents: 200,
+    });
   });
 
   it("rings the dealer on their turn, with their total under their cards", () => {
@@ -161,12 +172,12 @@ describe("Jackblack seat marks", () => {
     } as JackblackGame;
     expect(jackblackSeatMarks(dealing, 20)(a)).toEqual({
       dealer: true,
-      cards: { codes: ["7C", "KD"], big: true, label: "17" },
+      cards: { hands: [["7C", "KD"]], big: true, label: "17" },
       turn: { deadline, seconds: 20 },
     });
   });
 
-  it("floats each round's result, the dealer's too", () => {
+  it("floats each round's result, the dealer's too, with the round's cards still shown", () => {
     const history = [
       {
         number: 2,
@@ -174,28 +185,19 @@ describe("Jackblack seat marks", () => {
         dealer: ["7C", "KD", "9S"],
         dealerTotal: 26,
         dealerDeltaCents: -50,
-        seats: [{ userId: me, deltaCents: 50, hands: [] }],
+        seats: [{ userId: me, deltaCents: 50, hands: [{ ...cardHand(19, 100), result: "win" }] }],
       },
     ];
     const results = { ...round, phase: "results", history } as unknown as JackblackGame;
-    const marks = jackblackSeatMarks(results, 20);
+    const marks = jackblackSeatMarks(results, 20, me);
     expect(marks(a)).toEqual({
       dealer: true,
-      cards: { codes: ["7C", "KD", "9S"], big: true, label: "Bust" },
+      cards: { hands: [["7C", "KD", "9S"]], big: true, label: "Bust" },
       result: { key: "round-2", cents: -50 },
     });
     expect(marks(me)).toEqual({
-      viewable: true,
-      viewed: false,
+      cards: { hands: [["KS", "9H"]], big: true, under: true, label: "Win" },
       result: { key: "round-2", cents: 50 },
     });
-  });
-
-  it("shows yours on your turn, else the tapped seat, else yours, else whoever's turn it is", () => {
-    expect(jackblackViewedId(round, me, b)).toBe(me);
-    expect(jackblackViewedId({ ...round, turnId: b } as JackblackGame, me, b)).toBe(b);
-    expect(jackblackViewedId(round, me, undefined)).toBe(me);
-    expect(jackblackViewedId(round, a, "nobody")).toBe(me);
-    expect(jackblackViewedId({ ...round, turnId: b } as JackblackGame, a, undefined)).toBe(b);
   });
 });

@@ -23,15 +23,11 @@ export interface SeatMarks {
    */
   result?: { key: string; cents?: number; won?: boolean };
   /**
-   * The seat's cards ("??" face down): in front of it, between it and the middle (the Jackblack dealer's hand), or
-   * `under` its name, off the felt, where the middle has no room for them (Hold'em hole cards: yours face up, everyone
-   * else's backs until a showdown). `big` for the ones you read; `label` under them.
+   * The seat's cards, one list per hand ("??" face down): in front of the seat, between it and the middle (the
+   * Jackblack dealer's hand), or `under` its name beside the points chip (players' hands: Hold'em hole cards, yours
+   * face up and backs for everyone else until a showdown; every Jackblack hand). `big` for yours; `label` under them.
    */
-  cards?: { codes: string[]; big?: boolean; under?: boolean; label?: string | undefined };
-  /** Their cards can be shown in the middle of the felt: tapping the seat shows them (tapping again opens the profile). */
-  viewable?: boolean;
-  /** Their cards are the ones in the middle right now. */
-  viewed?: boolean;
+  cards?: { hands: string[][]; big?: boolean; under?: boolean; label?: string | undefined };
 }
 
 /** The marks for one player of the focused bet. */
@@ -44,17 +40,8 @@ const NONE: SeatMarks = {};
  * mode), each one idle unless the bet is its mode, and the bet's own mode answers. A new card game adds its hook
  * here; a new pick mode needs nothing.
  */
-export function useSeatMarks(
-  bet: Bet | undefined,
-  user: User,
-  /** The seat picked to show in the middle, when the mode shows one player's cards there. */
-  viewing?: string,
-): SeatMarksOf {
-  const jackblack = useJackblackSeatMarks(
-    bet?.modeId === "jackblack" ? bet : undefined,
-    user,
-    viewing,
-  );
+export function useSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
+  const jackblack = useJackblackSeatMarks(bet?.modeId === "jackblack" ? bet : undefined, user);
   const holdem = useHoldemSeatMarks(bet?.modeId === "holdem" ? bet : undefined, user);
   if (!bet) return () => NONE;
   if (bet.modeId === "jackblack") return jackblack;

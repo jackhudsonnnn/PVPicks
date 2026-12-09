@@ -132,7 +132,8 @@ earlier prototype (git tag `prototype-ui`).
   `bets/needs-you.ts`); tap a chip or swipe the middle to switch. A new bet
   joins at the start without shifting a rail you've scrolled. Search, at the
   rail's start, opens over the whole rail ("Search modes, status, peers,
-  etc", with a back caret or Escape to close): it matches the table's active
+  etc", sliding out from the search button over the rail without moving the
+  felt, with a back caret or Escape to close): it matches the table's active
   and pending tickets by mode, question, status words (open, live, …), 4fun
   and the names of who's in (from the people already loaded), and lists them
   in a dropdown over the felt; picking one puts it on the felt. The felt's bet
@@ -153,16 +154,17 @@ earlier prototype (git tag `prototype-ui`).
   games show a turn ring that drains toward the player's deadline, a "D" on
   the round's dealer (Jackblack) or the button (Hold'em), a dimmed seat when
   that player is out of the hand (folded, or every hand bust), what they have
-  in (Hold'em's street bet, Jackblack's stake) as a chip toward the middle,
+  in (Hold'em's street bet, Jackblack's stake) as a chip under their name,
   and each hand's or round's result, then the game's, rising from the seat as
   +/− and fading. They also show cards (owner decisions, 2026-12-08): the
-  Jackblack dealer's hand sits in front of the dealer's seat with its total,
-  always visible; Hold'em hole cards sit under each name, off the felt (yours
-  face up with your best hand, two backs for everyone else still in, face up
-  at a showdown). The middle shows one Jackblack player's hands at a time
-  (splits get tight): yours on your turn, otherwise the seat you tapped
-  (its name is outlined), else yours, else whoever's turn it is
-  (`jackblackViewedId`); tapping that seat again opens the profile. The middle shows the bet: its question, a
+  Jackblack dealer's hand sits in front of the dealer's seat with its total;
+  every player's hands sit under their name, beside the points chip, with
+  what they make under them (yours a size bigger): every Jackblack hand, split
+  hands side by side, and Hold'em hole cards (yours face up with your best
+  hand, two backs for everyone else still in, face up at a showdown). The
+  felt is one size in every mode and state (owner decision, 2026-12-08): the
+  room under the names, the rail and the bottom row are always kept, so
+  nothing appearing or disappearing moves it. The middle shows the bet: its question, a
   ring that drains toward lock, then the live numbers it follows (the same
   bars as the ticket's), then the result and how you came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with
@@ -193,8 +195,7 @@ earlier prototype (git tag `prototype-ui`).
   seats, the last seat is "+N others": it opens the focused bet's Details
   when the felt shows that ticket's players, otherwise a list of who didn't
   fit (`others-dialog.tsx`). The felt and the Peers tab are independent.
-  Tapping a seat (in Jackblack, a seat not yet shown in the middle shows its
-  hands first), or a player's picture in Details or the others list, opens
+  Tapping a seat, or a player's picture in Details or the others list, opens
   their profile. A side panel beside the felt from 1455px wide (the `split`
   breakpoint; tabs below that, where both get crowded) holds Chat, Peers (everyone's balance at
   the table; a name opens the profile, a balance opens a what-if dialog that
@@ -345,9 +346,9 @@ earlier prototype (git tag `prototype-ui`).
   personal feed reports a change to that bet, and every 4 seconds while
   they're live only if realtime is down (`bets/bet-feed.ts`). On the table's
   felt a focused card game shows its "N in" (Hold'em adds the pot; pulsing
-  when it's your move) and, in every stage from the join window on, one
-  player's hands (`JackblackMiniHand`) or the board (`HoldemMiniBoard`) in the
-  middle, cards not yet turned over face down (on the ticket too); its seats'
+  when it's your move) and, in every stage from the join window on,
+  Hold'em's board (`HoldemMiniBoard`) in the middle, cards not yet turned over
+  face down (on the ticket too; Jackblack's cards are all at the seats); its seats'
   marks and cards come from `useJackblackSeatMarks` and `useHoldemSeatMarks`,
   and its buttons from the same hooks as the ticket's (see Table page).
   Details shows Jackblack's
