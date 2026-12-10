@@ -128,7 +128,7 @@ export function HomeTickets({ user, expire }: { user: User; expire: () => void }
             {shown.map((bet) => {
               const table = byId.get(bet.tableId);
               return table ? (
-                <AnimatedItem key={bet.id} className="min-w-0">
+                <AnimatedItem key={bet.id} layout={false} className="min-w-0">
                   <BetTicket
                     bet={bet}
                     table={table}

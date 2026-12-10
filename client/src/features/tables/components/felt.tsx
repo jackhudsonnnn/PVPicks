@@ -240,7 +240,7 @@ export function Felt({
               <span className="flex size-8 items-center justify-center rounded-full border-2 border-dashed border-foreground/40 bg-felt-rim font-display text-xs font-black transition-transform group-hover:scale-105 sm:size-10 sm:text-sm">
                 +{rail.length}
               </span>
-              <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/50 px-1 py-0.5 text-center text-foreground/85 backdrop-blur-[2px]">
+              <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/75 px-1 py-0.5 text-center text-foreground/85">
                 <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
                   {rail.length} other{rail.length === 1 ? "" : "s"}
                 </span>
@@ -776,7 +776,7 @@ function Seat({
           <ResultFloat key={result.key} cents={result.cents} />
         )}
       </span>
-      <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/50 px-1 py-0.5 text-center text-foreground/85 backdrop-blur-[2px]">
+      <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/75 px-1 py-0.5 text-center text-foreground/85">
         <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
           {name}
         </span>

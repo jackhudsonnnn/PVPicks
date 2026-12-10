@@ -38,7 +38,10 @@ type AnimatedItemProps = Omit<HTMLMotionProps<"div">, "layout"> & {
   as?: "div" | "li";
   /** Match the list direction so items slide the natural way. */
   isHorizontal?: boolean;
-  /** Let neighbours glide when this item moves. Off for append-only feeds like chat. */
+  /**
+   * Let neighbours glide when this item moves: it measures every item on each change, so it's off for append-only
+   * feeds like chat and for heavy items like tickets.
+   */
   layout?: boolean;
 };
 
@@ -54,7 +57,9 @@ export const AnimatedItem = React.forwardRef<HTMLElement, AnimatedItemProps>(fun
     animate: { opacity: 1, x: 0, y: 0, scale: 1, transition: TRANSITION },
     exit: { opacity: 0, scale: 0.98, ...leave, transition: EXIT_TRANSITION },
     transition: TRANSITION,
-    style: { ...style, willChange: "transform, opacity" },
+    // No standing `will-change`: motion promotes an item only while it animates, so a long list of tickets
+    // doesn't hold a GPU layer for each one.
+    style: style ?? {},
   };
   if (as === "li") {
     return (

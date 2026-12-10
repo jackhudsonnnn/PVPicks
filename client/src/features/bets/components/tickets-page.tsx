@@ -177,6 +177,8 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
                 return table ? (
                   <AnimatedItem
                     key={bet.id}
+                    // Tickets are heavy: no gliding neighbours (measuring them all on each change).
+                    layout={false}
                     data-ticket-id={bet.id}
                     className={cn(
                       "mb-4 min-w-0 break-inside-avoid rounded-2xl transition-shadow duration-500",
