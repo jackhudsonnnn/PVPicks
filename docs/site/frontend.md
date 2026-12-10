@@ -616,6 +616,13 @@ mirrors for `useMediaQuery` in `src/lib/breakpoints.ts`.
 One height line, `tall` (790px): a screen narrower than `lg` but this tall
 shows Home's tickets below the tables (`HOME_TICKETS`).
 
+Phones are used upright only (owner decision, 2026-12-10). A phone on its
+side (`phone-sideways`: landscape, under 500px tall, touch only) gets a
+"Turn your phone upright" cover over the whole app instead
+(`components/turn-upright.tsx`, pure CSS, so it never flashes while the page
+loads). A browser tab can't lock the rotation, so it asks. Tablets on their
+side are taller and desktops have a mouse, so neither sees it.
+
 The table's felt sizes itself from its own height, not the screen's, since
 the header, sidebar and split view take different room (`FeltTier`,
 `features/bets/felt-tier.ts`). The heights are the felt stadium's, checked

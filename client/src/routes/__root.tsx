@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { ErrorToasts } from "@/components/error-toasts";
+import { TurnUpright } from "@/components/turn-upright";
 import { App } from "@/app/app";
 import { SettingsProvider } from "@/features/preferences";
 
@@ -115,6 +116,7 @@ function RootShell({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        <TurnUpright />
         <Scripts />
       </body>
     </html>

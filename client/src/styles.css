@@ -9,6 +9,12 @@
  */
 @custom-variant compact (&:where([data-felt-tier="compact"] *, [data-felt-tier="tight"] *));
 @custom-variant tight (&:where([data-felt-tier="tight"] *));
+/* A phone on its side: landscape, under 500px tall, touch only (tablets are taller; desktops have a mouse). */
+@custom-variant phone-sideways {
+  @media (orientation: landscape) and (max-height: 31.25rem) and (pointer: coarse) {
+    @slot;
+  }
+}
 /* Inside a window ring's slot squeezed under 2.75rem: the ring hides rather than show a sliver. */
 @custom-variant ring-squeezed {
   @container ring (max-height: 2.75rem) {
@@ -25,7 +31,8 @@
 /*
  * Screen widths, the only ones the app uses (docs/site/frontend.md, "Sizes"; JS mirrors in lib/breakpoints.ts):
  * sm 640px (big phone on its side, small tablet), md 768px (tablet), lg 1024px (small laptop), nav 1100px,
- * xl 1280px, split 1455px. Heights: one line, `tall` (790px, HOME_TICKETS). The felt sizes itself (FeltTier).
+ * xl 1280px, split 1455px. Heights: one line, `tall` (790px, HOME_TICKETS). A phone on its side (`phone-sideways`)
+ * gets TurnUpright instead of the app. The felt sizes itself (FeltTier).
  */
 @theme {
   --breakpoint-2xl: initial;
