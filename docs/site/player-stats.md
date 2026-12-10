@@ -92,7 +92,7 @@ same keys.
 | NBA | `points` | Points | `pts` |
 | NBA | `rebounds` | Rebounds | `reb` |
 | NBA | `assists` | Assists | `ast` |
-| NBA | `threes` | 3-Pointers Made | `fg3m` |
+| NBA | `threes` | 3-Pts Made | `fg3m` |
 | NBA | `stocks` | Steals + Blocks | `stl` + `blk` |
 | NFL | `passing_yards` | Passing Yards | `passing_yards` |
 | NFL | `rushing_yards` | Rushing Yards | `rushing_yards` |

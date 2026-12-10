@@ -16,7 +16,7 @@ public record StatLine(League league, String gameProviderId, FeedPlayer player, 
     /** Canonical stats per league, in the order the proposal sheet offers them. */
     public static final Map<League, List<Stat>> STATS = Map.of(
             League.NBA, List.of(new Stat("points", "Points"), new Stat("rebounds", "Rebounds"),
-                    new Stat("assists", "Assists"), new Stat("threes", "3-Pointers Made"),
+                    new Stat("assists", "Assists"), new Stat("threes", "3-Pts Made"),
                     new Stat("stocks", "Steals + Blocks")),
             League.NFL, List.of(new Stat("passing_yards", "Passing Yards"),
                     new Stat("rushing_yards", "Rushing Yards"), new Stat("receiving_yards", "Receiving Yards"),
