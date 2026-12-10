@@ -225,7 +225,7 @@ const liveStatsSchema = z.object({
 });
 
 /** What a sports bet follows (a score, a margin, a player's stat), when proposed, at lock and now. */
-type BetLiveStats = z.infer<typeof liveStatsSchema>;
+export type BetLiveStats = z.infer<typeof liveStatsSchema>;
 /** One number a sports bet follows. */
 export type LiveRow = BetLiveStats["rows"][number];
 

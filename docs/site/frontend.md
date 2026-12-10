@@ -326,8 +326,12 @@ earlier prototype (git tag `prototype-ui`).
   (`ValueSlider`: the value large, the slider, then Min, −step, +step and Max,
   all tappable). Its Max is the ceiling: 399.5 for totals, about 600 for yard
   stats and 100 for other player stats. Then the wager (a slider, 0 to 10.00 in 0.10 steps; 0 reads "(4fun)" and sends a 4fun bet) and
-  the pick window, preview the ticket (sports bets add **Right now**: the
-  score and clock and the numbers the bet follows, `game-now.tsx`), send.
+  the pick window, Preview, send. Preview shows exactly what the bet's Details
+  will show once it's sent (`BetDetailsBody`), without who's joined: for a
+  sports bet its live stats as they stand now (`previewLiveStats` in
+  `use-sports-draft.ts`, the server's rows; Next Score's totals only the
+  server counts, so it has none). Details' joined section is titled
+  "N Joined".
   A pending sports ticket shows its progress above the byline
   (`sports/sports-live.tsx`, the same live stats as Details): a bar toward the
   line or target, or Spreads' margin and who's covering, each mode's choice of

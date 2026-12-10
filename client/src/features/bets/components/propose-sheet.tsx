@@ -32,7 +32,6 @@ import {
 import { MODES, type ModeDef, useModeAvailability } from "@/features/bets/modes";
 import { ModeGrid } from "./mode-grid";
 import { ModeInfo } from "./mode-info";
-import { GameNow } from "@/features/bets/components/sports/game-now";
 import { SportsSetup } from "@/features/bets/components/sports/sports-setup";
 import { useSportsDraft } from "@/features/bets/use-sports-draft";
 import type { SettlerRule } from "@/features/bets/types";
@@ -48,9 +47,8 @@ import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
 import type { Table } from "@/features/tables";
 import type { User } from "@/features/people";
-import { BetFacts } from "./bet-details";
+import { BetDetailsBody } from "./bet-details";
 import type { BetActions } from "./bet-controls";
-import { BetTicket } from "./ticket";
 import {
   holdemBlock,
   jackblackBlock,
@@ -62,7 +60,7 @@ import {
 const GAME_MODES = MODES.filter((m) => !m.custom && !m.cardGame);
 
 /**
- * Propose a bet: choose a mode (`ModeGrid`), set it up, preview the ticket, send. The server says which modes can
+ * Propose a bet: choose a mode (`ModeGrid`), set it up, preview its Details, send. The server says which modes can
  * be proposed; the rest show "Coming soon". Opened for a game (`forGame`, from the game page), it offers only the
  * sports modes and starts each on that game; the game can still be changed in the setup.
  */
@@ -267,7 +265,7 @@ export function ProposeBetSheet({
               </Button>
             )}
             <SheetTitle className="font-display text-2xl font-extrabold uppercase">
-              {previewing ? "Preview ticket" : mode ? mode.name : "Propose a bet"}
+              {previewing ? "Preview" : mode ? mode.name : "Propose a bet"}
             </SheetTitle>
             {mode && !previewing && (
               <Button
@@ -299,30 +297,15 @@ export function ProposeBetSheet({
           {mode && about ? (
             <ModeInfo mode={mode} />
           ) : previewing ? (
+            // Exactly what Details will show once it's sent, minus who's joined (owner decision, 2026-12-09).
             <div className="space-y-4">
-              <BetTicket
+              <BetDetailsBody
                 bet={previewBet}
                 table={table}
                 user={user}
                 expire={expire}
                 peopleKey={peopleKey}
-                className="max-w-none"
-              />
-              {sports.sportsMode && sports.game && (
-                <GameNow
-                  game={sports.game}
-                  mode={sports.sportsMode}
-                  players={sports.picked}
-                  stat={sports.playerMode ? sports.statKey : null}
-                  statLabel={sports.statLabel}
-                />
-              )}
-              <BetFacts
-                bet={previewBet}
-                table={table}
-                user={user}
-                expire={expire}
-                peopleKey={peopleKey}
+                preview={{ live: sports.previewLiveStats() }}
               />
             </div>
           ) : !mode ? (
@@ -424,7 +407,7 @@ export function ProposeBetSheet({
                 </>
               ) : (
                 <>
-                  <Eye /> Preview ticket
+                  <Eye /> Preview
                 </>
               )}
             </Button>

@@ -267,14 +267,14 @@ describe("U2Pick betting", () => {
     expect(screen.getByRole("button", { name: /Player Props/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Totals/ })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: /U2Pick/ }));
-    expect(screen.getByRole("button", { name: "Preview ticket" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
     expect(screen.getByText("Write what you're betting on.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Bet question"), { target: { value: " Who wins? " } });
     // The wager slider: Page Up jumps ten 0.10 steps, 1.00 to 2.00.
     fireEvent.keyDown(screen.getByRole("slider", { name: "Wager in points" }), { key: "PageUp" });
     fireEvent.click(screen.getByRole("tab", { name: "5m" }));
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
-    expect(await screen.findByText("Preview ticket", { selector: "h2" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText("Preview", { selector: "h2" })).toBeInTheDocument();
     expect(mutationRequest).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Send · 2.00 pts/ }));
     await waitFor(() => expect(mutationRequest).toHaveBeenCalledOnce());
@@ -336,7 +336,7 @@ describe("U2Pick betting", () => {
       await screen.findByRole("option", { name: /G · Ann Archer · BOS · 20 points/ }),
     );
     expect(screen.getByLabelText("Stat line")).toHaveTextContent("20.5");
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     expect(await screen.findByText("Ann Archer points: over or under 20.5?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Send · 1.00 pts/ }));
     await waitFor(() =>
@@ -403,7 +403,7 @@ describe("U2Pick betting", () => {
     expect(screen.getByLabelText("Player 1 target")).toHaveTextContent("23");
     expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("21");
     expect(screen.getByText("Matches player 1's stat until you change it.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     expect(
       await screen.findByText("First to their points target: Ann Archer (23) or Ben Baker (21)?"),
     ).toBeInTheDocument();
@@ -466,7 +466,7 @@ describe("U2Pick betting", () => {
     expect(screen.getByLabelText("Player 2 target")).toHaveTextContent("7");
     expect(screen.getByLabelText("Player 1 target")).toHaveTextContent("21");
     expect(screen.queryByText(/Matches player 1/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     expect(
       await screen.findByText(
         "First to their target: Ann Archer (21 points) or Ben Baker (7 rebounds)?",
@@ -650,7 +650,7 @@ describe("U2Pick betting", () => {
     expect(screen.getByLabelText("Total points line")).toHaveTextContent("225.5");
     expect(screen.queryByText(/whole-number line/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("switch", { name: "Overtime counts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     expect(await screen.findByText("NYK + BOS combined: over or under 225.5?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Send · 1.00 pts/ }));
     await waitFor(() =>
@@ -838,7 +838,7 @@ describe("U2Pick betting", () => {
     const slider = screen.getByRole("slider", { name: "Wager in points" });
     fireEvent.keyDown(slider, { key: "Home" });
     expect(screen.getByText("(4fun)")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     fireEvent.click(await screen.findByRole("button", { name: /Send · 4fun/ }));
     await waitFor(() =>
       expect(mutationRequest).toHaveBeenCalledWith(
@@ -889,7 +889,7 @@ describe("U2Pick betting", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(bet)));
     const first = renderApp();
     await startU2Pick("Who wins?");
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     fireEvent.click(await screen.findByRole("button", { name: /Send/ }));
     expect(await screen.findByText(/outcome is unknown/)).toBeInTheDocument();
     const key = vi.mocked(mutationRequest).mock.calls[0]?.[2];

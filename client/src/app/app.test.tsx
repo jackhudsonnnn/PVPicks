@@ -403,7 +403,7 @@ describe("backend app", () => {
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));
     // Who's in is public; which side anyone else picked isn't until lock.
     const details = within(await screen.findByRole("dialog"));
-    expect(await details.findByText("Players (1)")).toBeInTheDocument();
+    expect(await details.findByText("1 Joined")).toBeInTheDocument();
     expect(details.getByText("Yes")).toBeInTheDocument();
     expect(getProfile).not.toHaveBeenCalled();
   });

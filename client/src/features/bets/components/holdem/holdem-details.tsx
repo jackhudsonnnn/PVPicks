@@ -132,7 +132,7 @@ export function HoldemPlayers({ bet, table, user, expire, peopleKey }: Props) {
   );
   return (
     <>
-      <FactSection title={`Players (${players.length})`}>
+      <FactSection title={`${players.length} Joined`}>
         {players.length === 0 ? (
           <p className="py-1.5 text-sm text-muted-foreground">Nobody has joined yet.</p>
         ) : (

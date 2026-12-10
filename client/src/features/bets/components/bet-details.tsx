@@ -7,7 +7,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -18,7 +17,7 @@ import { FactRow, FactSection, PlayerAvatar } from "./details-parts";
 import { formatCents } from "@/lib/money";
 import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import type { Bet } from "@/features/bets/api";
+import type { Bet, BetLiveStats } from "@/features/bets/api";
 import { useBetLiveStats } from "@/features/bets/live-stats";
 import type { TableRef } from "@/features/tables";
 import { type User, PersonName } from "@/features/people";
@@ -44,16 +43,16 @@ interface Props {
   peopleKey: readonly string[];
 }
 
-/** The "Bet" facts, shared by the Details dialog and the proposal preview. */
+/** The "Bet" facts. */
 /** `onNavigate` makes the table a link (closing the dialog first); the proposal preview leaves it plain. */
-export function BetFacts({
+function BetFacts({
   bet,
   table,
   user,
   expire,
   peopleKey,
   onNavigate,
-}: Props & { onNavigate?: () => void }) {
+}: Props & { onNavigate?: (() => void) | undefined }) {
   if (bet.modeId === "holdem") {
     return (
       <HoldemFacts
@@ -132,11 +131,50 @@ export function BetDetailsDialog({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const { bet, user, expire, peopleKey } = props;
   const [ownOpen, setOwnOpen] = useState(false);
   const controlled = controlledOpen !== undefined;
   const open = controlled ? controlledOpen : ownOpen;
   const setOpen = controlled ? (next: boolean) => onOpenChange?.(next) : setOwnOpen;
+  const trigger = (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={disabled}
+      className="h-7 gap-1 px-2 text-xs text-ticket-muted hover:bg-ticket-foreground/10 hover:text-ticket-foreground"
+    >
+      <Info className="size-3.5" /> Details
+    </Button>
+  );
+  if (disabled && !controlled) return trigger;
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      {!controlled && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      <DialogContent className="flex max-h-[85dvh] max-w-md flex-col gap-4 p-0">
+        <BetDetailsBody {...props} dialog onNavigate={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * What Details shows: the bet's intro (status, mode, question and what the mode is), its timeline, its facts, a sports
+ * bet's live stats and who's joined. The proposal sheet's preview shows the same (owner decision, 2026-12-09), with
+ * `preview`: the live stats it's given (the draft's, since there's no bet yet) and no one joined.
+ */
+export function BetDetailsBody({
+  dialog = false,
+  preview,
+  onNavigate,
+  ...props
+}: Props & {
+  /** Inside the Details dialog: its title and description name the dialog. */
+  dialog?: boolean;
+  /** The proposal sheet's preview: the draft's live stats (null: none to show). */
+  preview?: { live: BetLiveStats | null };
+  onNavigate?: (() => void) | undefined;
+}) {
+  const { bet, user, expire, peopleKey } = props;
   const status = ticketStatus(bet);
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const done = status === "resolved" || status === "washed";
@@ -160,17 +198,8 @@ export function BetDetailsDialog({
       reached: bet.pointsSettled,
     });
 
-  const trigger = (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={disabled}
-      className="h-7 gap-1 px-2 text-xs text-ticket-muted hover:bg-ticket-foreground/10 hover:text-ticket-foreground"
-    >
-      <Info className="size-3.5" /> Details
-    </Button>
-  );
-  if (disabled && !controlled) return trigger;
+  const Title = dialog ? DialogTitle : "h3";
+  const Description = dialog ? DialogDescription : "p";
 
   // Who's in, from the start; their sides only after lock (yours always).
   const rows = bet.picks
@@ -181,98 +210,102 @@ export function BetDetailsDialog({
       }));
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      {!controlled && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className="flex max-h-[85dvh] max-w-md flex-col gap-4 p-0">
-        <DialogHeader className="px-5 pt-5 text-left">
-          <div className="flex items-center gap-2">
-            <StatusBadge status={status} />
-            <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              {mode.name}
-            </span>
-          </div>
-          <DialogTitle className="break-words text-2xl leading-tight">{bet.question}</DialogTitle>
-          <DialogDescription>{mode.description}</DialogDescription>
-        </DialogHeader>
+    <>
+      <div className={cn("flex flex-col space-y-1.5 text-left", dialog && "px-5 pt-5")}>
+        <div className="flex items-center gap-2">
+          <StatusBadge status={status} />
+          <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+            {mode.name}
+          </span>
+        </div>
+        <Title className="break-words text-2xl font-semibold leading-tight tracking-tight">
+          {bet.question}
+        </Title>
+        <Description className="text-sm text-muted-foreground">{mode.description}</Description>
+      </div>
 
-        <ScrollContainer isVisible={false} className="min-h-0 flex-1 space-y-4 px-5 pb-5">
-          <FactSection title="Timeline">
-            <ol className="py-2">
-              {steps.map((s, i) => (
-                <li key={s.label} className="relative flex gap-3 pb-3 last:pb-0">
-                  {i < steps.length - 1 && (
-                    <span className="absolute left-[5px] top-3 h-full w-px bg-border" />
+      <ScrollContainer
+        isVisible={false}
+        className={cn("space-y-4", dialog && "min-h-0 flex-1 px-5 pb-5")}
+      >
+        <FactSection title="Timeline">
+          <ol className="py-2">
+            {steps.map((s, i) => (
+              <li key={s.label} className="relative flex gap-3 pb-3 last:pb-0">
+                {i < steps.length - 1 && (
+                  <span className="absolute left-[5px] top-3 h-full w-px bg-border" />
+                )}
+                <span
+                  className={cn(
+                    "relative mt-1 size-[11px] shrink-0 rounded-full border-2",
+                    s.reached ? "border-primary bg-primary" : "border-muted-foreground",
                   )}
-                  <span
-                    className={cn(
-                      "relative mt-1 size-[11px] shrink-0 rounded-full border-2",
-                      s.reached ? "border-primary bg-primary" : "border-muted-foreground",
-                    )}
-                  />
-                  <div className="flex flex-1 justify-between gap-3 text-sm">
-                    <span className={s.reached ? "font-semibold" : "text-muted-foreground"}>
-                      {s.label}
-                    </span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {s.at ?? (s.reached ? "Earlier" : "Not yet")}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </FactSection>
+                />
+                <div className="flex flex-1 justify-between gap-3 text-sm">
+                  <span className={s.reached ? "font-semibold" : "text-muted-foreground"}>
+                    {s.label}
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {s.at ?? (s.reached ? "Earlier" : "Not yet")}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </FactSection>
 
-          <BetFacts {...props} onNavigate={() => setOpen(false)} />
+        <BetFacts {...props} onNavigate={onNavigate} />
 
-          {bet.gameId && <LiveStats betId={bet.id} />}
+        {preview
+          ? preview.live && <LiveStatsView live={preview.live} />
+          : bet.gameId && <LiveStats betId={bet.id} />}
 
-          {bet.modeId === "jackblack" ? (
-            <JackblackPlayers {...props} />
-          ) : bet.modeId === "holdem" ? (
-            <HoldemPlayers {...props} />
-          ) : (
-            <FactSection title={`Players (${rows.length})`}>
-              {rows.length > 0 || bet.picks ? (
-                rows.length === 0 ? (
-                  <p className="py-1.5 text-sm text-muted-foreground">Nobody joined.</p>
-                ) : (
-                  rows.map(({ id, pick }) => {
-                    const d = bet.deltasCents?.[id];
-                    return (
-                      <div key={id} className="flex items-center gap-2 py-1.5 text-sm">
-                        <PlayerAvatar
-                          id={id}
-                          table={props.table}
-                          user={user}
-                          expire={expire}
-                          peopleKey={peopleKey}
-                        />
-                        <span className="min-w-0 flex-1 break-words">
-                          <PersonName id={id} user={user} expire={expire} queryKey={peopleKey} />
-                        </span>
-                        <span className="break-words text-muted-foreground">{pick}</span>
-                        {d !== undefined && (
-                          <span
-                            className={cn(
-                              "w-16 text-right font-mono text-xs font-bold",
-                              d > 0 ? "text-win" : "text-loss",
-                            )}
-                          >
-                            {formatCents(d, true)}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })
-                )
+        {preview ? null : bet.modeId === "jackblack" ? (
+          <JackblackPlayers {...props} />
+        ) : bet.modeId === "holdem" ? (
+          <HoldemPlayers {...props} />
+        ) : (
+          <FactSection title={`${rows.length} Joined`}>
+            {rows.length > 0 || bet.picks ? (
+              rows.length === 0 ? (
+                <p className="py-1.5 text-sm text-muted-foreground">Nobody joined.</p>
               ) : (
-                <p className="py-1.5 text-sm text-muted-foreground">Nobody's in yet.</p>
-              )}
-            </FactSection>
-          )}
-        </ScrollContainer>
-      </DialogContent>
-    </Dialog>
+                rows.map(({ id, pick }) => {
+                  const d = bet.deltasCents?.[id];
+                  return (
+                    <div key={id} className="flex items-center gap-2 py-1.5 text-sm">
+                      <PlayerAvatar
+                        id={id}
+                        table={props.table}
+                        user={user}
+                        expire={expire}
+                        peopleKey={peopleKey}
+                      />
+                      <span className="min-w-0 flex-1 break-words">
+                        <PersonName id={id} user={user} expire={expire} queryKey={peopleKey} />
+                      </span>
+                      <span className="break-words text-muted-foreground">{pick}</span>
+                      {d !== undefined && (
+                        <span
+                          className={cn(
+                            "w-16 text-right font-mono text-xs font-bold",
+                            d > 0 ? "text-win" : "text-loss",
+                          )}
+                        >
+                          {formatCents(d, true)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })
+              )
+            ) : (
+              <p className="py-1.5 text-sm text-muted-foreground">Nobody's in yet.</p>
+            )}
+          </FactSection>
+        )}
+      </ScrollContainer>
+    </>
   );
 }
 
@@ -284,8 +317,13 @@ export function BetDetailsDialog({
  */
 function LiveStats({ betId }: { betId: string }) {
   const live = useBetLiveStats(betId);
-  if (live.isPending || live.isError || live.data.rows.length === 0) return null;
-  const { away, home, status, clock, period, closed } = live.data;
+  if (live.isPending || live.isError) return null;
+  return <LiveStatsView live={live.data} />;
+}
+
+function LiveStatsView({ live }: { live: BetLiveStats }) {
+  if (live.rows.length === 0) return null;
+  const { away, home, status, clock, period, closed } = live;
   const when =
     closed && status === "LIVE"
       ? `at ${clock ?? (period ? `period ${period}` : "the call")}`
@@ -305,7 +343,7 @@ function LiveStats({ betId }: { betId: string }) {
         </span>
       </h4>
       <div className="divide-y rounded-lg border bg-surface px-3">
-        {live.data.rows.map((row) => (
+        {live.rows.map((row) => (
           <div key={row.label} className="py-2 text-sm">
             <div className="flex items-baseline justify-between gap-3">
               <span className="min-w-0">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Bet } from "@/features/bets/api";
+import type { Bet, BetLiveStats } from "@/features/bets/api";
 import type { ModeDef } from "@/features/bets/modes";
 import type { User } from "@/features/people";
 import { type TickerGame, useGamePlayers, useTicker } from "@/features/sports";
@@ -244,6 +244,62 @@ export function useSportsDraft(
     };
   }
 
+  /**
+   * Details' live stats as they'll read once the bet is sent (the server's rows: `BetLiveStats.java`), for the
+   * proposal preview: each number the bet follows as it is now, against its line or target. Null with no game or for
+   * Next Score, whose scoring totals only the server counts.
+   */
+  function previewLiveStats(): BetLiveStats | null {
+    if (!sportsMode || !game || sportsMode === "next_score") return null;
+    const home = game.home.abbreviation;
+    const away = game.away.abbreviation;
+    const homeScore = game.home.score ?? 0;
+    const awayScore = game.away.score ?? 0;
+    const row = (
+      label: string,
+      detail: string | null,
+      value: number,
+      target: number,
+      targetLabel: string,
+    ) => ({ label, detail, proposed: value, locked: null, current: value, target, targetLabel });
+    const rows =
+      sportsMode === "totals"
+        ? [
+            row(
+              "Combined score",
+              `${away} + ${home}${overtime ? "" : ", regulation only"}`,
+              homeScore + awayScore,
+              line,
+              "Line",
+            ),
+          ]
+        : sportsMode === "spreads"
+          ? [row(`${home} margin`, `${home} minus ${away}`, homeScore - awayScore, line, "Spread")]
+          : picked.map((p, i) => {
+              const second = sportsMode === "king_of_the_hill" && i === 1;
+              const key = second ? secondStatKey : statKey;
+              const label = second ? secondStatLabel : statLabel;
+              return row(
+                `${p.name} ${label.toLowerCase()}`,
+                [p.position, p.team].filter(Boolean).join(" · "),
+                key ? (p.stats[key] ?? 0) : 0,
+                sportsMode === "king_of_the_hill" ? Math.round(second ? secondTarget : line) : line,
+                sportsMode === "player_props" ? "Line" : "Target",
+              );
+            });
+    return {
+      gameId: game.id,
+      league: game.league,
+      status: game.status,
+      period: game.period ?? null,
+      clock: game.clock ?? null,
+      away: { abbreviation: away, score: game.away.score },
+      home: { abbreviation: home, score: game.home.score },
+      closed: false,
+      rows,
+    };
+  }
+
   /** The proposal to send (wager and window from the sheet), or null when there's no game. */
   function proposal(wagerCents: number, durationSec: number, forFun: boolean) {
     if (!sportsMode || !game) return null;
@@ -267,6 +323,7 @@ export function useSportsDraft(
   }
 
   return {
+    previewLiveStats,
     leagues,
     league,
     gameId,

@@ -79,7 +79,7 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     fireEvent.change(screen.getByLabelText("Option 1"), { target: { value: "Cats" } });
     fireEvent.change(screen.getByLabelText("Option 2"), { target: { value: "Dogs" } });
     fireEvent.click(screen.getByRole("tab", { name: "10m" }));
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     fireEvent.click(await screen.findByRole("button", { name: /Send/ }));
     expect((await openTicket()).getByText(/goes in the pot when picks lock/)).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
