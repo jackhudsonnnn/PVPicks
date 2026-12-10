@@ -59,6 +59,37 @@ interface People {
  * that row (`useFeltGameControls`, the ticket's own). A seat opens that person's profile; the "others" spot opens who
  * didn't fit.
  */
+/** Thread on the felt: faint, centered, behind everything, with a soft shadow. */
+const STITCH =
+  "pointer-events-none absolute left-1/2 -translate-x-1/2 text-white/[0.055] [filter:drop-shadow(0_2px_1px_rgb(0_0_0/0.35))] [stroke-linejoin:round] [stroke:rgb(255_255_255/0.07)]";
+
+/**
+ * "P2PICKS" in the top left's wordmark type (`font-display`, black, uppercase), as thread: drawn in SVG so its letters
+ * get the same running stitch as the mark, and stretched to one width whatever the font's metrics.
+ */
+function StitchedWordmark({ className }: { className: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 400 70"
+      className={cn("font-display font-black uppercase", className)}
+    >
+      <text
+        x="200"
+        y="58"
+        textAnchor="middle"
+        fontSize="68"
+        textLength="380"
+        lengthAdjust="spacingAndGlyphs"
+        fill="currentColor"
+        className="[stroke-dasharray:4_4] [stroke-width:1.5]"
+      >
+        P2PICKS
+      </text>
+    </svg>
+  );
+}
+
 export function Felt({
   table,
   bets,
@@ -157,11 +188,16 @@ export function Felt({
           }}
         >
           <div className="felt-line absolute inset-[5%]" />
-          {/* The P2Picks mark stitched into the cloth: a faint thread fill, a running stitch round its edge, a soft shadow. */}
+          {/* The P2Picks mark near the top and the wordmark near the bottom, stitched into the cloth (owner decision,
+              2026-12-09): a faint thread fill, a running stitch round each edge, a soft shadow. */}
           <BrandMark
             aria-hidden
-            className="pointer-events-none absolute left-1/2 top-[19%] w-[24%] max-w-36 -translate-x-1/2 text-white/[0.055] [stroke-dasharray:14_10] [stroke-linejoin:round] [stroke-width:7] [stroke:rgb(255_255_255/0.11)] [filter:drop-shadow(0_2px_1px_rgb(0_0_0/0.35))]"
+            className={cn(
+              STITCH,
+              "top-[19%] w-[24%] max-w-36 [stroke-dasharray:12_10] [stroke-width:5]",
+            )}
           />
+          <StitchedWordmark className={cn(STITCH, "bottom-[16%] w-[30%] max-w-44")} />
           <motion.div
             className="absolute inset-x-[14%] inset-y-[13%] flex touch-pan-y items-center justify-center overflow-hidden"
             onPanEnd={(_, info) => {

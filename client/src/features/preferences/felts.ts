@@ -9,21 +9,22 @@ export interface Felt {
   chroma: number;
   /**
    * Lightness added to the theme's cloth (dark mode; light mode takes a quarter of it): pinks, golds and silvers
-   * need a brighter cloth to read as themselves. At most 0.12, which keeps the felt's white text readable.
+   * need a brighter cloth to read as themselves. At most 0.12, which keeps the felt's white text readable; below zero
+   * darkens it (the dark grey).
    */
   lift: number;
 }
 
 /**
- * Five cloths, each its own color family, picked for how they look under the black cards (owner decisions,
- * 2026-12-09: a handful that look good, not every shade; no near-black cloth, which hid the black cards). A saved id that's gone falls back to the default (`feltFor`).
+ * Five cloths, each its own color family (owner decisions, 2026-12-09: a handful that look good, not every shade; no
+ * red; a dark grey once the cards went back to white faces). A saved id that's gone falls back to the default (`feltFor`).
  */
 export const FELTS: readonly Felt[] = [
   { id: "classic", name: "Classic green", hue: 152, chroma: 0.08, lift: 0 },
   { id: "royal", name: "Royal blue", hue: 262, chroma: 0.14, lift: 0.02 },
-  { id: "crimson", name: "Crimson", hue: 24, chroma: 0.16, lift: 0 },
   { id: "purple", name: "Purple", hue: 310, chroma: 0.14, lift: 0.02 },
   { id: "teal", name: "Teal", hue: 190, chroma: 0.09, lift: 0 },
+  { id: "grey", name: "Dark grey", hue: 0, chroma: 0, lift: -0.06 },
 ];
 
 export const DEFAULT_FELT = "classic";

@@ -193,7 +193,9 @@ earlier prototype (git tag `prototype-ui`).
   nothing hangs below the bottom seat's name, so nothing appearing or
   disappearing moves it. The P2Picks "P2" mark is stitched small into the
   cloth near the top (`components/brand-mark.tsx`, the same glyph as the Home
-  tab): a faint thread fill and a running stitch round its edge, under
+  tab), and "P2PICKS" in the top left's wordmark type near the bottom (owner
+  decision, 2026-12-09; under the mark it ran into longer questions): a
+  faint thread fill and a fine running stitch round each edge, under
   whatever sits over it. On a Pro Max-size phone (a felt 330–480px wide)
   the middle's header and Jackblack's hands are a size bigger; a standard
   phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question,
@@ -506,7 +508,7 @@ earlier prototype (git tag `prototype-ui`).
   while you're not down (players have no password), and a Display tab (theme, text size, felt color, motion,
   24-hour clock) saved on this device. The felt color is one of five cloths,
   each its own color family (`preferences/felts.ts`: classic green, royal
-  blue, crimson, purple, teal) for the table: it sets
+  blue, purple, teal, dark grey; no red, owner decision 2026-12-09) for the table: it sets
   the felt's hue and chroma, and each theme sets the lightness so the felt's
   text stays readable. Light mode keeps the brand colors but deepens
   the ones that carry text (the green, status badges, the request amber) to
