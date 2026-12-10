@@ -364,9 +364,9 @@ earlier prototype (git tag `prototype-ui`).
   pointing at it, more of them lit the safer the cover, and "+N points for TEAM to flip").
   Facts only, no pace projections (owner decision, 2026-12-09). The felt shows
   the same widgets under a locked sports bet's hero. Any locked bet you're in
-  (not 4fun) also shows your stake (`StakeLine`): your side, the points you
-  put in, and what comes back if your side hits (your points plus your share,
-  from the server's `viewerIfWin`), or that it would wash.
+  (not 4fun) also shows your stake (`StakeLine`): your side, and If you win:
+  what comes back (your points plus your share, from the server's
+  `viewerIfWin`) as one green "+N", or that it would wash.
   **Resend** on a resolved or washed ticket (`resend-button.tsx`) opens its
   table's proposal sheet filled in with the same terms (`?resend=<bet id>`);
   anyone who may propose there can, and it's checked like any new bet, so a

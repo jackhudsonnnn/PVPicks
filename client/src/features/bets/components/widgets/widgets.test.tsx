@@ -78,10 +78,11 @@ describe("Scoreboard", () => {
 });
 
 describe("StakeLine", () => {
-  it("shows your side, what's in and what comes back if it hits", () => {
+  it("shows your side and what comes back if you win: your points plus your share", () => {
     render(<StakeLine side="Over" inCents={500} ifWin={{ upCents: 1000 }} />);
     expect(screen.getByText("Over")).toBeInTheDocument();
-    expect(screen.getByText("Back if it hits").nextElementSibling).toHaveTextContent("15.00+10.00");
+    expect(screen.getByText("If you win").nextElementSibling).toHaveTextContent("+15.00");
+    expect(screen.getByText("+15.00")).toHaveClass("text-win");
   });
 
   it("says when your side hitting would wash the bet", () => {
