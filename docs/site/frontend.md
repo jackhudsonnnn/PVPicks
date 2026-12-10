@@ -143,8 +143,11 @@ earlier prototype (git tag `prototype-ui`).
   remembered per table on this device and shown again when you come back if
   it's still open or live; a bet you propose (from any device) is brought to
   the felt, at the start of the rail; anything else goes to the start. The
-  middle's header is the mode's icon beside two lines, the mode name and the
-  wager (or 4fun) in the brand color. The focused bet's players are seated
+  middle's header is the mode's icon beside two lines, the mode name and,
+  in the brand color, the wager (or 4fun); a card game's rules instead:
+  Jackblack "1.00 point ante", with "Doubling Down: On" (or Off) as its
+  big line where a pick bet's question goes; Hold'em "10.00 point stack,
+  1.00/0.50 point BB/LB" (owner decisions, 2026-12-09). The focused bet's players are seated
   from the moment they join (you sit if you're in, or while you can still
   join, at the bottom, faded with a dashed ring; with no bet, everyone
   at the table). A seat is a picture and a name, with nothing under it; what

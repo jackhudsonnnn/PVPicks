@@ -7,6 +7,8 @@
 import { formatCents } from "@/lib/money";
 import type { Bet } from "@/features/bets/api";
 import { MODES, isCardGame } from "@/features/bets/modes";
+import { STACK_BIG_BLINDS } from "@/features/bets/holdem";
+import { rulesFromConfig } from "@/features/bets/jackblack";
 import { useBetGame } from "@/features/bets/live-stats";
 import { tickerStatus } from "@/features/sports";
 import type { User } from "@/features/people";
@@ -43,9 +45,9 @@ export function FeltCenter({
       <BetHero
         icon={mode.icon}
         mode={mode.name}
-        wager={bet.forFun ? "4fun" : `${formatCents(bet.wagerCents)} pts`}
-        // A card game's question is its name; its stage says the rest.
-        question={isCardGame(bet.modeId) ? undefined : bet.question}
+        wager={wagerLine(bet)}
+        // A card game's question is its name; its stage says the rest. Jackblack's line is its doubling rule.
+        question={heroLine(bet)}
         large={roomy}
       />
       {game && (
@@ -66,4 +68,26 @@ export function FeltCenter({
       />
     </div>
   );
+}
+
+/**
+ * The hero's second line (owner decisions, 2026-12-09): a pick bet's wager; Jackblack's ante; Hold'em's stack and
+ * blinds (the wager is the big blind, the little blind half of it).
+ */
+function wagerLine(bet: Bet) {
+  if (bet.modeId === "jackblack")
+    return bet.forFun ? "4fun" : `${formatCents(bet.wagerCents)} point ante`;
+  if (bet.modeId === "holdem") {
+    if (bet.forFun) return "4fun";
+    const big = bet.wagerCents;
+    return `${formatCents(big * STACK_BIG_BLINDS)} point stack, ${formatCents(big)}/${formatCents(Math.floor(big / 2))} point BB/LB`;
+  }
+  return bet.forFun ? "4fun" : `${formatCents(bet.wagerCents)} pts`;
+}
+
+/** The hero's big line: a pick bet's question; Jackblack's doubling rule; nothing for Hold'em (its board says it). */
+function heroLine(bet: Bet) {
+  if (bet.modeId === "jackblack")
+    return `Doubling Down: ${rulesFromConfig(bet.config ?? {}).doubling ? "On" : "Off"}`;
+  return isCardGame(bet.modeId) ? undefined : bet.question;
 }
