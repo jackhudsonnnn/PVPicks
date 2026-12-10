@@ -113,7 +113,7 @@ function ChoiceRow({
             title={choice}
             onClick={() => onPick(choice)}
             className={cn(
-              "h-8 min-w-0 truncate rounded-full disabled:cursor-default border px-2 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
+              "h-8 min-w-0 truncate compact:h-6 rounded-full disabled:cursor-default border px-2 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
               columns > 1 && "px-1.5 text-[11px] tracking-tight sm:text-sm",
               spans && "col-span-2",
               selected

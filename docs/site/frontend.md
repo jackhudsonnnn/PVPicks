@@ -235,6 +235,13 @@ earlier prototype (git tag `prototype-ui`).
   confirmation (`PickConfirm`) and without opening the ticket. Your side,
   once you're on one, is filled and does nothing; another side asks to
   switch. Spectators and players whose betting is off see only the ring.
+  On a short felt (an iPhone SE; the mini and up keep the full size) the middle
+  goes compact when its full-size content would overflow (owner decision,
+  2026-12-09; `FeltCenter`, `data-compact`, the `compact:` variant): the
+  scoreboard becomes one line, the mode and wager share a row, progress bars
+  take one row each ("label, bar, 5 / 6"), Spreads' chips drop "Covering",
+  choices get shorter, and the ring shrinks, hiding when there's no room for
+  it (the clock is still on the rail chip and the ticket).
   The sides never take more than three lines (`choiceColumns`): 4 to 6 sit
   two across (an odd last one spans both), 2 sit side by side, and 3 share
   one row when they're short or stack one per line otherwise. A side too long

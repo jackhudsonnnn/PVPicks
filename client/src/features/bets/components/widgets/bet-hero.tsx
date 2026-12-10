@@ -40,18 +40,21 @@ export function BetHero({
       </button>
     );
   return (
-    <div className="flex flex-col items-center gap-2 text-center sm:gap-3">
+    <div className="flex max-w-full flex-col items-center gap-2 text-center compact:gap-1 sm:gap-3">
       <div
         className={cn(
-          "flex items-center gap-2 font-mono font-bold uppercase leading-tight tracking-[0.2em]",
+          "flex max-w-full items-center gap-2 font-mono font-bold uppercase leading-tight tracking-[0.2em] compact:tracking-[0.12em]",
           large ? "text-xs" : "text-[10px] sm:text-xs",
         )}
       >
         <Icon
-          className={cn("shrink-0 text-foreground", large ? "size-8" : "size-6 sm:size-8")}
+          className={cn(
+            "shrink-0 text-foreground",
+            large ? "size-8 compact:size-6" : "size-6 compact:size-5 sm:size-8",
+          )}
           aria-hidden
         />
-        <div className="text-left">
+        <div className="min-w-0 text-left compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
           <p className="text-foreground">
             {mode}
             {/* No question (Hold'em): after the mode's name, since the wager line can wrap. */}
@@ -63,7 +66,7 @@ export function BetHero({
       {question && (
         <h2
           ref={title}
-          className="line-clamp-2 break-words font-display text-lg font-bold leading-tight sm:text-2xl"
+          className="line-clamp-2 break-words font-display text-lg font-bold leading-tight compact:text-base sm:text-2xl"
         >
           {question}
           {info(true)}
@@ -95,7 +98,12 @@ function useTwoLines<T extends HTMLElement>(text: string | undefined) {
       }
     };
     fit();
-    if (typeof ResizeObserver === "undefined") return;
+    // The display font may load after the first fit, and it's narrower than the fallback: fit again then.
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    void fonts?.ready.then(fit);
+    fonts?.addEventListener("loadingdone", fit);
+    if (typeof ResizeObserver === "undefined")
+      return () => fonts?.removeEventListener("loadingdone", fit);
     // Width only: refitting changes the height, which mustn't refit again.
     let width = el.clientWidth;
     const observer = new ResizeObserver(() => {
@@ -104,7 +112,10 @@ function useTwoLines<T extends HTMLElement>(text: string | undefined) {
       fit();
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      fonts?.removeEventListener("loadingdone", fit);
+    };
   }, [text]);
   return ref;
 }

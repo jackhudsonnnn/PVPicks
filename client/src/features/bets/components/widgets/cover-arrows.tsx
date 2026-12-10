@@ -37,7 +37,7 @@ export function CoverArrows({
   const arrows = [0, 1, 2].map((i) => (homeCovers ? i >= 3 - lit : i < lit));
   return (
     <div
-      className="space-y-1.5"
+      className="space-y-1.5 compact:space-y-0.5"
       role="meter"
       aria-label={`${homeCovers ? home : away} covering, ${flip} point${flip === 1 ? "" : "s"} for ${trailing} to flip`}
       aria-valuemin={0}
@@ -51,7 +51,7 @@ export function CoverArrows({
               key={i}
               strokeWidth={3}
               className={cn(
-                "size-6",
+                "size-6 compact:size-4",
                 on ? "text-primary motion-safe:animate-nudge" : "text-foreground/15",
               )}
               // March toward the covering side.
@@ -75,7 +75,7 @@ function Side({ team, spread, covering }: { team: string; spread: number; coveri
   return (
     <div
       className={cn(
-        "flex min-w-0 max-w-28 flex-1 basis-0 flex-col items-center whitespace-nowrap rounded-md border px-1.5 py-1 leading-tight transition-colors duration-500",
+        "flex min-w-0 max-w-28 flex-1 basis-0 flex-col items-center whitespace-nowrap rounded-md border px-1.5 py-1 leading-tight compact:py-0.5 transition-colors duration-500",
         covering
           ? "border-primary bg-primary text-primary-foreground"
           : "border-foreground/20 text-muted-foreground",
@@ -88,7 +88,7 @@ function Side({ team, spread, covering }: { team: string; spread: number; coveri
       <span
         aria-hidden={!covering}
         className={cn(
-          "font-mono text-[10px] font-bold uppercase tracking-wider",
+          "font-mono text-[10px] font-bold uppercase tracking-wider compact:hidden",
           !covering && "invisible",
         )}
       >

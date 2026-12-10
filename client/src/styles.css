@@ -3,6 +3,14 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Inside a felt middle that would overflow at full size (FeltCenter's data-compact): thinner widgets. */
+@custom-variant compact (&:where([data-compact] *));
+/* Inside a window ring's slot squeezed under 2.75rem: the ring hides rather than show a sliver. */
+@custom-variant ring-squeezed {
+  @container ring (max-height: 2.75rem) {
+    @slot;
+  }
+}
 
 /*
  * P2Picks design system.

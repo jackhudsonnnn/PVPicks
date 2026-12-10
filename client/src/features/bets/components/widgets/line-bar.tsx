@@ -27,13 +27,20 @@ export function LineBar({
   const at = (line / scale) * 100;
   const left = toGo(current, line);
   return (
-    <div className="space-y-1.5">
-      <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs font-semibold">
-        <span className="min-w-0 truncate">{label}</span>
-        <span className="scoreboard text-base">{current}</span>
+    // Compact (a short felt) puts it on one row: the label, the bar, then the number over its line.
+    <div className="space-y-1.5 compact:flex compact:items-center compact:gap-2 compact:space-y-0">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs font-semibold compact:contents">
+        <span className="min-w-0 truncate compact:order-1 compact:w-2/5 compact:shrink-0 compact:text-[11px]">
+          {label}
+        </span>
+        <span className="scoreboard shrink-0 text-base compact:order-3 compact:text-sm">
+          {current}
+          {/* Compact drops the bottom line; the line or target rides after the number. */}
+          <span className="hidden text-muted-foreground compact:inline"> / {line}</span>
+        </span>
       </p>
       <div
-        className="relative h-2 rounded-full bg-foreground/15"
+        className="relative h-2 rounded-full bg-foreground/15 compact:order-2 compact:h-1.5 compact:flex-1"
         role="meter"
         aria-label={label}
         aria-valuemin={0}
@@ -54,7 +61,7 @@ export function LineBar({
           style={{ left: `${at}%` }}
         />
       </div>
-      <p className="flex justify-between gap-3 font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+      <p className="flex justify-between gap-3 font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground compact:hidden">
         <span className={cn(left === 0 && "text-win")}>
           {left === 0 ? "There" : `${left} to go`}
         </span>

@@ -4,6 +4,7 @@
  * opened from under the felt; a card game is also played from the felt's bottom row (`useFeltGameControls`). The
  * server's projection decides everything shown; nothing here re-derives a rule.
  */
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatCents } from "@/lib/money";
 import type { Bet } from "@/features/bets/api";
 import { MODES, isCardGame } from "@/features/bets/modes";
@@ -43,9 +44,16 @@ export function FeltCenter({
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const { Stage } = MODE_VIEWS[bet.modeId];
   const game = useBetGame(bet, user);
+  const { ref, compact } = useCompactOnOverflow(`${bet.id}:${bet.status}`);
   return (
-    <div className="flex max-h-full min-h-0 w-full flex-col items-center gap-2 text-center sm:gap-3">
+    <div
+      ref={ref}
+      data-compact={compact || undefined}
+      className="flex max-h-full min-h-0 w-full flex-col items-center gap-2 text-center data-[compact]:gap-1.5 sm:gap-3"
+    >
       <BetHero
+        // Refit the question at the compact size.
+        key={compact ? "compact" : "full"}
         icon={mode.icon}
         mode={mode.name}
         wager={wagerLine(bet)}
@@ -72,6 +80,50 @@ export function FeltCenter({
       />
     </div>
   );
+}
+
+/**
+ * Compact when the full-size middle would overflow the felt (owner decision, 2026-12-09: SE-class phones; the mini and
+ * up keep the full size): `data-compact` turns on the widgets' `compact:` styles. Measured before paint, again as the
+ * content changes (live numbers arriving) and when the felt's middle changes height; a new bet or status starts over
+ * at full size.
+ */
+function useCompactOnOverflow(resetKey: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  const [key, setKey] = useState(resetKey);
+  if (key !== resetKey) {
+    setKey(resetKey);
+    setCompact(false);
+  }
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const box = el?.parentElement;
+    if (!el || !box) return;
+    let height = box.clientHeight;
+    const check = () => {
+      if (box.clientHeight !== height) {
+        // The felt resized (rotation, a window resize): measure at full size again.
+        height = box.clientHeight;
+        setCompact(false);
+        return;
+      }
+      // Against the room the felt gives it, not its own box (which may grow with its content).
+      if (!compact && el.scrollHeight > box.clientHeight + 1) setCompact(true);
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const resized = new ResizeObserver(check);
+    resized.observe(box);
+    for (const child of el.children) resized.observe(child);
+    const changed = new MutationObserver(check);
+    changed.observe(el, { childList: true, subtree: true });
+    return () => {
+      resized.disconnect();
+      changed.disconnect();
+    };
+  }, [compact, key]);
+  return { ref, compact };
 }
 
 /**
