@@ -14,6 +14,8 @@ import {
   DrainRing,
   isCardGame,
   type Bet,
+  type FeltTier,
+  feltTier,
   formatClock,
   secondsLeft,
   ticketStatus,
@@ -32,12 +34,6 @@ const MAX_STRETCH = 1.9;
  * The same in every mode and state, so the felt never resizes (owner decision, 2026-12-08).
  */
 const SEAT_ROOM = { x: 40, top: 46, bottom: 52 };
-/**
- * The shortest felt that has room for the bottom seat's cards on it, between the middle and the seat (measured with
- * the tallest middle: a Jackblack dealer hand over a hand being played). Shorter (an SE-size phone, a phone on its
- * side), they sit beside the seat instead. It depends on the screen, never on the game, so nothing moves mid-hand.
- */
-const CARDS_ON_FELT_HEIGHT = 330;
 /**
  * A phone felt this wide (a Pro Max-size phone, not a standard one) draws the middle a size up: the header and
  * Jackblack's hands. Wider felts are tablets and desktops (`sm`), which already draw it bigger.
@@ -113,8 +109,8 @@ export function Felt({
   bets: Bet[];
   focused: Bet | undefined;
   onFocus: (id: string) => void;
-  /** The "+n" seat: the focused bet's Details when they're its players, else a list of who didn't fit. */
-  onOpenOthers: () => void;
+  /** The "+n" seat: the focused bet's Details when they're its players (`fromBet`), else a list of who didn't fit. */
+  onOpenOthers: (rail: string[], fromBet: boolean) => void;
   onSelectUser: (userId: string) => void;
   /** Starts a bet here (the proposal sheet). */
   onPropose: () => void;
@@ -138,14 +134,21 @@ export function Felt({
   raisePanel?: ReactNode;
 }) {
   const { user } = people;
-  const { seated, rail } = arrangeSeats(table.memberIds, user.id, focused, { joining });
+  const { ref, size } = useFeltSize();
+  // The felt's look for its size (`FeltTier`). It depends on the screen, never on the game, so nothing moves mid-hand.
+  const tier = feltTier(size.height);
+  const { seated, rail, fromBet } = arrangeSeats(table.memberIds, user.id, focused, {
+    joining,
+    tier,
+  });
   // What each seat shows about the focused bet, from its mode (the same marks, drawn the same way, for every mode).
   const marksOf = useSeatMarks(focused, user);
   const reduced = !!useReducedMotionConfig();
   const seatTransition = { duration: reduced ? 0 : 0.18 };
-  const { ref, size } = useFeltSize();
   const aspect = size.height / size.width;
-  const cardsWhere = size.height >= CARDS_ON_FELT_HEIGHT ? "felt" : "beside";
+  // Your cards on the felt above your seat at the full look (measured with the tallest middle: a Jackblack dealer
+  // hand over a hand being played); leaner, beside your seat.
+  const cardsWhere = tier === "full" ? "felt" : "beside";
   const roomy = size.width >= ROOMY_WIDTH.min && size.width < ROOMY_WIDTH.max;
   // Keep mounted nodes in table order even when your bottom seat has a different index.
   const slots = seated.map((id, index) => ({ id, index }));
@@ -223,6 +226,7 @@ export function Felt({
                 {focused ? (
                   <FeltCenter
                     bet={focused}
+                    tier={tier}
                     roomy={roomy}
                     onPick={onPick}
                     onDetails={onDetails}
@@ -251,6 +255,7 @@ export function Felt({
                     focused={focused}
                     marks={marks}
                     held={joining && id === user.id}
+                    tier={tier}
                     // Only your own cards go on the felt above you; a spectator's bottom seat keeps them beside it.
                     bottom={seat === 0 ? (id === user.id ? cardsWhere : "beside") : undefined}
                     onClick={() => onSelectUser(id)}
@@ -272,8 +277,11 @@ export function Felt({
           {rail.length > 0 && (
             <motion.button
               key="others"
-              onClick={onOpenOthers}
-              className="group absolute z-10 flex w-16 flex-col items-center sm:w-20"
+              onClick={() => onOpenOthers(rail, fromBet)}
+              className={cn(
+                "group absolute z-10 flex flex-col items-center",
+                tier === "tight" ? "w-14" : "w-16 sm:w-20",
+              )}
               style={{
                 x: "-50%",
                 y: "-50%",
@@ -285,7 +293,12 @@ export function Felt({
               transition={seatTransition}
               aria-label={`${rail.length} other${rail.length === 1 ? "" : "s"} at this table`}
             >
-              <span className="flex size-8 items-center justify-center rounded-full border-2 border-dashed border-foreground/40 bg-felt-rim font-display text-xs font-black transition-transform group-hover:scale-105 sm:size-10 sm:text-sm">
+              <span
+                className={cn(
+                  "flex items-center justify-center rounded-full border-2 border-dashed border-foreground/40 bg-felt-rim font-display text-xs font-black transition-transform group-hover:scale-105",
+                  tier === "tight" ? "size-7" : "size-8 sm:size-10 sm:text-sm",
+                )}
+              >
                 +{rail.length}
               </span>
               <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/75 px-1 py-0.5 text-center text-foreground/85">
@@ -793,6 +806,7 @@ function Seat({
   focused,
   marks,
   held = false,
+  tier,
   bottom,
   onClick,
   ...people
@@ -809,18 +823,27 @@ function Seat({
   marks: SeatMarks;
   /** Your seat at a bet you can still join, held for you: faded, with a dashed ring, until you're in. */
   held?: boolean;
+  /** The felt's look: a smaller seat at `tight`, where a pick's side is left off (and shorter at `compact`). */
+  tier: FeltTier;
   onClick: () => void;
 }) {
   const { user, expire, peopleKey } = people;
   const person = usePerson(id, user, expire, peopleKey);
   const name = person?.name ?? "…";
   const { turn, out, dealer, result } = marks;
+  const tight = tier === "tight";
+  // A pick's side: shorter at the compact look, left off at the tight one (its name says it to screen readers).
+  const side = marks.side && !tight && (
+    <CardsLabel className={tier === "compact" ? "max-w-16" : undefined}>{marks.side}</CardsLabel>
+  );
+  const word = marks.tag ? <CardsLabel>{marks.tag}</CardsLabel> : side;
   const state = [
     turn && "their move",
     dealer && "dealer",
     out && "out of this hand",
     marks.betCents !== undefined && `${formatCents(marks.betCents)} in`,
     marks.tag,
+    marks.side,
     marks.pill && `${marks.pill} in`,
   ].filter(Boolean);
   return (
@@ -828,7 +851,8 @@ function Seat({
       type="button"
       onClick={onClick}
       className={cn(
-        "group relative flex w-20 flex-col items-center transition-[opacity,filter] duration-300 sm:w-24",
+        "group relative flex flex-col items-center transition-[opacity,filter] duration-300",
+        tight ? "w-16" : "w-20 sm:w-24",
         out && "opacity-45 grayscale",
       )}
       aria-label={`${id === user.id ? "Your" : `${name}'s`} profile${state.length ? ` (${state.join(", ")})` : ""}`}
@@ -840,7 +864,8 @@ function Seat({
           id={id}
           size="md"
           className={cn(
-            "size-8 text-xs ring-felt-rim transition-transform group-hover:scale-105 sm:size-10 sm:text-sm",
+            "ring-felt-rim transition-transform group-hover:scale-105",
+            tight ? "size-7 text-[11px]" : "size-8 text-xs sm:size-10 sm:text-sm",
             id === user.id && "ring-primary",
             held && "opacity-50 outline-dashed outline-2 outline-offset-2 outline-primary",
           )}
@@ -874,7 +899,12 @@ function Seat({
         <>
           {bottom === "beside" && marks.cards?.under && (
             // Right beside the picture (not the name's edge), so a long split still fits a narrow phone.
-            <span className="pointer-events-none absolute left-[calc(50%+22px)] top-0 flex flex-col items-start gap-1 sm:left-[calc(50%+26px)]">
+            <span
+              className={cn(
+                "pointer-events-none absolute top-0 flex flex-col items-start gap-1",
+                tight ? "left-[calc(50%+18px)]" : "left-[calc(50%+22px)] sm:left-[calc(50%+26px)]",
+              )}
+            >
               {/* Keyed by bet: switching bets shows their cards, it doesn't deal them. */}
               <Hands key={focused?.id} cards={marks.cards} fan />
               {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
@@ -888,15 +918,15 @@ function Seat({
               {marks.pill && <SeatChip key={marks.pill}>{marks.pill}</SeatChip>}
             </span>
           )}
-          {/* The tag (Fold, All in, a split's totals) under the name, as at every other seat. */}
-          {marks.tag && (
+          {/* The tag (Fold, All in, a split's totals) or a pick's side under the name, as at every other seat. */}
+          {word && (
             <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2">
-              <CardsLabel>{marks.tag}</CardsLabel>
+              {word}
             </span>
           )}
         </>
       ) : (
-        (marks.betCents !== undefined || marks.cards?.under || marks.tag || marks.pill) && (
+        (marks.betCents !== undefined || marks.cards?.under || word || marks.pill) && (
           // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
           // here) beside the points they have in, then what the cards make (or the seat's tag).
           <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
@@ -905,8 +935,8 @@ function Seat({
               {marks.betCents !== undefined && (
                 <SeatChip key={marks.betCents}>{formatCents(marks.betCents)}</SeatChip>
               )}
-              {/* With no cards, the tag shares the row (a short felt has no height to spare). */}
-              {!marks.cards?.under && marks.tag && <CardsLabel>{marks.tag}</CardsLabel>}
+              {/* With no cards, the tag (or a pick's side) shares the row (a short felt has no height to spare). */}
+              {!marks.cards?.under && word}
               {/* Under the name with the totals, not out on the felt (owner decision, 2026-12-09). */}
               {marks.pill && <SeatChip key={marks.pill}>{marks.pill}</SeatChip>}
             </span>
@@ -1074,9 +1104,20 @@ function CardsOnFelt({
 }
 
 /** What a seat's cards make, under them. */
-function CardsLabel({ children }: { children: ReactNode }) {
+function CardsLabel({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string | undefined;
+}) {
   return (
-    <span className="max-w-24 truncate whitespace-nowrap rounded bg-felt-rim/80 px-1 font-mono text-[10px] font-bold uppercase leading-tight text-foreground">
+    <span
+      className={cn(
+        "inline-block max-w-24 truncate whitespace-nowrap rounded bg-felt-rim/80 px-1 font-mono text-[10px] font-bold uppercase leading-tight text-foreground",
+        className,
+      )}
+    >
       {children}
     </span>
   );

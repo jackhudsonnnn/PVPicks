@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HOME_TICKETS } from "@/lib/use-media-query";
+import { HOME_TICKETS } from "@/lib/breakpoints";
 import { App } from "@/app/app";
 import { getChatUnread, getChatWindow, listLatestMessages } from "@/features/chat/api";
 import { listInvites } from "@/features/social/api";

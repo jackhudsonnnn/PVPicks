@@ -13,19 +13,22 @@ import { rulesFromConfig } from "@/features/bets/jackblack";
 import { useBetGame } from "@/features/bets/live-stats";
 import { tickerStatus } from "@/features/sports";
 import type { User } from "@/features/people";
+import { type FeltTier, leaner } from "@/features/bets/felt-tier";
 import { MODE_VIEWS } from "./mode-views";
 import { BetHero } from "./widgets/bet-hero";
 import { Scoreboard } from "./widgets/scoreboard";
 
 /**
  * The middle of the felt. Spacing is the stack's (`gap-2`, `sm:gap-3`): the hero and the stage bring no outer margins
- * (owner decision, 2026-12-09).
+ * (owner decision, 2026-12-09). Its look is the felt's (`tier`), one leaner if its content still doesn't fit
+ * (`useLeanerOnOverflow`), set as `data-felt-tier` for the widgets' `compact:` and `tight:` styles.
  */
 export function FeltCenter({
   bet,
   user,
   expire,
   peopleKey,
+  tier,
   roomy = false,
   onPick,
   onDetails,
@@ -34,6 +37,8 @@ export function FeltCenter({
   user: User;
   expire: () => void;
   peopleKey: readonly string[];
+  /** The felt's look for its size. */
+  tier: FeltTier;
   /** A big phone's felt: the hero and the stage a size up (`sm` already is). */
   roomy?: boolean;
   /** While you can pick a side of a pick bet: asks to confirm the tapped side. */
@@ -44,22 +49,22 @@ export function FeltCenter({
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const { Stage } = MODE_VIEWS[bet.modeId];
   const game = useBetGame(bet, user);
-  const { ref, compact } = useCompactOnOverflow(`${bet.id}:${bet.status}`);
+  const { ref, shown } = useLeanerOnOverflow(tier, `${bet.id}:${bet.status}`);
   return (
     <div
       ref={ref}
-      data-compact={compact || undefined}
-      className="flex max-h-full min-h-0 w-full flex-col items-center gap-2 text-center data-[compact]:gap-1.5 sm:gap-3"
+      data-felt-tier={shown}
+      className="flex max-h-full min-h-0 w-full flex-col items-center gap-2 text-center compact:gap-1.5 sm:gap-3"
     >
       <BetHero
-        // Refit the question at the compact size.
-        key={compact ? "compact" : "full"}
+        // Refit the question at each look's size.
+        key={shown}
         icon={mode.icon}
         mode={mode.name}
         wager={wagerLine(bet)}
         // A card game's question is its name; its stage says the rest. Jackblack's line is its doubling rule.
         question={heroLine(bet)}
-        large={roomy}
+        large={roomy && shown === "full"}
         onDetails={onDetails}
       />
       {game && (
@@ -75,7 +80,7 @@ export function FeltCenter({
         user={user}
         expire={expire}
         peopleKey={peopleKey}
-        roomy={roomy}
+        roomy={roomy && shown === "full"}
         onPick={onPick}
       />
     </div>
@@ -83,33 +88,27 @@ export function FeltCenter({
 }
 
 /**
- * Compact when the full-size middle would overflow the felt (owner decision, 2026-12-09: SE-class phones; the mini and
- * up keep the full size): `data-compact` turns on the widgets' `compact:` styles. Measured before paint, again as the
- * content changes (live numbers arriving) and when the felt's middle changes height; a new bet or status starts over
- * at full size.
+ * The look the middle shows: the felt's `tier`, or a leaner one while the content still overflows the room the felt
+ * gives it (an unusually long question or many sides). Measured before paint and again as the content changes (live
+ * numbers arriving); a new bet or status, or a new felt look, starts over at the felt's.
  */
-function useCompactOnOverflow(resetKey: string) {
+function useLeanerOnOverflow(tier: FeltTier, resetKey: string) {
   const ref = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
-  const [key, setKey] = useState(resetKey);
-  if (key !== resetKey) {
-    setKey(resetKey);
-    setCompact(false);
+  const [shown, setShown] = useState(tier);
+  const [key, setKey] = useState(`${tier}:${resetKey}`);
+  if (key !== `${tier}:${resetKey}`) {
+    setKey(`${tier}:${resetKey}`);
+    setShown(tier);
   }
   useLayoutEffect(() => {
     const el = ref.current;
     const box = el?.parentElement;
     if (!el || !box) return;
-    let height = box.clientHeight;
     const check = () => {
-      if (box.clientHeight !== height) {
-        // The felt resized (rotation, a window resize): measure at full size again.
-        height = box.clientHeight;
-        setCompact(false);
-        return;
-      }
       // Against the room the felt gives it, not its own box (which may grow with its content).
-      if (!compact && el.scrollHeight > box.clientHeight + 1) setCompact(true);
+      if (el.scrollHeight <= box.clientHeight + 1) return;
+      const next = leaner(shown);
+      if (next) setShown(next);
     };
     check();
     if (typeof ResizeObserver === "undefined") return;
@@ -122,8 +121,8 @@ function useCompactOnOverflow(resetKey: string) {
       resized.disconnect();
       changed.disconnect();
     };
-  }, [compact, key]);
-  return { ref, compact };
+  }, [shown, key]);
+  return { ref, shown };
 }
 
 /**

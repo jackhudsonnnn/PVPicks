@@ -177,10 +177,10 @@ earlier prototype (git tag `prototype-ui`).
   Jackblack hands, split hands side by side, each total as a badge on its
   hand's last card, and your Hold'em hole cards with your best hand under
   them. Your chip or "2x" pill sits to the left of your picture, so the felt
-  keeps no room under it. On a felt too short for them (under 330px: an
-  SE-size phone, a phone on its side) your cards sit to the right of your
-  picture instead, and everyone's pill sits under their name; that depends on
-  the screen, never the game, so nothing moves mid-hand. Nobody else's Hold'em cards show
+  keeps no room under it. On a felt below the full look (Sizes, below) your
+  cards sit to the right of your picture instead, and everyone's pill sits
+  under their name; that depends on the screen, never the game, so nothing
+  moves mid-hand. Nobody else's Hold'em cards show
   until a showdown, when everyone still in shows under their name; a folded
   seat dims with "Fold" under it, and "All in" marks a seat that's all in.
   Jackblack shows everyone else's totals under their names (a split's two,
@@ -198,9 +198,9 @@ earlier prototype (git tag `prototype-ui`).
   tab), and "P2PICKS" in the top left's wordmark type near the bottom (owner
   decision, 2026-12-09; under the mark it ran into longer questions): a
   faint thread fill and a fine running stitch round each edge, under
-  whatever sits over it. On a Pro Max-size phone (a felt 330–480px wide)
-  the middle's header and Jackblack's hands are a size bigger; a standard
-  phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question, two lines at most (a longer one is
+  whatever sits over it. On a Pro Max-size phone (a felt 330–480px wide, at
+  the full look) the middle's header and Jackblack's hands are a size bigger;
+  standard phones keep the normal size, and desktops already draw it bigger. The middle shows the bet: its question, two lines at most (a longer one is
   set smaller, down to 10px, until it fits; `BetHero`), with a circled i after its last word
   that opens the bet's Details, as on a ticket; after the mode's name when there's
   no question, as in Hold'em;
@@ -235,13 +235,15 @@ earlier prototype (git tag `prototype-ui`).
   confirmation (`PickConfirm`) and without opening the ticket. Your side,
   once you're on one, is filled and does nothing; another side asks to
   switch. Spectators and players whose betting is off see only the ring.
-  On a short felt (an iPhone SE; the mini and up keep the full size) the middle
-  goes compact when its full-size content would overflow (owner decision,
-  2026-12-09; `FeltCenter`, `data-compact`, the `compact:` variant): the
-  scoreboard becomes one line, the mode and wager share a row, progress bars
-  take one row each ("label, bar, 5 / 6"), Spreads' chips drop "Covering",
-  choices get shorter, and the ring shrinks, hiding when there's no room for
-  it (the clock is still on the rail chip and the ticket).
+  The felt has three looks, picked from its own height (Sizes, below). At
+  the compact look the scoreboard becomes one line, the mode and wager share
+  a row, progress bars take one row each ("label, bar, 5 / 6"), Spreads'
+  chips drop "Covering", choices get shorter, the ring shrinks (hiding when
+  there's no room for it), and a locked pick under a seat is cut shorter. At
+  the tight look, on top of that, seats are smaller, a pick bet seats eight
+  (a card game keeps every player's seat), picks under the seats are left
+  off (the win glow still shows who won), the scoreboard is smaller and the
+  ring is hidden (the clock is still on the rail chip and the ticket).
   The sides never take more than three lines (`choiceColumns`): 4 to 6 sit
   two across (an odd last one spans both), 2 sit side by side, and 3 share
   one row when they're short or stack one per line otherwise. A side too long
@@ -254,7 +256,7 @@ earlier prototype (git tag `prototype-ui`).
   (`openBets`). A bet card in chat or a profile opens its
   ticket, and brings the bet to the front of the felt when it's there.
   With more people than
-  seats, the last seat is "+N others": it opens the focused bet's Details
+  seats (ten, or eight at a pick bet on a tight felt), the last seat is "+N others": it opens the focused bet's Details
   when the felt shows that ticket's players, otherwise a list of who didn't
   fit (`others-dialog.tsx`). The felt and the Peers tab are independent.
   Tapping a seat, or a player's picture in Details or the others list, opens
@@ -595,6 +597,43 @@ restored." Loading never shows text either: lists, pages, chat, the ticker and
 names show grey placeholders shaped like what's coming
 (`components/loading.tsx`), and busy buttons show a spinner. The empty state
 ("Nothing here yet") only appears once a list is known to be empty.
+
+## Sizes
+
+One named set of sizes (owner decision, 2026-12-10); nothing else lays out
+by screen size. The CSS breakpoints are in `src/styles.css`, their JS
+mirrors for `useMediaQuery` in `src/lib/breakpoints.ts`.
+
+| Line | Width | What changes there |
+| --- | --- | --- |
+| `sm` | 640px | Phones on their side and small tablets: bigger type, seats and choices |
+| `md` | 768px | Tablets: wider page padding, bigger page headings, thin scrollbars, tabs in one row |
+| `lg` | 1024px | Small laptops: Home's tickets beside the tables, table cards stacked in a box |
+| `nav` | 1100px | The sidebar instead of the phone header and tab bar |
+| `xl` | 1280px | Admin grids get another column |
+| `split` | 1455px | The table page shows the felt and the side panel together |
+
+One height line, `tall` (790px): a screen narrower than `lg` but this tall
+shows Home's tickets below the tables (`HOME_TICKETS`).
+
+The table's felt sizes itself from its own height, not the screen's, since
+the header, sidebar and split view take different room (`FeltTier`,
+`features/bets/felt-tier.ts`). The heights are the felt stadium's, checked
+for seats overlapping the middle at phone sizes:
+
+| Look | Felt height | Typical screen |
+| --- | --- | --- |
+| Full | 400px and up | iPhone mini (375×812) and up, tablets, desktops |
+| Compact | 300–399px | Between the mini and the SE, short laptop windows |
+| Tight | under 300px | iPhone SE (375×667) |
+
+The felt's look decides the seats (`Seat`, `arrangeSeats`) and where your
+cards go; the middle (`FeltCenter`) uses it as `data-felt-tier` for the
+widgets' `compact:` and `tight:` styles (`compact:` applies to the tight look
+too), and goes one look leaner only if its content still overflows (an
+unusually long question, many sides). Inside a browser with its toolbars, a
+phone's felt is shorter than the device size suggests, so it can get a
+leaner look than in the device emulator.
 
 ## Source layout
 

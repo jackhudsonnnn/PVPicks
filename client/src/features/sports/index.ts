@@ -2,7 +2,7 @@
 export { canTakeBets, tickerStatus } from "./api";
 export { GameChoices } from "./game-choices";
 export type { GamePlayer, GamePlayers, TickerGame } from "./api";
-export { byPosition, forStat } from "./roster-order";
+export { forStat } from "./roster-order";
 export { ScoreTicker } from "./ticker";
 export { useGamePlayers } from "./use-game-players";
 export { useTicker } from "./use-ticker";

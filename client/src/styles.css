@@ -3,8 +3,12 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
-/* Inside a felt middle that would overflow at full size (FeltCenter's data-compact): thinner widgets. */
-@custom-variant compact (&:where([data-compact] *));
+/*
+ * The felt's middle at its compact or tight look (`FeltTier`, set as data-felt-tier by FeltCenter): `compact:` applies
+ * to both, `tight:` only to the tight one, on top.
+ */
+@custom-variant compact (&:where([data-felt-tier="compact"] *, [data-felt-tier="tight"] *));
+@custom-variant tight (&:where([data-felt-tier="tight"] *));
 /* Inside a window ring's slot squeezed under 2.75rem: the ring hides rather than show a sliver. */
 @custom-variant ring-squeezed {
   @container ring (max-height: 2.75rem) {
@@ -18,7 +22,13 @@
  * bet-slip tickets with perforated notches. All colors in oklch.
  */
 
+/*
+ * Screen widths, the only ones the app uses (docs/site/frontend.md, "Sizes"; JS mirrors in lib/breakpoints.ts):
+ * sm 640px (big phone on its side, small tablet), md 768px (tablet), lg 1024px (small laptop), nav 1100px,
+ * xl 1280px, split 1455px. Heights: one line, `tall` (790px, HOME_TICKETS). The felt sizes itself (FeltTier).
+ */
 @theme {
+  --breakpoint-2xl: initial;
   /* The sidebar navigation from here (1100px); narrower, the phone header and tab bar. */
   --breakpoint-nav: 68.75rem;
   /* The table page shows the felt and the side panel together from here (1455px); narrower, they're tabs. */

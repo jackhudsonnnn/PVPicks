@@ -35,7 +35,7 @@ import { PeersPanel } from "./peers";
 import { userKey } from "@/lib/query-keys";
 import { useRealtimeFeed } from "@/lib/realtime";
 import { tableBetsFeed, tableViewFeed } from "@/lib/realtime-connection";
-import { arrangeSeats, leavesFeltAt, openBets } from "@/features/tables/seating";
+import { leavesFeltAt, openBets } from "@/features/tables/seating";
 import { useFeltFocus } from "@/features/tables/felt-focus";
 import { useTableActions } from "@/features/tables/actions";
 import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
@@ -262,8 +262,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   // While you're playing the focused card game, its ticket's buttons take the felt's bottom row.
   const game = useFeltGameControls(focused, table, user, betActions);
   // "+N others" on the felt: the focused ticket's Details when the felt shows its players, else who didn't fit.
-  const { rail, fromBet } = arrangeSeats(table.memberIds, user.id, focused, { joining });
-  const [railOpen, setRailOpen] = useState(false);
+  const [othersIds, setOthersIds] = useState<string[] | null>(null);
   const tabs = TABS.filter((t) => (t.id === "host" ? hosting : t.id === "about" ? !hosting : true));
   const sideTabs = tabs.filter((t) => t.id !== "table");
   // Falls back to chat if your host role changes while its tab is open.
@@ -324,7 +323,9 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
             gameControls={game.node}
             raisePanel={game.raise}
             // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
-            onOpenOthers={() => (fromBet && focused ? setDetailsOpen(true) : setRailOpen(true))}
+            onOpenOthers={(rail, fromBet) =>
+              fromBet && focused ? setDetailsOpen(true) : setOthersIds(rail)
+            }
             onSelectUser={setProfileId}
             onPropose={() => setProposing(true)}
             proposeBlock={block}
@@ -426,11 +427,11 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
         }}
       />
       <OthersDialog
-        ids={rail}
-        open={railOpen}
-        onOpenChange={setRailOpen}
+        ids={othersIds ?? []}
+        open={othersIds !== null}
+        onOpenChange={(open) => !open && setOthersIds(null)}
         onSelectUser={(id) => {
-          setRailOpen(false);
+          setOthersIds(null);
           setProfileId(id);
         }}
         user={user}

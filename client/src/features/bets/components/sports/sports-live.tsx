@@ -17,7 +17,7 @@ type LiveView = ComponentType<{ live: BetLiveStats }>;
 /** Each number climbing toward its line or target. */
 function LineBars({ live }: { live: BetLiveStats }) {
   return (
-    <div className="space-y-3 compact:space-y-1.5">
+    <div className="space-y-3 compact:space-y-1.5 tight:space-y-1">
       {live.rows.flatMap((row) =>
         row.target === null
           ? []

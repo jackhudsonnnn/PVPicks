@@ -22,16 +22,14 @@ import {
 import { listTables, type TableSummary } from "@/features/tables/api";
 import { PageEdge } from "@/components/client-pages";
 import { useClientPages } from "@/components/use-client-pages";
-import { NAV_SIDEBAR, useMediaQuery } from "@/lib/use-media-query";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { LG_UP, NAV_SIDEBAR } from "@/lib/breakpoints";
 import { byRecentBet, newestFirst } from "@/features/tables/table-order";
 import { CreateTableDialog } from "./create-table-dialog";
 import { InviteDialog } from "./invite-dialog";
 import { LoadingList } from "@/components/loading";
 
 type Props = { user: User; expire: () => void };
-
-/** Below Tailwind's `lg` the cards sit in one sideways row; from it they stack in a box. */
-const STACKED = "(min-width: 1024px)";
 
 /**
  * Your tables as cards, by most recent bet (up to 100; they mount 20 at a time as you scroll). A table where you
@@ -79,7 +77,8 @@ function TableCardList({ user, expire, actions }: Props & { actions?: InviteActi
   const inPlay = useInPlayTables(user.id);
   const tablePages = useClientPages(byRecentBet(tables.data ?? []));
   const requestPages = useClientPages(actions ? requests : []);
-  const stacked = useMediaQuery(STACKED);
+  // From `lg` the cards stack in a box; narrower, they sit in one sideways row.
+  const stacked = useMediaQuery(LG_UP);
   const scroller = useRef<HTMLDivElement>(null);
   const requestGroup = useRef<HTMLDivElement>(null);
   const firstTable = useRef<HTMLDivElement>(null);

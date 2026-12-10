@@ -9,4 +9,3 @@ export { TablePage } from "./components/table-page";
 export { myBalanceKey, useMyBalance } from "./my-balance";
 export { useNewcomer } from "./newcomer";
 export { useTableNames } from "./table-names";
-export type { TableName } from "./table-names";

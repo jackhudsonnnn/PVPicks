@@ -1,7 +1,8 @@
 import { PageHeader } from "@/components/page-header";
 import type { User } from "@/features/people";
 import { HomeTickets } from "@/features/bets";
-import { HOME_TICKETS, useMediaQuery } from "@/lib/use-media-query";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { HOME_TICKETS } from "@/lib/breakpoints";
 import { ArchivedTables } from "./archives";
 import { TableCards } from "./table-cards";
 

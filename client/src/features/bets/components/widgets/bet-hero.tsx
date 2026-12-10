@@ -50,7 +50,7 @@ export function BetHero({
         <Icon
           className={cn(
             "shrink-0 text-foreground",
-            large ? "size-8 compact:size-6" : "size-6 compact:size-5 sm:size-8",
+            large ? "size-8" : "size-6 compact:size-5 sm:size-8",
           )}
           aria-hidden
         />

@@ -41,18 +41,18 @@ describe("pick seat marks (U2Pick and sports)", () => {
   it("marks nobody while the bet is open, then tags each player's side once it locks", () => {
     for (const id of [me, a, b])
       expect(pickSeatMarks({ ...locked, status: "ACTIVE" }, id)).toEqual({});
-    expect(pickSeatMarks(locked, me)).toEqual({ tag: "Yes" });
-    expect(pickSeatMarks(locked, b)).toEqual({ tag: "No" });
+    expect(pickSeatMarks(locked, me)).toEqual({ side: "Yes" });
+    expect(pickSeatMarks(locked, b)).toEqual({ side: "No" });
     expect(pickSeatMarks(locked, a)).toEqual({});
   });
 
   it("glows the winners once it resolves, and nobody when it's washed", () => {
     const settled = { ...locked, status: "SETTLED" as const, winningChoice: "Yes" };
     expect(pickSeatMarks(settled, me)).toEqual({
-      tag: "Yes",
+      side: "Yes",
       result: { key: settled.id, won: true },
     });
-    expect(pickSeatMarks(settled, b)).toEqual({ tag: "No" });
+    expect(pickSeatMarks(settled, b)).toEqual({ side: "No" });
     expect(pickSeatMarks({ ...locked, status: "WASHED" }, me)).toEqual({});
   });
 });

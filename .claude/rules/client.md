@@ -39,5 +39,9 @@ paths:
   `(cd client && npx tsc --noEmit)`. A hook auto-formats edited files with
   Prettier and ESLint `--fix`. Check UI changes in the browser at desktop and
   phone sizes: the iPhone mini (375×812) is the smallest phone that gets the
-  full-size look, and the iPhone SE (375×667) must stay usable (the felt's
-  middle goes compact there).
+  full-size look, and the iPhone SE (375×667) must stay usable.
+- **Sizes.** Lay out only by the named lines (`sm` `md` `lg` `nav` `xl`
+  `split`, height `tall`; JS mirrors in `lib/breakpoints.ts`), never a raw
+  px media query. The felt sizes itself by its own height (`FeltTier`:
+  full, compact, tight) with the `compact:` and `tight:` variants, never by
+  screen height. Table in `docs/site/frontend.md`, "Sizes".

@@ -9,6 +9,7 @@ export { Countdown } from "./components/countdown";
 export { BetDetailsDialog } from "./components/bet-details";
 export { BetTicket } from "./components/ticket";
 export { FeltCenter } from "./components/felt-bet";
+export { type FeltTier, feltTier } from "./felt-tier";
 export { PickConfirm } from "./components/pick/pick-confirm";
 export { CardRow } from "./components/widgets/playing-cards";
 export { DrainRing } from "./components/widgets/drain-ring";

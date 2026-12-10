@@ -1,10 +1,12 @@
-import { isCardGame, type Bet } from "@/features/bets";
+import { isCardGame, type Bet, type FeltTier } from "@/features/bets";
 
 /**
  * Seats around the felt. With more people than seats, the last seat becomes an "N others" spot. Ten fit the
- * stadium-shaped felt at phone and desktop sizes, so a full Hold'em game (nine) seats everyone.
+ * stadium-shaped felt at phone and desktop sizes, so a full Hold'em game (nine) seats everyone. A tight felt (an
+ * SE-class phone) seats eight at a pick bet; a card game keeps ten there too, since every player needs their seat.
  */
 const SEAT_CAP = 10;
+const TIGHT_PICK_SEAT_CAP = 8;
 
 /**
  * Who sits at the felt: with a bet focused, the people in it (owner decision, 2026-11-24: who's in is public from the
@@ -16,8 +18,10 @@ export function arrangeSeats(
   memberIds: string[],
   me: string,
   focused: Bet | undefined,
-  { joining = false, cap = SEAT_CAP }: { joining?: boolean; cap?: number } = {},
+  { joining = false, tier = "full" }: { joining?: boolean; tier?: FeltTier } = {},
 ) {
+  const cap =
+    tier === "tight" && !(focused && isCardGame(focused.modeId)) ? TIGHT_PICK_SEAT_CAP : SEAT_CAP;
   const inBet = focused ? new Set(focused.participantIds) : null;
   const eligible = inBet
     ? focused!.participantIds.filter((id) => memberIds.includes(id))

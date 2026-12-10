@@ -78,6 +78,16 @@ describe("seating", () => {
     expect(arrangeSeats(ids.slice(0, 10), me, undefined).rail).toEqual([]);
   });
 
+  it("seats eight at a pick bet on a tight felt, but every card game player", () => {
+    const pick = { ...active, participantIds: ids };
+    const tight = arrangeSeats(ids, me, pick, { tier: "tight" });
+    expect(tight.seated).toHaveLength(7);
+    expect(tight.rail).toEqual(ids.slice(7));
+    expect(arrangeSeats(ids, me, pick, { tier: "compact" }).seated).toHaveLength(9);
+    const holdem = { ...pick, modeId: "holdem" as const, participantIds: ids.slice(0, 9) };
+    expect(arrangeSeats(ids, me, holdem, { tier: "tight" }).rail).toEqual([]);
+  });
+
   it("puts seat 0 at the bottom center and goes clockwise: left, top, right", () => {
     for (const aspect of [0.6, 1, 1.9]) {
       expect(seatPosition(0, 4, aspect).left).toBeCloseTo(50);

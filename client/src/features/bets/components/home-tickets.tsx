@@ -11,6 +11,7 @@ import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
 import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { LG_UP } from "@/lib/breakpoints";
 import { cn } from "@/lib/utils";
 import type { User } from "@/features/people";
 import { listTables, useNewcomer } from "@/features/tables";
@@ -66,7 +67,7 @@ export function HomeTickets({ user, expire }: { user: User; expire: () => void }
   }, [pages, shown.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const byId = new Map((tables.data ?? []).map((t) => [t.id, t]));
   const peopleKey = userKey(user.id, "people");
-  const beside = useMediaQuery("(min-width: 1024px)");
+  const beside = useMediaQuery(LG_UP);
   const newcomer = useNewcomer(user.id);
   const [findFriends, setFindFriends] = useState(false);
 

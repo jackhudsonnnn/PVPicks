@@ -8,7 +8,8 @@ import { SegmentedTabs } from "@/components/segmented-tabs";
 import { PageEdge } from "@/components/client-pages";
 import { useClientPages } from "@/components/use-client-pages";
 import { userKey } from "@/lib/query-keys";
-import { NAV_SIDEBAR, useMediaQuery } from "@/lib/use-media-query";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { NAV_SIDEBAR } from "@/lib/breakpoints";
 import { cn } from "@/lib/utils";
 import { type User, usePerson } from "@/features/people";
 import {
