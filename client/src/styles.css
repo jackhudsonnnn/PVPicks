@@ -323,9 +323,11 @@
 /*
  * The table's felt is dark in either theme, so in light mode everything on them
  * (seat plates, the pager, "others", chip counts, wins and losses) takes the dark palette while the table keeps light
- * mode's brighter cloth. Popovers and dialogs open outside it, so they keep the page's theme.
+ * mode's brighter cloth. Popovers and dialogs open outside it, so they keep the page's theme. A ticket's patch of felt
+ * (the card games' table row) sits on light paper in either theme, so it takes the same palette there too.
  */
-:root.light .on-felt {
+:root.light .on-felt,
+.on-paper .on-felt {
   --background: oklch(0.17 0 0);
   --foreground: oklch(0.98 0 0);
   --surface: oklch(0.215 0 0);
@@ -352,8 +354,8 @@
 }
 
 /*
- * The card-game tickets' play area sits straight on the ticket's paper, which is white in either theme (owner
- * decision, 2026-12-09: no felt on tickets). Inside it, the theme's colors are light mode's, so the game's widgets and
+ * The card-game tickets' play area sits on the ticket's paper, which is white in either theme, with only the table row
+ * (shoe, dealer, board) on a small patch of felt (owner decisions, 2026-12-09). Inside it, the theme's colors are light mode's, so the game's widgets and
  * the move buttons it shares with the table's felt read on paper in dark mode too.
  */
 @utility on-paper {

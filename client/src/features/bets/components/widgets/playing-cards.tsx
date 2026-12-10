@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 import { cardFace } from "@/features/bets/cards";
 
 /**
- * Playing cards, the same on the table's felt and on tickets: black faces with white clubs and spades and a lighter
- * red (owner decisions, 2026-12-09), backs striped in the theme green. "??" is a card face down.
+ * Playing cards, the same on the table's felt and on tickets: white faces with black clubs and spades and red hearts
+ * and diamonds, edged and shadowed so they stand out on a ticket's white paper and from each other when fanned (owner
+ * decisions, 2026-12-09), backs striped in the theme green. "??" is a card face down.
  */
 
 /**
@@ -80,12 +81,12 @@ export function PlayingCard({
         BOX[size],
         face
           ? cn(
-              "flex flex-col bg-zinc-900 font-bold leading-none ring-1 ring-white/25",
+              "flex flex-col bg-white font-bold leading-none shadow-md ring-1 ring-black/25",
               corner
                 ? "items-start justify-start gap-0.5 px-[3px] pt-[3px]"
                 : "items-center justify-center",
               rank,
-              face.red ? "text-red-400" : "text-white",
+              face.red ? "text-red-600" : "text-zinc-900",
             )
           : back(size),
         className,

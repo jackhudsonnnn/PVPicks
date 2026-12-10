@@ -11,8 +11,8 @@ import { DrainRing } from "@/features/bets/components/widgets/drain-ring";
 /**
  * The play area both card-game tickets (Jackblack, Hold'em) share (owner decisions, 2026-11-23), inside the ticket's
  * frame (`TicketFrame`): the same fixed regions in every phase, so the card keeps its height from the join window to
- * the final standings. Anything wider scrolls sideways (`PlayRow`), never down. It sits straight on the ticket's
- * paper (no felt since 2026-12-09).
+ * the final standings. Anything wider scrolls sideways (`PlayRow`), never down. It sits on the ticket's paper, with
+ * only the table row on a small patch of the table's felt (owner decisions, 2026-12-09).
  */
 
 /**
@@ -36,7 +36,11 @@ export function PlayArea({
 }) {
   return (
     <div className="relative grid gap-2">
-      <div className="flex h-[5.5rem] items-center">{table}</div>
+      {/* The table on a small patch of the table's felt, so white cards stand out on the paper (owner decision,
+          2026-12-09). */}
+      <div className="on-felt flex h-[5.5rem] items-center rounded-lg bg-felt px-3 text-foreground shadow-inner">
+        {table}
+      </div>
       {takeover ? (
         // People (7.5rem) + gap + status (1px rule, 0.5rem padding, 1.25rem line) + gap + controls (2.25rem).
         <div className="h-[calc(12.5rem+1px)] min-w-0 overflow-hidden">{takeover}</div>

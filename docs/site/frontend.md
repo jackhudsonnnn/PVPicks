@@ -377,11 +377,14 @@ earlier prototype (git tag `prototype-ui`).
   audit in `details-parts.tsx`) that keeps the
   card the same height from the join window to the final standings. Under the
   title is the game's progress ("Round 2 / 7", "Hand 3 / 9"; 0 and a total from
-  who's in while the join window is open), and, under the perforation like every ticket, the byline: Proposed by, then Resend (once it's finished) and Details (`ticket-byline.tsx`). The play area sits straight on
-  the ticket's paper, with no felt behind it (owner decision, 2026-12-09; every
-  ticket takes light mode's colors in either theme, `.on-paper` in
-  `styles.css`, so the widgets and move buttons it shares with the table's felt
-  read on paper too). It has
+  who's in while the join window is open), and, under the perforation like every ticket, the byline: Proposed by, then Resend (once it's finished) and Details (`ticket-byline.tsx`). The play area sits on
+  the ticket's paper (every ticket takes light mode's colors in either theme,
+  `.on-paper` in `styles.css`, so the widgets and move buttons it shares with
+  the table's felt read on paper too), with only its table row on a small
+  patch of the table's felt, so the white cards stand out (owner decisions,
+  2026-12-09). Cards have white faces, black clubs and spades, red hearts and
+  diamonds, and a thin dark edge with a shadow, so a fanned hand stays easy to
+  read on paper. It has
   four fixed regions in every phase: the table (the shoe and the dealer's hand;
   the deck, board and pot), a row of people that scrolls sideways (who's in;
   in Jackblack every seat with its cards, live, for everyone (owner decision,

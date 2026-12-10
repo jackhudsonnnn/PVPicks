@@ -114,7 +114,7 @@ describe("playing cards", () => {
         <PlayingCard code="??" size="xl" />
       </>,
     );
-    expect(screen.getByLabelText("A♥")).toHaveClass("text-red-400");
+    expect(screen.getByLabelText("A♥")).toHaveClass("text-red-600");
     expect(screen.getByLabelText("Face-down card")).toBeInTheDocument();
   });
 
