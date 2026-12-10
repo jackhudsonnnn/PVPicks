@@ -4,7 +4,7 @@ import type { Bet } from "@/features/bets/api";
 
 /**
  * The bottom of every ticket (pick modes, sports and card games alike): the table it's at, and the ticket's numbers on
- * the right ("Wager · Participants" or "Pot" after lock, "Ante · Participants"). The table's name links to the table,
+ * the right (Wager and Participants, or Pot after lock; Ante and Participants). The table's name links to the table,
  * unless the ticket is open on that table's own page: there "View more tickets" links to this ticket on the Tickets
  * page instead (its status's tab, filtered to the table). A preview links nowhere.
  */

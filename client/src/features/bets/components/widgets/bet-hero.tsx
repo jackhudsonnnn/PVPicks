@@ -3,22 +3,19 @@ import { cn } from "@/lib/utils";
 
 /**
  * The top of a bet in the middle of the felt: the mode and the wager on their own lines (white, then green) with the
- * mode's icon as tall as both, then the question and a quiet line under it (a game's score). `large` draws it a size
- * up (a big phone; `sm` screens already are).
+ * mode's icon as tall as both, then the question. `large` draws it a size up (a big phone; `sm` screens already are).
  */
 export function BetHero({
   icon: Icon,
   mode,
   wager,
   question,
-  subtitle,
   large = false,
 }: {
   icon: LucideIcon;
   mode: string;
   wager: string;
   question?: string | undefined;
-  subtitle?: string | undefined;
   large?: boolean;
 }) {
   return (
@@ -42,9 +39,6 @@ export function BetHero({
         <h2 className="line-clamp-4 break-words font-display text-lg font-bold leading-tight sm:text-2xl">
           {question}
         </h2>
-      )}
-      {subtitle && (
-        <p className="font-mono text-[10px] text-muted-foreground sm:text-xs">{subtitle}</p>
       )}
     </div>
   );

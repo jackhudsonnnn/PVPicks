@@ -82,7 +82,7 @@ export function UserAuditView({
       />
       <Headline audit={data} />
       <div className="grid gap-6 xl:grid-cols-2">
-        <Panel title="Activity · last 30 days">
+        <Panel title="Activity in the last 30 days">
           <ActivityCharts audit={data} />
         </Panel>
         <Panel title="Record by mode">
@@ -107,7 +107,7 @@ export function UserAuditView({
           <PeopleList audit={data} />
         </Panel>
       </div>
-      <Panel title={`Tables · ${data.tables.length} current, ${data.archivedTables} deleted`}>
+      <Panel title={`Tables (${data.tables.length} current, ${data.archivedTables} deleted)`}>
         <TablesTable audit={data} />
       </Panel>
       <AuditedBy user={user} playerId={playerId} />
@@ -175,7 +175,7 @@ function AuditHeader({
             </div>
             <CopyId id={profile.id} />
             <p className="text-xs text-muted-foreground">
-              Joined {stamp(profile.createdAt)} · last sign-in {ago(profile.lastSignInAt)} ·{" "}
+              Joined {stamp(profile.createdAt)}, last sign-in {ago(profile.lastSignInAt)},{" "}
               {profile.activeSessions} active session{profile.activeSessions === 1 ? "" : "s"}
             </p>
           </div>
@@ -185,7 +185,7 @@ function AuditHeader({
             <RefreshCw className={cn(refreshing && "animate-spin")} /> Refresh
           </Button>
           <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-            <Eye className="size-3" /> This view is logged · as of {stamp(Date.now())}
+            <Eye className="size-3" /> This view is logged. As of {stamp(Date.now())}
           </p>
         </div>
       </div>
@@ -207,24 +207,24 @@ function Headline({ audit }: { audit: UserAudit }) {
         label="Net points"
         value={signedPoints(betting.netCents)}
         tone={betting.netCents > 0 ? "good" : betting.netCents < 0 ? "bad" : undefined}
-        hint={`${count(betting.picks)} picks · ${count(betting.proposed)} proposed`}
+        hint={`${count(betting.picks)} picks, ${count(betting.proposed)} proposed`}
       />
       <Stat
         label="Settled"
         value={points(money.paidCents + money.collectedCents)}
-        hint={`gave ${points(money.paidCents)} · got ${points(money.collectedCents)}`}
+        hint={`gave ${points(money.paidCents)}, got ${points(money.collectedCents)}`}
       />
       <Stat
         label="Rejected sends"
         value={money.sendsRejectedByOthers + money.rejectedTheirSends}
         tone={money.sendsRejectedByOthers + money.rejectedTheirSends > 0 ? "warn" : undefined}
-        hint={`${money.sendsRejectedByOthers} theirs · ${money.rejectedTheirSends} by them`}
+        hint={`${money.sendsRejectedByOthers} theirs, ${money.rejectedTheirSends} by them`}
       />
       <Stat
         label="Reports against"
         value={moderation.against.open + moderation.against.resolved + moderation.against.dismissed}
         tone={moderation.against.open > 0 ? "warn" : undefined}
-        hint={`${moderation.against.open} open · ${moderation.against.resolved} upheld`}
+        hint={`${moderation.against.open} open, ${moderation.against.resolved} upheld`}
       />
       <Stat
         label="Tables"
@@ -388,7 +388,7 @@ function ModerationSummary({
         onChange={setView}
       />
       <p className="text-xs text-muted-foreground">
-        {counts.open} open · {counts.resolved} upheld · {counts.dismissed} dismissed. Strikes:{" "}
+        {counts.open} open, {counts.resolved} upheld, {counts.dismissed} dismissed. Strikes:{" "}
         {moderation.strikes} of 3.
       </p>
       {reports.length === 0 ? (
@@ -571,8 +571,8 @@ function WritingRow({ item, highlight }: { item: ActivityItem; highlight: string
         <Chip>{item.kind === "bet" ? modeName(item.mode ?? "bet") : item.kind}</Chip>
         {item.status && <Chip>{item.status}</Chip>}
         <span>at {item.tableName}</span>
-        <span title={stamp(item.createdAt)}>· {ago(item.createdAt)}</span>
-        {item.wagerCents !== null && <span>· wager {points(item.wagerCents)}</span>}
+        <span title={stamp(item.createdAt)}>{ago(item.createdAt)}</span>
+        {item.wagerCents !== null && <span>wager {points(item.wagerCents)}</span>}
       </p>
       <p className="break-words text-sm">
         <Highlighted text={item.text} term={highlight} />
@@ -581,7 +581,7 @@ function WritingRow({ item, highlight }: { item: ActivityItem; highlight: string
         <p className="text-xs text-muted-foreground">
           {item.options.map((option, i) => (
             <span key={i}>
-              {i > 0 && " · "}
+              {i > 0 && ", "}
               <Highlighted text={option} term={highlight} />
             </span>
           ))}

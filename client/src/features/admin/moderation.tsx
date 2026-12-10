@@ -126,7 +126,7 @@ export function Moderation({
                   <p className="font-semibold">
                     {REASONS[report.reason]}
                     <span className="ml-2 font-mono text-[10px] uppercase text-muted-foreground">
-                      {report.status.toLowerCase()} · {dateTimeLabel(report.createdAt)}
+                      {report.status.toLowerCase()}, {dateTimeLabel(report.createdAt)}
                     </span>
                   </p>
                   {report.tableName && (

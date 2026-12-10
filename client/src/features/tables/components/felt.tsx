@@ -380,7 +380,7 @@ function NoBets({ block }: { block: string | null }) {
  * The open bets as a row of chips above the felt, newest first and never reordered (owner decision, 2026-12-08: a
  * new bet goes to the start and nothing else moves): tap one to put it on the felt. Bets waiting on you (a pick to
  * make, your move, a result to call) have a dot. Search, at its start, opens over the whole row (`RailSearch`).
- * Chips that share a title also name their proposer ("Jackblack · Ann"; owner decision, 2026-12-09).
+ * Chips that share a title also name their proposer ("Jackblack, Ann"; owner decision, 2026-12-09).
  */
 function BetRail({
   bets,
@@ -471,7 +471,7 @@ function BetRail({
   );
 }
 
-/** " · Ann" after a chip's title; mounted only on chips that share a title, so others never load a profile. */
+/** ", Ann" after a chip's title; mounted only on chips that share a title, so others never load a profile. */
 function ProposerSuffix({
   id,
   user,
@@ -484,7 +484,7 @@ function ProposerSuffix({
   peopleKey: readonly string[];
 }) {
   const person = usePerson(id, user, expire, peopleKey);
-  return person ? <span className="font-normal opacity-80"> · {person.name}</span> : null;
+  return person ? <span className="font-normal opacity-80">, {person.name}</span> : null;
 }
 
 const STATUS_WORDS: Record<ReturnType<typeof ticketStatus>, string> = {

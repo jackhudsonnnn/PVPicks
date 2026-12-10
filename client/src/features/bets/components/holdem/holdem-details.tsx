@@ -154,7 +154,7 @@ export function HoldemPlayers({ bet, table, user, expire, peopleKey }: Props) {
       {(game?.history ?? []).map((hand) => (
         <FactSection
           key={hand.number}
-          title={`Hand ${hand.number} · ${hand.board.join(" ") || "no flop"}`}
+          title={`Hand ${hand.number}, ${hand.board.length ? `board ${hand.board.join(" ")}` : "no flop"}`}
         >
           {hand.pots.map((pot, i) => (
             <div key={i} className="py-1.5 text-sm">
@@ -166,7 +166,7 @@ export function HoldemPlayers({ bet, table, user, expire, peopleKey }: Props) {
                   {name(id)}
                 </span>
               ))}
-              {pot.handName && <span className="text-muted-foreground"> · {pot.handName}</span>}
+              {pot.handName && <span className="text-muted-foreground"> with {pot.handName}</span>}
             </div>
           ))}
           {Object.entries(hand.holes ?? hand.shown).map(([id, cards]) => (
@@ -175,7 +175,7 @@ export function HoldemPlayers({ bet, table, user, expire, peopleKey }: Props) {
                 {name(id)}
                 <span className="block font-mono text-xs text-muted-foreground">
                   {cards.join(" ")}
-                  {hand.handNames[id] && ` · ${hand.handNames[id]}`}
+                  {hand.handNames[id] && ` (${hand.handNames[id]})`}
                 </span>
               </span>
               <Delta cents={hand.deltas[id] ?? 0} />

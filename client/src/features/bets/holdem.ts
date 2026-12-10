@@ -159,7 +159,7 @@ export function holdemPlayers(game: HoldemGame) {
 
 /** "BTN", "SB" or "BB" for whoever holds a position this hand. */
 export function positionOf(game: HoldemGame, userId: string): string | null {
-  if (userId === game.buttonId) return game.buttonId === game.smallBlindId ? "BTN · SB" : "BTN";
+  if (userId === game.buttonId) return game.buttonId === game.smallBlindId ? "BTN/SB" : "BTN";
   if (userId === game.smallBlindId) return "SB";
   if (userId === game.bigBlindId) return "BB";
   return null;

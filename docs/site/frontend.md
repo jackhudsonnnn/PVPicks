@@ -126,7 +126,7 @@ earlier prototype (git tag `prototype-ui`).
   stadium on a phone, a wide one on a desktop, with up to ten seats spread
   evenly along its edge (`seatPosition`). Above it, a rail of the open bets
   scrolls sideways (U2Pick and sports bets by their question, card games by
-  name, plus the proposer when two chips share a title, "Jackblack · Ann",
+  name, plus the proposer when two chips share a title, "Jackblack, Ann",
   with the pick clock or Live), newest first and never reordered, even
   when a bet changes status (owner decision, 2026-12-08), with a dot on bets
   waiting on you (a pick to make, a result you can call, your move;
@@ -149,9 +149,10 @@ earlier prototype (git tag `prototype-ui`).
   join, at the bottom, faded with a dashed ring; with no bet, everyone
   at the table). A seat is a picture and a name, with nothing under it; what
   it shows about the focused bet comes from the mode as data
-  (`bets/seat-marks.ts`, `useSeatMarks`; owner decision, 2026-12-08), drawn
-  the same way for every mode. U2Pick and sports bets show no picks on the
-  seats, only a short win glow on the winners once the bet resolves. Card
+  (`bets/seat-marks.ts`, `useSeatMarks`; owner decisions, 2026-12-08 and
+  2026-12-09), drawn the same way for every mode. U2Pick and sports bets show
+  no picks while the bet is open; once it locks, each player's side is a tag
+  under their name, and the winners get a short win glow once it resolves. Card
   games show a turn ring that drains toward the player's deadline, a "D" on
   the round's dealer (Jackblack) or the button (Hold'em), a dimmed seat when
   that player is out of the hand (folded, or every hand bust), what they have
@@ -192,9 +193,11 @@ earlier prototype (git tag `prototype-ui`).
   tab): a faint thread fill and a running stitch round its edge, under
   whatever sits over it. On a Pro Max-size phone (a felt 330–480px wide)
   the middle's header and Jackblack's hands are a size bigger; a standard
-  phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question, a
-  ring that drains toward lock, then the live numbers it follows (the same
-  bars as the ticket's), then the result and how you came out. Under the
+  phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question,
+  for a sports bet the game's scoreboard (big scores, the clock red while
+  live), a ring that drains toward lock, then the live numbers it follows
+  (the same bars as the ticket's) and your stake, then the result and how you
+  came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with
   the reason as its hint, when you can't), and Open ticket, which opens the
   focused bet's ticket, where every mode is picked, called, overridden or
@@ -335,8 +338,14 @@ earlier prototype (git tag `prototype-ui`).
   A pending sports ticket shows its progress above the byline
   (`sports/sports-live.tsx`, the same live stats as Details): a bar toward the
   line or target, or Spreads' margin and who's covering, each mode's choice of
-  widgets in `SPORTS_LIVE`. The felt shows the same widgets under a locked
-  sports bet's hero.
+  widgets in `SPORTS_LIVE`: `LineBar` (the number, a tick at the line, "N to
+  go" or "There", and "Ahead" on King Of The Hill's leader) or `SpreadBar`
+  (where the game stands, who's covering, and how many points from flipping).
+  Facts only, no pace projections (owner decision, 2026-12-09). The felt shows
+  the same widgets under a locked sports bet's hero. Any locked bet you're in
+  (not 4fun) also shows your stake (`StakeLine`): your side, the points you
+  put in, and what comes back if your side hits (your points plus your share,
+  from the server's `viewerIfWin`), or that it would wash.
   **Resend** on a resolved or washed ticket (`resend-button.tsx`) opens its
   table's proposal sheet filled in with the same terms (`?resend=<bet id>`);
   anyone who may propose there can, and it's checked like any new bet, so a
@@ -584,8 +593,9 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
     setup and Details, and `card-game/` what both card games share (the
     ticket's play area, the move hooks).
   - `widgets/` holds pieces any mode can draw on a ticket or the felt:
-    `PlayingCard`/`CardRow`/`Deck`, `DrainRing`, `StatBar` (the player
-    progress bar), `MarginLine`, `BetHero` and `StageNote`. A widget takes
+    `PlayingCard`/`CardRow`/`Deck`, `DrainRing`, `LineBar` (the player
+    progress bar), `SpreadBar`, `Scoreboard`, `StakeLine`, `BetHero` and
+    `StageNote`. A widget takes
     plain values (no queries, no mode checks), so it can be tested alone and
     swapped in a mode's view in one line.
   - **Spacing and color.** A widget has no outer margin; the container it

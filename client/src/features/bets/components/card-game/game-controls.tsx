@@ -35,8 +35,8 @@ import { Moves, PreMoves, RaisePanel } from "@/features/bets/components/holdem/h
  * have their own place there.
  */
 export interface GameControls {
-  /** rematch: Run it back · join: join or leave · play: your hand's moves · dealer: the dealer's button ·
-   * pre: Hold'em pre-moves while you wait · moves: Hold'em moves on your turn. */
+  /** rematch: Run it back; join: join or leave; play: your hand's moves; dealer: the dealer's button;
+   * pre: Hold'em pre-moves while you wait; moves: Hold'em moves on your turn. */
   kind: "rematch" | "join" | "play" | "dealer" | "pre" | "moves" | null;
   /** It's your move (your turn, or the dealer's button). */
   yourMove: boolean;

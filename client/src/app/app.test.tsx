@@ -399,7 +399,7 @@ describe("backend app", () => {
     // On the table's own page, the table link goes to this ticket on Tickets.
     expect(ticket.getByRole("link", { name: "View more tickets" })).toBeInTheDocument();
     expect(ticket.getByText("1.25")).toBeInTheDocument();
-    expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
+    expect(ticket.queryByText(/^\d+%$/)).not.toBeInTheDocument();
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));
     // Who's in is public; which side anyone else picked isn't until lock.
     const details = within(await screen.findByRole("dialog"));
@@ -438,7 +438,7 @@ describe("backend app", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Resolved" }));
     expect(await screen.findByText("You won")).toBeInTheDocument();
     expect(screen.getByText("+1.25 pts")).toBeInTheDocument();
-    expect(screen.getAllByText("1 · 50%")).toHaveLength(2);
+    expect(screen.getAllByText("1 in")).toHaveLength(2);
     expect(listMyBets).toHaveBeenCalledWith({ status: "SETTLED" }, expect.any(AbortSignal));
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     const dialog = await screen.findByRole("dialog");

@@ -247,7 +247,7 @@ describe("feedback inbox", () => {
     const onOpenPlayer = vi.fn();
     wrap(<FeedbackInbox user={admin} onOpenPlayer={onOpenPlayer} />);
     expect(await screen.findByText("The ticker froze")).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("New · 1");
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("New (1)");
     fireEvent.click(screen.getByRole("button", { name: "dana" }));
     expect(onOpenPlayer).toHaveBeenCalledWith(playerId);
     fireEvent.change(screen.getByLabelText("Private note"), { target: { value: "fixed in 1.2" } });
@@ -443,7 +443,7 @@ describe("sports explorer", () => {
     fireEvent.click(await screen.findByRole("button", { name: /NYK @ BOS/ }));
     expect(selection).toMatchObject({ league: "NBA", day: "2026-11-16", game: "NBA-1" });
     expect(await screen.findByText(/live, every 5 s/)).toBeInTheDocument();
-    expect(screen.getByText("Totals · active · 1")).toBeInTheDocument();
+    expect(screen.getByText("Totals, active, 1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
     expect(await screen.findByText(/Snapshot 2 of 2/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Previous snapshot" }));

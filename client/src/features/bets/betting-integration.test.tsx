@@ -92,7 +92,7 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     expect(ticket.getByText(/goes in the pot when picks lock/)).toBeInTheDocument();
     // The host's pick stays private: no pressed choice and no tallies before lock.
     expect(ticket.queryByRole("button", { pressed: true })).not.toBeInTheDocument();
-    expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
+    expect(ticket.queryByText(/^\d+%$/)).not.toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await pick("Dogs");
@@ -105,7 +105,7 @@ describe.runIf(phase === "result")("isolated U2Pick integration: result and poin
     renderTable();
     await signIn("betuihost");
     const ticket = await openTicket();
-    expect(await ticket.findAllByText("1 · 50%")).toHaveLength(2);
+    expect(await ticket.findAllByText("1 in")).toHaveLength(2);
     const trigger = await screen.findByRole("button", { name: "Call it" });
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cats" }));

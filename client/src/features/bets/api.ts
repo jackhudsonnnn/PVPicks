@@ -39,6 +39,16 @@ const betSchema = z
     /** The server's verdict on what the viewer may do; the client never re-derives these rules. */
     viewerCanCall: z.boolean(),
     viewerCanOverride: z.boolean(),
+    /**
+     * On a locked bet you picked in: what your side winning would do for you (the server's settle math): how many
+     * points you'd be up, or that it would wash (everyone on one side).
+     */
+    viewerIfWin: z
+      .union([
+        z.object({ upCents: z.number().int().min(0) }).strict(),
+        z.object({ washes: z.literal(true) }).strict(),
+      ])
+      .optional(),
     settledBy: z.enum(["anyone", "non_participants", "hosts", "me"]).optional(),
     gameId: z.string().optional(),
     includesOvertime: z.boolean().optional(),

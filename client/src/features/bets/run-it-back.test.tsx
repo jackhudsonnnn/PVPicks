@@ -24,7 +24,7 @@ describe("Run it back", () => {
         onRun={onRun}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Join the rematch · 0:(19|20)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Join the rematch, 0:(19|20) left/ }));
     expect(onRun).toHaveBeenCalled();
     rerender(
       <RunItBack

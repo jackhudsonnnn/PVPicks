@@ -156,11 +156,11 @@ function LivePanel({ user }: { user: User }) {
   return (
     <section aria-labelledby="live-heading" className={cn(PANEL, "space-y-2")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PanelTitle id="live-heading">Live · refreshes every 10 s</PanelTitle>
+        <PanelTitle id="live-heading">Live (refreshes every 10 s)</PanelTitle>
         {live.data && (
           <p className="font-mono text-[11px] text-muted-foreground">
-            {live.data.host ?? "server"} · {live.data.version ?? "dev build"} · Java{" "}
-            {live.data.jvm.javaVersion} · read {stamp(live.data.checkedAt)}
+            {live.data.host ?? "server"}, {live.data.version ?? "dev build"}, Java{" "}
+            {live.data.jvm.javaVersion}, read {stamp(live.data.checkedAt)}
           </p>
         )}
       </div>
@@ -201,7 +201,7 @@ function LivePanel({ user }: { user: User }) {
             label="DB pool"
             value={`${live.data.database.active ?? "–"}/${live.data.database.max ?? "–"}`}
             tone={(live.data.database.waiting ?? 0) > 0 ? "bad" : undefined}
-            hint={`${live.data.database.idle ?? "–"} idle · ${live.data.database.waiting ?? "–"} waiting`}
+            hint={`${live.data.database.idle ?? "–"} idle, ${live.data.database.waiting ?? "–"} waiting`}
           />
           <Stat
             label="Heap"
@@ -215,7 +215,7 @@ function LivePanel({ user }: { user: User }) {
             label="CPU"
             value={percent(live.data.jvm.processCpu)}
             tone={(live.data.jvm.processCpu ?? 0) > 0.8 ? "warn" : undefined}
-            hint={`${live.data.jvm.processors} cores · ${live.data.jvm.threads} threads`}
+            hint={`${live.data.jvm.processors} cores, ${live.data.jvm.threads} threads`}
           />
           <Stat
             label="Outbox backlog"
@@ -291,8 +291,8 @@ function WindowSummary({ report }: { report: PerfReport }) {
     <section className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-mono text-[11px] text-muted-foreground">
-          {report.source === "server" ? "Server" : "Browsers"} · {report.window} ·{" "}
-          {stamp(report.from)} → {stamp(report.to)} · {report.stepSeconds / 60} min per point
+          {report.source === "server" ? "Server" : "Browsers"}, {report.window},{" "}
+          {stamp(report.from)} → {stamp(report.to)}, {report.stepSeconds / 60} min per point
         </p>
         <CopySummary report={report} />
       </div>
@@ -346,12 +346,12 @@ function CopySummary({ report }: { report: PerfReport }) {
           `  ${r.method} ${r.route}: p95 ${ms(r.stats.p95)}, p99 ${ms(r.stats.p99)}, ${count(r.stats.requests)} req, ${r.stats.serverErrors} 5xx`,
       );
     return [
-      `P2Picks perf · ${report.source} · ${report.window}${report.route ? ` · ${report.method} ${report.route}` : ""}`,
+      `P2Picks perf, ${report.source}, ${report.window}${report.route ? `, ${report.method} ${report.route}` : ""}`,
       `${stamp(report.from)} → ${stamp(report.to)}`,
-      `requests ${count(t.requests)} · 5xx ${t.serverErrors} · 4xx ${t.clientErrors} · 429 ${t.rateLimited}`,
-      `p50 ${ms(t.p50)} · p95 ${ms(t.p95)} · p99 ${ms(t.p99)} · max ${ms(t.maxMs)}`,
+      `requests ${count(t.requests)}, 5xx ${t.serverErrors}, 4xx ${t.clientErrors}, 429 ${t.rateLimited}`,
+      `p50 ${ms(t.p50)}, p95 ${ms(t.p95)}, p99 ${ms(t.p99)}, max ${ms(t.maxMs)}`,
       ...(slowest.length ? ["slowest routes by p95:", ...slowest] : []),
-      `copied ${stamp(Date.now())} · ${window.location.href}`,
+      `copied ${stamp(Date.now())}, ${window.location.href}`,
     ].join("\n");
   };
   return (
@@ -484,7 +484,7 @@ function RouteTable({
           id="routes-heading"
           className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground"
         >
-          Routes · {routes.length}
+          Routes ({routes.length})
         </h3>
         <Input
           aria-label="Filter routes"

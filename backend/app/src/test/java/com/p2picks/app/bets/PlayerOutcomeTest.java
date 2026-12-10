@@ -78,24 +78,24 @@ class PlayerOutcomeTest {
     void overtimeOffUsesTheValuesBeforeOvertime() {
         Facts facts = new Facts().player("a", 30, 22, null);
         facts.overtime = OT;
-        List<String> choices = List.of("Over 23.5", "Under 23.5");
+        List<String> choices = List.of("Over", "Under");
         assertThat(PlayerOutcome.decide(terms("player_props", "23.5", false, choices, List.of("a")),
-                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Under 23.5"));
+                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Under"));
         assertThat(PlayerOutcome.decide(terms("player_props", "23.5", true, choices, List.of("a")),
-                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Over 23.5"));
+                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Over"));
     }
 
     @Test
     void playerPropsIsOverUnderOrPushOnAWholeLine() {
-        List<String> choices = List.of("Over 24.5", "Under 24.5");
+        List<String> choices = List.of("Over", "Under");
         Facts facts = new Facts().player("a", 25, 25, null);
         assertThat(PlayerOutcome.decide(terms("player_props", "24.5", true, choices, List.of("a")),
-                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Over 24.5"));
+                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Over"));
         facts.now.put("a", 20);
         assertThat(PlayerOutcome.decide(terms("player_props", "24.5", true, choices, List.of("a")),
-                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Under 24.5"));
+                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Under"));
         facts.now.put("a", 25);
-        assertThat(PlayerOutcome.decide(terms("player_props", "25", true, List.of("Over 25", "Under 25"), List.of("a")),
+        assertThat(PlayerOutcome.decide(terms("player_props", "25", true, List.of("Over", "Under"), List.of("a")),
                 game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Wash("Push"));
     }
 
@@ -165,7 +165,7 @@ class PlayerOutcomeTest {
     void canceledGamesWashEveryPlayerMode() {
         var postponed = new GameLookup.Game("NBA-1", League.NBA, GameStatus.POSTPONED, "canceled",
                 FINAL_AT, null, new GameLookup.Team("BOS", null, List.of()), new GameLookup.Team("NYK", null, List.of()));
-        assertThat(PlayerOutcome.decide(terms("player_props", "23.5", true, List.of("Over 23.5", "Under 23.5"), List.of("a")), postponed, null,
+        assertThat(PlayerOutcome.decide(terms("player_props", "23.5", true, List.of("Over", "Under"), List.of("a")), postponed, null,
                 SETTLED, new Facts())).isEqualTo(new SportsOutcome.Result.Wash("Game canceled or postponed"));
     }
 }

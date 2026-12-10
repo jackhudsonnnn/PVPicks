@@ -91,18 +91,21 @@ export function ProfileDialog({
             <DialogTitle className="break-words font-display text-3xl font-black uppercase leading-none">
               {name}
             </DialogTitle>
-            <DialogDescription className="mt-1 font-mono text-xs">
+            <DialogDescription className="mt-1 flex flex-wrap gap-x-3 font-mono text-xs">
               {!self && net !== undefined && (
                 <span
                   className={
                     net > 0n ? "text-win" : net < 0n ? "text-loss" : "text-muted-foreground"
                   }
                 >
-                  {formatCents(net, true)} settle-ups ·{" "}
+                  {formatCents(net, true)} settle-ups
                 </span>
               )}
+              <span className="text-muted-foreground">{stats.played} played</span>
               <span className="text-muted-foreground">
-                {stats.played} played · {stats.won}W {stats.lost}L ·{" "}
+                {stats.won}W {stats.lost}L
+              </span>
+              <span className="text-muted-foreground">
                 <span
                   className={
                     stats.netCents > 0 ? "text-win" : stats.netCents < 0 ? "text-loss" : ""
@@ -162,9 +165,13 @@ export function ProfileDialog({
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                          {mode.name}
-                          {bet.proposerId === id && " · Proposed"}
-                          {pick && ` · Picked ${pick}`}
+                          {[
+                            mode.name,
+                            bet.proposerId === id && "Proposed",
+                            pick && `Picked ${pick}`,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
                         </span>
                         <span className="line-clamp-2 break-words text-sm font-semibold">
                           {bet.question}
@@ -289,7 +296,7 @@ function Receipts({
             <span className="min-w-0">
               <span className="block font-semibold">{youreDown ? "You're down" : "You're up"}</span>
               <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                {line.status === "paid" ? "settled" : "open"} · {dateTimeLabel(line.createdAt)}
+                {line.status === "paid" ? "Settled" : "Open"} {dateTimeLabel(line.createdAt)}
               </span>
             </span>
             <span className={cn("scoreboard text-lg", youreDown ? "text-loss" : "text-win")}>

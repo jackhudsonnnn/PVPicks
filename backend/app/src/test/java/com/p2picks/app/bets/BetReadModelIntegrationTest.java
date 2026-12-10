@@ -105,6 +105,24 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aLockedBetSaysWhatTheViewersSideWinningWouldDo() throws Exception {
+        seed("iw");
+        UUID pending = bet("PENDING", 30, false, false);
+        UUID active = bet("ACTIVE", 20, false, false);
+        Cookie aliceSession = loginAs("iwa");
+
+        JsonNode mine = read("/bets/" + pending, aliceSession);
+        assertThat(OpenApiSchemas.load("Bet").validate(mine)).isEmpty();
+        assertThat(mine.path("viewerIfWin").path("upCents").asLong()).as("Bob's 1.00 if Yes wins").isEqualTo(100);
+        assertThat(read("/bets/" + pending, loginAs("iwh")).has("viewerIfWin")).as("the host didn't pick").isFalse();
+        assertThat(read("/bets/" + active, aliceSession).has("viewerIfWin")).as("not before lock").isFalse();
+
+        jdbc.update("UPDATE picks SET choice = 'Yes' WHERE bet_id = ? AND user_id = ?", pending, bob);
+        assertThat(read("/bets/" + pending, aliceSession).path("viewerIfWin").path("washes").asBoolean())
+                .as("everyone on one side washes").isTrue();
+    }
+
+    @Test
     void membersBetsArePagedNewestFirstAndActivePicksStayPrivate() throws Exception {
         seed("mb");
         UUID active = bet("ACTIVE", 40, false, false);

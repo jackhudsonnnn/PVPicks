@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.p2picks.shared.kernel.Money;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -400,12 +401,47 @@ class BetReadController {
             withFlags.put("viewerCanOverride", host
                     && SportsProposalService.MODES.contains(bet.path("modeId").asText())
                     && !bet.path("pointsSettled").asBoolean());
+            ObjectNode ifWin = ifWin(bet, viewer);
+            if (ifWin != null) withFlags.set("viewerIfWin", ifWin);
             // A Quick Pick copy's source bet and table belong to another table: used above, never sent.
             withFlags.remove("sourceBetId");
             withFlags.remove("sourceTableId");
             result.add(withFlags);
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * What the viewer's side winning would do for them on a locked bet they picked in (owner decision, 2026-12-09):
+     * `upCents`, exactly what settling would pay them (the same calculator, leftover cents included), or `washes` when
+     * it would wash (everyone on one side). Null for 4fun bets, card games, before lock and without a pick.
+     */
+    private ObjectNode ifWin(JsonNode bet, UUID viewer) {
+        JsonNode mine = bet.path("myPick");
+        if (!bet.path("status").asText().equals("PENDING") || !mine.isTextual() || bet.path("forFun").asBoolean()
+                || !bet.path("picks").isArray()) {
+            return null;
+        }
+        List<String> choices = new ArrayList<>();
+        bet.path("choices").forEach(choice -> choices.add(choice.asText()));
+        List<PayoutCalculator.Participant> players = new ArrayList<>();
+        bet.path("picks").forEach(pick -> players.add(new PayoutCalculator.Participant(
+                UUID.fromString(pick.path("userId").asText()), pick.path("choice").asText())));
+        PayoutCalculator.Result result;
+        try {
+            result = PayoutCalculator.settle(UUID.fromString(bet.path("id").asText()), players,
+                    new Money(bet.path("wagerCents").asLong()), false, choices, mine.asText());
+        } catch (IllegalArgumentException notAPickBet) {
+            return null;
+        }
+        ObjectNode ifWin = json.createObjectNode();
+        if (result instanceof PayoutCalculator.Result.Resolved resolved) {
+            Money up = resolved.deltas().get(viewer);
+            ifWin.put("upCents", up == null ? 0 : up.cents());
+        } else {
+            ifWin.put("washes", true);
+        }
+        return ifWin;
     }
 
     /** A Pending U2Pick original with a settler rule: the only bets someone can call. */

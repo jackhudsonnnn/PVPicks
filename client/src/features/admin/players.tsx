@@ -296,8 +296,8 @@ function PartyBanner({ party, loading }: { party: LanParty | undefined; loading:
         <>
           <span className="font-semibold">
             {party.emoji} {party.name}
-          </span>{" "}
-          · {party.memberIds.length} {party.memberIds.length === 1 ? "player" : "players"}. New
+          </span>
+          , {party.memberIds.length} {party.memberIds.length === 1 ? "player" : "players"}. New
           players join it as friends of everyone there.
         </>
       )}

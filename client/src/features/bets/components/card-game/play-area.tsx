@@ -252,8 +252,8 @@ export function RunItBack({
   const label = !rematch
     ? "Run it back"
     : rematch.joined
-      ? `You're in the rematch · ${formatClock(left)}`
-      : `Join the rematch · ${formatClock(left)}`;
+      ? `You're in the rematch, ${formatClock(left)}`
+      : `Join the rematch, ${formatClock(left)} left`;
   return (
     <Button
       size="sm"
@@ -271,10 +271,10 @@ export function RunItBack({
 export function joinLine(join: { left: number; joined: boolean; full: boolean; canBet: boolean }) {
   const clock = formatClock(Math.max(0, join.left));
   if (join.joined)
-    return join.left > 0 ? `You're in · deal in ${clock}` : "You're in. Dealing now.";
+    return join.left > 0 ? `You're in. Deal in ${clock}.` : "You're in. Dealing now.";
   if (!join.canBet) return "You can't bet at this table.";
   if (join.full) return "The game is full.";
-  return `Not in · join within ${clock}`;
+  return `Not in. Join within ${clock}.`;
 }
 
 /** The status line once the game is over: how you came out. */

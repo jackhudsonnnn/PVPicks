@@ -143,7 +143,7 @@ export function JackblackPlayers({ bet, table, user, expire, peopleKey }: Props)
             <span className="min-w-0 flex-1 break-words">
               {name(round.dealerId)}
               <span className="block text-xs text-muted-foreground">
-                Dealer · {round.dealerTotal > 21 ? "bust" : round.dealerTotal}
+                Dealer, {round.dealerTotal > 21 ? "bust" : round.dealerTotal}
               </span>
             </span>
             <Delta cents={round.dealerDeltaCents} />
@@ -157,7 +157,7 @@ export function JackblackPlayers({ bet, table, user, expire, peopleKey }: Props)
                     .map(
                       (h) => `${h.result ? RESULT[h.result] : h.total}${h.doubled ? " (2×)" : ""}`,
                     )
-                    .join(" · ")}
+                    .join(", ")}
                 </span>
               </span>
               <Delta cents={seat.deltaCents ?? 0} />

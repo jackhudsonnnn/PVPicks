@@ -133,7 +133,7 @@ function Spot({
             </div>
             <p className="font-mono text-[10px] font-bold text-foreground/80">
               {handLabel(h, seat.hands.length > 1)}
-              {h.doubled && " · 2×"}
+              {h.doubled && " 2×"}
             </p>
           </div>
         ))}
@@ -254,10 +254,10 @@ function TableRegion({
         </div>
         <p className="mt-1 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-foreground/80">
           {round || live
-            ? `Dealer · ${dealerName}${total !== undefined ? ` · ${total > 21 ? "bust" : total}` : ""}`
+            ? `Dealer ${dealerName}${total !== undefined ? ` (${total > 21 ? "bust" : total})` : ""}`
             : game.phase === "done"
               ? "Game over"
-              : "Dealer · drawn at the deal"}
+              : "Dealer drawn at the deal"}
         </p>
       </div>
     </div>
@@ -273,7 +273,7 @@ function statusLine(
   turnName: string,
 ) {
   const left = secondsUntil(game.deadline, now);
-  const timer = left !== null ? ` · ${left}s` : "";
+  const timer = left !== null ? `, ${left}s left` : "";
   if (game.phase === "waiting") return joinLine(join);
   if (game.phase === "done") return finalLine(game.totals, user.id);
   if (game.phase === "results") {

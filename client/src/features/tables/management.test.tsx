@@ -424,7 +424,7 @@ describe("friends", () => {
       expect.arrayContaining(["Find", "Followers", "Following", "Blocked"]),
     );
     expect(screen.getByRole("tab", { name: "Find" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("tab", { name: /Friends|Requests|·/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Friends|Requests|\(\d+\)/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "My network" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Followers" }));
     // Cards in a sideways row, like the settle-ups.

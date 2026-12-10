@@ -113,7 +113,7 @@ export function ShuffleAudit({
         const ok = checked?.committed && checked.dealt;
         const decks =
           shuffle.decks !== undefined && unit === "Round"
-            ? `${shuffle.decks} deck${shuffle.decks === 1 ? "" : "s"} · `
+            ? `${shuffle.decks} deck${shuffle.decks === 1 ? "" : "s"}, `
             : "";
         return (
           <FactRow key={shuffle.round} label={`${unit} ${shuffle.round}`}>

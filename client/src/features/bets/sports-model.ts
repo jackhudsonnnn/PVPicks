@@ -35,16 +35,16 @@ export function stepLine(mode: ScoreMode, line: number, step: number) {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-/** The question and choices the server builds; the first choice is "over" or the home side. */
+/** The question and choices the server builds; the line is in the question only, and the first choice is "over" or the home side. */
 export function scoreTerms(mode: ScoreMode, line: number, home: string, away: string) {
   return mode === "totals"
     ? {
         question: `${away} + ${home} combined: over or under ${line}?`,
-        choices: [`Over ${line}`, `Under ${line}`],
+        choices: ["Over", "Under"],
       }
     : {
         question: `${home} ${signed(line)}, who covers?`,
-        choices: [`${home} ${signed(line)}`, `${away} ${signed(-line || 0)}`],
+        choices: [home, away],
       };
 }
 
@@ -68,10 +68,10 @@ function byLiveThenStart(a: TickerGame, b: TickerGame) {
   );
 }
 
-/** "NYK 98 @ BOS 101 · Q4 1:22" style line for a ticket stub. */
+/** "NYK 98 at BOS 101, Q4 1:22" style line for a ticket stub. */
 export function scoreLine(game: TickerGame, status: string) {
   const score = (s: number | null) => (s === null ? "" : ` ${s}`);
-  return `${game.away.abbreviation}${score(game.away.score)} @ ${game.home.abbreviation}${score(game.home.score)} · ${status}`;
+  return `${game.away.abbreviation}${score(game.away.score)} at ${game.home.abbreviation}${score(game.home.score)}, ${status}`;
 }
 
 /** Player modes: players from the bet's game (server: SportsProposalService). */
@@ -140,7 +140,7 @@ export function playerTerms(
   if (mode === "player_props")
     return {
       question: `${names[0]} ${stat}: over or under ${line}?`,
-      choices: [`Over ${line}`, `Under ${line}`],
+      choices: ["Over", "Under"],
     };
   const otherStat = secondStatLabel.toLowerCase();
   if (otherStat !== stat) {
@@ -149,7 +149,7 @@ export function playerTerms(
     const other = `${names[1] ?? ""} (${second} ${otherStat})`;
     return {
       question: `First to their target: ${first} or ${other}?`,
-      choices: [first, other, "Neither"],
+      choices: [names[0] ?? "", names[1] ?? "", "Neither"],
     };
   }
   if (line === second)
@@ -162,7 +162,7 @@ export function playerTerms(
   const other = `${names[1] ?? ""} (${second})`;
   return {
     question: `First to their ${stat} target: ${first} or ${other}?`,
-    choices: [first, other, "Neither"],
+    choices: [names[0] ?? "", names[1] ?? "", "Neither"],
   };
 }
 

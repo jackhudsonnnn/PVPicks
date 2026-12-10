@@ -163,7 +163,7 @@ public class BetLiveStats {
                     index++;
                     var player = stats.player(bet.gameId(), id.asText());
                     String name = player.map(PlayerStatsLookup.GamePlayer::name).orElse("A player");
-                    String detail = player.map(p -> String.join(" · ", nonBlank(p.position(), p.team())))
+                    String detail = player.map(p -> String.join(" ", nonBlank(p.team(), p.position())))
                             .orElse("");
                     rows.add(new Tracked("player:" + id.asText(), name + " " + statLabel.toLowerCase(), detail,
                             target,

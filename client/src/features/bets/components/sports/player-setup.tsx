@@ -108,9 +108,9 @@ export function PlayerSetup({
     const ordered = forStat(roster!.players, key ?? "");
     const item = (p: GamePlayer) => (
       <SelectItem key={p.id} value={p.id}>
-        {p.position ? `${p.position} · ` : ""}
-        {p.name} · {p.team ?? "?"} · {key ? (p.stats[key] ?? 0) : 0} {label}
-        {key && p.averages?.[key] !== undefined ? ` · avg ${p.averages[key]}` : ""}
+        {p.name}, {[p.team ?? "?", p.position].filter(Boolean).join(" ")} (
+        {key ? (p.stats[key] ?? 0) : 0} {label}
+        {key && p.averages?.[key] !== undefined ? `, avg ${p.averages[key]}` : ""})
       </SelectItem>
     );
     const name = slots.length === 1 ? "Player" : `Player ${slot + 1}`;

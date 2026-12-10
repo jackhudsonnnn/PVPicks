@@ -90,12 +90,12 @@ function TickerItems({
           >
             <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold">
               {game.league}
-              {game.dev && " · DEV"}
+              {game.dev && " DEV"}
             </span>
             <span className="scoreboard text-base">
               {game.away.abbreviation} {started ? (game.away.score ?? "") : ""}
             </span>
-            <span className="text-muted-foreground">@</span>
+            <span className="text-muted-foreground">at</span>
             <span className="scoreboard text-base">
               {game.home.abbreviation} {started ? (game.home.score ?? "") : ""}
             </span>
@@ -103,9 +103,7 @@ function TickerItems({
               {game.status === "LIVE" && (
                 <span className="size-1.5 animate-pulse-dot rounded-full bg-loss" />
               )}
-              {game.status === "SCHEDULED"
-                ? `Upcoming · ${tickerStatus(game)}`
-                : tickerStatus(game)}
+              {game.status === "SCHEDULED" ? `Starts ${tickerStatus(game)}` : tickerStatus(game)}
             </span>
           </Link>
         );

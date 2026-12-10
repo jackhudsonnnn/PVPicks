@@ -16,10 +16,11 @@ import { Countdown } from "@/features/bets/components/countdown";
 import { SettlerWho } from "@/features/bets/components/outcome-menu";
 import { DrainRing } from "@/features/bets/components/widgets/drain-ring";
 import { SportsLive } from "@/features/bets/components/sports/sports-live";
+import { StakeLine } from "@/features/bets/components/widgets/stake-line";
 
 /**
  * A pick bet live on the felt (U2Pick and the sports modes), under its hero: the pick window draining while it's open;
- * once locked, a sports bet's live numbers (`SportsLive`) or who calls a U2Pick; then the winning choice and your
+ * once locked, a sports bet's live numbers (`SportsLive`) or who calls a U2Pick, and your stake (`StakeLine`); then the winning choice and your
  * share, or why it washed.
  */
 export function PickStage({ bet, user, expire, peopleKey }: StageProps) {
@@ -27,14 +28,24 @@ export function PickStage({ bet, user, expire, peopleKey }: StageProps) {
   const proposer = usePerson(bet.proposerId, user, expire, peopleKey);
   if (status === "active") return <PickWindow bet={bet} />;
   if (status === "pending")
-    return bet.gameId ? (
-      <div className="w-full max-w-xs text-left">
-        <SportsLive bet={bet} />
-      </div>
-    ) : (
-      <p className="flex items-center gap-1.5 text-xs text-foreground/80">
-        <Lock className="size-3.5" /> Waiting on <SettlerWho bet={bet} proposer={proposer?.name} />
-      </p>
+    return (
+      <>
+        {bet.gameId ? (
+          <div className="w-full max-w-xs text-left">
+            <SportsLive bet={bet} />
+          </div>
+        ) : (
+          <p className="flex items-center gap-1.5 text-xs text-foreground/80">
+            <Lock className="size-3.5" /> Waiting on{" "}
+            <SettlerWho bet={bet} proposer={proposer?.name} />
+          </p>
+        )}
+        {bet.viewerIfWin && bet.myPick && (
+          <div className="w-full max-w-xs">
+            <StakeLine side={bet.myPick} inCents={bet.wagerCents} ifWin={bet.viewerIfWin} />
+          </div>
+        )}
+      </>
     );
   if (status === "resolved")
     return (

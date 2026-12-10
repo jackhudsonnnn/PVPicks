@@ -118,20 +118,20 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     examples: [
       {
         title: "Field goal drive",
-        setup: ["NFL · BUF @ NE", "Wager 2.00"],
+        setup: ["NFL, BUF at NE", "Wager 2.00"],
         story:
           "Ann picks NE touchdown, Ben picks NE field goal, Cal picks BUF touchdown. NE kicks a field goal next.",
         result: "Ben takes both stakes: +4.00. Ann and Cal −2.00 each.",
       },
       {
         title: "Free throws don't count",
-        setup: ["NBA · BOS @ MIA", "Wager 1.00"],
+        setup: ["NBA, BOS at MIA", "Wager 1.00"],
         story: "Dee picks MIA 2, Eli picks BOS 3. MIA makes two free throws, then BOS hits a 3.",
         result: "The free throws are skipped, so BOS 3 is the next score: Eli +1.00, Dee −1.00.",
       },
       {
         title: "Too close to call",
-        setup: ["NBA · LAL @ DEN", "Wager 1.00"],
+        setup: ["NBA, LAL at DEN", "Wager 1.00"],
         story:
           "A LAL 3 and a DEN 2 land in the same feed update, so there's no telling which came first.",
         result: "It washes: nobody's points move.",
@@ -165,7 +165,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
       {
         title: "Passed before lock",
-        setup: ["Live · 30 combined", "Line 34.5", "Pick window 5 min"],
+        setup: ["Live, 30 combined so far", "Line 34.5", "Pick window 5 min"],
         story: "Two quick touchdowns take it to 44 before picks lock.",
         result: "It washes at lock: nobody's points move.",
         wash: true,

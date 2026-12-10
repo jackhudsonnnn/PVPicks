@@ -130,7 +130,7 @@ function SettleCard({
             {net < 0n ? "You're down" : net > 0n ? "You're up" : "You're even"}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {summary.tables} {summary.tables === 1 ? "table" : "tables"} · {summary.open} open
+            {summary.tables} {summary.tables === 1 ? "table" : "tables"}, {summary.open} open
           </p>
         </div>
       </div>

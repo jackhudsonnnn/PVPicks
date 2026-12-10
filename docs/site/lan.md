@@ -11,7 +11,7 @@ run and what to watch. Decisions are the owner's, from 2026-11-15 on.
 ```mermaid
 flowchart LR
   Phone["Guests' phones (Wi-Fi)"] -- "HTTPS :443" --> Caddy
-  subgraph Mac["Owner's Mac · Docker Compose (pvpicks-lan)"]
+  subgraph Mac["Owner's Mac, Docker Compose (pvpicks-lan)"]
     Caddy["Caddy: TLS"] -- "/api/* (and the WebSocket)" --> App["Backend (lan profile)"]
     Caddy -- "everything else" --> Client["Client (Node, production build)"]
     App --> PG[("PostgreSQL")]

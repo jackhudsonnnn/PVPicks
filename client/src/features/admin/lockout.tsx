@@ -85,9 +85,9 @@ export function LockoutRow({ user }: { user: User }) {
         Sign-in codes
       </span>
       <span className={cn((locked > 0 || address.locked) && "font-semibold text-loss")}>
-        {locked} locked · {players.length} with wrong codes · network {address.wrongCodes} of{" "}
+        {locked} locked, {players.length} with wrong codes, network {address.wrongCodes} of{" "}
         {addressLimit}
-        {address.resetsAt ? ` · resets ${inMinutes(address.resetsAt)}` : ""}
+        {address.resetsAt ? `, resets ${inMinutes(address.resetsAt)}` : ""}
       </span>
       <Button
         size="sm"

@@ -29,11 +29,11 @@ describe("score modes", () => {
   it("builds the same question and choices as the server", () => {
     expect(scoreTerms("totals", 224.5, "BOS", "NYK")).toEqual({
       question: "NYK + BOS combined: over or under 224.5?",
-      choices: ["Over 224.5", "Under 224.5"],
+      choices: ["Over", "Under"],
     });
-    expect(scoreTerms("spreads", -5.5, "BOS", "NYK").choices).toEqual(["BOS -5.5", "NYK +5.5"]);
-    expect(scoreTerms("spreads", 3, "BOS", "NYK").choices).toEqual(["BOS +3", "NYK -3"]);
-    expect(scoreTerms("spreads", 0, "BOS", "NYK").choices).toEqual(["BOS 0", "NYK 0"]);
+    expect(scoreTerms("spreads", -5.5, "BOS", "NYK").choices).toEqual(["BOS", "NYK"]);
+    expect(scoreTerms("spreads", 3, "BOS", "NYK").choices).toEqual(["BOS", "NYK"]);
+    expect(scoreTerms("spreads", 0, "BOS", "NYK").choices).toEqual(["BOS", "NYK"]);
   });
 
   it("keeps lines on a .5 within limits, so they never push", () => {
@@ -57,7 +57,7 @@ describe("score modes", () => {
     expect(proposableGames(null)).toEqual([]);
     // The game page lists the rest after them.
     expect(gamesForPicking(games).map((g) => g.id)).toEqual(["NBA-2", "NBA-4", "NBA-3", "NBA-1"]);
-    expect(scoreLine(games[2]!, "Q4 1:22")).toBe("NYK 98 @ BOS 101 · Q4 1:22");
+    expect(scoreLine(games[2]!, "Q4 1:22")).toBe("NYK 98 at BOS 101, Q4 1:22");
   });
 });
 
@@ -68,7 +68,7 @@ describe("player modes", () => {
   it("builds the questions and choices the server builds", () => {
     expect(playerTerms("player_props", "Points", [ann], 24.5, "BOS", "NYK")).toEqual({
       question: "Ann Archer points: over or under 24.5?",
-      choices: ["Over 24.5", "Under 24.5"],
+      choices: ["Over", "Under"],
     });
     expect(playerTerms("king_of_the_hill", "Points", [ann, ben], 30, "BOS", "NYK")).toEqual({
       question: "First to 30 points: Ann Archer or Ben Baker?",
@@ -78,7 +78,7 @@ describe("player modes", () => {
       playerTerms("king_of_the_hill", "Points", [ann, ben], 30, "BOS", "NYK", "NBA", 25),
     ).toEqual({
       question: "First to their points target: Ann Archer (30) or Ben Baker (25)?",
-      choices: ["Ann Archer (30)", "Ben Baker (25)", "Neither"],
+      choices: ["Ann Archer", "Ben Baker", "Neither"],
     });
     // Each with their own stat.
     expect(
@@ -95,7 +95,7 @@ describe("player modes", () => {
       ),
     ).toEqual({
       question: "First to their target: Ann Archer (30 points) or Ben Baker (10 rebounds)?",
-      choices: ["Ann Archer (30 points)", "Ben Baker (10 rebounds)", "Neither"],
+      choices: ["Ann Archer", "Ben Baker", "Neither"],
     });
     expect(playerTerms("next_score", "", [], 0, "DET", "GB", "NFL")).toEqual({
       question: "GB @ DET: next touchdown or field goal?",

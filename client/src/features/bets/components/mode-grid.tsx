@@ -9,17 +9,17 @@ import {
   u2pickBlock,
 } from "@/features/bets/ticket-model";
 
-const NFL = { label: "NFL", className: "border-primary/30 bg-primary/10 text-primary" };
-const NBA = {
-  label: "NBA",
-  className: "border-status-pending/30 bg-status-pending/10 text-status-pending",
-};
-const PLAIN = "border-foreground/20 bg-foreground/5 text-foreground/80";
+/** Pill colors by kind (owner decision, 2026-12-09): sports orange, custom blue, card games red. */
+const SPORTS = "border-status-pending/30 bg-status-pending/10 text-status-pending";
+const NFL = { label: "NFL", className: SPORTS };
+const NBA = { label: "NBA", className: SPORTS };
+const CUSTOM = { label: "Custom", className: "border-sky-500/30 bg-sky-500/10 text-sky-500" };
+const CARD_GAMES = { label: "Card games", className: "border-loss/30 bg-loss/10 text-loss" };
 
 /** A mode's pills: the leagues a sports mode plays on, else what kind of bet it is (owner decision, 2026-12-09). */
 function pillsOf(mode: ModeDef) {
-  if (mode.custom) return [{ label: "Custom", className: PLAIN }];
-  if (mode.cardGame) return [{ label: "Card games", className: PLAIN }];
+  if (mode.custom) return [CUSTOM];
+  if (mode.cardGame) return [CARD_GAMES];
   return [NFL, NBA];
 }
 

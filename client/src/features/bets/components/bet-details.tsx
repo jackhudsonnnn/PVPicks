@@ -326,7 +326,7 @@ function LiveStatsView({ live }: { live: BetLiveStats }) {
   const { away, home, status, clock, period, closed } = live;
   const when =
     closed && status === "LIVE"
-      ? `at ${clock ?? (period ? `period ${period}` : "the call")}`
+      ? `called ${clock ? `at ${clock}` : period ? `in period ${period}` : "live"}`
       : status === "LIVE"
         ? (clock ?? (period ? `Period ${period}` : "Live"))
         : status === "FINAL"
@@ -339,7 +339,7 @@ function LiveStatsView({ live }: { live: BetLiveStats }) {
       <h4 className="flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
         {closed ? "Result" : "Live stats"}
         <span className="font-normal text-muted-foreground">
-          {away.abbreviation} {away.score ?? 0} @ {home.abbreviation} {home.score ?? 0} · {when}
+          {away.abbreviation} {away.score ?? 0} at {home.abbreviation} {home.score ?? 0}, {when}
         </span>
       </h4>
       <div className="divide-y rounded-lg border bg-surface px-3">

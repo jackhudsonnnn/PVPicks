@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { User } from "@/features/people";
-import { tickerStatus, useTicker } from "@/features/sports";
+import { tickerStatus, useTicker, type TickerGame } from "@/features/sports";
 import { getBetLiveStats, type Bet } from "./api";
 import { scoreLine } from "./sports-model";
 
@@ -23,9 +23,14 @@ export function useBetLiveStats(betId: string, enabled = true) {
   });
 }
 
-/** The bet's game as "NYK 98 @ BOS 101 · Q4 1:22", from the score strip; undefined for a bet without one. */
-export function useBetScoreLine(bet: Bet, user: User): string | undefined {
+/** The bet's game from the score strip; undefined for a bet without one (or once the strip drops it). */
+export function useBetGame(bet: Bet, user: User): TickerGame | undefined {
   const ticker = useTicker(user.id);
-  const game = bet.gameId ? ticker.data?.find((g) => g.id === bet.gameId) : undefined;
+  return bet.gameId ? ticker.data?.find((g) => g.id === bet.gameId) : undefined;
+}
+
+/** The bet's game as one line ("NYK 98 at BOS 101, Q4 1:22"), for a ticket's header. */
+export function useBetScoreLine(bet: Bet, user: User): string | undefined {
+  const game = useBetGame(bet, user);
   return game ? scoreLine(game, tickerStatus(game)) : undefined;
 }

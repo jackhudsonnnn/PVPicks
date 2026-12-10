@@ -11,7 +11,7 @@ import { cardFace } from "@/features/bets/cards";
 
 /**
  * Playing cards, the same on the table's felt and on tickets: black faces with white clubs and spades and a lighter
- * red (owner decisions, 2026-12-09), red-striped backs. "??" is a card face down.
+ * red (owner decisions, 2026-12-09), backs striped in the theme green. "??" is a card face down.
  */
 
 /**
@@ -45,8 +45,8 @@ const back = (size: CardSize) =>
   cn(
     "border border-white/40",
     SMALL_BACK.includes(size)
-      ? "bg-[repeating-linear-gradient(45deg,#b91c1c_0_2px,#7f1d1d_2px_4px)]"
-      : "bg-[repeating-linear-gradient(45deg,#b91c1c_0_3px,#7f1d1d_3px_6px)]",
+      ? "bg-[repeating-linear-gradient(45deg,color-mix(in_oklch,var(--color-primary)_80%,black)_0_2px,color-mix(in_oklch,var(--color-primary)_50%,black)_2px_4px)]"
+      : "bg-[repeating-linear-gradient(45deg,color-mix(in_oklch,var(--color-primary)_80%,black)_0_3px,color-mix(in_oklch,var(--color-primary)_50%,black)_3px_6px)]",
   );
 
 /** How a card arrives: motion's `initial`, `animate` and `transition`. None: it's simply there. */

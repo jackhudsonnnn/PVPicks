@@ -34,8 +34,8 @@ const SLIDE = { type: "spring", stiffness: 500, damping: 40, mass: 0.8 } as cons
  * The one toggle/tab strip used across the app (page tabs, filters, option pickers).
  * The green highlight slides between options; it snaps instead when animations are reduced.
  *
- * - `size="lg"`  — chunky display font, for page-level tabs.
- * - `size="sm"`  — compact mono labels, for panels and inline choices.
+ * - `size="lg"`: chunky display font, for page-level tabs.
+ * - `size="sm"`: compact mono labels, for panels and inline choices.
  */
 export function SegmentedTabs<T extends string>({
   tabs,

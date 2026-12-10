@@ -1,37 +1,84 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Club } from "lucide-react";
-import { StatBar } from "./stat-bar";
-import { MarginLine } from "./margin-line";
+import { LineBar, toGo } from "./line-bar";
+import { SpreadBar } from "./spread-bar";
+import { Scoreboard } from "./scoreboard";
+import { StakeLine } from "./stake-line";
 import { DrainRing } from "./drain-ring";
 import { CardRow, PlayingCard } from "./playing-cards";
 import { BetHero } from "./bet-hero";
 
-describe("StatBar", () => {
-  it("shows the number against its target and fills toward it", () => {
-    render(<StatBar label="Andre Holloway assists" current={3} target={6.5} />);
+describe("LineBar", () => {
+  it("fills toward the line and says how far it has to go", () => {
+    render(<LineBar label="Andre Holloway assists" current={3} line={6.5} />);
     const meter = screen.getByRole("meter", { name: "Andre Holloway assists" });
     expect(meter).toHaveAttribute("aria-valuenow", "3");
     expect(meter).toHaveAttribute("aria-valuemax", "6.5");
-    const fill = meter.firstElementChild as HTMLElement;
-    expect(fill.style.width).toBe(`${(3 / 6.5) * 100}%`);
-    expect(fill).toHaveClass("bg-primary");
+    expect((meter.firstElementChild as HTMLElement).style.width).toBe(
+      `${(3 / (6.5 * 1.15)) * 100}%`,
+    );
+    expect(screen.getByText("4 to go")).toBeInTheDocument();
+    expect(screen.getByText("Line 6.5")).toBeInTheDocument();
   });
 
-  it("caps the fill and turns the win color once past the target", () => {
-    render(<StatBar label="Combined score" current={210} target={205.5} />);
-    const fill = screen.getByRole("meter").firstElementChild as HTMLElement;
-    expect(fill.style.width).toBe("100%");
-    expect(fill).toHaveClass("bg-win");
+  it("says There once it passes, and marks the leader", () => {
+    render(<LineBar label="Combined score" current={210} line={205.5} lineLabel="Target" ahead />);
+    expect(screen.getByText("There")).toHaveClass("text-win");
+    expect(screen.getByText("Target 205.5")).toBeInTheDocument();
+    expect(screen.getByText("Ahead")).toBeInTheDocument();
+  });
+
+  it("counts a whole-number target as reached on it", () => {
+    expect(toGo(29, 30)).toBe(1);
+    expect(toGo(30, 30)).toBe(0);
+    expect(toGo(6, 6.5)).toBe(1);
+    expect(toGo(9, 6.5)).toBe(0);
   });
 });
 
-describe("MarginLine", () => {
-  it("says whether the team covers its spread", () => {
-    const { rerender } = render(<MarginLine team="MIL" margin={-4} spread={4.5} />);
-    expect(screen.getByText(/MIL covering/)).toHaveTextContent("(spread +4.5) · MIL covering");
-    rerender(<MarginLine team="MIL" margin={-6} spread={4.5} />);
-    expect(screen.getByText(/not covering/)).toBeInTheDocument();
+describe("SpreadBar", () => {
+  it("says who covers and how far the margin is from flipping", () => {
+    const { rerender } = render(<SpreadBar home="MIL" away="NYK" margin={-4} spread={4.5} />);
+    expect(screen.getByText("NYK up 4")).toBeInTheDocument();
+    expect(screen.getByText("MIL +4.5 covering")).toBeInTheDocument();
+    // MIL stops covering at a margin of -5: one more point away.
+    expect(screen.getByText("1 to flip")).toBeInTheDocument();
+    rerender(<SpreadBar home="MIL" away="NYK" margin={-6} spread={4.5} />);
+    expect(screen.getByText("NYK -4.5 covering")).toBeInTheDocument();
+    // MIL covers again from -4: two points back.
+    expect(screen.getByText("2 to flip")).toBeInTheDocument();
+    rerender(<SpreadBar home="MIL" away="NYK" margin={0} spread={-2.5} />);
+    expect(screen.getByText("Tied")).toBeInTheDocument();
+    expect(screen.getByText("3 to flip")).toBeInTheDocument();
+  });
+});
+
+describe("Scoreboard", () => {
+  it("shows both scores and the clock, red while live", () => {
+    render(
+      <Scoreboard
+        away={{ abbreviation: "NYK", score: 98 }}
+        home={{ abbreviation: "BOS", score: 101 }}
+        status="Q4 1:22"
+        live
+      />,
+    );
+    expect(screen.getByLabelText("NYK 98 at BOS 101, Q4 1:22")).toBeInTheDocument();
+    expect(screen.getByText("Q4 1:22")).toHaveClass("text-loss");
+  });
+});
+
+describe("StakeLine", () => {
+  it("shows your side, what's in and what comes back if it hits", () => {
+    render(<StakeLine side="Over" inCents={500} ifWin={{ upCents: 1000 }} />);
+    expect(screen.getByText("Over")).toBeInTheDocument();
+    expect(screen.getByText("Back if it hits").nextElementSibling).toHaveTextContent("15.00+10.00");
+  });
+
+  it("says when your side hitting would wash the bet", () => {
+    render(<StakeLine side="Yes" inCents={500} ifWin={{ washes: true }} />);
+    expect(screen.getByText("It washes")).toBeInTheDocument();
   });
 });
 
@@ -71,18 +118,9 @@ describe("playing cards", () => {
 });
 
 describe("BetHero", () => {
-  it("shows the mode, wager, question and a line under it", () => {
-    render(
-      <BetHero
-        icon={Club}
-        mode="Player Props"
-        wager="8.25 pts"
-        question="Over 6.5?"
-        subtitle="NYK 119 @ OKC 121"
-      />,
-    );
+  it("shows the mode, wager and question", () => {
+    render(<BetHero icon={Club} mode="Player Props" wager="8.25 pts" question="Over 6.5?" />);
     expect(screen.getByRole("heading", { name: "Over 6.5?" })).toBeInTheDocument();
     expect(screen.getByText("8.25 pts")).toBeInTheDocument();
-    expect(screen.getByText("NYK 119 @ OKC 121")).toBeInTheDocument();
   });
 });

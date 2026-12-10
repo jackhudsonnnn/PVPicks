@@ -255,14 +255,14 @@ function statusLine(
   toActName: string,
 ) {
   const left = secondsUntil(game.deadline, now);
-  const timer = left !== null ? ` · ${left}s` : "";
+  const timer = left !== null ? `, ${left}s left` : "";
   if (game.phase === "waiting") return joinLine(join);
   if (game.phase === "done") return finalLine(game.totals, user.id);
   if (game.phase === "results")
     return `Hand ${game.hand} done.${left !== null ? ` Next deal in ${left}s.` : ""}`;
   const street = game.street ? STREET_LABEL[game.street] : "";
-  if (game.toActId === user.id) return `${street} · your move${timer}`;
-  return `${street} · ${toActName} to act${timer}`;
+  if (game.toActId === user.id) return `${street}, your move${timer}`;
+  return `${street}, ${toActName} to act${timer}`;
 }
 
 /**

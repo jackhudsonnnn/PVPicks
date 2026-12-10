@@ -1,4 +1,4 @@
-# Domain rules and test inventory — working reference
+# Domain rules and test inventory, a working reference
 
 Current guides, the roadmap, and accepted decisions describe the design.
 The table lists the client and backend tests that cover each area (most rules
@@ -1117,13 +1117,15 @@ Implementation notes:
 
 - The server builds a score-mode bet's question and choices from the stored
   game: Totals "AWY + HOM combined: over or under L?" with Over and
-  Under; Spreads "HOM ±S, who covers?" with the home side first. Lines
+  Under; Spreads "HOM ±S, who covers?" with the team abbreviations as
+  choices, home first. Choices never carry the line or a target; the question
+  does (owner decision, 2026-12-09). Lines
   end in .5 (owner decision, 2026-11-22), so they never push; the form steps
   them a whole point at a time. King Of The Hill targets are whole numbers,
   one per player (`config.targets`, in `config.players` order). One shared
-  target reads "First to N stat: A or B?" with the names as choices; different
-  targets read "First to their stat target: A (30) or B (25)?" with each
-  player's target in their choice.
+  target reads "First to N stat: A or B?"; different targets read "First to
+  their stat target: A (30) or B (25)?". Either way the choices are the two
+  names and Neither.
 - A pregame bet's picks lock at its window's end or the game's scheduled start,
   whichever is first. A delayed start never reopens picks.
 - The resolution worker checks Pending score bets every 30 seconds without

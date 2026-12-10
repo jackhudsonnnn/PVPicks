@@ -281,7 +281,7 @@ export function useSportsDraft(
               const label = second ? secondStatLabel : statLabel;
               return row(
                 `${p.name} ${label.toLowerCase()}`,
-                [p.position, p.team].filter(Boolean).join(" · "),
+                [p.team, p.position].filter(Boolean).join(" "),
                 key ? (p.stats[key] ?? 0) : 0,
                 sportsMode === "king_of_the_hill" ? Math.round(second ? secondTarget : line) : line,
                 sportsMode === "player_props" ? "Line" : "Target",

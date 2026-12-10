@@ -5943,6 +5943,17 @@ components:
           description: >-
             The caller is a host and this sports bet's points aren't settled, so
             they may wash it or set its result.
+        viewerIfWin:
+          type: object
+          additionalProperties: false
+          description: >-
+            On a locked bet the caller picked in (not 4fun, not a card game):
+            what their side winning would do for them, computed like the
+            settle (leftover cents included). `upCents` is how many points
+            they'd be up; `washes` means it would wash (everyone on one side).
+          properties:
+            upCents: {type: integer, minimum: 0}
+            washes: {type: boolean, const: true}
         id:
           type: string
           format: uuid

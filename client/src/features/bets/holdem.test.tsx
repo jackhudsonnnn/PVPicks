@@ -95,7 +95,7 @@ beforeEach(() => {
 
 describe("hold'em", () => {
   it("knows positions and holds a whole stack a hand against the limit", () => {
-    expect(positionOf(play, user.id)).toBe("BTN · SB");
+    expect(positionOf(play, user.id)).toBe("BTN/SB");
     expect(positionOf(play, other)).toBe("BB");
     // A 10-big-blind stack lost in each of the players' hands.
     expect(holdemWorstCase(100, 2)).toBe(2_000);
@@ -108,7 +108,7 @@ describe("hold'em", () => {
     // The header says where the game is; the board is face down before the flop.
     expect(await screen.findByText("Hand 1 / 2")).toBeInTheDocument();
     expect(screen.getByLabelText("Board: no cards yet")).toBeInTheDocument();
-    expect(screen.getByText("Pre-flop · your move", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Pre-flop, your move", { exact: false })).toBeInTheDocument();
     // The rules and the deck fingerprint are in Details, not on the card.
     expect(screen.queryByText(/Deck #/)).not.toBeInTheDocument();
     expect(screen.getByLabelText("A♠")).toBeInTheDocument();

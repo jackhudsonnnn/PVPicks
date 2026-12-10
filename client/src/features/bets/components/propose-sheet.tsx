@@ -403,7 +403,7 @@ export function ProposeBetSheet({
                 </>
               ) : previewing ? (
                 <>
-                  <Send /> Send · {forFun ? "4fun" : `${formatCents(wager)} pts`}
+                  <Send /> Send {forFun ? "4fun" : `${formatCents(wager)} pts`}
                 </>
               ) : (
                 <>

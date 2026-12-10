@@ -43,11 +43,24 @@ describe("SportsLive", () => {
     ).toBeInTheDocument();
   });
 
-  it("draws Spreads as the margin against the spread", async () => {
-    vi.mocked(getBetLiveStats).mockResolvedValue(stats([row("MIL margin", -4, 4.5)]));
+  it("draws Spreads as the home margin against the spread", async () => {
+    vi.mocked(getBetLiveStats).mockResolvedValue(stats([row("OKC margin", 2, -4.5)]));
     renderWithQuery(<SportsLive bet={locked("spreads")} />);
-    expect(await screen.findByText(/MIL covering/)).toBeInTheDocument();
-    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+    expect(await screen.findByText("NYK +4.5 covering")).toBeInTheDocument();
+    expect(
+      screen.getByRole("meter", { name: "OKC margin against the spread" }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks the King Of The Hill player closer to their target", async () => {
+    vi.mocked(getBetLiveStats).mockResolvedValue(
+      stats([row("Ann Archer points", 20, 30), row("Ben Baker points", 10, 25)]),
+    );
+    renderWithQuery(<SportsLive bet={locked("king_of_the_hill")} />);
+    expect(await screen.findAllByRole("meter")).toHaveLength(2);
+    expect(screen.getByText("Ahead").closest("span")?.parentElement).toHaveTextContent(
+      "Ann Archer points",
+    );
   });
 
   it("draws nothing for Next Score, or before lock", () => {

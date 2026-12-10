@@ -15,7 +15,7 @@ export function Section({ label, children }: { label: string; children: ReactNod
   );
 }
 
-/** A labelled control in a setup form, with its range as a hint ("Rotations · 1–3"). */
+/** A labelled control in a setup form, with its range as a hint ("Rotations (1–3)"). */
 export function Field({
   label,
   hint,
@@ -29,7 +29,7 @@ export function Field({
     <div className="grid gap-1.5 text-xs font-medium text-muted-foreground">
       <span>
         {label}
-        {hint && <span className="font-normal"> · {hint}</span>}
+        {hint && <span className="font-normal"> ({hint})</span>}
       </span>
       {children}
     </div>

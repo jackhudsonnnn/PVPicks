@@ -163,11 +163,11 @@ function Scoreboard({
         >
           <StatusChip status={game.status} />
           <span>{game.id}</span>
-          <span>· provider {game.providerId}</span>
+          <span>provider {game.providerId}</span>
         </h3>
         <p className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
           {live && <Radio className="size-3 text-loss" />}
-          {live ? "live, every 5 s" : "not live"} · read {stamp(refreshedAt)}
+          {live ? "live, every 5 s" : "not live"}, read {stamp(refreshedAt)}
         </p>
       </div>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
@@ -191,7 +191,7 @@ function TeamScore({ team, side }: { team: SportsGame["home"]; side: string }) {
   return (
     <div className="min-w-0">
       <p className="truncate text-xs text-muted-foreground">
-        {side} · {team.city} {team.name}
+        {side}, {team.city} {team.name}
       </p>
       <p className="font-display text-4xl font-bold">
         {team.abbreviation} <Changed value={team.score}>{team.score ?? "–"}</Changed>
@@ -258,7 +258,7 @@ function ScorePanel({ detail }: { detail: SportsGameDetail }) {
         <div className="flex flex-wrap gap-1.5">
           {detail.bets.map((row) => (
             <Chip key={`${row.mode}-${row.status}`}>
-              {modeName(row.mode)} · {row.status.toLowerCase()} · {row.count}
+              {modeName(row.mode)}, {row.status.toLowerCase()}, {row.count}
             </Chip>
           ))}
         </div>
@@ -329,15 +329,15 @@ function Timeline({ game, snapshots }: { game: SportsGame; snapshots: GameSnapsh
           </Button>
         </div>
         <p className="font-mono text-xs">
-          Snapshot {at + 1} of {snapshots.length} · {stamp(current.observedAt)}
-          {index === null && " · following the latest"}
+          Snapshot {at + 1} of {snapshots.length}, {stamp(current.observedAt)}
+          {index === null && ", following the latest"}
         </p>
         <p className="text-sm">
           {game.away.abbreviation} {current.awayScore ?? 0}, {game.home.abbreviation}{" "}
-          {current.homeScore ?? 0} · {current.status.toLowerCase()}{" "}
+          {current.homeScore ?? 0}, {current.status.toLowerCase()}{" "}
           {periodName(game.league, current.period)} {current.clock ?? ""}
           {current.providerState && (
-            <span className="text-muted-foreground"> · provider “{current.providerState}”</span>
+            <span className="text-muted-foreground">, provider “{current.providerState}”</span>
           )}
         </p>
         <p className="text-xs text-muted-foreground">Changed: {changes.join(", ")}</p>
@@ -470,8 +470,8 @@ function PlayersPanel({
                   >
                     <span className="font-semibold">{row.name}</span>{" "}
                     <span className="text-xs text-muted-foreground">
-                      {[row.position, row.team].filter(Boolean).join(" · ")}
-                      {!row.played && " · DNP"}
+                      {[row.position, row.team].filter(Boolean).join(", ")}
+                      {!row.played && ", DNP"}
                     </span>
                   </button>
                 </td>
@@ -528,7 +528,7 @@ function PlayerHistory({
         <h4 className="font-semibold">
           {player.name}{" "}
           <span className="font-mono text-xs text-muted-foreground">
-            {player.id} · {player.snapshots} snapshots
+            {player.id}, {player.snapshots} snapshots
           </span>
         </h4>
         <select

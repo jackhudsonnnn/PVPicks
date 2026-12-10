@@ -1,7 +1,7 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Crown, Mail } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
 import { ActionStatus } from "@/components/action-status";
 import { EmptyState } from "@/components/empty-state";
@@ -261,22 +261,24 @@ function CardBody({
 }) {
   return (
     <>
-      <span
-        className={cn(
-          "flex size-12 shrink-0 items-center justify-center rounded-xl text-2xl",
-          emojiClass,
-        )}
-      >
-        {emoji}
-      </span>
-      <span className="block min-w-0 flex-1">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="break-words font-display text-xl font-bold uppercase leading-none">
-            {name}
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <span className="flex min-w-0 items-center gap-3">
+          <span
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-lg text-xl",
+              emojiClass,
+            )}
+          >
+            {emoji}
           </span>
-          {badge}
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="break-words font-display text-2xl font-bold uppercase leading-none">
+              {name}
+            </span>
+            {badge}
+          </span>
         </span>
-        <span className="mt-1.5 line-clamp-2 block break-words text-sm leading-snug text-muted-foreground">
+        <span className="line-clamp-2 block break-words text-sm leading-snug text-muted-foreground">
           {line}
         </span>
       </span>
@@ -331,8 +333,8 @@ function TableCard({
         badge={
           <>
             {table.host && (
-              <span className="flex shrink-0 items-center gap-1 rounded-full border border-primary/60 px-1.5 font-mono text-[10px] font-bold uppercase text-primary">
-                <Crown className="size-3" /> Host
+              <span className="shrink-0 rounded-full border border-primary/60 px-1.5 font-mono text-[10px] font-bold uppercase text-primary">
+                Host
               </span>
             )}
             {inPlay && <span className="sr-only">In play</span>}
@@ -357,8 +359,8 @@ function InviteCard({ invite, user, expire }: Props & { invite: TableInvite }) {
       emojiClass="bg-invite/20"
       name={invite.tableName}
       badge={
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-invite px-1.5 font-mono text-[10px] font-bold uppercase text-invite-foreground">
-          <Mail className="size-3" /> Request
+        <span className="shrink-0 rounded-full bg-invite px-1.5 font-mono text-[10px] font-bold uppercase text-invite-foreground">
+          Req
         </span>
       }
       line={`${from?.name ?? "Someone"} wants you at this table. Accept?`}

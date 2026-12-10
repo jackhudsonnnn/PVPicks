@@ -13,23 +13,23 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class BotMindTest {
-    private static final List<String> SPREAD = List.of("DET -3.5", "GB +3.5");
-    private static final List<String> TOTAL = List.of("Over 224.5", "Under 224.5");
+    private static final List<String> SPREAD = List.of("DET", "GB");
+    private static final List<String> TOTAL = List.of("Over", "Under");
     private final Random random = new Random(1);
 
     @Test
     void pickStylesChooseSidesTheWayTheirNamesSay() {
         BigDecimal homeFavored = new BigDecimal("-3.5");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "spreads", homeFavored, SPREAD, Map.of()))
-                .isEqualTo("DET -3.5");
+                .isEqualTo("DET");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.UNDERDOG, "spreads", homeFavored, SPREAD, Map.of()))
-                .isEqualTo("GB +3.5");
+                .isEqualTo("GB");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "spreads", new BigDecimal("2.5"),
-                List.of("DET +2.5", "GB -2.5"), Map.of())).as("away favored").isEqualTo("GB -2.5");
+                List.of("DET", "GB"), Map.of())).as("away favored").isEqualTo("GB");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.HOME, "spreads", homeFavored, SPREAD, Map.of()))
-                .isEqualTo("DET -3.5");
+                .isEqualTo("DET");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "totals", null, TOTAL, Map.of()))
-                .isEqualTo("Over 224.5");
+                .isEqualTo("Over");
         List<String> u2pick = List.of("Yes", "No", "Maybe");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.CONTRARIAN, "u2pick", null, u2pick,
                 Map.of("Yes", 3, "No", 1, "Maybe", 2))).isEqualTo("No");

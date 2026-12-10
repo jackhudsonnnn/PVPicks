@@ -123,7 +123,7 @@ describe("settle-up cards", () => {
     renderScreen();
     expect(await screen.findByText("player")).toBeInTheDocument();
     expect(screen.getByText("You're down")).toBeInTheDocument();
-    expect(screen.getByText("1 table · 2 open")).toBeInTheDocument();
+    expect(screen.getByText("1 table, 2 open")).toBeInTheDocument();
     expect(document.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("owe");
   });
 

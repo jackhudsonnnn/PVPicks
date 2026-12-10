@@ -4,9 +4,9 @@ import { useHoldemSeatMarks } from "./holdem-game";
 import { useJackblackSeatMarks } from "./jackblack-game";
 
 /**
- * What a seat on the table's felt shows about the focused bet, as data (owner decision, 2026-12-08). The felt draws
- * the same marks the same way for every mode; each mode only says which ones a player gets. Picks never show on the
- * seats; under a name there's only a card game's cards, chip or short tag (`docs/site/frontend.md`, "Table page").
+ * What a seat on the table's felt shows about the focused bet, as data (owner decisions, 2026-12-08 and 2026-12-09).
+ * The felt draws the same marks the same way for every mode; each mode only says which ones a player gets. A pick
+ * shows on its seat only once the bet locks, as the side's tag (`docs/site/frontend.md`, "Table page").
  */
 export interface SeatMarks {
   /** It's their move: the ring around their picture drains toward `deadline` over `seconds` (none: no timer). */
@@ -35,7 +35,7 @@ export interface SeatMarks {
     label?: string | undefined;
     badges?: string[];
   };
-  /** A word under the name when the seat shows no cards: a Jackblack total, Hold'em's "Fold" or "All in". */
+  /** A word under the name when the seat shows no cards: a Jackblack total, Hold'em's "Fold" or "All in", a locked pick's side. */
   tag?: string;
   /** A pill under the seat's name (beside your picture at the bottom seat): Jackblack's "2x" once a double or the split raises the stake. */
   pill?: string;
@@ -61,11 +61,13 @@ export function useSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
 }
 
 /**
- * U2Pick and the sports modes: nothing while the bet is open or locked (picks stay off the seats), then a win glow
- * for everyone who picked the winning choice once it resolves.
+ * U2Pick and the sports modes: nothing while the bet is open (picks stay hidden), then each player's side as a tag once
+ * it locks (the server sends `picks` from then on), and a win glow for everyone on the winning side once it resolves.
  */
 export function pickSeatMarks(bet: Bet, userId: string): SeatMarks {
-  if (bet.status !== "SETTLED" || !bet.winningChoice) return NONE;
+  if (bet.status !== "PENDING" && bet.status !== "SETTLED") return NONE;
   const pick = bet.picks?.find((p) => p.userId === userId);
-  return pick?.choice === bet.winningChoice ? { result: { key: bet.id, won: true } } : NONE;
+  if (!pick) return NONE;
+  const won = bet.status === "SETTLED" && pick.choice === bet.winningChoice;
+  return won ? { tag: pick.choice, result: { key: bet.id, won: true } } : { tag: pick.choice };
 }

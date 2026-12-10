@@ -108,7 +108,7 @@ function BotActivity({ bots }: { bots: DemoWorld["bots"] }) {
       <p className="text-sm">
         <span className="font-semibold">Bots</span>{" "}
         <span className="text-muted-foreground">
-          {bots.lastTick ? "running" : "starting"} · {bots.queued} planned
+          {bots.lastTick ? "running" : "starting"}, {bots.queued} planned
         </span>
       </p>
       {done.length === 0 ? (
@@ -267,7 +267,7 @@ function SourceCard({
           {source.games ?? 0} {source.games === 1 ? "game" : "games"}, {source.players ?? 0} players
           {kind === "chunks" &&
             source.positionSeconds !== undefined &&
-            ` · ${minutes(source.positionSeconds)} of ${minutes(source.lengthSeconds ?? 0)}`}
+            `, ${minutes(source.positionSeconds)} of ${minutes(source.lengthSeconds ?? 0)}`}
         </p>
       )}
       {source.running && kind === "chunks" && speeds && (

@@ -206,7 +206,7 @@ export function TableChat({
             }}
             className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-lg"
           >
-            <ArrowDown /> {state.newBelow ? "New messages · Jump to latest" : "Jump to latest"}
+            <ArrowDown /> {state.newBelow ? "New messages, jump to latest" : "Jump to latest"}
           </Button>
         )}
       </div>

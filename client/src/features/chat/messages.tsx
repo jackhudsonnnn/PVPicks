@@ -34,8 +34,9 @@ export function MessageRow({ message, ...props }: RowProps & { message: ChatMess
   const time = timeLabel(message.createdAt);
   if (message.kind === "system") {
     return (
-      <p className="py-1 text-center font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-        {message.text} · {time}
+      <p className="flex flex-wrap justify-center gap-x-2 py-1 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+        <span>{message.text}</span>
+        <span className="opacity-70">{time}</span>
       </p>
     );
   }
@@ -163,7 +164,8 @@ function BetCard({
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              {person?.name ?? "…"} · {mode.name}
+              <span>{person?.name ?? "…"}</span>
+              <span>{mode.name}</span>
             </span>
             <span className="mt-0.5 line-clamp-2 break-words text-sm font-semibold leading-snug">
               {summary?.question ?? "A bet"}
@@ -220,8 +222,10 @@ function PollCard({
           className={cn("min-w-0 flex-1 rounded-xl border bg-surface p-3", CARD_WIDTH)}
         >
           <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-            <ChartBar className="size-3.5 text-primary" /> {mineByAuthor ? "You" : name} · Poll ·{" "}
-            {timeLabel(message.createdAt)}
+            <ChartBar className="size-3.5 text-primary" />{" "}
+            <span>{mineByAuthor ? "You" : name}</span>
+            <span>Poll</span>
+            <span>{timeLabel(message.createdAt)}</span>
           </p>
           <p className="mt-1 break-words text-sm font-semibold leading-snug">{message.text}</p>
           <ul className="mt-2 space-y-1.5">
@@ -282,7 +286,7 @@ function PollCard({
           </ul>
           <p className="mt-2 text-[11px] text-muted-foreground">
             {results.total} {results.total === 1 ? "vote" : "votes"}
-            {canVote && (results.mine === null ? " · Tap to vote" : " · Tap your vote to undo")}
+            {canVote && (results.mine === null ? ". Tap to vote." : ". Tap your vote to undo.")}
           </p>
         </section>
         {canReact && <ReactButton message={message} user={user} onReact={onReact} />}
@@ -319,7 +323,7 @@ function SettlementCard({
   return (
     <div className={cn("mx-auto rounded-xl border bg-surface p-3", CARD_WIDTH)}>
       <p className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
-        <Scale className="size-3.5" /> Points settled · {timeLabel(message.createdAt)}
+        <Scale className="size-3.5" /> Points settled {timeLabel(message.createdAt)}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
         Settled by{" "}

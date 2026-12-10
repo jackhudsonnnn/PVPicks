@@ -59,7 +59,7 @@ needs the answer, or the effect must commit atomically with the change.
 
 ## Redis
 
-### 1. Login throttle — Built
+### 1. Login throttle (Built)
 
 `security.LoginThrottle`, called from `AuthenticationController.login` (admin
 passwords) and `.code` (player sign-in codes).
@@ -129,7 +129,7 @@ under them: the admin's lockout list shows them and **Unlock** clears them.
   headers (`server.forward-headers-strategy: native`), so there it sees each
   phone. Admin password changes share the password throttle.
 
-### 2. Ticker cache — Built
+### 2. Ticker cache (Built)
 
 `sports.TickerCache`, in front of `TickerService`, used by `TickerController`.
 
@@ -147,7 +147,7 @@ alone: feed freshness (the 503) and the New York date. On any Redis error it
 reads PostgreSQL directly. Writes to `games` that bypass `GameSync` (only
 tests do this) must call `TickerCache.invalidate()`.
 
-### 3. One runner per costly scheduled job — Built
+### 3. One runner per costly scheduled job (Built)
 
 Files: `common/JobLeases.java`, `sports/SportsConfiguration.java`,
 `bets/BetLockScheduling.java`; table `job_leases`.
@@ -180,7 +180,7 @@ correctness, and both would work. PostgreSQL is already required, its
 (ADR 0003). The sticky lease makes moving the pollers' state out of memory
 unnecessary.
 
-### 4. Rate limits on public and chatty endpoints — Built
+### 4. Rate limits on public and chatty endpoints (Built)
 
 `common.RateLimiter` (fixed windows, one atomic Lua `INCR`+`PEXPIRE`) and
 `common.RateLimits`, a `HandlerInterceptor` with per-route budgets per
@@ -249,7 +249,7 @@ browser shares the Vite proxy's address.
 **Why Redis.** Limits must hold across instances. Rate-limit counters are
 the canonical disposable state: losing them briefly only relaxes a limit.
 
-### 5. Further caches — Later, when measured
+### 5. Further caches (Later, when measured)
 
 Cache only shared, read-heavy data, invalidated by a post-commit generation
 like the ticker's:
@@ -276,7 +276,7 @@ Do not cache these:
 
 ## Kafka
 
-### 6. Event-driven sports resolution — Planned
+### 6. Event-driven sports resolution (Planned)
 
 Files: `bets/SportsResolutionWorker.java`, `bets/BetLockScheduling.java`,
 `sports/GameSync.java`, `sports/StatsSync.java`, `common/OutboxEvent.java`.
@@ -309,7 +309,7 @@ resolve different games in parallel.
 bets. Early-decided results land within seconds of the poll that decides
 them.
 
-### 7. Topic layout and partitions — Planned, before production
+### 7. Topic layout and partitions (Planned, before production)
 
 File: `delivery/DeliveryConfiguration.java` (`partitions(3)`).
 
@@ -326,7 +326,7 @@ File: `delivery/DeliveryConfiguration.java` (`partitions(3)`).
   by aggregate. `OutboxRelay` chooses the topic from `aggregate_type`, so the
   outbox table doesn't change.
 
-### 8. Later Kafka uses — Later
+### 8. Later Kafka uses (Later)
 
 - **Raw sports ingest stream.** `sports/FeedRecorder.java` writes every
   provider response to local files on the poller's thread, and dev chunks

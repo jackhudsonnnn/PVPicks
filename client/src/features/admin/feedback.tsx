@@ -77,8 +77,8 @@ export function FeedbackInbox({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="new">New{counts ? ` · ${counts.open}` : ""}</SelectItem>
-            <SelectItem value="done">Done{counts ? ` · ${counts.done}` : ""}</SelectItem>
+            <SelectItem value="new">New{counts ? ` (${counts.open})` : ""}</SelectItem>
+            <SelectItem value="done">Done{counts ? ` (${counts.done})` : ""}</SelectItem>
             <SelectItem value="all">All</SelectItem>
           </SelectContent>
         </Select>

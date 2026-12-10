@@ -65,8 +65,7 @@ export function MemberButton({
           {host ? "Host" : "Member"}
           {limits > 0 && (
             <span className="text-status-pending">
-              {" "}
-              · {limits} limit{limits === 1 ? "" : "s"}
+              , {limits} limit{limits === 1 ? "" : "s"}
             </span>
           )}
         </span>
@@ -253,7 +252,7 @@ export function AddPlayersSection({ table, tableActions, ...people }: PanelProps
           disabled={friends.length === 0 || disabled}
           onClick={() => add(friends)}
         >
-          <Heart /> All friends · {friends.length}
+          <Heart /> All friends ({friends.length})
         </Button>
         <Button
           size="sm"
@@ -261,7 +260,7 @@ export function AddPlayersSection({ table, tableActions, ...people }: PanelProps
           disabled={candidates.length === 0 || disabled}
           onClick={() => add(candidates)}
         >
-          <Plus /> All followers · {candidates.length}
+          <Plus /> All followers ({candidates.length})
         </Button>
       </div>
       {relationships.isPending ? (

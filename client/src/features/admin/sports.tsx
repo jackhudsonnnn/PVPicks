@@ -126,7 +126,7 @@ export function SportsTab({
               return (
                 <SelectItem key={id} value={id}>
                   {id}
-                  {row ? ` · ${row.games} games${row.live ? ` · ${row.live} live` : ""}` : ""}
+                  {row ? `, ${row.games} games${row.live ? `, ${row.live} live` : ""}` : ""}
                 </SelectItem>
               );
             })}
@@ -151,7 +151,7 @@ export function SportsTab({
                 className="justify-start"
                 onClick={() => pick({ day: today(), game: null, player: null })}
               >
-                Today · {today()}
+                Today ({today()})
               </Button>
               {days.data.map((row) => (
                 <Item
@@ -165,7 +165,7 @@ export function SportsTab({
                     {weekday(row.date)} {row.date}
                   </span>
                   <span className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    {row.games} games · {row.finals} final
+                    {row.games} games, {row.finals} final
                     {row.live > 0 && <LiveDot count={row.live} />}
                   </span>
                 </Item>
@@ -208,7 +208,7 @@ export function SportsTab({
                         hour: "numeric",
                         minute: "2-digit",
                       })}
-                  {row.bets > 0 && <span>· {row.bets} bets</span>}
+                  {row.bets > 0 && <span>{row.bets} bets</span>}
                 </span>
               </Item>
             ))

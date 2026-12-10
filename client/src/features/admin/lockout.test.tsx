@@ -64,7 +64,7 @@ describe("sign-in lockouts", () => {
     vi.mocked(getSignInLockouts).mockResolvedValue(quiet);
     wrap(<LockoutRow user={admin} />);
     expect(
-      await screen.findByText(/0 locked · 0 with wrong codes · network 0 of 100/),
+      await screen.findByText(/0 locked, 0 with wrong codes, network 0 of 100/),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Clear all/ })).toBeDisabled();
   });

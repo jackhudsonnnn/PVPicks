@@ -361,11 +361,11 @@ function SettleRow({
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{settleSentence(settle, viewerId, name)}</p>
         <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          {dateTimeLabel(settle.createdAt)} · {count} {count === 1 ? "receipt" : "receipts"}
+          {dateTimeLabel(settle.createdAt)}, {count} {count === 1 ? "receipt" : "receipts"}
           {settle.rejectedAt
-            ? ` · Rejected by ${receiver === "You" ? "you" : receiver}`
+            ? `. Rejected by ${receiver === "You" ? "you" : receiver}`
             : settle.rejectBy && Date.parse(settle.rejectBy) > Date.now()
-              ? ` · Can be rejected for ${hoursLeft(settle.rejectBy, Date.now())}h`
+              ? `. Can be rejected for ${hoursLeft(settle.rejectBy, Date.now())}h`
               : ""}
         </p>
       </div>

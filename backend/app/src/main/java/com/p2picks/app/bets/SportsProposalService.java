@@ -216,7 +216,7 @@ public class SportsProposalService {
                 }
                 String line = proposal.line().toPlainString();
                 yield new Terms(names.getFirst() + " " + stat + ": over or under " + line + "?",
-                        List.of("Over " + line, "Under " + line));
+                        List.of("Over", "Under"));
             }
             case "king_of_the_hill" -> {
                 List<Integer> targets = proposal.targets().stream().map(BigDecimal::intValueExact).toList();
@@ -233,26 +233,26 @@ public class SportsProposalService {
     }
 
     /**
-     * King Of The Hill's question and choices. One stat and target for both reads "First to 30 points: A or B?"
-     * (choices the names); one stat with different targets puts each player's own target in the question and the
-     * choice ("A (30)"); different stats put each player's target and stat there ("A (30 points)").
+     * King Of The Hill's question and choices. The choices are the names and Neither; the numbers are in the question
+     * only (owner decision, 2026-12-09). One stat and target for both reads "First to 30 points: A or B?"; one stat
+     * with different targets puts each player's own target in the question ("A (30)"); different stats put each
+     * player's target and stat there ("A (30 points)").
      */
     static Terms kingTerms(List<String> stats, List<String> names, List<Integer> targets) {
+        List<String> choices = List.of(names.get(0), names.get(1), "Neither");
         if (!stats.get(0).equals(stats.get(1))) {
             String first = names.get(0) + " (" + targets.get(0) + " " + stats.get(0) + ")";
             String second = names.get(1) + " (" + targets.get(1) + " " + stats.get(1) + ")";
-            return new Terms("First to their target: " + first + " or " + second + "?",
-                    List.of(first, second, "Neither"));
+            return new Terms("First to their target: " + first + " or " + second + "?", choices);
         }
         String stat = stats.get(0);
         if (targets.get(0).equals(targets.get(1))) {
             return new Terms("First to " + targets.get(0) + " " + stat + ": " + names.get(0) + " or " + names.get(1)
-                    + "?", List.of(names.get(0), names.get(1), "Neither"));
+                    + "?", choices);
         }
         String first = names.get(0) + " (" + targets.get(0) + ")";
         String second = names.get(1) + " (" + targets.get(1) + ")";
-        return new Terms("First to their " + stat + " target: " + first + " or " + second + "?",
-                List.of(first, second, "Neither"));
+        return new Terms("First to their " + stat + " target: " + first + " or " + second + "?", choices);
     }
 
     /** Display names as choices; two players with the same name are told apart by team. */
@@ -264,14 +264,16 @@ public class SportsProposalService {
         return names;
     }
 
-    /** The question and choices for a score mode; the first choice is "over" or the home side. */
+    /**
+     * The question and choices for a score mode; the first choice is "over" or the home side. The line is in the
+     * question only (owner decision, 2026-12-09): the choices are "Over" and "Under", or the two teams.
+     */
     static Terms terms(String mode, BigDecimal line, String home, String away) {
         String value = line.stripTrailingZeros().toPlainString();
         return switch (mode) {
             case "totals" -> new Terms(away + " + " + home + " combined: over or under " + value + "?",
-                    List.of("Over " + value, "Under " + value));
-            case "spreads" -> new Terms(home + " " + signed(line) + ", who covers?",
-                    List.of(home + " " + signed(line), away + " " + signed(line.negate())));
+                    List.of("Over", "Under"));
+            case "spreads" -> new Terms(home + " " + signed(line) + ", who covers?", List.of(home, away));
             default -> throw new IllegalArgumentException("Unsupported sports mode");
         };
     }

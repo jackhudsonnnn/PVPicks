@@ -204,7 +204,7 @@ function TicketChoice({
       <span className="min-w-0">
         <span className="block break-words font-semibold leading-tight">{ticket.question}</span>
         <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          {jackblack ? (checked ? "Best case" : "Worst case") : `${mode} · picked ${ticket.choice}`}
+          {jackblack ? (checked ? "Best case" : "Worst case") : `${mode}, picked ${ticket.choice}`}
         </span>
       </span>
       <span

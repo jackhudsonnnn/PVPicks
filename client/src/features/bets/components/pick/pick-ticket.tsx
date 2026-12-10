@@ -19,6 +19,7 @@ import { TicketFrame } from "@/features/bets/components/ticket-frame";
 import type { TicketProps } from "@/features/bets/components/mode-views";
 import { OutcomeMenu, SettlerLabel, SettlerWho } from "@/features/bets/components/outcome-menu";
 import { SportsLive } from "@/features/bets/components/sports/sports-live";
+import { StakeLine } from "@/features/bets/components/widgets/stake-line";
 import { PickConfirm } from "./pick-confirm";
 
 /**
@@ -66,9 +67,9 @@ export function PickTicket({
         sports ? (
           (score ?? "Game")
         ) : (
-          <>
-            Custom · <SettlerLabel bet={bet} proposer={proposer?.name} />
-          </>
+          <span className="inline-block first-letter:uppercase">
+            <SettlerLabel bet={bet} proposer={proposer?.name} />
+          </span>
         )
       }
       stats={[
@@ -147,8 +148,9 @@ export function PickTicket({
                 </span>
                 <span className="relative flex-1 break-words">{choice}</span>
                 {tally && (
-                  <span className="relative font-mono text-[11px] opacity-80">
-                    {tally.count} · {tally.pct}%
+                  <span className="relative flex gap-3 font-mono text-[11px] opacity-80">
+                    <span>{tally.count} in</span>
+                    <span>{tally.pct}%</span>
                   </span>
                 )}
               </button>
@@ -174,6 +176,9 @@ export function PickTicket({
             />
           )}
         </div>
+      )}
+      {status === "pending" && bet.viewerIfWin && bet.myPick && (
+        <StakeLine side={bet.myPick} inCents={bet.wagerCents} ifWin={bet.viewerIfWin} />
       )}
       {status === "pending" && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-status-pending/20 px-3 py-2 text-xs font-medium">
