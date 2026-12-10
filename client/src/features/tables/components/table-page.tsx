@@ -14,6 +14,7 @@ import {
   listTableBets,
   ProposeBetSheet,
   BetTicket,
+  PickConfirm,
   useBetActions,
   type Bet,
   proposeBlock,
@@ -224,17 +225,16 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   // You sit at the focused bet with Join while you can still join it: a card game takes your seat right there, a pick
   // bet opens its ticket to pick a side (owner decision, 2026-12-08).
   const joining = useCanJoin(focused, user, table);
-  // A side tapped on the felt: the same as Join bet and then that side on the ticket, so its confirmation opens with
-  // it (owner decision, 2026-12-09). Offered while you can join, or switch the side you're on while picks are open.
-  const [feltPick, setFeltPick] = useState<{ betId: string; choice: string } | null>(null);
+  // A side tapped on the felt asks to confirm it right there, without the ticket (owner decisions, 2026-12-09).
+  // Offered while you can join, or switch the side you're on while picks are open.
+  const [feltPick, setFeltPick] = useState<string | null>(null);
   const pickable =
     !!focused &&
     !joinIntent(focused) &&
     (joining || (focused.status === "ACTIVE" && !!focused.myPick));
+  const pickBusy = betActions.busy || !!betActions.pending || !!betActions.storageError;
   const pickOnFelt = (choice: string) => {
-    if (!focused) return;
-    setFeltPick({ betId: focused.id, choice });
-    setOpenId(focused.id);
+    if (!pickBusy) setFeltPick(choice);
   };
   const join = () => {
     if (!focused) return;
@@ -439,14 +439,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
         expire={expire}
         peopleKey={peopleKey}
       />
-      <Dialog
-        open={!!opened}
-        onOpenChange={(open) => {
-          if (open) return;
-          setOpenId(null);
-          setFeltPick(null);
-        }}
-      >
+      <Dialog open={!!opened} onOpenChange={(open) => !open && setOpenId(null)}>
         <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto border-0 bg-transparent p-0 shadow-none">
           <DialogTitle className="sr-only">{opened?.question ?? "Ticket"}</DialogTitle>
           {opened && (
@@ -457,12 +450,20 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
               expire={expire}
               peopleKey={peopleKey}
               actions={betActions}
-              initialPick={feltPick?.betId === opened.id ? feltPick.choice : undefined}
               className="max-w-none"
             />
           )}
         </DialogContent>
       </Dialog>
+      {focused && (
+        <PickConfirm
+          bet={focused}
+          tableId={table.id}
+          choice={feltPick}
+          actions={betActions}
+          onClose={() => setFeltPick(null)}
+        />
+      )}
     </div>
   );
 }

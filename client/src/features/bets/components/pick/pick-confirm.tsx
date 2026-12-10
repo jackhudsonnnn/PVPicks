@@ -12,7 +12,7 @@ import { formatCents } from "@/lib/money";
 import type { Bet } from "@/features/bets/api";
 import type { BetActions } from "@/features/bets/components/bet-controls";
 
-/** "Pick X?" before a pick goes in, on a ticket or the table's dock. Open while `choice` isn't null. */
+/** "Pick X?" before a pick goes in, from a ticket or the table's felt. Open while `choice` isn't null. */
 export function PickConfirm({
   bet,
   tableId,

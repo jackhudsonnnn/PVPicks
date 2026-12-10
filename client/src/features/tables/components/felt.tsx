@@ -90,7 +90,7 @@ export function Felt({
   proposeBlock: string | null;
   /** Opens the focused bet's ticket, where it's picked, called or played. */
   onOpenTicket: () => void;
-  /** While you can pick a side of the focused pick bet: tapping one on the felt opens its ticket with that side's confirmation. */
+  /** While you can pick a side of the focused pick bet: tapping one on the felt asks to confirm it. */
   onPick?: ((choice: string) => void) | undefined;
   /** You can still join the focused bet (`useCanJoin`): your seat is held at the bottom and Open ticket says Join bet. */
   joining: boolean;

@@ -981,7 +981,7 @@ describe("U2Pick betting", () => {
     expect(ticket.getByRole("button", { name: "Yes" })).toBeEnabled();
   });
 
-  it("picks a side right on the felt: its ticket opens with that side's confirmation", async () => {
+  it("picks a side right on the felt: it asks to confirm, without opening the ticket", async () => {
     renderApp();
     const felt = within(await screen.findByRole("region", { name: "Table" }));
     const sides = within(await felt.findByRole("group", { name: "Pick a side" }));
@@ -989,6 +989,7 @@ describe("U2Pick betting", () => {
     const confirm = await screen.findByRole("alertdialog");
     expect(confirm).toHaveTextContent("No");
     expect(within(confirm).getByRole("button", { name: /Confirm/ })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("offers no Join once picks lock", async () => {

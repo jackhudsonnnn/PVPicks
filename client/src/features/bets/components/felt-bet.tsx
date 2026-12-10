@@ -32,7 +32,7 @@ export function FeltCenter({
   peopleKey: readonly string[];
   /** A big phone's felt: the hero and the stage a size up (`sm` already is). */
   roomy?: boolean;
-  /** While you can pick a side of a pick bet: opens its ticket with that side's confirmation. */
+  /** While you can pick a side of a pick bet: asks to confirm the tapped side. */
   onPick?: ((choice: string) => void) | undefined;
 }) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;

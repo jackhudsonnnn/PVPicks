@@ -219,11 +219,11 @@ earlier prototype (git tag `prototype-ui`).
   away, a pick bet opens its ticket to pick a side (you're in once you pick).
   A pick bet's sides also sit on the felt, between the scoreboard and the
   ring, while you can join it or switch the side you're on (owner decision,
-  2026-12-09; `PickStage`, `onPick` from `table-page.tsx`). Tapping one is
-  the same as Join bet and then that side: its ticket opens with that side's
-  confirmation (`initialPick`). Your side, once you're on one, is filled,
-  and tapping it opens the ticket as it is. Spectators and players whose
-  betting is off see only the ring.
+  2026-12-09; `PickStage`, `onPick` from `table-page.tsx`). Tapping one
+  asks to confirm it right over the felt, with the ticket's own
+  confirmation (`PickConfirm`) and without opening the ticket. Your side,
+  once you're on one, is filled and does nothing; another side asks to
+  switch. Spectators and players whose betting is off see only the ring.
   On that ticket, where the table's name would link
   to the table you're already at, "View more tickets" links to it on the
   Tickets page instead. A finished

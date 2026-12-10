@@ -70,9 +70,9 @@ export function PickStage({ bet, user, expire, peopleKey, onPick }: StageProps) 
 }
 
 /**
- * The bet's sides as a thin row of buttons while you can pick (owner decision, 2026-12-09). A tap is the same as Join
- * bet and then that side on the ticket: the ticket opens with its confirmation. Your side, once you're on one, is
- * filled; it opens the ticket as it is.
+ * The bet's sides as a thin row of buttons while you can pick (owner decisions, 2026-12-09). A tap asks to confirm
+ * that side right over the felt, the same confirmation as the ticket's, without opening the ticket. Your side, once
+ * you're on one, is filled and does nothing; another side asks to switch.
  */
 function ChoiceRow({
   choices,
@@ -96,9 +96,10 @@ function ChoiceRow({
             key={choice}
             type="button"
             aria-pressed={selected}
+            disabled={selected}
             onClick={() => onPick(choice)}
             className={cn(
-              "h-8 min-w-0 max-w-full flex-auto truncate rounded-full border px-3 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
+              "h-8 min-w-0 max-w-full flex-auto truncate rounded-full disabled:cursor-default border px-3 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
               selected
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-foreground/25 bg-background/40 text-foreground hover:border-foreground/60",

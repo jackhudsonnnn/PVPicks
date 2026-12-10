@@ -29,8 +29,6 @@ export interface TicketProps {
   className?: string | undefined;
   /** Without them the ticket renders as a preview. */
   actions?: BetActions | undefined;
-  /** A side tapped on the felt: the ticket opens with its confirmation open (pick bets). */
-  initialPick?: string | undefined;
 }
 
 export interface StageProps {
@@ -40,7 +38,7 @@ export interface StageProps {
   peopleKey: readonly string[];
   /** A big phone's felt: draw a size up (`sm` screens already are). */
   roomy: boolean;
-  /** While you can pick a side: tapping one opens the ticket with its confirmation (pick bets). */
+  /** While you can pick a side: tapping one asks to confirm it, right over the felt (pick bets). */
   onPick?: ((choice: string) => void) | undefined;
 }
 

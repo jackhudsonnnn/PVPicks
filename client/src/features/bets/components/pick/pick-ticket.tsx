@@ -35,7 +35,6 @@ export function PickTicket({
   peopleKey,
   className,
   actions,
-  initialPick,
 }: TicketProps) {
   const preview = !actions;
   const status = ticketStatus(bet);
@@ -55,10 +54,7 @@ export function PickTicket({
   // The server says who may override (hosts, sports bets, before points settle) or call a result.
   const canOverride = !!actions && bet.viewerCanOverride;
   const wager = formatCents(bet.wagerCents);
-  // A side tapped on the felt opens here already confirming, as if it had been tapped on the ticket.
-  const [confirming, setConfirming] = useState<string | null>(
-    initialPick && initialPick !== bet.myPick && canPick ? initialPick : null,
-  );
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   return (
     <TicketFrame
