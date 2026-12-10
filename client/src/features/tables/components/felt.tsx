@@ -721,7 +721,7 @@ function RailChip({
       ) : (
         <span
           className={cn(
-            "font-mono text-[9px] uppercase opacity-75",
+            "font-mono text-[10px] uppercase opacity-75",
             status === "resolved" && "text-status-resolved",
           )}
         >
@@ -882,7 +882,7 @@ function Badge({
   return (
     <span
       className={cn(
-        "absolute -top-1 flex size-4 items-center justify-center rounded-full bg-foreground font-display text-[9px] font-black text-background",
+        "absolute -top-1 flex size-4 items-center justify-center rounded-full bg-foreground font-display text-[10px] font-black text-background",
         className,
       )}
       title={title}
@@ -988,7 +988,7 @@ function Hands({ cards, fan = false }: { cards: NonNullable<SeatMarks["cards"]>;
             fan={fan && hand.length > 2 ? (cards.hands.flat().length > 8 ? "tight" : true) : false}
           />
           {cards.badges?.[i] && (
-            <span className="absolute -bottom-3 -right-3 whitespace-nowrap rounded-full bg-felt-rim px-1 font-mono text-[9px] font-bold uppercase leading-snug text-foreground ring-1 ring-foreground/30 sm:text-[10px]">
+            <span className="absolute -bottom-3 -right-3 whitespace-nowrap rounded-full bg-felt-rim px-1 font-mono text-[10px] font-bold uppercase leading-snug text-foreground ring-1 ring-foreground/30">
               {cards.badges[i]}
             </span>
           )}
@@ -1026,7 +1026,7 @@ function CardsOnFelt({
 /** What a seat's cards make, under them. */
 function CardsLabel({ children }: { children: ReactNode }) {
   return (
-    <span className="max-w-24 truncate whitespace-nowrap rounded bg-felt-rim/80 px-1 font-mono text-[9px] font-bold uppercase leading-tight text-foreground sm:text-[10px]">
+    <span className="max-w-24 truncate whitespace-nowrap rounded bg-felt-rim/80 px-1 font-mono text-[10px] font-bold uppercase leading-tight text-foreground">
       {children}
     </span>
   );

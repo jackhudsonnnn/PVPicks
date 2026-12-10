@@ -76,7 +76,7 @@ function Bubble({
         </button>
       )}
       <div className={cn("min-w-0 max-w-[78%]", mine && "text-right")}>
-        {!mine && <p className="mb-0.5 text-[11px] text-muted-foreground">{name}</p>}
+        {!mine && <p className="mb-0.5 text-xs text-muted-foreground">{name}</p>}
         <div className={cn("flex items-center gap-1", mine && "flex-row-reverse")}>
           {message.kind === "gif" ? (
             gif ? (
@@ -126,7 +126,7 @@ function Bubble({
           onReact={onReact}
           className={cn(mine && "justify-end")}
         />
-        <p className="mt-0.5 font-mono text-[9px] text-muted-foreground">
+        <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
           {timeLabel(message.createdAt)}
         </p>
       </div>
@@ -173,7 +173,10 @@ function BetCard({
           </span>
           <span className="flex shrink-0 flex-col items-end gap-1">
             {summary && (
-              <StatusBadge status={statusOf(summary.status)} className="px-1.5 py-0.5 text-[8px]" />
+              <StatusBadge
+                status={statusOf(summary.status)}
+                className="px-1.5 py-0.5 text-[10px]"
+              />
             )}
             {onOpenBet && summary && (
               <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
@@ -271,7 +274,7 @@ function PollCard({
                     </span>
                   </button>
                   {option.voters.length > 0 && (
-                    <p className="mt-0.5 px-1 text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 px-1 text-xs text-muted-foreground">
                       {option.voters.map((id, i) => (
                         <span key={id}>
                           {i > 0 && ", "}
@@ -284,7 +287,7 @@ function PollCard({
               );
             })}
           </ul>
-          <p className="mt-2 text-[11px] text-muted-foreground">
+          <p className="mt-2 text-xs text-muted-foreground">
             {results.total} {results.total === 1 ? "vote" : "votes"}
             {canVote && (results.mine === null ? ". Tap to vote." : ". Tap your vote to undo.")}
           </p>

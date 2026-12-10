@@ -184,7 +184,7 @@ function AuditHeader({
           <Button variant="outline" size="sm" disabled={refreshing} onClick={onRefresh}>
             <RefreshCw className={cn(refreshing && "animate-spin")} /> Refresh
           </Button>
-          <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
             <Eye className="size-3" /> This view is logged. As of {stamp(Date.now())}
           </p>
         </div>

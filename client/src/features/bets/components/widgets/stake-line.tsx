@@ -28,7 +28,7 @@ export function StakeLine({
     <dl className="grid w-full grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2 text-left">
       {cells.map((cell) => (
         <div key={cell.label} className="min-w-0">
-          <dt className="truncate font-mono text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+          <dt className="truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
             {cell.label}
           </dt>
           <dd className="flex items-baseline gap-1 truncate text-sm font-bold">

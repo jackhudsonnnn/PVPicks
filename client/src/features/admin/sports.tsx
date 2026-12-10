@@ -98,7 +98,7 @@ export function SportsTab({
             </p>
           ) : (
             current && (
-              <p className="flex items-center gap-2 text-[11px] leading-none text-muted-foreground">
+              <p className="flex items-center gap-2 text-xs leading-none text-muted-foreground">
                 {current.live > 0 && <LiveDot count={current.live} />}
                 {failing
                   ? `feed failing: ${current.lastFailure ?? "unknown"}`
@@ -164,7 +164,7 @@ export function SportsTab({
                   >
                     {weekday(row.date)} {row.date}
                   </span>
-                  <span className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     {row.games} games, {row.finals} final
                     {row.live > 0 && <LiveDot count={row.live} />}
                   </span>
@@ -200,7 +200,7 @@ export function SportsTab({
                     {row.away.score ?? "–"}–{row.home.score ?? "–"}
                   </span>
                 </span>
-                <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <StatusChip status={row.status} />
                   {row.status === "LIVE"
                     ? `${periodName(row.league, row.period)} ${row.clock ?? ""}`

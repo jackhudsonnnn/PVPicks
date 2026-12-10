@@ -180,7 +180,7 @@ export function ProfileDialog({
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         <StatusBadge
                           status={ticketStatus(bet)}
-                          className="px-1.5 py-0.5 text-[8px]"
+                          className="px-1.5 py-0.5 text-[10px]"
                         />
                         {delta !== undefined && (
                           <span

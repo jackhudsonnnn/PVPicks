@@ -192,7 +192,7 @@ function FeedbackCard({
           onChange={(event) => setNote(event.target.value)}
         />
         {item.handledBy && item.handledAt && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Done by {item.handledBy}, {stamp(item.handledAt)}
           </p>
         )}

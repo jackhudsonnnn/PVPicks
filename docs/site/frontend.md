@@ -200,7 +200,7 @@ earlier prototype (git tag `prototype-ui`).
   the middle's header and Jackblack's hands are a size bigger; a standard
   phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question,
   for a sports bet the game's scoreboard (big scores, the clock red while
-  live), a pick bet's sides as a thin row of buttons while you can pick (see
+  live), a pick bet's sides as thin buttons while you can pick (see
   below), a ring that drains toward lock, then the live numbers it follows
   (the same bars as the ticket's) and your stake, then the result and how you
   came out. Under the
@@ -229,6 +229,10 @@ earlier prototype (git tag `prototype-ui`).
   confirmation (`PickConfirm`) and without opening the ticket. Your side,
   once you're on one, is filled and does nothing; another side asks to
   switch. Spectators and players whose betting is off see only the ring.
+  The sides never take more than three lines (`choiceColumns`): 4 to 6 sit
+  two across (an odd last one spans both), 2 sit side by side, and 3 share
+  one row when they're short or stack one per line otherwise. A side too long
+  for its button is cut short with "…"; the confirm shows it whole.
   On that ticket, where the table's name would link
   to the table you're already at, "View more tickets" links to it on the
   Tickets page instead. A finished
@@ -506,8 +510,10 @@ earlier prototype (git tag `prototype-ui`).
 - **Preferences:** a Tables tab for who can add you (friends and people you
   follow, each Open, Request or Closed), an Account tab for your username
   (also your sign-in name), avatar color and points limit, which can only change
-  while you're not down (players have no password), and a Display tab (theme, text size, felt color, motion,
-  24-hour clock) saved on this device. The felt color is one of five cloths,
+  while you're not down (players have no password), and a Display tab (theme, felt color, motion)
+  saved on this device. There is no text size setting: every component is sized
+  for readability at the browser's default, and times follow the device's own
+  12- or 24-hour style (owner decision 2026-12-09). The felt color is one of five cloths,
   each its own color family (`preferences/felts.ts`: classic green, royal
   blue, purple, teal, dark grey; no red, owner decision 2026-12-09) for the table: it sets
   the felt's hue and chroma, and each theme sets the lightness so the felt's

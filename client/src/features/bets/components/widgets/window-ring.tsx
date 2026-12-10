@@ -26,7 +26,7 @@ export function WindowRing({
       <span className="absolute inset-0 flex flex-col items-center justify-center">
         <Countdown seconds={seconds} label={label} className="text-lg sm:text-xl" />
         {note && (
-          <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-muted-foreground sm:text-[10px]">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
             {note}
           </span>
         )}

@@ -2,11 +2,10 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { MotionConfig } from "motion/react";
 import { SHARED_KEYS } from "@/lib/storage-keys";
 import { isRecord, readJson, writeJson } from "@/lib/storage";
-import { setClock24h } from "@/lib/time";
-import { DEFAULT_DISPLAY, MOTION_CONFIG, TEXT_SIZE_PX, type DisplayPrefs } from "./display";
+import { DEFAULT_DISPLAY, MOTION_CONFIG, type DisplayPrefs } from "./display";
 import { feltFor } from "./felts";
 
-// Display settings stay with the device (theme, text size, motion, clock, felt color), signed in or not.
+// Display settings stay with the device (theme, motion, felt color), signed in or not.
 
 interface SettingsValue {
   display: DisplayPrefs;
@@ -27,8 +26,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    document.documentElement.style.fontSize = `${TEXT_SIZE_PX[display.textSize]}px`;
-    setClock24h(display.clock24h);
     // The felt color; the theme's CSS sets its lightness.
     const felt = feltFor(display.felt);
     document.documentElement.style.setProperty("--felt-h", String(felt.hue));

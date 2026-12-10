@@ -60,7 +60,7 @@ export function PeersPanel({
   const shownRows = searching ? matches : rowPages.shown;
   return (
     <div className={cn("@container flex min-h-0 flex-col gap-3 p-4", className)}>
-      <p className="px-1 text-[11px] leading-snug text-muted-foreground">
+      <p className="px-1 text-xs leading-snug text-muted-foreground">
         Each balance assumes every pending ticket loses. Tap one to check which win.
       </p>
       <Input

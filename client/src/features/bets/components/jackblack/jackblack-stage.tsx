@@ -121,7 +121,7 @@ function StageRow({
   return (
     <div className="flex flex-col items-center gap-0.5">
       {children}
-      <p className="flex max-w-40 items-center gap-1 font-mono text-[9px] font-bold uppercase leading-tight sm:text-[10px]">
+      <p className="flex max-w-40 items-center gap-1 font-mono text-[10px] font-bold uppercase leading-tight">
         <span className="truncate text-foreground/70">{label}</span>
         {detail && <span className="text-foreground">{detail}</span>}
       </p>

@@ -72,7 +72,7 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
                 <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
                 <span className="min-w-0">
                   <span className="block">{label}</span>
-                  <span className="block truncate text-[11px] font-normal text-muted-foreground">
+                  <span className="block truncate text-xs font-normal text-muted-foreground">
                     {hint}
                   </span>
                 </span>
@@ -90,7 +90,7 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
             <BookOpen className="size-4 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="block">Handbook</span>
-              <span className="block truncate text-[11px] font-normal text-muted-foreground">
+              <span className="block truncate text-xs font-normal text-muted-foreground">
                 Architecture, rules and runbooks
               </span>
             </span>
@@ -101,7 +101,7 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
           <Button variant="outline" size="sm" className="w-full" onClick={() => setPassword(true)}>
             <KeyRound /> Change password
           </Button>
-          <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
+          <p className="mt-2 text-xs leading-snug text-muted-foreground">
             Admin accounts manage the platform and can't play. Create yourself a player account
             under Users to play.
           </p>

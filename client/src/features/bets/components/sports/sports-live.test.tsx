@@ -43,12 +43,12 @@ describe("SportsLive", () => {
     ).toBeInTheDocument();
   });
 
-  it("draws Spreads as the home margin against the spread", async () => {
+  it("draws Spreads as arrows toward the covering side", async () => {
     vi.mocked(getBetLiveStats).mockResolvedValue(stats([row("OKC margin", 2, -4.5)]));
     renderWithQuery(<SportsLive bet={locked("spreads")} />);
-    expect(await screen.findByText("NYK +4.5 covering")).toBeInTheDocument();
+    // OKC up 2 against -4.5: NYK covers until OKC wins by 5, three more points.
     expect(
-      screen.getByRole("meter", { name: "OKC margin against the spread" }),
+      await screen.findByRole("meter", { name: "NYK covering, 3 points for OKC to flip" }),
     ).toBeInTheDocument();
   });
 

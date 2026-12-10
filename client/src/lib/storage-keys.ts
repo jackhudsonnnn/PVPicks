@@ -3,6 +3,6 @@
  * their own entries per user (see `mutation.ts`).
  */
 export const SHARED_KEYS = {
-  /** Theme, text size and other display settings stay with the device. */
+  /** Theme, felt color and motion stay with the device. */
   display: "p2picks.display",
 } as const;

@@ -195,7 +195,7 @@ export function SegmentedTabs<T extends string>({
                   {label}
                 </span>
                 {soon && (
-                  <span className="rounded bg-muted px-1 font-mono text-[8px] tracking-wider text-muted-foreground">
+                  <span className="rounded bg-muted px-1 font-mono text-[10px] tracking-wider text-muted-foreground">
                     Soon
                   </span>
                 )}

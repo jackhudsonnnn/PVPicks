@@ -93,7 +93,7 @@ function SeatTile({
               />
             ))}
           </span>
-          <span className="max-w-[6rem] truncate font-mono text-[9px] font-bold uppercase text-muted-foreground">
+          <span className="max-w-[6rem] truncate font-mono text-[10px] font-bold uppercase text-muted-foreground">
             {mine.handName ?? "Your hand"}
           </span>
         </span>
@@ -122,7 +122,7 @@ function SeatTile({
             </span>
           )}
           {position && (
-            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-foreground px-1 font-mono text-[8px] font-black text-background">
+            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-foreground px-1 font-mono text-[10px] font-black text-background">
               {position}
             </span>
           )}
@@ -135,7 +135,7 @@ function SeatTile({
         </span>
         <span
           className={cn(
-            "w-full truncate font-mono text-[9px] font-bold uppercase",
+            "w-full truncate font-mono text-[10px] font-bold uppercase",
             turn ? "animate-pulse text-primary" : "text-muted-foreground",
           )}
         >
@@ -212,7 +212,7 @@ function PeopleRow({
             ) : (
               <span className="h-8" />
             )}
-            <span className="w-full truncate text-[9px] text-muted-foreground">
+            <span className="w-full truncate text-[10px] text-muted-foreground">
               {hand.handNames[id] ?? (winners.has(id) ? "Everyone folded" : " ")}
             </span>
             <span

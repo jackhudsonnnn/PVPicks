@@ -162,7 +162,7 @@ function RequestRow({
     >
       <span className="text-base">{invite.tableEmoji}</span>
       <span className="min-w-0 flex-1 truncate">{invite.tableName}</span>
-      <span className="max-w-[45%] shrink-0 truncate text-[11px] text-muted-foreground">
+      <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">
         {from?.name ?? "…"}
       </span>
     </InviteDialog>

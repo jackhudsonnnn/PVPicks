@@ -117,7 +117,7 @@ export function Deck({ label }: { label?: string }) {
         <span className={cn("absolute inset-0 rounded-md shadow-md", back("xl"))} />
       </span>
       {label && (
-        <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
           {label}
         </span>
       )}

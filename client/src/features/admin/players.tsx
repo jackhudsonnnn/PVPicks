@@ -470,7 +470,7 @@ function CodePanel({
         </p>
       )}
       {player.status === "FROZEN" && (
-        <p className="text-center text-[11px] text-loss">Frozen: the code won't sign them in.</p>
+        <p className="text-center text-xs text-loss">Frozen: the code won't sign them in.</p>
       )}
       <div className="flex gap-1.5">
         <Button

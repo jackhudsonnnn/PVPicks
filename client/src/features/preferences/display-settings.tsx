@@ -1,10 +1,9 @@
-import { SunMoon, Clock, Palette, Sparkles, Type } from "lucide-react";
+import { SunMoon, Palette, Sparkles } from "lucide-react";
 import type { CSSProperties } from "react";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { SettingRow, SettingsSection } from "@/components/settings";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import type { ThemePref, MotionPref, TextSize } from "./display";
+import type { ThemePref, MotionPref } from "./display";
 import { FELTS, feltFor } from "./felts";
 import { useSettings } from "./settings-provider";
 
@@ -24,19 +23,6 @@ export function DisplaySettings() {
             ]}
             value={display.theme}
             onChange={(v) => updateDisplay({ theme: v })}
-          />
-        </SettingRow>
-        <SettingRow icon={Type} label="Text size" description="Scales the whole app.">
-          <SegmentedTabs<TextSize>
-            size="sm"
-            ariaLabel="Text size"
-            tabs={[
-              { id: "small", label: "Small" },
-              { id: "default", label: "Default" },
-              { id: "large", label: "Large" },
-            ]}
-            value={display.textSize}
-            onChange={(v) => updateDisplay({ textSize: v })}
           />
         </SettingRow>
         <SettingRow
@@ -88,19 +74,6 @@ export function DisplaySettings() {
             onChange={(v) => updateDisplay({ motion: v })}
           />
         </SettingRow>
-        <SettingRow
-          icon={Clock}
-          htmlFor="d-clock"
-          label="24-hour clock"
-          description="For new messages and tickets."
-          control={
-            <Switch
-              id="d-clock"
-              checked={display.clock24h}
-              onCheckedChange={(v) => updateDisplay({ clock24h: v })}
-            />
-          }
-        />
       </SettingsSection>
     </div>
   );

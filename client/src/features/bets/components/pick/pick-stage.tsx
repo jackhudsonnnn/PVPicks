@@ -66,6 +66,24 @@ export function PickStage({ bet, user, expire, peopleKey, onPick }: StageProps) 
  * that side right over the felt, the same confirmation as the ticket's, without opening the ticket. Your side, once
  * you're on one, is filled and does nothing; another side asks to switch.
  */
+/** Short enough to share a row three across on a phone's felt. */
+const SHORT_CHOICE = 8;
+
+/**
+ * Columns for the felt's choices, so they never take more than three lines (a bet has 2 to 6): 4 or more go two across;
+ * 2 or 3 share one row when they're short, else one per line. Anything still too long is cut short (the confirm shows it
+ * whole).
+ */
+export function choiceColumns(choices: string[]): 1 | 2 | 3 {
+  if (choices.length >= 4) return 2;
+  if (choices.length === 2 || choices.every((c) => c.length <= SHORT_CHOICE)) {
+    return choices.length as 2 | 3;
+  }
+  return 1;
+}
+
+const CHOICE_GRID = { 1: "grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-3" } as const;
+
 function ChoiceRow({
   choices,
   mine,
@@ -75,23 +93,29 @@ function ChoiceRow({
   mine: string | null | undefined;
   onPick: (choice: string) => void;
 }) {
+  const columns = choiceColumns(choices);
   return (
     <div
       role="group"
       aria-label="Pick a side"
-      className="flex w-full max-w-sm flex-wrap justify-center gap-1.5"
+      className={cn("grid w-full max-w-sm gap-1.5", CHOICE_GRID[columns])}
     >
-      {choices.map((choice) => {
+      {choices.map((choice, i) => {
         const selected = choice === mine;
+        // An odd one out on the last line of two columns spans both.
+        const spans = columns === 2 && i === choices.length - 1 && choices.length % 2 === 1;
         return (
           <button
             key={choice}
             type="button"
             aria-pressed={selected}
             disabled={selected}
+            title={choice}
             onClick={() => onPick(choice)}
             className={cn(
-              "h-8 min-w-0 max-w-full flex-auto truncate rounded-full disabled:cursor-default border px-3 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
+              "h-8 min-w-0 truncate rounded-full disabled:cursor-default border px-2 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
+              columns > 1 && "px-1.5 text-[11px] tracking-tight sm:text-sm",
+              spans && "col-span-2",
               selected
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-foreground/25 bg-background/40 text-foreground hover:border-foreground/60",
