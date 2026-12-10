@@ -69,6 +69,7 @@ export function Felt({
   onPropose,
   proposeBlock,
   onOpenTicket,
+  onPick,
   joining,
   onJoin,
   joinDisabled,
@@ -89,6 +90,8 @@ export function Felt({
   proposeBlock: string | null;
   /** Opens the focused bet's ticket, where it's picked, called or played. */
   onOpenTicket: () => void;
+  /** While you can pick a side of the focused pick bet: tapping one on the felt opens its ticket with that side's confirmation. */
+  onPick?: ((choice: string) => void) | undefined;
   /** You can still join the focused bet (`useCanJoin`): your seat is held at the bottom and Open ticket says Join bet. */
   joining: boolean;
   /** Joins it: takes a card game seat, or opens a pick bet's ticket to pick a side. */
@@ -179,7 +182,7 @@ export function Felt({
                 transition={{ duration: reduced ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
               >
                 {focused ? (
-                  <FeltCenter bet={focused} roomy={roomy} {...people} />
+                  <FeltCenter bet={focused} roomy={roomy} onPick={onPick} {...people} />
                 ) : (
                   <NoBets block={proposeBlock} />
                 )}

@@ -195,7 +195,8 @@ earlier prototype (git tag `prototype-ui`).
   the middle's header and Jackblack's hands are a size bigger; a standard
   phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question,
   for a sports bet the game's scoreboard (big scores, the clock red while
-  live), a ring that drains toward lock, then the live numbers it follows
+  live), a pick bet's sides as a thin row of buttons while you can pick (see
+  below), a ring that drains toward lock, then the live numbers it follows
   (the same bars as the ticket's) and your stake, then the result and how you
   came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with
@@ -216,6 +217,13 @@ earlier prototype (git tag `prototype-ui`).
   `useCanJoin`: picks open and betting not off for you; for a card game its
   join window open and the game not full): a card game takes your seat right
   away, a pick bet opens its ticket to pick a side (you're in once you pick).
+  A pick bet's sides also sit on the felt, between the scoreboard and the
+  ring, while you can join it or switch the side you're on (owner decision,
+  2026-12-09; `PickStage`, `onPick` from `table-page.tsx`). Tapping one is
+  the same as Join bet and then that side: its ticket opens with that side's
+  confirmation (`initialPick`). Your side, once you're on one, is filled,
+  and tapping it opens the ticket as it is. Spectators and players whose
+  betting is off see only the ring.
   On that ticket, where the table's name would link
   to the table you're already at, "View more tickets" links to it on the
   Tickets page instead. A finished

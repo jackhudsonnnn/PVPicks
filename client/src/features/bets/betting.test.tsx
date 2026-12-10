@@ -981,6 +981,16 @@ describe("U2Pick betting", () => {
     expect(ticket.getByRole("button", { name: "Yes" })).toBeEnabled();
   });
 
+  it("picks a side right on the felt: its ticket opens with that side's confirmation", async () => {
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    const sides = within(await felt.findByRole("group", { name: "Pick a side" }));
+    fireEvent.click(sides.getByRole("button", { name: "No" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("No");
+    expect(within(confirm).getByRole("button", { name: /Confirm/ })).toBeInTheDocument();
+  });
+
   it("offers no Join once picks lock", async () => {
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, participantIds: [table.id] }]);
     renderApp();
@@ -998,6 +1008,7 @@ describe("U2Pick betting", () => {
     const felt = within(await screen.findByRole("region", { name: "Table" }));
     await felt.findByRole("heading", { name: "Who wins?" });
     expect(felt.getByRole("button", { name: "Open ticket: Who wins?" })).toBeInTheDocument();
+    expect(felt.queryByRole("group", { name: "Pick a side" })).not.toBeInTheDocument();
   });
 
   it("links a ticket on its table's page to that ticket on Tickets, filtered to the table", async () => {

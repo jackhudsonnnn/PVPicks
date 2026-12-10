@@ -24,6 +24,7 @@ export function FeltCenter({
   expire,
   peopleKey,
   roomy = false,
+  onPick,
 }: {
   bet: Bet;
   user: User;
@@ -31,6 +32,8 @@ export function FeltCenter({
   peopleKey: readonly string[];
   /** A big phone's felt: the hero and the stage a size up (`sm` already is). */
   roomy?: boolean;
+  /** While you can pick a side of a pick bet: opens its ticket with that side's confirmation. */
+  onPick?: ((choice: string) => void) | undefined;
 }) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const { Stage } = MODE_VIEWS[bet.modeId];
@@ -53,7 +56,14 @@ export function FeltCenter({
           live={game.status === "LIVE"}
         />
       )}
-      <Stage bet={bet} user={user} expire={expire} peopleKey={peopleKey} roomy={roomy} />
+      <Stage
+        bet={bet}
+        user={user}
+        expire={expire}
+        peopleKey={peopleKey}
+        roomy={roomy}
+        onPick={onPick}
+      />
     </div>
   );
 }

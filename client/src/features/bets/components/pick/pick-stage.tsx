@@ -19,14 +19,20 @@ import { SportsLive } from "@/features/bets/components/sports/sports-live";
 import { StakeLine } from "@/features/bets/components/widgets/stake-line";
 
 /**
- * A pick bet live on the felt (U2Pick and the sports modes), under its hero: the pick window draining while it's open;
- * once locked, a sports bet's live numbers (`SportsLive`) or who calls a U2Pick, and your stake (`StakeLine`); then the winning choice and your
- * share, or why it washed.
+ * A pick bet live on the felt (U2Pick and the sports modes), under its hero: while it's open, its sides as thin buttons
+ * (when you can pick) over the pick window draining; once locked, a sports bet's live numbers (`SportsLive`) or who
+ * calls a U2Pick, and your stake (`StakeLine`); then the winning choice and your share, or why it washed.
  */
-export function PickStage({ bet, user, expire, peopleKey }: StageProps) {
+export function PickStage({ bet, user, expire, peopleKey, onPick }: StageProps) {
   const status = ticketStatus(bet);
   const proposer = usePerson(bet.proposerId, user, expire, peopleKey);
-  if (status === "active") return <PickWindow bet={bet} />;
+  if (status === "active")
+    return (
+      <>
+        {onPick && <ChoiceRow choices={bet.choices} mine={bet.myPick} onPick={onPick} />}
+        <PickWindow bet={bet} />
+      </>
+    );
   if (status === "pending")
     return (
       <>
@@ -60,6 +66,49 @@ export function PickStage({ bet, user, expire, peopleKey }: StageProps) {
     <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground/80">
       <Undo2 className="size-4" /> {bet.washReason ?? "Washed"}
     </p>
+  );
+}
+
+/**
+ * The bet's sides as a thin row of buttons while you can pick (owner decision, 2026-12-09). A tap is the same as Join
+ * bet and then that side on the ticket: the ticket opens with its confirmation. Your side, once you're on one, is
+ * filled; it opens the ticket as it is.
+ */
+function ChoiceRow({
+  choices,
+  mine,
+  onPick,
+}: {
+  choices: string[];
+  mine: string | null | undefined;
+  onPick: (choice: string) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Pick a side"
+      className="flex w-full max-w-sm flex-wrap justify-center gap-1.5"
+    >
+      {choices.map((choice) => {
+        const selected = choice === mine;
+        return (
+          <button
+            key={choice}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onPick(choice)}
+            className={cn(
+              "h-8 min-w-0 max-w-full flex-auto truncate rounded-full border px-3 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
+              selected
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-foreground/25 bg-background/40 text-foreground hover:border-foreground/60",
+            )}
+          >
+            {choice}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
