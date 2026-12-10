@@ -468,6 +468,7 @@ function BetRail({
             bets={bets}
             now={now}
             user={user}
+            expire={expire}
             peopleKey={peopleKey}
             onPick={(id) => {
               setSearching(false);
@@ -542,6 +543,7 @@ function RailSearch({
   bets,
   now,
   user,
+  expire,
   peopleKey,
   onPick,
   onClose,
@@ -549,6 +551,7 @@ function RailSearch({
   bets: Bet[];
   now: number;
   user: User;
+  expire: () => void;
   peopleKey: readonly string[];
   onPick: (id: string) => void;
   onClose: () => void;
@@ -626,8 +629,7 @@ function RailSearch({
           className="h-9 min-w-0 flex-1 rounded-full border bg-surface px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
       </motion.div>
-      <motion.ul
-        aria-label="Matching tickets"
+      <motion.div
         className="absolute inset-x-0 top-full mt-1.5 max-h-[min(20rem,50dvh)] overflow-y-auto rounded-xl border bg-surface p-1 shadow-xl"
         initial={reduced ? false : { opacity: 0, y: -6 }}
         animate={{
@@ -638,34 +640,72 @@ function RailSearch({
         exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12 } }}
       >
         {results.length === 0 ? (
-          <li className="px-3 py-2 text-sm text-muted-foreground">No tickets match.</li>
+          <p className="px-3 py-2 text-sm text-muted-foreground">No tickets match.</p>
         ) : (
-          results.map((bet) => {
-            const mode = MODES.find((m) => m.id === bet.modeId)!;
-            const Icon = mode.icon;
-            const status = ticketStatus(bet);
-            return (
-              <li key={bet.id}>
-                <button
-                  type="button"
-                  onClick={() => onPick(bet.id)}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-accent"
-                >
-                  <Icon className="size-4 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">
-                    {isCardGame(bet.modeId) ? mode.name : bet.question}
-                  </span>
-                  <span className="shrink-0 font-mono text-[11px] uppercase text-muted-foreground">
-                    {status === "active" ? formatClock(secondsLeft(bet, now)) : "Live"}
-                  </span>
-                </button>
-              </li>
-            );
-          })
+          <>
+            <div
+              aria-hidden
+              className={cn(
+                SEARCH_COLUMNS,
+                "sticky top-0 bg-surface px-3 pb-1 pt-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground",
+              )}
+            >
+              <span>Proposer</span>
+              <span>Description</span>
+              <span className="text-right">Status</span>
+            </div>
+            <ul aria-label="Matching tickets">
+              {results.map((bet) => {
+                const status = ticketStatus(bet);
+                return (
+                  <li key={bet.id}>
+                    <button
+                      type="button"
+                      onClick={() => onPick(bet.id)}
+                      className={cn(
+                        SEARCH_COLUMNS,
+                        "w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-accent",
+                      )}
+                    >
+                      <ProposerName
+                        id={bet.proposerId}
+                        user={user}
+                        expire={expire}
+                        peopleKey={peopleKey}
+                      />
+                      <span className="min-w-0 truncate">{chipTitle(bet)}</span>
+                      <span className="text-right font-mono text-[11px] uppercase text-muted-foreground">
+                        {status === "active" ? formatClock(secondsLeft(bet, now)) : "Live"}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
-      </motion.ul>
+      </motion.div>
     </motion.div>
   );
+}
+
+/** The search results' columns: proposer, description, status. */
+const SEARCH_COLUMNS = "grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_3rem] items-center gap-3";
+
+/** A search result's proposer: "You", or their name once loaded (most already are, from the seats). */
+function ProposerName({
+  id,
+  user,
+  expire,
+  peopleKey,
+}: {
+  id: string;
+  user: User;
+  expire: () => void;
+  peopleKey: readonly string[];
+}) {
+  const person = usePerson(id, user, expire, peopleKey);
+  return <span className="min-w-0 truncate text-muted-foreground">{person?.name ?? ""}</span>;
 }
 
 /** A chip's title: card games by name; the rest by their question, since a row of "U2Pick"s says nothing. */

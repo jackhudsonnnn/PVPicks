@@ -137,7 +137,9 @@ earlier prototype (git tag `prototype-ui`).
   felt, closed by its back caret, Escape or a tap anywhere outside it): it matches the table's active
   and pending tickets by mode, question, status words (open, live, …), 4fun
   and the names of who's in (from the people already loaded), and lists them
-  in a dropdown over the felt; picking one puts it on the felt. The felt's bet
+  in a dropdown over the felt with column headers, Proposer, Description and
+  Status (the pick clock, or Live), and no mode icons; picking one puts it on
+  the felt. The felt's bet
   stays put while others come and go (`tables/felt-focus.ts`,
   `useFeltFocus`): with one bet it's that one; the bet you were on is
   remembered per table on this device and shown again when you come back if
