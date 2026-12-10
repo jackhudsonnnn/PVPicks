@@ -352,8 +352,9 @@ earlier prototype (git tag `prototype-ui`).
   (`sports/sports-live.tsx`, the same live stats as Details): a bar toward the
   line or target, or Spreads' margin and who's covering, each mode's choice of
   widgets in `SPORTS_LIVE`: `LineBar` (the number, a tick at the line, "N to
-  go" or "There"; King Of The Hill gets one per player) or `SpreadBar`
-  (where the game stands, who's covering, and how many points from flipping).
+  go" or "There"; King Of The Hill gets one per player) or `CoverArrows`
+  (Spreads: both sides as chips in scoreboard order, the covering one filled in, arrows
+  pointing at it, more of them lit the safer the cover, and "+N points for TEAM to flip").
   Facts only, no pace projections (owner decision, 2026-12-09). The felt shows
   the same widgets under a locked sports bet's hero. Any locked bet you're in
   (not 4fun) also shows your stake (`StakeLine`): your side, the points you
@@ -612,7 +613,7 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
     ticket's play area, the move hooks).
   - `widgets/` holds pieces any mode can draw on a ticket or the felt:
     `PlayingCard`/`CardRow`/`Deck`, `DrainRing`, `WindowRing`, `LineBar` (the player
-    progress bar), `SpreadBar`, `Scoreboard`, `StakeLine`, `BetHero` and
+    progress bar), `CoverArrows`, `Scoreboard`, `StakeLine`, `BetHero` and
     `StageNote`. A widget takes
     plain values (no queries, no mode checks), so it can be tested alone and
     swapped in a mode's view in one line.

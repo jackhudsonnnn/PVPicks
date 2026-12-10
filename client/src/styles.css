@@ -89,6 +89,8 @@
   --shadow-ticket: var(--shadow-ticket-value);
 
   --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  /* Spreads' cover arrows marching toward the covering side. */
+  --animate-nudge: nudge 1.2s ease-in-out infinite;
   --animate-rise: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   /* Admin sports: a value that just changed on a live game. */
   --animate-changed: changed 1.6s ease-out both;
@@ -463,6 +465,16 @@
   50% {
     opacity: 0.4;
     transform: scale(0.8);
+  }
+}
+
+@keyframes nudge {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
   }
 }
 

@@ -3,7 +3,7 @@ import type { Bet, BetLiveStats } from "@/features/bets/api";
 import { useBetLiveStats } from "@/features/bets/live-stats";
 import type { SportsMode } from "@/features/bets/sports-model";
 import { LineBar } from "@/features/bets/components/widgets/line-bar";
-import { SpreadBar } from "@/features/bets/components/widgets/spread-bar";
+import { CoverArrows } from "@/features/bets/components/widgets/cover-arrows";
 
 /**
  * A locked sports bet's sweat (owner ideas, 2026-11-24 and 2026-12-09): how the numbers it follows are doing right now,
@@ -39,7 +39,7 @@ function LineBars({ live }: { live: BetLiveStats }) {
 function Spread({ live }: { live: BetLiveStats }) {
   const row = live.rows[0]!;
   return (
-    <SpreadBar
+    <CoverArrows
       home={live.home.abbreviation}
       away={live.away.abbreviation}
       margin={row.current ?? 0}

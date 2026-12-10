@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Club } from "lucide-react";
 import { LineBar, toGo } from "./line-bar";
-import { SpreadBar } from "./spread-bar";
+import { arrowsLit, CoverArrows } from "./cover-arrows";
 import { Scoreboard } from "./scoreboard";
 import { StakeLine } from "./stake-line";
 import { DrainRing } from "./drain-ring";
@@ -37,20 +37,28 @@ describe("LineBar", () => {
   });
 });
 
-describe("SpreadBar", () => {
-  it("says who covers and how far the margin is from flipping", () => {
-    const { rerender } = render(<SpreadBar home="MIL" away="NYK" margin={-4} spread={4.5} />);
-    expect(screen.getByText("NYK up 4")).toBeInTheDocument();
-    expect(screen.getByText("MIL +4.5 covering")).toBeInTheDocument();
+describe("CoverArrows", () => {
+  it("fills in the covering side and says how far the other side is from flipping", () => {
+    const { rerender } = render(<CoverArrows home="MIL" away="NYK" margin={-4} spread={4.5} />);
     // MIL stops covering at a margin of -5: one more point away.
-    expect(screen.getByText("1 to flip")).toBeInTheDocument();
-    rerender(<SpreadBar home="MIL" away="NYK" margin={-6} spread={4.5} />);
-    expect(screen.getByText("NYK -4.5 covering")).toBeInTheDocument();
+    expect(
+      screen.getByRole("meter", { name: "MIL covering, 1 point for NYK to flip" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("MIL +4.5").parentElement).toHaveClass("bg-primary");
+    rerender(<CoverArrows home="MIL" away="NYK" margin={-6} spread={4.5} />);
     // MIL covers again from -4: two points back.
-    expect(screen.getByText("2 to flip")).toBeInTheDocument();
-    rerender(<SpreadBar home="MIL" away="NYK" margin={0} spread={-2.5} />);
-    expect(screen.getByText("Tied")).toBeInTheDocument();
-    expect(screen.getByText("3 to flip")).toBeInTheDocument();
+    expect(
+      screen.getByRole("meter", { name: "NYK covering, 2 points for MIL to flip" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("NYK -4.5").parentElement).toHaveClass("bg-primary");
+    rerender(<CoverArrows home="DAL" away="LAL" margin={-11} spread={-2.5} />);
+    expect(
+      screen.getByRole("meter", { name: "LAL covering, 14 points for DAL to flip" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lights more arrows the safer the cover", () => {
+    expect([1, 3, 4, 7, 8, 20].map(arrowsLit)).toEqual([1, 1, 2, 2, 3, 3]);
   });
 });
 
