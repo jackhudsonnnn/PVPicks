@@ -25,7 +25,7 @@ import { PickConfirm } from "./pick-confirm";
 /**
  * A pick bet as a ticket (U2Pick and the sports modes): tap a choice to pick (asks first), tap your pick again to
  * clear it, call the result from the locked ticket when your settler rule allows. A sports bet shows its game's score
- * under the mode and, once locked, its live numbers under the question (`SportsLive`).
+ * under the mode and its live numbers under the question (`SportsLive`), open or locked.
  */
 export function PickTicket({
   bet,

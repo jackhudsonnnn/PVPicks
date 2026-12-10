@@ -62,10 +62,16 @@ describe("SportsLive", () => {
     expect(screen.queryByText("Ahead")).not.toBeInTheDocument();
   });
 
-  it("draws nothing for Next Score, or before lock", () => {
+  it("draws nothing for Next Score, or once the bet is called", () => {
     vi.mocked(getBetLiveStats).mockClear();
     renderWithQuery(<SportsLive bet={locked("next_score")} />);
-    renderWithQuery(<SportsLive bet={{ ...locked("totals"), status: "ACTIVE" }} />);
+    renderWithQuery(<SportsLive bet={{ ...locked("totals"), status: "SETTLED" }} />);
     expect(getBetLiveStats).not.toHaveBeenCalled();
+  });
+
+  it("draws an open bet's numbers too, while picks are open", async () => {
+    vi.mocked(getBetLiveStats).mockResolvedValue(stats([row("Combined score", 120, 175.5)]));
+    renderWithQuery(<SportsLive bet={{ ...locked("totals"), status: "ACTIVE" }} />);
+    expect(await screen.findByText("56 to go")).toBeInTheDocument();
   });
 });

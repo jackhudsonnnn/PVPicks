@@ -6,7 +6,7 @@ import { LineBar } from "@/features/bets/components/widgets/line-bar";
 import { CoverArrows } from "@/features/bets/components/widgets/cover-arrows";
 
 /**
- * A locked sports bet's sweat (owner ideas, 2026-11-24 and 2026-12-09): how the numbers it follows are doing right now,
+ * A sports bet's sweat (owner ideas, 2026-11-24 and 2026-12-09): how the numbers it follows are doing right now,
  * on its ticket and in the middle of the felt alike. Each mode picks the widgets its numbers are drawn with
  * (`SPORTS_LIVE`); the numbers come from the server (`useBetLiveStats`).
  */
@@ -57,15 +57,19 @@ const SPORTS_LIVE: Record<SportsMode, LiveView | null> = {
   next_score: null,
 };
 
-/** A locked sports bet's live numbers, drawn the way its mode says; nothing before lock, after the call or without numbers. */
+/**
+ * A sports bet's live numbers, drawn the way its mode says, while picks are open and once locked (owner decision,
+ * 2026-12-09: an open ticket shows them too, so you pick knowing where things stand); nothing after the call or
+ * without numbers.
+ */
 export function SportsLive({ bet }: { bet: Bet }) {
   const View = SPORTS_LIVE[bet.modeId as SportsMode] ?? null;
-  const pending = bet.status === "PENDING" && !!bet.gameId && !!View;
-  const live = useBetLiveStats(bet.id, pending);
-  if (!pending || !View || !live.data || live.data.rows.length === 0) return null;
+  const live = (bet.status === "ACTIVE" || bet.status === "PENDING") && !!bet.gameId && !!View;
+  const stats = useBetLiveStats(bet.id, live);
+  if (!live || !View || !stats.data || stats.data.rows.length === 0) return null;
   return (
     <section aria-label="Right now" className="w-full">
-      <View live={live.data} />
+      <View live={stats.data} />
     </section>
   );
 }

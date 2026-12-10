@@ -357,7 +357,7 @@ earlier prototype (git tag `prototype-ui`).
   `use-sports-draft.ts`, the server's rows; Next Score's totals only the
   server counts, so it has none). Details' joined section is titled
   "N Joined".
-  A pending sports ticket shows its progress above the byline
+  An open or pending sports ticket shows its progress above the byline
   (`sports/sports-live.tsx`, the same live stats as Details): a bar toward the
   line or target, or Spreads' margin and who's covering, each mode's choice of
   widgets in `SPORTS_LIVE`: `LineBar` (the number, a tick at the line, "N to
