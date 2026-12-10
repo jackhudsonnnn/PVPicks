@@ -403,8 +403,10 @@ earlier prototype (git tag `prototype-ui`).
   The games read `GET /bets/{id}/jackblack` and `/holdem`, refreshing when the
   personal feed reports a change to that bet, and every 4 seconds while
   they're live only if realtime is down (`bets/bet-feed.ts`). On the table's
-  felt a focused card game shows "N in" while its seats fill, then nothing
-  (Hold'em: the pot) once it starts (owner decision, 2026-12-09), and, in
+  felt a focused card game shows its join window while its seats fill, the
+  same draining ring as a pick bet's pick window with "N in" under the clock
+  (`bet-window.tsx`, `widgets/window-ring.tsx`), then nothing (Hold'em: the
+  pot) once it starts (owner decisions, 2026-12-09), and, in
   every stage from the join window on, Hold'em's board (`HoldemStage`) in
   the middle, cards not yet turned over face down (on the ticket too), or
   Jackblack's stage (`JackblackStage`); its seats'
@@ -601,7 +603,7 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
     setup and Details, and `card-game/` what both card games share (the
     ticket's play area, the move hooks).
   - `widgets/` holds pieces any mode can draw on a ticket or the felt:
-    `PlayingCard`/`CardRow`/`Deck`, `DrainRing`, `LineBar` (the player
+    `PlayingCard`/`CardRow`/`Deck`, `DrainRing`, `WindowRing`, `LineBar` (the player
     progress bar), `SpreadBar`, `Scoreboard`, `StakeLine`, `BetHero` and
     `StageNote`. A widget takes
     plain values (no queries, no mode checks), so it can be tested alone and

@@ -1,20 +1,12 @@
 import { Lock, Trophy, Undo2 } from "lucide-react";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { useNow } from "@/lib/use-now";
 import type { Bet } from "@/features/bets/api";
 import { usePerson } from "@/features/people";
-import {
-  URGENT_SECONDS,
-  myResultCents,
-  secondsLeft,
-  ticketStatus,
-  windowLeft,
-} from "@/features/bets/ticket-model";
+import { myResultCents, ticketStatus } from "@/features/bets/ticket-model";
 import type { StageProps } from "@/features/bets/components/mode-views";
-import { Countdown } from "@/features/bets/components/countdown";
 import { SettlerWho } from "@/features/bets/components/outcome-menu";
-import { DrainRing } from "@/features/bets/components/widgets/drain-ring";
+import { BetWindow } from "@/features/bets/components/bet-window";
 import { SportsLive } from "@/features/bets/components/sports/sports-live";
 import { StakeLine } from "@/features/bets/components/widgets/stake-line";
 
@@ -30,7 +22,7 @@ export function PickStage({ bet, user, expire, peopleKey, onPick }: StageProps) 
     return (
       <>
         {onPick && <ChoiceRow choices={bet.choices} mine={bet.myPick} onPick={onPick} />}
-        <PickWindow bet={bet} />
+        <BetWindow bet={bet} label="Time left to pick" />
       </>
     );
   if (status === "pending")
@@ -109,25 +101,6 @@ function ChoiceRow({
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/** The pick window as a ring that drains toward lock, with the clock inside. */
-function PickWindow({ bet }: { bet: Bet }) {
-  const now = useNow(true);
-  const left = secondsLeft(bet, now);
-  return (
-    <div className="relative size-20 sm:size-24">
-      <DrainRing
-        share={windowLeft(bet, now)}
-        urgent={left <= URGENT_SECONDS}
-        track
-        className="size-full"
-      />
-      <span className="absolute inset-0 flex items-center justify-center">
-        <Countdown seconds={left} label="Time left to pick" className="text-lg sm:text-xl" />
-      </span>
     </div>
   );
 }

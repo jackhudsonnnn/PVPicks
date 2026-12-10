@@ -6,12 +6,12 @@ import { cn } from "@/lib/utils";
 import { playersOf, type JackblackSeat } from "@/features/bets/jackblack";
 import type { StageProps } from "@/features/bets/components/mode-views";
 import { CardRow } from "@/features/bets/components/widgets/playing-cards";
-import { StageNote } from "@/features/bets/components/widgets/stage-note";
+import { BetWindow } from "@/features/bets/components/bet-window";
 
 /**
  * Jackblack in the middle of the table's felt (owner decision, 2026-12-09): the dealer's hand, always (its hole card
  * face down until the flip), and under it the hand being played, with whose it is (its room kept when it's yours or
- * nobody's, so the dealer's hand stays put); then "N in" while seats fill. The seats show only totals, and your own cards under your
+ * nobody's, so the dealer's hand stays put); then the join window's ring with "N in" while seats fill. The seats show only totals, and your own cards under your
  * name, so on your turn your hand is at your seat, over your buttons. The seats'
  * marks come from `useJackblackSeatMarks`.
  */
@@ -24,7 +24,13 @@ export function JackblackStage({ bet, user, expire, peopleKey, roomy }: StagePro
   const table = jackblackTable(data);
   // Who's in matters only while seats are filling; once the game starts the seats say it (owner decision, 2026-12-09).
   if (!data || data.phase === "waiting")
-    return <StageNote>{data ? playersOf(data).length : 1} in</StageNote>;
+    return (
+      <BetWindow
+        bet={bet}
+        label="Time left to join"
+        note={`${data ? playersOf(data).length : 1} in`}
+      />
+    );
   if (!table || table.dealer.length === 0) return null;
   const acting =
     data?.phase === "play" && data.turnId !== user.id

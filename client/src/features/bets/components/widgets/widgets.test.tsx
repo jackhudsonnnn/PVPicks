@@ -6,6 +6,7 @@ import { SpreadBar } from "./spread-bar";
 import { Scoreboard } from "./scoreboard";
 import { StakeLine } from "./stake-line";
 import { DrainRing } from "./drain-ring";
+import { WindowRing } from "./window-ring";
 import { CardRow, PlayingCard } from "./playing-cards";
 import { BetHero } from "./bet-hero";
 
@@ -94,6 +95,14 @@ describe("DrainRing", () => {
     expect(track).toHaveClass("stroke-foreground/15");
     expect(Number(left!.getAttribute("stroke-dashoffset"))).toBeCloseTo(around);
     expect(left).toHaveClass("stroke-loss");
+  });
+});
+
+describe("WindowRing", () => {
+  it("shows the clock with a short note under it", () => {
+    render(<WindowRing share={0.5} seconds={75} label="Time left to join" note="3 in" />);
+    expect(screen.getByLabelText(/Time left to join/)).toBeInTheDocument();
+    expect(screen.getByText("3 in")).toBeInTheDocument();
   });
 });
 
