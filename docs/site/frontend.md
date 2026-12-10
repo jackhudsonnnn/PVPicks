@@ -201,7 +201,8 @@ earlier prototype (git tag `prototype-ui`).
   phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question,
   for a sports bet the game's scoreboard (big scores, the clock red while
   live), a pick bet's sides as thin buttons while you can pick (see
-  below), a ring that drains toward lock, then the live numbers it follows
+  below), a ring that drains toward lock (it shrinks, down to 3rem, when the
+  middle runs out of room), then the live numbers it follows
   (the same bars as the ticket's) and your stake, then the result and how you
   came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with

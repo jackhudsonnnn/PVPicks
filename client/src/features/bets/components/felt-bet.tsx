@@ -41,7 +41,7 @@ export function FeltCenter({
   const { Stage } = MODE_VIEWS[bet.modeId];
   const game = useBetGame(bet, user);
   return (
-    <div className="flex w-full flex-col items-center gap-2 text-center sm:gap-3">
+    <div className="flex max-h-full min-h-0 w-full flex-col items-center gap-2 text-center sm:gap-3">
       <BetHero
         icon={mode.icon}
         mode={mode.name}

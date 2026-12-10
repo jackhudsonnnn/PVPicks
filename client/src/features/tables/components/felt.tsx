@@ -210,7 +210,7 @@ export function Felt({
             <AnimatePresence initial={false} mode="popLayout" custom={dir}>
               <motion.div
                 key={focused?.id ?? "none"}
-                className="flex w-full items-center justify-center"
+                className="flex h-full w-full items-center justify-center"
                 custom={dir}
                 initial={reduced ? false : { x: dir * 60, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
@@ -722,7 +722,8 @@ function RailChip({
         <span
           className={cn(
             "font-mono text-[10px] uppercase opacity-75",
-            status === "resolved" && "text-status-resolved",
+            // Gold on a plain chip; on the focused (green) chip it takes the chip's own text color.
+            status === "resolved" && !focused && "text-status-resolved",
           )}
         >
           {status === "pending" ? "Live" : status === "resolved" ? "Done" : "Washed"}

@@ -21,16 +21,20 @@ export function WindowRing({
   note?: ReactNode;
 }) {
   return (
-    <div className="relative size-20 sm:size-24">
-      <DrainRing share={share} urgent={seconds <= URGENT_SECONDS} track className="size-full" />
-      <span className="absolute inset-0 flex flex-col items-center justify-center">
-        <Countdown seconds={seconds} label={label} className="text-lg sm:text-xl" />
-        {note && (
-          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            {note}
-          </span>
-        )}
-      </span>
+    // A slot that gives way when the felt's middle runs out of room (it shrinks before anything else does, down to
+    // 3rem); the ring fills its height and the clock scales with it.
+    <div className="flex min-h-12 shrink basis-20 justify-center sm:basis-24">
+      <div className="relative aspect-square h-full [container-type:size]">
+        <DrainRing share={share} urgent={seconds <= URGENT_SECONDS} track className="size-full" />
+        <span className="absolute inset-0 flex flex-col items-center justify-center">
+          <Countdown seconds={seconds} label={label} className="text-[min(1.25rem,26cqh)]" />
+          {note && (
+            <span className="font-mono text-[min(10px,13cqh)] font-bold uppercase tracking-wider text-muted-foreground">
+              {note}
+            </span>
+          )}
+        </span>
+      </div>
     </div>
   );
 }
