@@ -27,6 +27,7 @@ export function FeltCenter({
   peopleKey,
   roomy = false,
   onPick,
+  onDetails,
 }: {
   bet: Bet;
   user: User;
@@ -36,6 +37,8 @@ export function FeltCenter({
   roomy?: boolean;
   /** While you can pick a side of a pick bet: asks to confirm the tapped side. */
   onPick?: ((choice: string) => void) | undefined;
+  /** Opens the bet's details (the circled i after its question). */
+  onDetails?: (() => void) | undefined;
 }) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const { Stage } = MODE_VIEWS[bet.modeId];
@@ -49,6 +52,7 @@ export function FeltCenter({
         // A card game's question is its name; its stage says the rest. Jackblack's line is its doubling rule.
         question={heroLine(bet)}
         large={roomy}
+        onDetails={onDetails}
       />
       {game && (
         <Scoreboard

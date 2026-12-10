@@ -300,6 +300,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
             onFocus={setFocusId}
             onOpenTicket={() => focused && setOpenId(focused.id)}
             onPick={pickable ? pickOnFelt : undefined}
+            onDetails={() => setDetailsOpen(true)}
             joining={joining}
             onJoin={join}
             joinDisabled={betActions.busy || !!betActions.pending || !!betActions.storageError}

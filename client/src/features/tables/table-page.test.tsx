@@ -363,12 +363,14 @@ describe("the felt's rail", () => {
   it("lists bets newest first, and search finds them by question or by who's in", async () => {
     vi.mocked(getProfile).mockResolvedValue({ id: friend, username: "pal", hue: 2 });
     const onFocus = vi.fn();
+    const onDetails = vi.fn();
     wrap(
       <Felt
         table={table}
         bets={[food, mvp]}
         focused={food}
         onFocus={onFocus}
+        onDetails={onDetails}
         onOpenOthers={() => {}}
         onSelectUser={() => {}}
         onPropose={() => {}}
@@ -382,6 +384,9 @@ describe("the felt's rail", () => {
         peopleKey={peopleKey}
       />,
     );
+    // The circled i after the felt's question opens the bet's details.
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(onDetails).toHaveBeenCalled();
     const rail = screen.getByRole("toolbar", { name: "Open bets" });
     expect(
       within(rail)
