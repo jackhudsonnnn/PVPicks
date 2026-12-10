@@ -200,12 +200,15 @@ earlier prototype (git tag `prototype-ui`).
   faint thread fill and a fine running stitch round each edge, under
   whatever sits over it. On a Pro Max-size phone (a felt 330–480px wide, at
   the full look) the middle's header and Jackblack's hands are a size bigger;
-  standard phones keep the normal size, and desktops already draw it bigger. The middle shows the bet: its question, two lines at most (a longer one is
-  set smaller, down to 10px, until it fits; `BetHero`), with a circled i after its last word
+  standard phones keep the normal size, and desktops already draw it bigger. The middle shows the bet: its question, three lines at most on a phone's
+  full look and two otherwise (a longer one is set smaller, down to 10px, until
+  it fits; `BetHero`), with a circled i after its last word
   that opens the bet's Details, as on a ticket; after the mode's name when there's
   no question, as in Hold'em;
-  for a sports bet the game's scoreboard (big scores, the clock red while
-  live), a pick bet's sides as thin buttons while you can pick (see
+  for a sports bet the game's scoreboard on one line ("108 DAL  6:24  BOS
+  109", the names by the clock: a thin panel whose scores scale with the middle's height, so a
+  shorter phone's board leaves room for the question; only a line of text at
+  the tight look; the clock red while live), a pick bet's sides as thin buttons while you can pick (see
   below), a ring that drains toward lock (it shrinks, down to 3rem, when the
   middle runs out of room), then the live numbers it follows
   (the same bars as the ticket's) and your stake, then the result and how you
@@ -236,13 +239,13 @@ earlier prototype (git tag `prototype-ui`).
   once you're on one, is filled and does nothing; another side asks to
   switch. Spectators and players whose betting is off see only the ring.
   The felt has three looks, picked from its own height (Sizes, below). At
-  the compact look the scoreboard becomes one line, the mode and wager share
+  the compact look the mode and wager share
   a row, progress bars take one row each ("label, bar, 5 / 6"), Spreads'
   chips drop "Covering", choices get shorter, the ring shrinks (hiding when
   there's no room for it), and a locked pick under a seat is cut shorter. At
   the tight look, on top of that, seats are smaller, a pick bet seats eight
   (a card game keeps every player's seat), picks under the seats are left
-  off (the win glow still shows who won), the scoreboard is smaller and the
+  off (the win glow still shows who won), and the
   ring is hidden (the clock is still on the rail chip and the ticket).
   The sides never take more than three lines (`choiceColumns`): 4 to 6 sit
   two across (an odd last one spans both), 2 sit side by side, and 3 share

@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
  * The top of a bet in the middle of the felt: the mode and the wager on their own lines (white, then green) with the
  * mode's icon as tall as both, then the question. `large` draws it a size up (a big phone; `sm` screens already are).
  * With `onDetails`, a circled i right after the last word opens the bet's details, as on a ticket. The question keeps to
- * two lines (owner decision, 2026-12-09): a longer one is set smaller until it fits (`useTwoLines`).
+ * its line limit, three on a phone's full look and two otherwise (owner decision, 2026-12-10): a longer one is set
+ * smaller until it fits (`useFitLines`).
  */
 export function BetHero({
   icon: Icon,
@@ -23,7 +24,7 @@ export function BetHero({
   large?: boolean;
   onDetails?: (() => void) | undefined;
 }) {
-  const title = useTwoLines<HTMLHeadingElement>(question);
+  const title = useFitLines<HTMLHeadingElement>(question);
   // Beside the question it scales with the text (so it fits the same two lines); beside the mode's name, a fixed size.
   const info = (inline: boolean) =>
     onDetails && (
@@ -66,7 +67,7 @@ export function BetHero({
       {question && (
         <h2
           ref={title}
-          className="line-clamp-2 break-words font-display text-lg font-bold leading-tight compact:text-base sm:text-2xl"
+          className="line-clamp-3 break-words font-display text-xl font-bold leading-tight compact:line-clamp-2 compact:text-lg sm:line-clamp-2 sm:text-2xl"
         >
           {question}
           {info(true)}
@@ -76,23 +77,34 @@ export function BetHero({
   );
 }
 
-/** Smallest the question is set to fit two lines; past that the clamp cuts it short. */
+/** Smallest the question is set to fit its lines; past that the clamp cuts it short. */
 const MIN_PX = 10;
 
 /**
- * Sets the element's text smaller, a pixel at a time, until it takes two lines at most; again whenever its width or
- * `text` changes.
+ * Sets the element's text smaller, a pixel at a time, until it takes no more lines than its `line-clamp` allows (two
+ * when it has none); again whenever its width or `text` changes.
  */
-function useTwoLines<T extends HTMLElement>(text: string | undefined) {
+function useFitLines<T extends HTMLElement>(text: string | undefined) {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const fit = () => {
       el.style.fontSize = "";
-      let size = parseFloat(getComputedStyle(el).fontSize);
-      const lines = () => el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight);
-      while (lines() > 2.1 && size > MIN_PX) {
+      const style = getComputedStyle(el);
+      let size = parseFloat(style.fontSize);
+      const max = parseInt(style.webkitLineClamp, 10) || 2;
+      // The text's own lines, clamped ones included; not `scrollHeight`, which also counts the circled i's wider tap
+      // area hanging below the last line.
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      // (jsdom has no layout: there, the element's own height.)
+      const height = () =>
+        typeof range.getBoundingClientRect === "function"
+          ? range.getBoundingClientRect().height
+          : el.scrollHeight;
+      const lines = () => height() / parseFloat(getComputedStyle(el).lineHeight);
+      while (lines() > max + 0.1 && size > MIN_PX) {
         size -= 1;
         el.style.fontSize = `${size}px`;
       }

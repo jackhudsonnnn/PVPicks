@@ -204,8 +204,9 @@ export function Felt({
             )}
           />
           <StitchedWordmark className={cn(STITCH, "bottom-[16%] w-[30%] max-w-44")} />
+          {/* A size container: the middle's widgets scale with its height (`cqh`, as the scoreboard's scores do). */}
           <motion.div
-            className="absolute inset-x-[14%] inset-y-[13%] flex touch-pan-y items-center justify-center overflow-hidden"
+            className="absolute inset-x-[14%] inset-y-[13%] flex touch-pan-y items-center justify-center overflow-hidden [container-type:size]"
             onPanEnd={(_, info) => {
               const { offset, velocity } = info;
               if (Math.abs(offset.x) < 40 && Math.abs(velocity.x) < 400) return;

@@ -87,12 +87,15 @@ Modes read only these keys, never provider fields. The provider-to-canonical
 mapping is in `sports/StatLine.java`, and each new provider maps into the
 same keys.
 
+Labels never shorten to "pts" or say plain "Points", so a game stat
+doesn't read like the app's own points ("6.00 pts" is always a wager).
+
 | League | Key | Label | From the provider |
 |---|---|---|---|
-| NBA | `points` | Points | `pts` |
+| NBA | `points` | Points Scored | `pts` |
 | NBA | `rebounds` | Rebounds | `reb` |
 | NBA | `assists` | Assists | `ast` |
-| NBA | `threes` | 3-Pts Made | `fg3m` |
+| NBA | `threes` | Threes Made | `fg3m` |
 | NBA | `stocks` | Steals + Blocks | `stl` + `blk` |
 | NFL | `passing_yards` | Passing Yards | `passing_yards` |
 | NFL | `rushing_yards` | Rushing Yards | `rushing_yards` |

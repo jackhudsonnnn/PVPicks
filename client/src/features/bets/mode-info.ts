@@ -63,14 +63,14 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     examples: [
       {
         title: "Points against rebounds",
-        setup: ["Murray 30 points vs Jokić 15 rebounds", "Wager 2.00"],
+        setup: ["Murray 30 points scored vs Jokić 15 rebounds", "Wager 2.00"],
         story:
           "Ann picks Murray, Ben picks Jokić, Cal picks Neither. Jokić grabs his 15th rebound early in the fourth; Murray is on 26 points.",
         result: "Ben takes Ann's and Cal's stakes: +4.00. Ann and Cal −2.00 each.",
       },
       {
         title: "Nobody gets there",
-        setup: ["Points", "Target 40", "Curry vs Booker", "Wager 1.00"],
+        setup: ["Points Scored", "Target 40", "Curry vs Booker", "Wager 1.00"],
         story: "Curry finishes on 34, Booker on 31. Dee picked Neither; Eli and Fay picked Curry.",
         result: "Neither wins: Dee +2.00, Eli and Fay −1.00 each.",
       },

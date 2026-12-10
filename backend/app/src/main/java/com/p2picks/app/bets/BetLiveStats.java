@@ -144,8 +144,8 @@ public class BetLiveStats {
             case "spreads" -> List.of(new Tracked("margin", home + " margin",
                     home + " minus " + away, line, "Spread"));
             case "next_score" -> {
-                String big = game.league() == com.p2picks.app.sports.League.NFL ? "touchdowns" : "3-pts made";
-                String small = game.league() == com.p2picks.app.sports.League.NFL ? "field goals" : "2-pts made";
+                String big = game.league() == com.p2picks.app.sports.League.NFL ? "touchdowns" : "threes made";
+                String small = game.league() == com.p2picks.app.sports.League.NFL ? "field goals" : "twos made";
                 yield List.of(
                         new Tracked("away_big", away + " " + big, null, null, null),
                         new Tracked("away_small", away + " " + small, null, null, null),

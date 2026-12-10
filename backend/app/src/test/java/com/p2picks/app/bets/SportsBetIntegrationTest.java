@@ -368,7 +368,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         UUID prop = propose(aliceSession, csrf, "player_props",
                 "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}", 201);
         assertThat(jdbc.queryForObject("SELECT question FROM bets WHERE id = ?", String.class, prop))
-                .isEqualTo("Ann Archer points: over or under 24.5?");
+                .isEqualTo("Ann Archer points scored: over or under 24.5?");
         picks(prop, "Over", "Under");
         points("NBA-pm1", 25, Instant.now().minusSeconds(60));
         locks.lock(prop);
@@ -381,7 +381,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(com.p2picks.app.OpenApiSchemas.load("BetLiveStats").validate(live)).isEmpty();
         JsonNode row = live.path("rows").get(0);
-        assertThat(row.path("label").asText()).isEqualTo("Ann Archer points");
+        assertThat(row.path("label").asText()).isEqualTo("Ann Archer points scored");
         assertThat(row.path("detail").asText()).isEqualTo("BOS G");
         assertThat(row.path("proposed").asInt()).isEqualTo(20);
         assertThat(row.path("locked").asInt()).isEqualTo(25);
