@@ -347,7 +347,7 @@ earlier prototype (git tag `prototype-ui`).
   (`sports/sports-live.tsx`, the same live stats as Details): a bar toward the
   line or target, or Spreads' margin and who's covering, each mode's choice of
   widgets in `SPORTS_LIVE`: `LineBar` (the number, a tick at the line, "N to
-  go" or "There", and "Ahead" on King Of The Hill's leader) or `SpreadBar`
+  go" or "There"; King Of The Hill gets one per player) or `SpreadBar`
   (where the game stands, who's covering, and how many points from flipping).
   Facts only, no pace projections (owner decision, 2026-12-09). The felt shows
   the same widgets under a locked sports bet's hero. Any locked bet you're in

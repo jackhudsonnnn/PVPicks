@@ -14,7 +14,7 @@ import { SpreadBar } from "@/features/bets/components/widgets/spread-bar";
 /** Draws a bet's live numbers. */
 type LiveView = ComponentType<{ live: BetLiveStats }>;
 
-/** Each number climbing toward its line. */
+/** Each number climbing toward its line or target. */
 function LineBars({ live }: { live: BetLiveStats }) {
   return (
     <div className="space-y-3">
@@ -28,32 +28,6 @@ function LineBars({ live }: { live: BetLiveStats }) {
                 current={row.current ?? 0}
                 line={row.target}
                 lineLabel={row.targetLabel ?? "Line"}
-              />,
-            ],
-      )}
-    </div>
-  );
-}
-
-/** Two players racing to their own targets, the one closer to theirs marked. */
-function Race({ live }: { live: BetLiveStats }) {
-  const share = (row: BetLiveStats["rows"][number]) =>
-    row.target ? (row.current ?? 0) / row.target : 0;
-  const [a, b] = live.rows;
-  const leader = a && b && share(a) !== share(b) ? (share(a) > share(b) ? a : b) : undefined;
-  return (
-    <div className="space-y-3">
-      {live.rows.flatMap((row) =>
-        row.target === null
-          ? []
-          : [
-              <LineBar
-                key={row.label}
-                label={row.label}
-                current={row.current ?? 0}
-                line={row.target}
-                lineLabel={row.targetLabel ?? "Target"}
-                ahead={row === leader}
               />,
             ],
       )}
@@ -77,7 +51,7 @@ function Spread({ live }: { live: BetLiveStats }) {
 /** Which widgets each sports mode's live numbers use; none: nothing to fill (Next Score). */
 const SPORTS_LIVE: Record<SportsMode, LiveView | null> = {
   player_props: LineBars,
-  king_of_the_hill: Race,
+  king_of_the_hill: LineBars,
   totals: LineBars,
   spreads: Spread,
   next_score: null,

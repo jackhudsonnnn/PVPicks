@@ -22,11 +22,10 @@ describe("LineBar", () => {
     expect(screen.getByText("Line 6.5")).toBeInTheDocument();
   });
 
-  it("says There once it passes, and marks the leader", () => {
-    render(<LineBar label="Combined score" current={210} line={205.5} lineLabel="Target" ahead />);
+  it("says There once it passes", () => {
+    render(<LineBar label="Combined score" current={210} line={205.5} lineLabel="Target" />);
     expect(screen.getByText("There")).toHaveClass("text-win");
     expect(screen.getByText("Target 205.5")).toBeInTheDocument();
-    expect(screen.getByText("Ahead")).toBeInTheDocument();
   });
 
   it("counts a whole-number target as reached on it", () => {

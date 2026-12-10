@@ -52,15 +52,14 @@ describe("SportsLive", () => {
     ).toBeInTheDocument();
   });
 
-  it("marks the King Of The Hill player closer to their target", async () => {
+  it("draws King Of The Hill as each player's bar toward their own target", async () => {
     vi.mocked(getBetLiveStats).mockResolvedValue(
       stats([row("Ann Archer points", 20, 30), row("Ben Baker points", 10, 25)]),
     );
     renderWithQuery(<SportsLive bet={locked("king_of_the_hill")} />);
     expect(await screen.findAllByRole("meter")).toHaveLength(2);
-    expect(screen.getByText("Ahead").closest("span")?.parentElement).toHaveTextContent(
-      "Ann Archer points",
-    );
+    expect(screen.getByText("10 to go")).toBeInTheDocument();
+    expect(screen.queryByText("Ahead")).not.toBeInTheDocument();
   });
 
   it("draws nothing for Next Score, or before lock", () => {

@@ -9,20 +9,18 @@ export function toGo(current: number, line: number) {
 /**
  * A number climbing toward its line or target (the player progress bar): the label and the number, a bar with a tick
  * at the line, and in words how far it has to go, or that it's there. The bar runs a little past the line, so going
- * over shows. `ahead` marks the leader when two race (King Of The Hill).
+ * over shows.
  */
 export function LineBar({
   label,
   current,
   line,
   lineLabel = "Line",
-  ahead = false,
 }: {
   label: string;
   current: number;
   line: number;
   lineLabel?: string;
-  ahead?: boolean;
 }) {
   const scale = Math.max(line * 1.15, current * 1.05, 1);
   const fill = Math.min(100, (current / scale) * 100);
@@ -31,14 +29,7 @@ export function LineBar({
   return (
     <div className="space-y-1.5">
       <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs font-semibold">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate">{label}</span>
-          {ahead && (
-            <span className="shrink-0 rounded-full bg-primary/15 px-1.5 font-mono text-[9px] font-bold uppercase text-primary">
-              Ahead
-            </span>
-          )}
-        </span>
+        <span className="min-w-0 truncate">{label}</span>
         <span className="scoreboard text-base">{current}</span>
       </p>
       <div
