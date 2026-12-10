@@ -1,10 +1,12 @@
 import { Info, type LucideIcon } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 /**
  * The top of a bet in the middle of the felt: the mode and the wager on their own lines (white, then green) with the
  * mode's icon as tall as both, then the question. `large` draws it a size up (a big phone; `sm` screens already are).
- * With `onDetails`, a circled i right after the last word opens the bet's details, as on a ticket.
+ * With `onDetails`, a circled i right after the last word opens the bet's details, as on a ticket. The question keeps to
+ * two lines (owner decision, 2026-12-09): a longer one is set smaller until it fits (`useTwoLines`).
  */
 export function BetHero({
   icon: Icon,
@@ -21,16 +23,22 @@ export function BetHero({
   large?: boolean;
   onDetails?: (() => void) | undefined;
 }) {
-  const info = onDetails && (
-    <button
-      type="button"
-      onClick={onDetails}
-      aria-label="Details"
-      className="ml-1 inline-flex size-6 items-center tracking-normal justify-center rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground"
-    >
-      <Info className="size-4" />
-    </button>
-  );
+  const title = useTwoLines<HTMLHeadingElement>(question);
+  // Beside the question it scales with the text (so it fits the same two lines); beside the mode's name, a fixed size.
+  const info = (inline: boolean) =>
+    onDetails && (
+      <button
+        type="button"
+        onClick={onDetails}
+        aria-label="Details"
+        className={cn(
+          "relative inline-flex items-center justify-center rounded-full tracking-normal text-muted-foreground transition-colors after:absolute after:-inset-2 hover:text-foreground",
+          inline ? "ml-[0.3em] size-[1em] align-[-0.1em]" : "ml-1.5 size-4 align-middle",
+        )}
+      >
+        <Info className={inline ? "size-[0.85em]" : "size-4"} />
+      </button>
+    );
   return (
     <div className="flex flex-col items-center gap-2 text-center sm:gap-3">
       <div
@@ -47,17 +55,56 @@ export function BetHero({
           <p className="text-foreground">
             {mode}
             {/* No question (Hold'em): after the mode's name, since the wager line can wrap. */}
-            {!question && info}
+            {!question && info(false)}
           </p>
           <p className="text-primary">{wager}</p>
         </div>
       </div>
       {question && (
-        <h2 className="line-clamp-4 break-words font-display text-lg font-bold leading-tight sm:text-2xl">
+        <h2
+          ref={title}
+          className="line-clamp-2 break-words font-display text-lg font-bold leading-tight sm:text-2xl"
+        >
           {question}
-          {info}
+          {info(true)}
         </h2>
       )}
     </div>
   );
+}
+
+/** Smallest the question is set to fit two lines; past that the clamp cuts it short. */
+const MIN_PX = 10;
+
+/**
+ * Sets the element's text smaller, a pixel at a time, until it takes two lines at most; again whenever its width or
+ * `text` changes.
+ */
+function useTwoLines<T extends HTMLElement>(text: string | undefined) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.fontSize = "";
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      const lines = () => el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight);
+      while (lines() > 2.1 && size > MIN_PX) {
+        size -= 1;
+        el.style.fontSize = `${size}px`;
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    // Width only: refitting changes the height, which mustn't refit again.
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
+  return ref;
 }

@@ -200,9 +200,10 @@ earlier prototype (git tag `prototype-ui`).
   faint thread fill and a fine running stitch round each edge, under
   whatever sits over it. On a Pro Max-size phone (a felt 330–480px wide)
   the middle's header and Jackblack's hands are a size bigger; a standard
-  phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question (with a circled i after its last word
+  phone keeps the compact middle, and desktops already draw it bigger. The middle shows the bet: its question, two lines at most (a longer one is
+  set smaller, down to 10px, until it fits; `BetHero`), with a circled i after its last word
   that opens the bet's Details, as on a ticket; after the mode's name when there's
-  no question, as in Hold'em),
+  no question, as in Hold'em;
   for a sports bet the game's scoreboard (big scores, the clock red while
   live), a pick bet's sides as thin buttons while you can pick (see
   below), a ring that drains toward lock (it shrinks, down to 3rem, when the
