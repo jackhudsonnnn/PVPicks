@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Crown, Info, MessageCircle, Spade, Users } from "lucide-react";
@@ -103,7 +103,8 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   const search = useRouterState({
     select: (state) =>
       state.location.search as
-        { tab?: string; profile?: string; resend?: string; game?: string } | undefined,
+        | { tab?: string; profile?: string; resend?: string; game?: string; bet?: string }
+        | undefined,
   });
   const requestedTab = search?.tab;
   const requestedProfile = search?.profile;
@@ -111,6 +112,8 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   const requestedResend = search?.resend ?? null;
   // A table on the game page links here with ?game=<game id>: propose on that game.
   const requestedGame = search?.game ?? null;
+  // A ticket's table name links here with ?bet=<betId>: that bet on the felt.
+  const requestedBet = search?.bet ?? null;
   const [tab, setTab] = useState<TabId>(requestedTab === "peers" ? "peers" : "table");
   const [openId, setOpenId] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
@@ -133,7 +136,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   }, [requestedProfile]);
   // Switching tabs or closing the profile yourself drops the search, so the same link works again next time.
   const clearSearch = () => {
-    if (requestedTab || requestedProfile || requestedResend || requestedGame)
+    if (requestedTab || requestedProfile || requestedResend || requestedGame || requestedBet)
       void navigate({ to: "/tables/$tableId", params: { tableId: table.id }, replace: true });
   };
   const chooseTab = (next: TabId) => {
@@ -200,6 +203,20 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
     }
     setOpenId(id);
   };
+  // ?bet=<id> brings that bet to the felt once the bets are in (a bet no longer on the felt leaves the felt as it was),
+  // then drops the search so the felt can move on and the same link works again.
+  const betsLoaded = bets.data !== undefined;
+  const handledBet = useRef<string | null>(null);
+  useEffect(() => {
+    if (!requestedBet) handledBet.current = null;
+    if (!requestedBet || !betsLoaded || handledBet.current === requestedBet) return;
+    handledBet.current = requestedBet;
+    if (deck.some((b) => b.id === requestedBet)) {
+      setFocusId(requestedBet);
+      setTab("table");
+    }
+    void navigate({ to: "/tables/$tableId", params: { tableId: table.id }, replace: true });
+  }, [requestedBet, betsLoaded, deck, setFocusId, navigate, table.id]);
   const hosting = table.hostIds.includes(user.id);
   const block = proposeBlock(table, user.id);
   // Live bets come from the list; older ones (opened from chat or a profile) are fetched.

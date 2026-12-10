@@ -46,6 +46,7 @@ export function JackblackFacts({
             <Link
               to="/tables/$tableId"
               params={{ tableId: table.id }}
+              search={{ bet: bet.id }}
               onClick={onNavigate}
               className="text-primary underline underline-offset-2"
             >

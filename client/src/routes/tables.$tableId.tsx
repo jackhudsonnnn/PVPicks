@@ -23,10 +23,11 @@ export const Route = createFileRoute("/tables/$tableId")({
   }),
   // ?tab=peers opens the Peers (members) tab, e.g. from a ticket's player avatars; ?profile=<user id> opens that
   // person's profile, e.g. from a ticket's proposer; ?resend=<bet id> opens the proposal sheet filled in with that
-  // finished bet's terms; ?game=<game id> (from the game page) opens it with only the sports modes, on that game.
+  // finished bet's terms; ?game=<game id> (from the game page) opens it with only the sports modes, on that game;
+  // ?bet=<bet id> (a ticket's table name) brings that bet to the felt, if it's still there.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { tab?: "peers"; profile?: string; resend?: string; game?: string } => ({
+  ): { tab?: "peers"; profile?: string; resend?: string; game?: string; bet?: string } => ({
     ...(search["tab"] === "peers" ? { tab: "peers" as const } : {}),
     ...(typeof search["profile"] === "string" && UUID.test(search["profile"])
       ? { profile: search["profile"] }
@@ -36,6 +37,9 @@ export const Route = createFileRoute("/tables/$tableId")({
       : {}),
     ...(typeof search["game"] === "string" && GAME_ID.test(search["game"])
       ? { game: search["game"] }
+      : {}),
+    ...(typeof search["bet"] === "string" && UUID.test(search["bet"])
+      ? { bet: search["bet"] }
       : {}),
   }),
   // The root renders App for every path; this route only provides the path and page metadata.

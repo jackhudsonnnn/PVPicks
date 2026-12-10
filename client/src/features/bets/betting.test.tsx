@@ -981,6 +981,20 @@ describe("U2Pick betting", () => {
     expect(ticket.getByRole("button", { name: "Yes" })).toBeEnabled();
   });
 
+  it("brings the bet a ticket's table name links to (?bet=) to the felt, not the newest", async () => {
+    const older: Bet = {
+      ...bet,
+      id: "123e4567-e89b-42d3-a456-426614174003",
+      question: "Older one?",
+      createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    };
+    vi.mocked(listTableBets).mockResolvedValue([bet, older]);
+    route.search = { bet: older.id };
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    expect(await felt.findByRole("heading", { name: "Older one?" })).toBeInTheDocument();
+  });
+
   it("picks a side right on the felt: it asks to confirm, without opening the ticket", async () => {
     renderApp();
     const felt = within(await screen.findByRole("region", { name: "Table" }));

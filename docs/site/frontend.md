@@ -286,7 +286,8 @@ earlier prototype (git tag `prototype-ui`).
   screens), paged. `?table=` sets that filter; `?status=` with `?bet=` (a
   ticket's table link on the table's own page) opens that tab, scrolls to the
   ticket and highlights it for a moment, reading up to five more pages to
-  find it. Elsewhere a ticket's table name links to its table. Scrolled away from the top, the list holds still
+  find it. Elsewhere a ticket's table name links to its table with that bet on
+  the felt (`?bet=<id>`, if it's still on the felt). Scrolled away from the top, the list holds still
   (`bets/held-feed.ts`): new tickets aren't slotted in above you (which would
   shift everything and reflow the two columns), only counted in a pinned
   "↑ N new tickets" pill; they appear once you're back at the top, or when the
@@ -302,7 +303,8 @@ earlier prototype (git tag `prototype-ui`).
   title (each keeps a screen-reader heading). Under the question a ticket shows "Proposed by" with the
   proposer's avatar and name (opening their profile at that table,
   `?profile=<id>`); the time is in Details. The footer shows the table's emoji
-  and name (linking to it) beside the wager and the participants (the pot
+  and name (linking to the table with this bet on the felt, as does the
+  Table row in Details) beside the wager and the participants (the pot
   once it shows), on every ticket. While picks (or joins) are open, the clock
   beside the mode name rolls only the digits that change, turns red for the
   last 15 seconds and gives each of the last 10 a small beat, and the
