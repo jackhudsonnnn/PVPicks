@@ -235,12 +235,14 @@ earlier prototype (git tag `prototype-ui`).
   countdown still runs): a card game takes your seat right
   away, a pick bet opens its ticket to pick a side (you're in once you pick).
   A pick bet's sides also sit on the felt, between the scoreboard and the
-  ring, while you can join it or switch the side you're on (owner decision,
-  2026-12-09; `PickStage`, `onPick` from `table-page.tsx`). Tapping one
-  asks to confirm it right over the felt, with the ticket's own
-  confirmation (`PickConfirm`) and without opening the ticket. Your side,
-  once you're on one, is filled and does nothing; another side asks to
-  switch. Spectators and players whose betting is off see only the ring.
+  ring, while you can join it or are in it (picked, or cleared your pick) and
+  picks are open (owner decision, 2026-12-09; `PickStage`, `onPick` from
+  `table-page.tsx`). Tapping one asks to confirm it right over the felt, with
+  the ticket's own confirmation (`PickConfirm`) and without opening the
+  ticket. Tapping your side again clears it at once, as on the ticket. A pick
+  or clear shows the moment it's sent (`useRetryableMutation`'s `sending`,
+  applied by `withSentPick`); if the server refuses it, its message shows and
+  the old pick comes back. Spectators and players whose betting is off see only the ring.
   The felt has three looks, picked from its own height (Sizes, below). At
   the compact look the mode and wager share
   a row, progress bars take one row each ("label, bar, 5 / 6"), Spreads'

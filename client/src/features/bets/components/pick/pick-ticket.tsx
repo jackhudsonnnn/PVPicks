@@ -11,6 +11,7 @@ import {
   myResultCents,
   secondsLeft,
   ticketStatus,
+  withSentPick,
 } from "@/features/bets/ticket-model";
 import { useBetScoreLine } from "@/features/bets/live-stats";
 import { TicketByline } from "@/features/bets/components/ticket-byline";
@@ -26,7 +27,9 @@ import { PickConfirm } from "./pick-confirm";
  * clear it, call the result from the locked ticket when your settler rule allows. A sports bet shows its game's score
  * under the mode and its live numbers under the question (`SportsLive`), open or locked.
  */
-export function PickTicket({ bet, table, className, actions }: TicketProps) {
+export function PickTicket({ bet: served, table, className, actions }: TicketProps) {
+  // A pick or clear on its way shows at once; the server's answer (or refusal) replaces it.
+  const bet = withSentPick(served, actions?.sending);
   const user = useUser();
   const preview = !actions;
   const status = ticketStatus(bet);

@@ -1,4 +1,5 @@
 import type { Bet } from "./api";
+import type { BetIntent } from "./actions";
 import { statusOf, type BetStatus } from "./statuses";
 
 /** What a bet ticket shows, derived only from the server's projection of the bet for this viewer. */
@@ -76,4 +77,15 @@ export function activeHint(bet: Bet, pickReason: string | null, wager: string) {
   if (bet.myParticipation === "not_joined") return stake;
   if (bet.myParticipation === "no_guess") return "Tap a choice to get in the pot.";
   return "Tap again to clear your guess.";
+}
+
+/**
+ * The bet as the viewer just asked: a pick or a cleared pick on its way to the server shows at once, and the server's
+ * answer replaces it (a refusal puts the old pick back, with the server's message).
+ */
+export function withSentPick(bet: Bet, sending: BetIntent | null | undefined): Bet {
+  if (!sending || !("betId" in sending) || sending.betId !== bet.id) return bet;
+  if (sending.kind === "pick") return { ...bet, myPick: sending.choice, myParticipation: "picked" };
+  if (sending.kind === "clear") return { ...bet, myPick: null, myParticipation: "no_guess" };
+  return bet;
 }

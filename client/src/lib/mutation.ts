@@ -57,6 +57,9 @@ export function useRetryableMutation<Intent>({
   const [message, setMessage] = useState<string | null>(null);
   const [succeeded, setSucceeded] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The action being sent, until the screen has the server's answer: screens show it at once (a pick lights up on tap)
+  // and fall back to the server's state if it's refused.
+  const [sending, setSending] = useState<Intent | null>(null);
   const locked = useRef(false);
 
   function persist(pending: Pending | null): boolean {
@@ -84,14 +87,19 @@ export function useRetryableMutation<Intent>({
     setBusy(true);
     setMessage(null);
     setSucceeded(false);
+    setSending(pending.intent);
     try {
       const note = await execute(pending.intent, pending.key);
       if (persist(null)) {
         setSucceeded(true);
         if (note) toast.success(note);
-        void refresh(pending.intent);
       }
+      // Shown as sent until the refreshed screen has it, so it doesn't flick back in between.
+      void Promise.resolve(refresh(pending.intent)).finally(() =>
+        setSending((current) => (current === pending.intent ? null : current)),
+      );
     } catch (error) {
+      setSending(null);
       // A refusal (including a limit's 429) means the action didn't happen: show the server's message.
       if (
         error instanceof BackendError &&
@@ -133,6 +141,8 @@ export function useRetryableMutation<Intent>({
     storageError: saved.error,
     message,
     busy,
+    /** The action on its way to the server (or just accepted, until the screen refreshes); null otherwise. */
+    sending,
     start: (intent: Intent) => {
       if (locked.current || saved.pending || saved.error) return;
       const pending = { intent, key: crypto.randomUUID(), createdAt: Date.now() };

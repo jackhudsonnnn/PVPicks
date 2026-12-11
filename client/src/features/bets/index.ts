@@ -20,7 +20,13 @@ export { useCanJoin, joinIntent } from "./join";
 export { TicketsPage } from "./components/tickets-page";
 export { MODES, isCardGame } from "./modes";
 export { ModeInfoButton } from "./components/mode-info";
-export { formatClock, rematchToFollow, secondsLeft, ticketStatus } from "./ticket-model";
+export {
+  formatClock,
+  rematchToFollow,
+  secondsLeft,
+  ticketStatus,
+  withSentPick,
+} from "./ticket-model";
 export { gamesForPicking } from "./sports-model";
 export { HomeTickets } from "./components/home-tickets";
 export { useInPlayTables } from "./in-play";

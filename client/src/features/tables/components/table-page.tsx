@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Crown, Info, MessageCircle, Spade, Users } from "lucide-react";
@@ -23,6 +23,7 @@ import {
   useCanJoin,
   useFeltGameControls,
   joinIntent,
+  withSentPick,
 } from "@/features/bets";
 import { useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
@@ -157,7 +158,16 @@ function TableLayout({ table }: { table: Table }) {
   const feltNow = useFeltClock(bets.data);
   const deck = openBets(bets.data ?? [], feltNow);
   // The felt's bet: steady while others come and go, remembered across visits, yours when you propose one.
-  const { focused, setFocusId } = useFeltFocus(table.id, user.id, deck, bets.data !== undefined);
+  const { focused: focusedBet, setFocusId } = useFeltFocus(
+    table.id,
+    user.id,
+    deck,
+    bets.data !== undefined,
+  );
+  // A pick or clear on its way shows at once (the server's answer, or its refusal, replaces it).
+  const sending = betActions.sending;
+  const shownDeck = useMemo(() => deck.map((bet) => withSentPick(bet, sending)), [deck, sending]);
+  const focused = focusedBet && withSentPick(focusedBet, sending);
   // A bet opened from chat or a profile opens its ticket; one still on the felt is also brought to the front there.
   const openBet = (id: string) => {
     if (deck.some((b) => b.id === id)) {
@@ -207,15 +217,20 @@ function TableLayout({ table }: { table: Table }) {
   // bet opens its ticket to pick a side (owner decision, 2026-12-08).
   const joining = useCanJoin(focused);
   // A side tapped on the felt asks to confirm it right there, without the ticket (owner decisions, 2026-12-09).
-  // Offered while you can join, or switch the side you're on while picks are open.
+  // Offered while you can join, or switch, clear or retake your side while picks are open.
   const [feltPick, setFeltPick] = useState<string | null>(null);
   const pickable =
     !!focused &&
     !joinIntent(focused) &&
-    (joining || (focused.status === "ACTIVE" && !!focused.myPick));
+    // In the bet (a pick, or none after clearing one): your sides stay while picks are open.
+    (joining || (focused.status === "ACTIVE" && focused.myParticipation !== "not_joined"));
   const pickBusy = betActions.busy || !!betActions.pending || !!betActions.storageError;
+  // Your side again clears it at once, like on the ticket; another side asks to confirm first.
   const pickOnFelt = (choice: string) => {
-    if (!pickBusy) setFeltPick(choice);
+    if (pickBusy || !focused) return;
+    if (choice === focused.myPick)
+      betActions.start({ kind: "clear", tableId: table.id, betId: focused.id });
+    else setFeltPick(choice);
   };
   const join = () => {
     if (!focused) return;
@@ -275,7 +290,7 @@ function TableLayout({ table }: { table: Table }) {
           </div>
           <Felt
             table={table}
-            bets={deck}
+            bets={shownDeck}
             focused={focused}
             onFocus={setFocusId}
             onOpenTicket={() => focused && setOpenId(focused.id)}

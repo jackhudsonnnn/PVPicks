@@ -110,8 +110,7 @@ function ChoiceRow({
             key={choice}
             type="button"
             aria-pressed={selected}
-            disabled={selected}
-            title={choice}
+            title={selected ? `${choice} (tap again to clear)` : choice}
             onClick={() => onPick(choice)}
             className={cn(
               "h-8 min-w-0 truncate compact:h-6 rounded-full disabled:cursor-default border px-2 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",

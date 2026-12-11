@@ -1092,6 +1092,50 @@ describe("U2Pick betting", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("lights your side the moment you confirm; the server's refusal puts it back", async () => {
+    let refuse: (error: unknown) => void = () => {};
+    vi.mocked(mutationRequest).mockReturnValue(
+      new Promise<Response>((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    const sides = within(await felt.findByRole("group", { name: "Pick a side" }));
+    fireEvent.click(sides.getByRole("button", { name: "No" }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: /Confirm/ }),
+    );
+    // Before the server answers.
+    expect(await sides.findByRole("button", { name: "No", pressed: true })).toBeInTheDocument();
+    await act(async () =>
+      refuse(new BackendError("Refused", 409, "conflict", "Picks are locked for this bet.")),
+    );
+    expect(await screen.findByText("Picks are locked for this bet.")).toBeInTheDocument();
+    expect(sides.getByRole("button", { name: "No", pressed: false })).toBeInTheDocument();
+  });
+
+  it("clears your side with a second tap on the felt, without asking", async () => {
+    vi.mocked(listTableBets).mockResolvedValue([
+      { ...bet, myPick: "Yes", myParticipation: "picked", pickCount: 1 },
+    ]);
+    vi.mocked(mutationRequest).mockResolvedValue(new Response(null, { status: 204 }));
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    const sides = within(await felt.findByRole("group", { name: "Pick a side" }));
+    fireEvent.click(sides.getByRole("button", { name: "Yes", pressed: true }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(sides.getByRole("button", { name: "Yes", pressed: false })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(vi.mocked(mutationRequest)).toHaveBeenCalledWith(
+        `/bets/${bet.id}/pick`,
+        "DELETE",
+        expect.any(String),
+        undefined,
+      ),
+    );
+  });
+
   it("offers no Join once picks lock", async () => {
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, participantIds: [table.id] }]);
     renderApp();

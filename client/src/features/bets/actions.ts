@@ -89,7 +89,7 @@ const intentSchema = z.discriminatedUnion("kind", [
   /** "Run it back" on a finished card game: start its rematch, or join the one running. */
   z.object({ kind: z.literal("rematch"), tableId: uuid, betId: uuid }),
 ]);
-type BetIntent = z.infer<typeof intentSchema>;
+export type BetIntent = z.infer<typeof intentSchema>;
 
 export async function executeBetAction(userId: string, intent: BetIntent, key: string) {
   if (!uuid.safeParse(userId).success || !intentSchema.safeParse(intent).success)
