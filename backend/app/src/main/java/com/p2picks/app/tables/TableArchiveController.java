@@ -1,9 +1,7 @@
 package com.p2picks.app.tables;
 
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,9 +21,7 @@ class TableArchiveController {
 
     @GetMapping("/tables/archives")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt) {
-        var result = archives.list(jwt);
-        if (!result.authenticated()) return unauthorized();
-        return ResponseEntity.ok().body(result.archives());
+        return ResponseEntity.ok().body(archives.list(jwt));
     }
 
     @DeleteMapping("/tables/{tableId}")

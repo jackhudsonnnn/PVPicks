@@ -39,7 +39,7 @@ public class DebtCapService {
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "debt-cap.replace.v1",
                 capCents == null ? "off" : capCents.toString());
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
-        BigInteger currentDebt = debt.read(jwt).orElseThrow(MutationAuthentication.ExpiredSession::new);
+        BigInteger currentDebt = debt.readForLockedUser(userId);
         if (currentDebt.signum() != 0) throw new OutstandingDebt();
         jdbc.update("""
                 INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, ?)

@@ -1,16 +1,13 @@
 package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.WriteOutcome;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,26 +26,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class CardGameController {
     private final CardGameModes modes;
-    private final JdbcTemplate jdbc;
 
-    CardGameController(CardGameModes modes, JdbcTemplate jdbc) {
+    CardGameController(CardGameModes modes) {
         this.modes = modes;
-        this.jdbc = jdbc;
     }
 
     /**
-     * The game for a current member of its table (or a former member of an archived one); 401 for a dead session, 404
-     * for anyone else.
+     * The game for a current member of its table (or a former member of an archived one); 404 for anyone else.
      */
     @GetMapping("/bets/{betId}/game")
     ResponseEntity<?> game(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        Boolean session = jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                    WHERE s.id = ? AND u.id = ? AND s.revoked_at IS NULL AND s.expires_at > now()
-                      AND u.status = 'ACTIVE')
-                """, Boolean.class, UUID.fromString(jwt.getId()), userId);
-        if (!Boolean.TRUE.equals(session)) return unauthorized();
         Optional<CardGameMode> mode = modes.ofBet(betId, userId, true);
         if (mode.isEmpty()) return error(404, "not_found", BetRefusals.NOT_FOUND);
         return ResponseEntity.ok().body(mode.get().view(betId, userId));

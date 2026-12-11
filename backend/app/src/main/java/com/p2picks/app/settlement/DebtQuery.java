@@ -20,14 +20,11 @@ public class DebtQuery {
         this.jdbc = jdbc;
     }
 
-    Optional<BigInteger> read(Jwt jwt) {
+    /** The viewer's debt, for a read (their session was checked for this request). */
+    BigInteger read(Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        return read(userId, """
-                    SELECT u.id FROM auth_sessions session
-                    JOIN users u ON u.id = session.user_id
-                    WHERE session.id = ? AND u.id = ? AND session.revoked_at IS NULL
-                      AND session.expires_at > now() AND u.status = 'ACTIVE'
-                """, UUID.fromString(jwt.getId()), userId);
+        return read(userId, "SELECT id FROM users WHERE id = ?", userId)
+                .orElseThrow(() -> new IllegalStateException("Signed-in user no longer exists"));
     }
 
     // The caller must lock the user row before querying debt for a mutation.

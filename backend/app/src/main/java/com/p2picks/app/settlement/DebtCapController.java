@@ -1,7 +1,6 @@
 package com.p2picks.app.settlement;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.ApiErrors;
@@ -32,28 +31,14 @@ class DebtCapController {
 
     @GetMapping("/me/debt")
     ResponseEntity<?> debt(@AuthenticationPrincipal Jwt jwt) {
-        var amount = debtQuery.read(jwt);
-        if (amount.isEmpty()) {
-            return unauthorized();
-        }
-        return ResponseEntity.ok().body(new Debt(amount.orElseThrow().longValueExact()));
+        return ResponseEntity.ok().body(new Debt(debtQuery.read(jwt).longValueExact()));
     }
 
     @GetMapping("/me/debt-cap")
     ResponseEntity<?> debtCap(@AuthenticationPrincipal Jwt jwt) {
-        List<DebtCap> saved = jdbc.query("""
-                SELECT cap.cap_cents
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
-                LEFT JOIN debt_caps cap ON cap.user_id = viewer.id
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
-                """, (rs, row) -> new DebtCap(rs.getObject("cap_cents", Integer.class)),
-                UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        if (saved.isEmpty()) {
-            return unauthorized();
-        }
-        return ResponseEntity.ok().body(saved.getFirst());
+        List<Integer> saved = jdbc.queryForList("SELECT cap_cents FROM debt_caps WHERE user_id = ?", Integer.class,
+                UUID.fromString(jwt.getSubject()));
+        return ResponseEntity.ok().body(new DebtCap(saved.isEmpty() ? null : saved.getFirst()));
     }
 
     @PutMapping("/me/debt-cap")

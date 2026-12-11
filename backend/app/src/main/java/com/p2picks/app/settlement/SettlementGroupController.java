@@ -1,7 +1,6 @@
 package com.p2picks.app.settlement;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.ApiErrors;
@@ -9,7 +8,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -44,8 +42,6 @@ class SettlementGroupController {
     @GetMapping("/people/settle-groups")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt) {
         var result = groups.read(jwt);
-        if (!result.authenticated()) return unauthorized();
-        if (!result.player()) return forbidden();
         List<GroupView> views = new ArrayList<>();
         for (var group : result.groups()) {
             long net;
@@ -108,8 +104,6 @@ class SettlementGroupController {
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException exception) {
             return ApiErrors.badCursor();
         }
-        if (!page.authenticated()) return unauthorized();
-        if (!page.player()) return forbidden();
         if (!page.accessible()) return error(404, "not_found", "No receipts with this person.");
         return ResponseEntity.ok()
                 .body(new SettlePage(page.items(), page.nextCursor()));
@@ -118,8 +112,6 @@ class SettlementGroupController {
     @GetMapping("/users/{userId}/settlement-review")
     ResponseEntity<?> review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
         var result = reviews.read(jwt, userId);
-        if (!result.authenticated()) return unauthorized();
-        if (!result.player()) return forbidden();
         if (!result.accessible()) return error(404, "not_found", "Settlement review not found.");
         return ResponseEntity.ok().body(new ReviewView(result.pendingReviewRevision()));
     }
@@ -139,7 +131,4 @@ class SettlementGroupController {
         return ResponseEntity.noContent().build();
     }
 
-    private static ResponseEntity<Map<String, String>> forbidden() {
-        return error(403, "forbidden", SettleService.PLAYERS_ONLY);
-    }
 }

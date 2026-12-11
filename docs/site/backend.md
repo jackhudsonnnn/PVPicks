@@ -214,7 +214,13 @@ Sessions are HttpOnly, SameSite=Strict cookies that expire after eight hours.
 Each signed-in request checks its session with one query: `JwtCookieFilter`
 confirms the session is live (not revoked or expired, the account active) and
 loads the account's role, which the authorization rules read as `ROLE_PLAYER`
-or `ROLE_ADMIN`.
+or `ROLE_ADMIN`. Reads take that as settled and use the viewer's id as given;
+they don't check the session again. Writes lock it again
+(`MutationAuthentication`), and realtime subscriptions recheck it
+(`delivery.RealtimeAccess`), since a socket outlives the request that opened it.
+The paths that skip the filter (the ways in, health, `/config`, `/dev/*`) are
+`JwtCookieFilter.SESSION_FREE`, pinned by a test: nothing private may be served
+there.
 They are `Secure` in the `lan` profile and not in dev, which uses HTTP. Failed
 password sign-ins are
 throttled in Redis: by default 10 per account name or 50 per client address in

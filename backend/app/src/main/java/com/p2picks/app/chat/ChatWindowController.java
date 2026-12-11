@@ -1,7 +1,6 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import java.util.List;
 import java.util.UUID;
@@ -51,7 +50,6 @@ class ChatWindowController {
             return error(400, "bad_request", "Provide at most one valid chat cursor.");
         }
         ChatWindowService.Result result = windows.read(jwt, tableId, query);
-        if (!result.authenticated()) return unauthorized();
         if (!result.accessible() || !result.anchorFound()) return error(404, "not_found", "Table or message not found.");
         return ResponseEntity.ok().body(result.window());
     }

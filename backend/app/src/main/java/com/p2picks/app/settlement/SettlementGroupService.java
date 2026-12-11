@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 class SettlementGroupService {
     record GroupRead(UUID otherUserId, BigInteger netCents, List<Line> lines, UUID pendingReviewRevision,
             List<SettleService.SettleView> pendingSettles) {}
-    record Groups(boolean authenticated, boolean player, List<GroupRead> groups) {}
+    record Groups(List<GroupRead> groups) {}
 
     private final JdbcTemplate jdbc;
     private final SettleService settles;
@@ -34,13 +34,6 @@ class SettlementGroupService {
 
     Groups read(Jwt jwt) {
         UUID actor = UUID.fromString(jwt.getSubject());
-        List<String> roles = jdbc.queryForList("""
-                SELECT u.role FROM users u JOIN auth_sessions s ON s.user_id = u.id
-                WHERE u.id = ? AND s.id = ? AND u.status = 'ACTIVE'
-                  AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
-                """, String.class, actor, UUID.fromString(jwt.getId()));
-        if (roles.isEmpty()) return new Groups(false, false, List.of());
-        if (!roles.getFirst().equals("PLAYER")) return new Groups(true, false, List.of());
         OffsetDateTime now = jdbc.queryForObject("SELECT clock_timestamp()", OffsetDateTime.class);
 
         Map<UUID, List<Line>> open = new LinkedHashMap<>();
@@ -84,7 +77,7 @@ class SettlementGroupService {
         }
         // People you're square with (0.00) go last; otherwise newest activity first, as read.
         groups.sort(Comparator.comparing(group -> group.netCents().signum() == 0));
-        return new Groups(true, true, List.copyOf(groups));
+        return new Groups(List.copyOf(groups));
     }
 
     private static UUID other(Line line, UUID actor) {

@@ -2,7 +2,6 @@ package com.p2picks.app.users;
 
 import com.p2picks.app.common.ApiErrors;
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -36,7 +35,6 @@ class UserLookupController {
     @GetMapping("/users/{userId}")
     ResponseEntity<?> get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
         List<Object> found = lookup(jwt, List.of(userId));
-        if (found == null) return unauthorized();
         if (found.isEmpty()) return error(404, "not_found", "User not found.");
         return ResponseEntity.ok().body(found.getFirst());
     }
@@ -57,7 +55,6 @@ class UserLookupController {
         }
         if (wanted.size() > MAX_IDS) return error(400, "bad_request", "At most " + MAX_IDS + " ids at a time.");
         List<Object> found = lookup(jwt, List.copyOf(wanted));
-        if (found == null) return unauthorized();
         return ResponseEntity.ok().body(Map.of("items", found));
     }
 
@@ -68,11 +65,7 @@ class UserLookupController {
      */
     private List<Object> lookup(Jwt jwt, List<UUID> ids) {
         List<Lookup> rows = jdbc.query("""
-                WITH viewer AS MATERIALIZED (
-                    SELECT u.id FROM auth_sessions session JOIN users u ON u.id = session.user_id
-                    WHERE session.id = ? AND u.id = ? AND session.revoked_at IS NULL
-                      AND session.expires_at > now() AND u.status = 'ACTIVE'
-                ), accessible_tables AS MATERIALIZED (
+                WITH viewer AS MATERIALIZED (SELECT ?::uuid AS id), accessible_tables AS MATERIALIZED (
                     SELECT t.id, t.archived_at
                     FROM viewer JOIN table_members m ON m.user_id = viewer.id
                     JOIN tables t ON t.id = m.table_id AND t.archived_at IS NULL
@@ -126,8 +119,7 @@ class UserLookupController {
                 ) found ON true
                 """, (rs, row) -> new Lookup(rs.getObject("id", UUID.class),
                         rs.getString("username"), rs.getObject("hue", Integer.class), rs.getString("status")),
-                UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()), ids.toArray(UUID[]::new));
-        if (rows.isEmpty()) return null;
+                UUID.fromString(jwt.getSubject()), ids.toArray(UUID[]::new));
         List<Object> found = new ArrayList<>();
         for (Lookup row : rows) {
             if (row.id() == null) continue;

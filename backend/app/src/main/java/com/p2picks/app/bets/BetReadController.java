@@ -1,21 +1,15 @@
 package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.p2picks.shared.kernel.Money;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +54,6 @@ class BetReadController {
     @GetMapping("/tables/{tableId}/bets")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
         ReadResult result = read(jwt, new Filter(tableId, null, null, true, null, null, null, null));
-        if (!result.authenticated()) return unauthorized();
         if (!result.tableAccessible()) return notFound();
         return ResponseEntity.ok().body(result.bets());
     }
@@ -84,7 +77,6 @@ class BetReadController {
         }
         ReadResult result = read(jwt, new Filter(tableId, null, null, false, userId,
                 after == null ? null : after.createdAt(), after == null ? null : after.id(), size + 1));
-        if (!result.authenticated()) return unauthorized();
         if (!result.tableAccessible()) return notFound();
         return ResponseEntity.ok().body(page(result.bets(), size));
     }
@@ -94,11 +86,7 @@ class BetReadController {
     ResponseEntity<?> record(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
                              @PathVariable UUID userId) {
         List<Map<String, Object>> rows = jdbc.query("""
-                WITH viewer AS (
-                    SELECT u.id FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                    WHERE s.id = ? AND u.id = ? AND s.revoked_at IS NULL
-                      AND s.expires_at > now() AND u.status = 'ACTIVE' AND u.role = 'PLAYER'
-                ), results AS (
+                WITH viewer AS (SELECT ?::uuid AS id), results AS (
                     SELECT COALESCE((SELECT sum(le.delta_cents) FROM ledger_entries le
                                      WHERE le.bet_id = b.id AND le.user_id = ?), 0) AS delta
                     FROM bets b JOIN picks p ON p.bet_id = b.id AND p.user_id = ?
@@ -119,9 +107,8 @@ class BetReadController {
                     record.put("lost", rs.getLong("lost"));
                     record.put("netCents", rs.getLong("net"));
                     return record;
-                }, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()), userId, userId, tableId,
+                }, UUID.fromString(jwt.getSubject()), userId, userId, tableId,
                 tableId);
-        if (rows.isEmpty()) return unauthorized();
         Map<String, Object> record = rows.getFirst();
         if (!(Boolean) record.remove("accessible")) return notFound();
         return ResponseEntity.ok().body(record);
@@ -130,7 +117,6 @@ class BetReadController {
     @GetMapping("/bets/{betId}")
     ResponseEntity<?> get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId) {
         ReadResult result = read(jwt, null, betId);
-        if (!result.authenticated()) return unauthorized();
         if (result.bets().isEmpty()) return notFound();
         return ResponseEntity.ok().body(result.bets().getFirst());
     }
@@ -142,7 +128,6 @@ class BetReadController {
     @GetMapping("/bets/{betId}/live")
     ResponseEntity<?> live(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId) {
         ReadResult result = read(jwt, null, betId);
-        if (!result.authenticated()) return unauthorized();
         if (result.bets().isEmpty()) return notFound();
         return liveStats.read(betId)
                 .<ResponseEntity<?>>map(live -> ResponseEntity.ok().body(live))
@@ -174,7 +159,6 @@ class BetReadController {
         }
         ReadResult result = read(jwt, new Filter(tableId, null, status, false, null,
                 after == null ? null : after.createdAt(), after == null ? null : after.id(), size + 1));
-        if (!result.authenticated()) return unauthorized();
         if (tableId != null && !result.tableAccessible()) return notFound();
         return ResponseEntity.ok().body(page(result.bets(), size));
     }
@@ -221,17 +205,12 @@ class BetReadController {
      */
     private ReadResult read(Jwt jwt, Filter filter) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        UUID sessionId = UUID.fromString(jwt.getId());
         String order = filter.limit() == null ? "bet.created_at, bet.id" : "bet.created_at DESC, bet.id DESC";
         // Only present when asked for: as "? IS NULL OR status = ?" a cached generic plan can't use the status index
         // and reads every bet at each table to find a page of Active ones.
         String status = filter.status() == null ? "" : "AND bet.status = ?::text";
         return jdbc.query("""
-                WITH viewer AS (
-                    SELECT u.id FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                    WHERE s.id = ? AND u.id = ? AND s.revoked_at IS NULL
-                      AND s.expires_at > now() AND u.status = 'ACTIVE' AND u.role = 'PLAYER'
-                )
+                WITH viewer AS (SELECT ?::uuid AS id)
                 SELECT EXISTS (
                     SELECT 1 FROM table_members m JOIN tables t ON t.id = m.table_id
                     WHERE m.user_id = viewer.id AND t.id = ?::uuid AND t.archived_at IS NULL
@@ -317,16 +296,18 @@ class BetReadController {
                     LIMIT ?::int
                 ) b ON true
                 LEFT JOIN picks own ON own.bet_id = b.id AND own.user_id = viewer.id
-                """.formatted(order, status, LIVE_RESOLVED), rs -> {
-                    if (!rs.next()) return new ReadResult(false, false, List.of());
+                -- Stated again: the joins above may return rows in any order.
+                ORDER BY %4$s
+                """.formatted(order, status, LIVE_RESOLVED, order.replace("bet.", "b.")), rs -> {
+                    if (!rs.next()) return new ReadResult(false, List.of());
                     boolean accessible = rs.getBoolean("table_accessible");
                     List<JsonNode> bets = new ArrayList<>();
                     do {
                         String value = rs.getString("bet");
                         if (value != null) bets.add(parseBet(value));
                     } while (rs.next());
-                    return new ReadResult(true, accessible, capabilities.add(userId, bets));
-                }, Stream.of(Stream.of(sessionId, userId, filter.tableId(), filter.betId(), filter.betId()),
+                    return new ReadResult(accessible, capabilities.add(userId, bets));
+                }, Stream.of(Stream.of(userId, filter.tableId(), filter.betId(), filter.betId()),
                         Stream.ofNullable(filter.status()),
                         Stream.of(filter.live(), filter.involving(), filter.involving(), filter.involving(),
                                 filter.afterCreatedAt(), filter.afterCreatedAt(), filter.afterId(), filter.limit(),
@@ -357,7 +338,7 @@ class BetReadController {
         return error(404, "not_found", "Bet or table not found.");
     }
 
-    private record ReadResult(boolean authenticated, boolean tableAccessible, List<JsonNode> bets) {}
+    private record ReadResult(boolean tableAccessible, List<JsonNode> bets) {}
 
     private record Filter(UUID tableId, UUID betId, String status, boolean live, UUID involving,
                           OffsetDateTime afterCreatedAt, UUID afterId, Integer limit) {}

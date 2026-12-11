@@ -23,14 +23,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MvcResult;
 
 class UserIntegrationTest extends IntegrationTestSupport {
-    @Autowired
-    private UserLookupController userLookup;
 
     @Autowired
     private UserProfileService userProfiles;
 
-    @Autowired
-    private UserSearchController userSearch;
 
     @Test
     void userSearchFiltersVisibilityAndPagesByUsername() throws Exception {
@@ -104,11 +100,8 @@ class UserIntegrationTest extends IntegrationTestSupport {
         mvc.perform(get("/users").cookie(session).param("query", "find_", "other")).andExpect(status().isBadRequest());
         mvc.perform(get("/users").cookie(session).param("query", "find_").param("cursor", "%%%"))
                 .andExpect(status().isBadRequest());
-        Jwt validatedBeforeRevocation = decoder.decode(session.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", viewer);
-        var params = new org.springframework.util.LinkedMultiValueMap<String, String>();
-        params.add("query", "find_");
-        assertThat(userSearch.search(validatedBeforeRevocation, params).getStatusCode().value()).isEqualTo(401);
+        mvc.perform(get("/users").param("query", "find_").cookie(session)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -258,9 +251,8 @@ class UserIntegrationTest extends IntegrationTestSupport {
         mvc.perform(get("/users/" + ids.get("lkdelarchive")).cookie(session)).andExpect(status().isNotFound());
         mvc.perform(get("/users/" + ids.get("lkdelmsg")).cookie(session)).andExpect(status().isNotFound());
         mvc.perform(get("/users/" + ids.get("lkdelhost")).cookie(session)).andExpect(status().isNotFound());
-        Jwt validatedBeforeRevocation = decoder.decode(session.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", viewer);
-        assertThat(userLookup.get(validatedBeforeRevocation, ids.get("lkout")).getStatusCode().value()).isEqualTo(401);
+        mvc.perform(get("/users/" + ids.get("lkout")).cookie(session)).andExpect(status().isUnauthorized());
     }
 
     @Test

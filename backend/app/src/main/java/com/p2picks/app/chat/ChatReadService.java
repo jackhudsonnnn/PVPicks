@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ChatReadService {
 
     record UnreadState(UUID firstUnreadMessageId, long unreadCount) {}
-    record ReadResult(boolean authenticated, boolean accessible, UnreadState state) {}
+    record ReadResult(boolean accessible, UnreadState state) {}
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -30,8 +30,7 @@ class ChatReadService {
     ReadResult read(Jwt jwt, UUID tableId) {
         List<ReadResult> results = jdbc.query(("""
                 SELECT t.id AS table_id, unread.id AS first_unread, COALESCE(unread.total, 0) AS total
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
+                FROM users viewer
                 LEFT JOIN table_members member ON member.table_id = ? AND member.user_id = viewer.id
                 LEFT JOIN tables t ON t.id = member.table_id AND t.archived_at IS NULL
                 LEFT JOIN chat_read_positions pos ON pos.table_id = t.id AND pos.user_id = viewer.id
@@ -43,13 +42,12 @@ class ChatReadService {
                       AND m.author_id IS DISTINCT FROM viewer.id AND %s
                     ORDER BY m.message_order LIMIT 1
                 ) unread ON true
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
-                """).formatted(ChatVisibility.VISIBLE), (rs, row) -> new ReadResult(true,
+                WHERE viewer.id = ?
+                """).formatted(ChatVisibility.VISIBLE), (rs, row) -> new ReadResult(
                         rs.getObject("table_id", UUID.class) != null,
                         new UnreadState(rs.getObject("first_unread", UUID.class), rs.getLong("total"))),
-                tableId, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        return results.isEmpty() ? new ReadResult(false, false, null) : results.getFirst();
+                tableId, UUID.fromString(jwt.getSubject()));
+        return results.getFirst();
     }
 
     @Transactional

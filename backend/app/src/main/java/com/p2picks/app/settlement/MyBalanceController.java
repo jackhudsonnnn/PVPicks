@@ -1,7 +1,6 @@
 package com.p2picks.app.settlement;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -30,11 +29,7 @@ class MyBalanceController {
     ResponseEntity<?> balance(@AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getSubject());
         List<BigDecimal> totals = jdbc.query("""
-                WITH viewer AS (
-                    SELECT u.id FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                    WHERE s.id = ? AND u.id = ? AND s.revoked_at IS NULL
-                      AND s.expires_at > now() AND u.status = 'ACTIVE' AND u.role = 'PLAYER'
-                )
+                WITH viewer AS (SELECT ?::uuid AS id)
                 SELECT
                     COALESCE((SELECT sum(e.delta_cents)
                               FROM ledger_entries e
@@ -62,10 +57,7 @@ class MyBalanceController {
                               WHERE (l.payer_id = viewer.id OR l.payee_id = viewer.id)
                                 AND l.status = 'unpaid'), 0) AS total
                 FROM viewer
-                """, (rs, row) -> rs.getBigDecimal("total"), UUID.fromString(jwt.getId()), userId);
-        if (totals.isEmpty()) {
-            return unauthorized();
-        }
+                """, (rs, row) -> rs.getBigDecimal("total"), userId);
         long cents;
         try {
             cents = totals.getFirst().longValueExact();

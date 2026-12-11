@@ -1,7 +1,6 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
@@ -43,12 +42,6 @@ class GifFavoritesController {
     @GetMapping("/me/gif-favorites")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        Boolean session = jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                    WHERE s.id = ? AND u.id = ? AND s.revoked_at IS NULL AND s.expires_at > now()
-                      AND u.status = 'ACTIVE')
-                """, Boolean.class, UUID.fromString(jwt.getId()), userId);
-        if (!Boolean.TRUE.equals(session)) return unauthorized();
         List<String> ids = jdbc.queryForList("""
                 SELECT gif_id FROM gif_favorites WHERE user_id = ? ORDER BY starred_at DESC, gif_id
                 """, String.class, userId);

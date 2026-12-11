@@ -46,8 +46,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private TableHostService tableHosts;
 
-    @Autowired
-    private TableReadController tableReads;
 
     @Test
     void tableReadsEnforceMembershipAndRedactHostOnlyData() throws Exception {
@@ -184,9 +182,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         JsonNode memberTables = json.readTree(mvc.perform(get("/tables").cookie(memberSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(memberTables.isEmpty()).isTrue();
-        Jwt validatedBeforeRevocation = decoder.decode(memberSession.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", member);
-        assertThat(tableReads.list(validatedBeforeRevocation).getStatusCode().value()).isEqualTo(401);
         mvc.perform(get("/tables").cookie(memberSession)).andExpect(status().isUnauthorized());
     }
 

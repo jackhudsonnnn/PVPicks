@@ -91,9 +91,9 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         assertThat(line.path("payeeId").asText()).isEqualTo(host.toString());
         assertThat(line.path("amountCents").asLong()).isEqualTo(125);
         UUID settlementId = UUID.fromString(settlement.path("id").asText());
-        assertThat(pointsSettlement.readForHost(decoder.decode(playerCookie.getValue()), settlementId).settlement())
+        assertThat(pointsSettlement.readForHost(decoder.decode(playerCookie.getValue()), settlementId))
                 .isNull();
-        assertThat(pointsSettlement.readForHost(decoder.decode(outsideCookie.getValue()), settlementId).settlement())
+        assertThat(pointsSettlement.readForHost(decoder.decode(outsideCookie.getValue()), settlementId))
                 .isNull();
         assertThat(jdbc.queryForObject("SELECT settlement_id FROM settlement_bets WHERE bet_id = ?",
                 UUID.class, bet)).isEqualTo(settlementId);

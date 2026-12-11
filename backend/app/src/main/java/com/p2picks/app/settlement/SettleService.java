@@ -42,8 +42,7 @@ public class SettleService {
             boolean canReject, List<SettleLine> lines) {}
 
     public record Result(WriteOutcome outcome, SettleView settle) {}
-    record Page(boolean authenticated, boolean player, boolean accessible, List<SettleView> items,
-            String nextCursor) {}
+    record Page(boolean accessible, List<SettleView> items, String nextCursor) {}
 
     /** The selection isn't all open receipts between the two of you any more; refresh and choose again. */
     static class StaleSelection extends Refusal {
@@ -195,14 +194,7 @@ public class SettleService {
     /** A pair's settles, newest first, {@link #PAGE} at a time. */
     Page history(Jwt jwt, UUID other, String cursor) {
         UUID actor = UUID.fromString(jwt.getSubject());
-        List<String> roles = jdbc.queryForList("""
-                SELECT u.role FROM users u JOIN auth_sessions s ON s.user_id = u.id
-                WHERE u.id = ? AND s.id = ? AND u.status = 'ACTIVE'
-                  AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
-                """, String.class, actor, UUID.fromString(jwt.getId()));
-        if (roles.isEmpty()) return new Page(false, false, false, List.of(), null);
-        if (!roles.getFirst().equals("PLAYER")) return new Page(true, false, false, List.of(), null);
-        if (actor.equals(other) || !hasReceipts(actor, other)) return new Page(true, true, false, List.of(), null);
+        if (actor.equals(other) || !hasReceipts(actor, other)) return new Page(false, List.of(), null);
         OffsetDateTime before = null;
         UUID beforeId = null;
         if (cursor != null) {
@@ -226,7 +218,7 @@ public class SettleService {
             next = Base64.getUrlEncoder().withoutPadding().encodeToString(
                     (last.createdAt() + "|" + last.id()).getBytes(StandardCharsets.UTF_8));
         }
-        return new Page(true, true, true, items, next);
+        return new Page(true, items, next);
     }
 
     /** Settles by id in the given order, with their receipts, as {@code viewer} sees them. */

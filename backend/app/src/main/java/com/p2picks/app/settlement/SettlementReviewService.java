@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SettlementReviewService {
-    record Review(boolean authenticated, boolean player, boolean accessible, UUID pendingReviewRevision) {}
+    record Review(boolean accessible, UUID pendingReviewRevision) {}
     public static class StaleReview extends Refusal {
         StaleReview() {
             super(409, "stale_review", "Something changed. Check the refreshed ledger before trying again.");
@@ -40,21 +40,18 @@ public class SettlementReviewService {
 
     Review read(Jwt jwt, UUID other) {
         UUID actor = UUID.fromString(jwt.getSubject());
-        List<Review> rows = jdbc.query("""
-                SELECT viewer.role, EXISTS (
+        return jdbc.queryForObject("""
+                SELECT EXISTS (
                     SELECT 1 FROM settlement_lines l
                     WHERE (l.payer_id = viewer.id AND l.payee_id = ?)
                        OR (l.payee_id = viewer.id AND l.payer_id = ?)
                 ) AS accessible, review.revision
-                FROM users viewer JOIN auth_sessions session ON session.user_id = viewer.id
+                FROM users viewer
                 LEFT JOIN settlement_pair_reviews review
                   ON review.user_id = viewer.id AND review.other_user_id = ? AND review.reviewed_at IS NULL
-                WHERE viewer.id = ? AND session.id = ? AND viewer.status = 'ACTIVE'
-                  AND session.revoked_at IS NULL AND session.expires_at > clock_timestamp()
-                """, (rs, row) -> new Review(true, "PLAYER".equals(rs.getString("role")),
-                rs.getBoolean("accessible"), rs.getObject("revision", UUID.class)),
-                other, other, other, actor, UUID.fromString(jwt.getId()));
-        return rows.isEmpty() ? new Review(false, false, false, null) : rows.getFirst();
+                WHERE viewer.id = ?
+                """, (rs, row) -> new Review(rs.getBoolean("accessible"), rs.getObject("revision", UUID.class)),
+                other, other, other, actor);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

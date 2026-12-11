@@ -1,10 +1,8 @@
 package com.p2picks.app.settlement;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +24,9 @@ class PointsSettlementController {
     ResponseEntity<?> settle(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RetryKey String key) {
         var result = settlements.settle(jwt, tableId, key);
-        var view = settlements.readForHost(jwt, result.settlementId());
-        if (!view.authenticated()) return unauthorized();
-        if (view.settlement() == null) return notFound();
-        return ResponseEntity.status(201).body(view.settlement());
+        var settlement = settlements.readForHost(jwt, result.settlementId());
+        if (settlement == null) return notFound();
+        return ResponseEntity.status(201).body(settlement);
     }
 
     private static ResponseEntity<Map<String, String>> notFound() {

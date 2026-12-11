@@ -1,7 +1,5 @@
 package com.p2picks.app.social;
 
-import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.ApiErrors;
@@ -31,20 +29,12 @@ class InvitePreferencesController {
 
     @GetMapping("/me/invite-preferences")
     ResponseEntity<?> invitePreferences(@AuthenticationPrincipal Jwt jwt) {
-        List<InvitePreferences> preferences = jdbc.query("""
-                SELECT COALESCE(pref.friends, 'open') AS friends,
-                       COALESCE(pref.following, 'request') AS following
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
-                LEFT JOIN invite_preferences pref ON pref.user_id = viewer.id
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
-                """, (rs, row) -> new InvitePreferences(rs.getString("friends"), rs.getString("following")),
-                UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        if (preferences.isEmpty()) {
-            return unauthorized();
-        }
-        return ResponseEntity.ok().body(preferences.getFirst());
+        List<InvitePreferences> saved = jdbc.query(
+                "SELECT friends, following FROM invite_preferences WHERE user_id = ?",
+                (rs, row) -> new InvitePreferences(rs.getString("friends"), rs.getString("following")),
+                UUID.fromString(jwt.getSubject()));
+        // Nothing saved yet: the defaults.
+        return ResponseEntity.ok().body(saved.isEmpty() ? new InvitePreferences("open", "request") : saved.getFirst());
     }
 
     @PutMapping("/me/invite-preferences")

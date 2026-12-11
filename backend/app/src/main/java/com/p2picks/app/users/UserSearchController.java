@@ -1,7 +1,6 @@
 package com.p2picks.app.users;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.PostgresText;
 import java.nio.charset.StandardCharsets;
@@ -53,8 +52,7 @@ class UserSearchController {
         }
         List<UserRow> rows = jdbc.query("""
                 SELECT found.id, found.username, found.hue
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
+                FROM users viewer
                 LEFT JOIN LATERAL (
                     SELECT u.id, u.username::text AS username, u.hue
                     FROM users u
@@ -69,14 +67,12 @@ class UserSearchController {
                     ORDER BY u.username::text COLLATE "C"
                     LIMIT 51
                 ) found ON true
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
+                WHERE viewer.id = ?
                 ORDER BY found.username COLLATE "C"
                 """, (rs, row) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     return new UserRow(id == null ? null : new User(id, rs.getString("username"), rs.getInt("hue")));
-                }, query, after, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        if (rows.isEmpty()) return unauthorized();
+                }, query, after, UUID.fromString(jwt.getSubject()));
         List<User> users = new ArrayList<>();
         for (UserRow row : rows) if (row.user() != null) users.add(row.user());
         String nextCursor = null;

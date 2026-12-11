@@ -35,14 +35,10 @@ class SocialIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private InvitePreferencesService invitePreferences;
 
-    @Autowired
-    private InvitePreferencesController invitePreferencesController;
 
     @Autowired
     private SocialMutationService socialMutations;
 
-    @Autowired
-    private SocialReadController socialReads;
 
     @Test
     void relationshipListsAreNewestFirst() throws Exception {
@@ -132,9 +128,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         assertThat(relationships.path("followerIds").size()).isEqualTo(1);
         assertThat(relationships.path("followerIds").get(0).asText()).isEqualTo(friend.toString());
         assertThat(relationships.path("blockedIds").isEmpty()).isTrue();
-        Jwt validatedBeforeRevocation = decoder.decode(viewerSession.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", viewer);
-        assertThat(socialReads.relationships(validatedBeforeRevocation).getStatusCode().value()).isEqualTo(401);
         mvc.perform(get("/me/relationships").cookie(viewerSession)).andExpect(status().isUnauthorized());
     }
 
@@ -228,9 +222,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         invitations = json.readTree(mvc.perform(get("/me/invites").cookie(viewerSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(invitations.size()).isEqualTo(2);
-        Jwt validatedBeforeRevocation = decoder.decode(viewerSession.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", viewer);
-        assertThat(socialReads.invitations(validatedBeforeRevocation).getStatusCode().value()).isEqualTo(401);
         mvc.perform(get("/me/invites").cookie(viewerSession)).andExpect(status().isUnauthorized());
     }
 
@@ -369,7 +361,6 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         assertThatThrownBy(() -> invitePreferences.replace(validated, "invite-first",
                 new InvitePreferencesService.Preferences("closed", "open")))
                 .isInstanceOf(MutationAuthentication.ExpiredSession.class);
-        assertThat(invitePreferencesController.invitePreferences(validated).getStatusCode().value()).isEqualTo(401);
         mvc.perform(get("/me/invite-preferences").cookie(session)).andExpect(status().isUnauthorized());
     }
 

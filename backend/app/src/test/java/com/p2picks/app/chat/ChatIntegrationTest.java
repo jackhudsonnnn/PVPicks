@@ -308,7 +308,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         mvc.perform(get("/tables/" + table + "/last-read").cookie(loginAs("readchatauthor")))
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
-        assertThat(chatRead.read(validated, table).authenticated()).isFalse();
+        // A revoked session is refused before any read (JwtCookieFilter), so the read itself doesn't check it.
+        mvc.perform(get("/tables/" + table + "/last-read").cookie(session)).andExpect(status().isUnauthorized());
         assertThatThrownBy(() -> chatRead.advance(validated, table, after, "after"))
                 .isInstanceOf(MutationAuthentication.ExpiredSession.class);
     }
@@ -415,7 +416,6 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         Cookie session = loginAs("windowuser");
         Cookie otherSession = loginAs("windowauthor");
         Cookie outside = loginAs("windowoutside");
-        Jwt validated = decoder.decode(session.getValue());
         mvc.perform(get("/chat/" + table + "/messages")).andExpect(status().isUnauthorized());
         mvc.perform(get("/chat/" + table + "/messages").cookie(outside)).andExpect(status().isNotFound());
         JsonNode latest = chatWindow(table, session, null, null);
@@ -479,8 +479,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE tables SET archived_at = now() WHERE id = ?", table);
         mvc.perform(get("/chat/" + table + "/messages").cookie(otherSession)).andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
-        assertThat(chatWindows.read(validated, table,
-                new ChatWindowService.Query(ChatWindowService.Direction.LATEST, null, null)).authenticated()).isFalse();
+        mvc.perform(get("/chat/" + table + "/messages").cookie(session)).andExpect(status().isUnauthorized());
     }
 
     @Test

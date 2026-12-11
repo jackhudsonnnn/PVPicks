@@ -1,7 +1,6 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.ApiErrors;
@@ -27,7 +26,6 @@ class ChatReadController {
     @GetMapping("/tables/{tableId}/last-read")
     ResponseEntity<?> read(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
         ChatReadService.ReadResult result = chat.read(jwt, tableId);
-        if (!result.authenticated()) return unauthorized();
         if (!result.accessible()) return error(404, "not_found", "Table not found.");
         return ResponseEntity.ok().body(result.state());
     }

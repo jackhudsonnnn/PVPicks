@@ -1,7 +1,6 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.sql.ResultSet;
@@ -43,8 +42,6 @@ class TableReadController {
     @GetMapping("/tables")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        UUID sessionId = UUID.fromString(jwt.getId());
-        List<Boolean> authenticated = new ArrayList<>();
         List<TableSummary> tables = new ArrayList<>();
         jdbc.query("""
                 SELECT t.id, t.name, t.emoji, t.hosts_only_bets, t.sports_modes_off, t.leagues_off, me.role, me.joined_at,
@@ -53,18 +50,13 @@ class TableReadController {
                        (SELECT count(*) FROM table_members c WHERE c.table_id = t.id) AS member_count,
                        ARRAY(SELECT p.user_id::text FROM table_members p WHERE p.table_id = t.id
                              ORDER BY p.joined_at, p.user_id LIMIT ?) AS member_preview
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
-                LEFT JOIN table_members me ON me.user_id = viewer.id
-                LEFT JOIN tables t ON t.id = me.table_id AND t.archived_at IS NULL
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
+                FROM table_members me
+                JOIN tables t ON t.id = me.table_id AND t.archived_at IS NULL
+                WHERE me.user_id = ?
                 ORDER BY greatest((SELECT max(b.created_at) FROM bets b WHERE b.table_id = t.id), me.joined_at)
                          DESC NULLS LAST, t.id
                 """, rs -> {
-                    authenticated.add(true);
                     UUID id = rs.getObject("id", UUID.class);
-                    if (id == null) return;
                     List<String> off = new ArrayList<>();
                     if (!rs.getBoolean("can_bet")) off.add("bets");
                     if (!rs.getBoolean("can_text")) off.add("text");
@@ -79,10 +71,7 @@ class TableReadController {
                                     .map(UUID::fromString).toList(),
                             List.copyOf(off), lastBet == null ? null : lastBet.toInstant(),
                             rs.getTimestamp("joined_at").toInstant()));
-                }, MEMBER_PREVIEW, sessionId, userId);
-        if (authenticated.isEmpty()) {
-            return unauthorized();
-        }
+                }, MEMBER_PREVIEW, userId);
         return ResponseEntity.ok().body(tables);
     }
 
@@ -101,16 +90,11 @@ class TableReadController {
             return error(400, "bad_request", "Search with 1 to 15 letters, numbers or underscores.");
         }
         UUID userId = UUID.fromString(jwt.getSubject());
-        List<Boolean> viewer = jdbc.query("""
-                SELECT me.user_id IS NOT NULL AS member FROM auth_sessions session
-                JOIN users u ON u.id = session.user_id
-                LEFT JOIN table_members me ON me.user_id = u.id AND me.table_id = ?
-                    AND EXISTS (SELECT 1 FROM tables t WHERE t.id = me.table_id AND t.archived_at IS NULL)
-                WHERE session.id = ? AND u.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND u.status = 'ACTIVE'
-                """, (rs, row) -> rs.getBoolean("member"), tableId, UUID.fromString(jwt.getId()), userId);
-        if (viewer.isEmpty()) return unauthorized();
-        if (!viewer.getFirst()) return error(404, "not_found", "Table not found.");
+        Boolean member = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM table_members me JOIN tables t ON t.id = me.table_id
+                               WHERE me.table_id = ? AND me.user_id = ? AND t.archived_at IS NULL)
+                """, Boolean.class, tableId, userId);
+        if (!Boolean.TRUE.equals(member)) return error(404, "not_found", "Table not found.");
         record Match(UUID id, String username) {}
         List<Match> matches = jdbc.query("""
                 SELECT u.id, u.username::text AS username FROM table_members m JOIN users u ON u.id = m.user_id
@@ -142,19 +126,13 @@ class TableReadController {
 
     @GetMapping("/tables/{tableId}")
     ResponseEntity<?> get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
-        ReadResult result = read(jwt, tableId);
-        if (!result.authenticated()) {
-            return unauthorized();
-        }
-        if (result.tables().isEmpty()) {
-            return error(404, "not_found", "Table not found.");
-        }
-        return ResponseEntity.ok().body(result.tables().getFirst());
+        List<TableView> tables = read(jwt, tableId);
+        if (tables.isEmpty()) return error(404, "not_found", "Table not found.");
+        return ResponseEntity.ok().body(tables.getFirst());
     }
 
-    private ReadResult read(Jwt jwt, UUID tableId) {
+    private List<TableView> read(Jwt jwt, UUID tableId) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        UUID sessionId = UUID.fromString(jwt.getId());
         return jdbc.query("""
                 SELECT t.id, t.name, t.emoji, t.hosts_only_bets,
                        t.u2pick_enabled, t.polls_enabled, t.jackblack_access, t.holdem_access,
@@ -163,29 +141,20 @@ class TableReadController {
                        member.can_bet, member.can_text, member.can_react, member.can_send_gifs, member.can_poll,
                        ARRAY(SELECT q.source_table_id::text FROM quickpick_subscriptions q
                              WHERE q.subscriber_table_id = t.id ORDER BY q.source_table_id) AS subscriptions
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
-                LEFT JOIN table_members me ON me.user_id = viewer.id
-                    AND (?::uuid IS NULL OR me.table_id = ?::uuid)
-                LEFT JOIN tables t ON t.id = me.table_id AND t.archived_at IS NULL
-                LEFT JOIN table_members member ON member.table_id = t.id
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
+                FROM table_members me
+                JOIN tables t ON t.id = me.table_id AND t.archived_at IS NULL
+                JOIN table_members member ON member.table_id = t.id
+                WHERE me.user_id = ? AND (?::uuid IS NULL OR me.table_id = ?::uuid)
                 ORDER BY t.created_at, t.id, member.joined_at, member.user_id
                 """, rs -> {
                     return extract(rs, userId);
-                }, tableId, tableId, sessionId, userId);
+                }, userId, tableId, tableId);
     }
 
-    private static ReadResult extract(ResultSet rs, UUID userId) throws SQLException {
-        boolean authenticated = false;
+    private static List<TableView> extract(ResultSet rs, UUID userId) throws SQLException {
         Map<UUID, TableBuilder> tables = new LinkedHashMap<>();
         while (rs.next()) {
-            authenticated = true;
             UUID tableId = rs.getObject("id", UUID.class);
-            if (tableId == null) {
-                continue;
-            }
             TableBuilder table = tables.get(tableId);
             if (table == null) {
                 table = new TableBuilder(rs);
@@ -193,10 +162,8 @@ class TableReadController {
             }
             table.addMember(rs, userId);
         }
-        return new ReadResult(authenticated, tables.values().stream().map(TableBuilder::build).toList());
+        return tables.values().stream().map(TableBuilder::build).toList();
     }
-
-    private record ReadResult(boolean authenticated, List<TableView> tables) {}
 
     private record TableView(
             UUID id, String name, String emoji, List<UUID> memberIds, List<UUID> hostIds,

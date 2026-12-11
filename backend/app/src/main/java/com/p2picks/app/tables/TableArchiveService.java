@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class TableArchiveService {
     record Archive(UUID id, String name, String emoji, OffsetDateTime archivedAt, OffsetDateTime expiresAt) {}
-    record ListResult(boolean authenticated, List<Archive> archives) {}
     private record PreliminaryAccess(String role) {}
     static class UnsettledBets extends Refusal {
         UnsettledBets() {
@@ -54,40 +53,28 @@ class TableArchiveService {
         this.outbox = outbox;
     }
 
-    ListResult list(Jwt jwt) {
+    List<Archive> list(Jwt jwt) {
         return jdbc.query("""
                 SELECT a.id, a.name, a.emoji, a.archived_at, a.archived_at + interval '2160 hours' AS expires_at
-                FROM auth_sessions session JOIN users viewer ON viewer.id = session.user_id
-                LEFT JOIN table_archive_members member ON member.user_id = viewer.id
-                LEFT JOIN tables a ON a.id = member.table_id AND a.archived_at IS NOT NULL
+                FROM table_archive_members member
+                JOIN tables a ON a.id = member.table_id AND a.archived_at IS NOT NULL
                     AND a.archived_at + interval '2160 hours' > now()
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                    AND session.expires_at > now() AND viewer.status = 'ACTIVE'
+                WHERE member.user_id = ?
                 ORDER BY a.archived_at DESC, a.id
-                """, rs -> {
-                    if (!rs.next()) return new ListResult(false, List.of());
-                    var archives = new java.util.ArrayList<Archive>();
-                    do {
-                        UUID id = rs.getObject("id", UUID.class);
-                        if (id != null) archives.add(new Archive(id, rs.getString("name"), rs.getString("emoji"),
-                                rs.getObject("archived_at", OffsetDateTime.class),
-                                rs.getObject("expires_at", OffsetDateTime.class)));
-                    } while (rs.next());
-                    return new ListResult(true, List.copyOf(archives));
-                }, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
+                """, (rs, row) -> new Archive(rs.getObject("id", UUID.class), rs.getString("name"),
+                        rs.getString("emoji"), rs.getObject("archived_at", OffsetDateTime.class),
+                        rs.getObject("expires_at", OffsetDateTime.class)), UUID.fromString(jwt.getSubject()));
     }
 
     @Transactional
     public WriteOutcome archive(Jwt jwt, UUID tableId, String key) {
         UUID actor = UUID.fromString(jwt.getSubject());
         List<PreliminaryAccess> access = jdbc.query("""
-                SELECT member.role FROM auth_sessions session JOIN users viewer ON viewer.id = session.user_id
+                SELECT member.role FROM users viewer
                 LEFT JOIN table_members member ON member.table_id = ? AND member.user_id = viewer.id
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                    AND session.expires_at > clock_timestamp() AND viewer.status = 'ACTIVE'
+                WHERE viewer.id = ?
                 """, (rs, row) -> new PreliminaryAccess(rs.getString("role")),
-                tableId, UUID.fromString(jwt.getId()), actor);
-        if (access.isEmpty()) throw new MutationAuthentication.ExpiredSession();
+                tableId, actor);
         if (access.getFirst().role() == null) throw Refusal.notFound("Table not found.");
         if (!access.getFirst().role().equals("HOST")) throw Refusal.forbidden("Only a host can delete a table.");
         List<UUID> members = memberIds(tableId);

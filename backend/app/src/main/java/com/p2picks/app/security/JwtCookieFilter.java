@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
@@ -34,6 +35,19 @@ final class JwtCookieFilter extends OncePerRequestFilter {
         this.sessionCookies = sessionCookies;
     }
 
+    /**
+     * Paths that skip the session check: the ways in, the health probe, the public config and the dev-only endpoints.
+     * Reads trust this filter to have checked the session (they don't check it again), so nothing private may be
+     * served here; {@code JwtCookieFilterTest} pins the list, so adding a path means reviewing it there.
+     */
+    static final Set<String> SESSION_FREE = Set.of("/auth/login", "/auth/code", "/auth/csrf", "/actuator/health",
+            "/config");
+    static final String SESSION_FREE_PREFIX = "/dev/";
+
+    static boolean sessionFree(String path) {
+        return SESSION_FREE.contains(path) || path.startsWith(SESSION_FREE_PREFIX);
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -41,9 +55,7 @@ final class JwtCookieFilter extends OncePerRequestFilter {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         // Ways in don't need the old session, and a stale one (e.g. after the demo reset wiped sessions) mustn't
         // block them: sign-in replaces it. The dev endpoints (dev only) work without a session.
-        if (path.equals("/auth/login") || path.equals("/auth/code") || path.equals("/auth/csrf")
-                || path.equals("/actuator/health") || path.equals("/config")
-                || path.startsWith("/dev/")) {
+        if (sessionFree(path)) {
             chain.doFilter(request, response);
             return;
         }

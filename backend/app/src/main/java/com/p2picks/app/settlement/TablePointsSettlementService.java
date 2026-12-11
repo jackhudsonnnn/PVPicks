@@ -28,8 +28,7 @@ public class TablePointsSettlementService {
     public record Result(WriteOutcome outcome, UUID settlementId) {}
     record Settlement(UUID id, UUID tableId, UUID hostId, OffsetDateTime createdAt,
                       List<SettlementReceiptService.Line> lines) {}
-    record ReadResult(boolean authenticated, Settlement settlement) {}
-
+    
     static class NoEligibleBets extends Refusal {
         NoEligibleBets() {
             super(409, "no_eligible_bets", "There are no resolved bets to settle at this table.");
@@ -142,13 +141,10 @@ public class TablePointsSettlementService {
         return new Result(WriteOutcome.DONE, settlementId);
     }
 
-    ReadResult readForHost(Jwt jwt, UUID settlementId) {
+    /** The settlement for its host, or null when it isn't theirs (or their table is gone). */
+    Settlement readForHost(Jwt jwt, UUID settlementId) {
         return jdbc.query("""
-                WITH viewer AS (
-                    SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id = u.id
-                    WHERE u.id = ? AND s.id = ? AND u.status = 'ACTIVE' AND u.role = 'PLAYER'
-                      AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
-                )
+                WITH viewer AS (SELECT ?::uuid AS id)
                 SELECT s.id AS result_id, s.table_id AS result_table_id, s.host_id AS result_host_id,
                        s.created_at AS result_created_at, l.*
                 FROM viewer
@@ -159,9 +155,9 @@ public class TablePointsSettlementService {
                 LEFT JOIN settlement_lines l ON l.settlement_id = s.id
                 ORDER BY l.created_at, l.id
                 """, rs -> {
-                    if (!rs.next()) return new ReadResult(false, null);
+                    if (!rs.next()) return null;
                     UUID id = rs.getObject("result_id", UUID.class);
-                    if (id == null) return new ReadResult(true, null);
+                    if (id == null) return null;
                     UUID tableId = rs.getObject("result_table_id", UUID.class);
                     UUID hostId = rs.getObject("result_host_id", UUID.class);
                     OffsetDateTime createdAt = rs.getObject("result_created_at", OffsetDateTime.class);
@@ -169,7 +165,7 @@ public class TablePointsSettlementService {
                     do {
                         if (rs.getObject("id", UUID.class) != null) lines.add(SettlementReceiptService.line(rs));
                     } while (rs.next());
-                    return new ReadResult(true, new Settlement(id, tableId, hostId, createdAt, List.copyOf(lines)));
-                }, UUID.fromString(jwt.getSubject()), UUID.fromString(jwt.getId()), settlementId);
+                    return new Settlement(id, tableId, hostId, createdAt, List.copyOf(lines));
+                }, UUID.fromString(jwt.getSubject()), settlementId);
     }
 }
