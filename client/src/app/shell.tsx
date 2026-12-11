@@ -8,11 +8,11 @@ import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { SidebarTables, myBalanceKey, useMyBalance } from "@/features/tables";
 import { useHasTickets } from "@/features/bets";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { ScoreTicker } from "@/features/sports";
 import { useRealtimeFeed, useRealtimeStatus } from "@/lib/realtime";
 import { settlementsFeed } from "@/lib/realtime-connection";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { useDevAvailable } from "@/features/devdata";
 import { BrandMark } from "@/components/brand-mark";
 import { DevLinks } from "./dev-links";
@@ -36,10 +36,11 @@ const isActive = (pathname: string, to: string) =>
  * moves points from a table into settle-ups, so it doesn't change this. The personal feed's `balance.changed`
  * refreshes it when a bet you're in locks or resolves; the settlements feed when a settle-up changes.
  */
-function PointsPill({ user }: { user: User }) {
+function PointsPill() {
+  const user = useUser();
   const queryClient = useQueryClient();
   useRealtimeFeed(settlementsFeed, () => {
-    void queryClient.invalidateQueries({ queryKey: userKey(user.id, "settlements") });
+    void queryClient.invalidateQueries({ queryKey: keys.settlements(user.id) });
     void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
   });
   const net = useMyBalance(user.id).data;
@@ -103,20 +104,17 @@ function SignOutButton({ onSignOut, busy }: { onSignOut: () => void; busy: boole
 - phones, and the score ticker everywhere except a table page and the game page (which lists the same games).
  */
 export function AppShell({
-  user,
   pathname,
-  expire,
   onSignOut,
   signingOut,
   children,
 }: {
-  user: User;
   pathname: string;
-  expire: () => void;
   onSignOut: () => void;
   signingOut: boolean;
   children: ReactNode;
 }) {
+  const user = useUser();
   const isTable = pathname.startsWith("/tables/");
   // Lets a page transition capture the new page once it's on screen (app/page-transitions.ts).
   useLayoutEffect(() => pageRendered(pathname), [pathname]);
@@ -189,10 +187,10 @@ export function AppShell({
             );
           })}
         </nav>
-        <SidebarTables user={user} pathname={pathname} expire={expire} />
+        <SidebarTables pathname={pathname} />
         <div className="mt-auto shrink-0 border-t p-4">
           <div className="flex items-center justify-between gap-2">
-            <PointsPill user={user} />
+            <PointsPill />
             <LiveStatus />
           </div>
           <p className="mt-2 text-xs leading-snug text-muted-foreground">
@@ -205,12 +203,12 @@ export function AppShell({
       </aside>
 
       <div className="vt-top sticky top-0 z-30 nav:ml-64">
-        {showTicker && <ScoreTicker user={user} expire={expire} tableId={tableId} />}
+        {showTicker && <ScoreTicker tableId={tableId} />}
         {!isTable && (
           <header className="glass-bar flex h-14 items-center justify-between gap-2 border-b px-3 nav:hidden">
             <Logo badge={devAvailable && <DevLinks active={devActive} compact />} />
             <div className="flex shrink-0 items-center gap-1">
-              <PointsPill user={user} />
+              <PointsPill />
               <SignOutButton onSignOut={onSignOut} busy={signingOut} />
             </div>
           </header>

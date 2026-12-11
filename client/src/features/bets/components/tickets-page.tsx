@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -11,14 +11,13 @@ import { backendErrorMessage } from "@/lib/api-client";
 import { listMyBets, type Bet } from "@/features/bets/api";
 import { STATUS_ORDER, STATUSES } from "@/features/bets/statuses";
 import { listTables } from "@/features/tables";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { BetTicket } from "./ticket";
 import { ticketTab } from "@/features/bets/ticket-tabs";
 import { useHeldFeed } from "@/features/bets/held-feed";
 import { useBetActions } from "@/features/bets/actions";
-import { userKey } from "@/lib/query-keys";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
+import { keys } from "@/lib/query-keys";
 import { LoadingList, Spinner } from "@/components/loading";
 
 type Status = Bet["status"];
@@ -29,16 +28,15 @@ const TABS = STATUS_ORDER.map((id) => ({ ...STATUSES[id], id }));
  * Every bet at your tables by status, newest first; `?table=` narrows it to one table, and `?status=` with `?bet=`
  * opens that tab at that ticket (a ticket's table link on the table's own page).
  */
-export function TicketsPage({ user, expire }: { user: User; expire: () => void }) {
-  const queryClient = useQueryClient();
+export function TicketsPage() {
+  const user = useUser();
   const navigate = useNavigate();
   const requested = useRouterState({
     select: (state) => (state.location.search as { table?: string } | undefined)?.table,
   });
   const tables = useQuery({
-    queryKey: userKey(user.id, "list"),
+    queryKey: keys.tables(user.id),
     queryFn: ({ signal }) => listTables(signal),
-    retry: false,
   });
   const tableId = tables.data?.some((t) => t.id === requested) ? requested : undefined;
   const target = useRouterState({
@@ -52,16 +50,15 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
   // Active ticket locks) you move to the next one with tickets. Refreshed with the list (same "my-bets" prefix).
   const probes = useQueries({
     queries: STATUS_ORDER.map((status) => ({
-      queryKey: userKey(user.id, "my-bets", tableId ?? "all", status, "any"),
+      queryKey: keys.myBets(user.id, tableId ?? "all", status, "any"),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         listMyBets({ status, limit: 1, ...(tableId ? { tableId } : {}) }, signal),
-      retry: false,
     })),
   });
   const empty = new Set(STATUS_ORDER.filter((_, i) => probes[i]!.data?.items.length === 0));
   const tab = ticketTab(STATUS_ORDER, picked, empty);
   if (tab !== picked) setTab(tab);
-  const key = userKey(user.id, "my-bets", tableId ?? "all", tab);
+  const key = keys.myBets(user.id, tableId ?? "all", tab);
   const bets = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam, signal }) =>
@@ -75,17 +72,8 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
       ),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
-  const actions = useBetActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
-  );
-  useExpireOnUnauthorized([tables.error, bets.error], expire);
-  const peopleKey = userKey(user.id, "people");
+  const actions = useBetActions();
   const all = bets.data?.pages.flatMap((page) => page.items) ?? [];
   // Scrolled down, the list holds still: new tickets wait behind a pill instead of pushing everything down.
   const { shown, held, showNew } = useHeldFeed(all, key.join(":"));
@@ -186,15 +174,7 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
                         "ring-4 ring-primary ring-offset-2 ring-offset-background",
                     )}
                   >
-                    <BetTicket
-                      bet={bet}
-                      table={table}
-                      user={user}
-                      expire={expire}
-                      peopleKey={peopleKey}
-                      actions={actions}
-                      className="max-w-none"
-                    />
+                    <BetTicket bet={bet} table={table} actions={actions} className="max-w-none" />
                   </AnimatedItem>
                 ) : null;
               })}

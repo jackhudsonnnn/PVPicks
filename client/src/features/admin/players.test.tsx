@@ -1,5 +1,7 @@
+import { testQueryClient } from "@/test/render";
+import { signInForTests } from "@/test/signed-in";
 import { useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendError } from "@/lib/api-client";
@@ -33,6 +35,7 @@ vi.mock("./api", async (importOriginal) => ({
 vi.mock("@/lib/app-mode-api", () => ({ getAppMode: vi.fn() }));
 
 const admin = { id: "123e4567-e89b-42d3-a456-426614174000", username: "admin", hue: 4 };
+beforeEach(() => signInForTests(admin));
 const player = (username: string, signedIn: boolean, strikes = 0) => ({
   id: `123e4567-e89b-42d3-a456-42661417400${username.length}`,
   username,
@@ -50,7 +53,6 @@ function Harness({ onOpen }: { onOpen: (id: string | null) => void }) {
   const [selected, setSelected] = useState<string | null>(null);
   return (
     <PlayerList
-      user={admin}
       selected={selected}
       onOpen={(id) => {
         setSelected(id);
@@ -66,9 +68,7 @@ function Harness({ onOpen }: { onOpen: (id: string | null) => void }) {
 
 function renderPlayers(onOpen = vi.fn()) {
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={testQueryClient()}>
       <Harness onOpen={onOpen} />
     </QueryClientProvider>,
   );

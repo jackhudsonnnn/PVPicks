@@ -1,5 +1,5 @@
-import { useRef } from "react";
 import { z } from "zod";
+import { useUser } from "@/features/people";
 import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import { createPoll, sendChatMessage, setReaction, setVote } from "./api";
@@ -37,21 +37,14 @@ const intentSchema = z.discriminatedUnion("kind", [
 type ChatIntent = z.infer<typeof intentSchema>;
 
 /** Sending, polls and reacting, with the same retry-key safety as bets and receipts. */
-export function useChatActions(
-  userId: string,
-  refresh: (intent: ChatIntent | null) => Promise<void>,
-  expire: () => void,
-) {
-  // The intent being executed, so the refresh after it can target the affected message.
-  const last = useRef<ChatIntent | null>(null);
+export function useChatActions(refresh: (intent: ChatIntent) => Promise<void>) {
+  const user = useUser();
   return useRetryableMutation({
-    storageKey: `p2picks:chat-action:${userId}`,
+    storageKey: `p2picks:chat-action:${user.id}`,
     intentSchema,
-    refresh: () => refresh(last.current),
-    expire,
+    refresh,
     checkDescription: "the chat",
     execute: async (intent, key) => {
-      last.current = intent;
       if (intent.kind === "send") await sendChatMessage(intent.tableId, intent.message, key);
       else if (intent.kind === "poll")
         await createPoll(

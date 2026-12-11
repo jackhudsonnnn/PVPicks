@@ -1,10 +1,9 @@
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { repeatForTicker } from "./ticker-strip";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { tickerStatus, type TickerGame } from "./api";
 import { useTicker } from "./use-ticker";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { LoadingChips } from "@/components/loading";
 
 /**
@@ -14,17 +13,13 @@ import { LoadingChips } from "@/components/loading";
  * game), elsewhere through the game page (`/games?game=<id>`), which asks which table.
  */
 export function ScoreTicker({
-  user,
-  expire,
   tableId,
 }: {
-  user: User;
-  expire: () => void;
   /** The table whose page this is, if it's one. */
   tableId?: string | undefined;
 }) {
+  const user = useUser();
   const query = useTicker(user.id);
-  useExpireOnUnauthorized([query.error], expire);
   const games = useMemo(() => repeatForTicker(query.data ?? []), [query.data]);
   const count = query.data?.length ?? 0;
 

@@ -13,7 +13,9 @@ info:
     Browser requests are same-origin (the Vite proxy in dev, Caddy on LAN). All POST, PUT, PATCH and DELETE
     requests, including login and logout, require the X-CSRF-TOKEN header
     obtained from GET /auth/csrf, and an allowed Origin. Invalid or missing
-    CSRF protection returns 403 before performing the operation. The CSRF
+    CSRF protection returns 403 before performing the operation: code
+    bad_csrf for a refused token (fetch a new one and send the write once
+    more), forbidden for a refused origin. The CSRF
     requirement is not yet enumerated on every draft operation below.
     Request bodies over 128 KB are refused with 413 payload_too_large before
     any other check.
@@ -6322,7 +6324,8 @@ components:
         Every error body. `message` is one plain sentence a player can read
         (points language), saying what to do next; clients show it as is
         and never reword it. `code` is for programs: a client may branch on
-        it for behaviour (401 ends the session, 429 waits), not for wording.
+        it for behaviour (401 ends the session, 429 waits, 403 bad_csrf
+        fetches a new CSRF token and resends once), not for wording.
         A 429 message ends with when to try again, which the Retry-After
         header repeats in seconds.
       properties:

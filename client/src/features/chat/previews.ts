@@ -39,7 +39,6 @@ export function useChatPreview(userId: string, tableId: string): ChatPreview | u
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => listLatestMessages(signal),
-    retry: false,
   });
   if (!query.data) return undefined;
   // A table missing from a loaded list (created since the last fetch) has no messages yet.

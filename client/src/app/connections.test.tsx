@@ -152,7 +152,7 @@ describe("admin accounts", () => {
 describe("guide feedback", () => {
   it("sends feedback to the backend and thanks the player", async () => {
     vi.mocked(mutationRequest).mockResolvedValue(new Response(null, { status: 201 }));
-    wrap(<GuidePage user={player} expire={() => {}} />);
+    wrap(<GuidePage />);
     fireEvent.change(screen.getByLabelText("Your feedback"), {
       target: { value: "  A bet on who scores first, please.  " },
     });
@@ -188,8 +188,8 @@ describe("table archives", () => {
     });
     wrap(
       <>
-        <ArchivedTables user={player} />
-        <ArchivedTable user={player} tableId={archive.id} expire={() => {}} />
+        <ArchivedTables />
+        <ArchivedTable tableId={archive.id} />
       </>,
     );
     expect(await screen.findByRole("heading", { name: "Deleted tables" })).toBeInTheDocument();
@@ -207,7 +207,7 @@ describe("display settings", () => {
     vi.mocked(getInvitePreferences).mockResolvedValue({ friends: "open", following: "request" });
     vi.mocked(getDebtCap).mockResolvedValue(null);
     vi.mocked(getDebt).mockResolvedValue(0);
-    wrap(<PreferencesPage user={player} expire={() => {}} onAccountDeleted={() => {}} />);
+    wrap(<PreferencesPage onAccountDeleted={() => {}} />);
     fireEvent.click(screen.getByRole("tab", { name: "Display" }));
     fireEvent.click(await screen.findByRole("tab", { name: "Light" }));
     await waitFor(() => expect(document.documentElement.classList.contains("light")).toBe(true));

@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from "react";
 import { Delta, FactSection, PlayerAvatar } from "@/features/bets/components/details-parts";
 import type { Bet } from "@/features/bets/api";
 import type { TableRef } from "@/features/tables";
-import { type User, PersonName } from "@/features/people";
+import { PersonName } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
 import { gameOf, gamePlayers, type CardGame, type CardMode } from "@/features/bets/card-game";
 import { useCardGame } from "@/features/bets/use-card-game";
@@ -10,9 +10,6 @@ import { useCardGame } from "@/features/bets/use-card-game";
 export interface CardGameDetailsProps {
   bet: Bet;
   table: TableRef;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
 }
 
 type GameOf<M extends CardMode> = Extract<CardGame, { mode: M }>;
@@ -26,22 +23,14 @@ export function CardGamePlayers<M extends CardMode>({
   History,
   bet,
   table,
-  user,
-  expire,
-  peopleKey,
 }: CardGameDetailsProps & {
   mode: M;
   History: ComponentType<{ game: GameOf<M>; name: (id: string) => ReactNode }>;
 }) {
   const status = ticketStatus(bet);
-  const game = gameOf(
-    useCardGame(bet, user, status === "active" || status === "pending").data,
-    mode,
-  );
+  const game = gameOf(useCardGame(bet, status === "active" || status === "pending").data, mode);
   const players = game ? gamePlayers(game) : [];
-  const name = (id: string) => (
-    <PersonName id={id} user={user} expire={expire} queryKey={peopleKey} />
-  );
+  const name = (id: string) => <PersonName id={id} />;
   return (
     <>
       <FactSection title={`${players.length} Joined`}>
@@ -50,13 +39,7 @@ export function CardGamePlayers<M extends CardMode>({
         ) : (
           players.map((id) => (
             <div key={id} className="flex items-center gap-2 py-1.5 text-sm">
-              <PlayerAvatar
-                id={id}
-                table={table}
-                user={user}
-                expire={expire}
-                peopleKey={peopleKey}
-              />
+              <PlayerAvatar id={id} table={table} />
               <span className="min-w-0 flex-1 break-words">{name(id)}</span>
               {game?.totals?.[id] !== undefined && <Delta cents={game.totals[id]} />}
             </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { BackendError, backendErrorMessage } from "./api-client";
+import { expireIfUnauthorized } from "./session-expiry";
 
 const safeRetryMs = 23 * 60 * 60 * 1000;
 
@@ -10,7 +11,6 @@ export function useRetryableMutation<Intent>({
   intentSchema,
   execute,
   refresh,
-  expire,
   checkDescription,
 }: {
   storageKey: string;
@@ -20,8 +20,8 @@ export function useRetryableMutation<Intent>({
    * silent: the refreshed screen shows what changed.
    */
   execute: (intent: Intent, key: string) => Promise<string | void>;
-  refresh: () => Promise<void>;
-  expire: () => void;
+  /** Reloads what the action can change; runs once its outcome is known or the saved action is cleared. */
+  refresh: (intent: Intent) => Promise<unknown> | void;
   checkDescription: string;
 }) {
   const pendingSchema = z.object({
@@ -89,7 +89,7 @@ export function useRetryableMutation<Intent>({
       if (persist(null)) {
         setSucceeded(true);
         if (note) toast.success(note);
-        void refresh();
+        void refresh(pending.intent);
       }
     } catch (error) {
       // A refusal (including a limit's 429) means the action didn't happen: show the server's message.
@@ -98,20 +98,18 @@ export function useRetryableMutation<Intent>({
         [400, 401, 403, 404, 409, 429].includes(error.status ?? 0)
       ) {
         if (retrying) {
-          if (error.status === 401) expire();
-          else {
+          if (!expireIfUnauthorized(error)) {
             setMessage(
               `The retry was rejected, but the original action may have succeeded. Check ${checkDescription} before clearing it.`,
             );
-            void refresh();
+            void refresh(pending.intent);
           }
         } else if (persist(null)) {
-          if (error.status === 401) expire();
-          else {
+          if (!expireIfUnauthorized(error)) {
             toast.error(backendErrorMessage(error));
-            void refresh();
+            void refresh(pending.intent);
           }
-        } else if (error.status === 401) expire();
+        } else expireIfUnauthorized(error);
       } else {
         setMessage(
           "The action's outcome is unknown. Retry the same action before making other changes.",
@@ -146,7 +144,7 @@ export function useRetryableMutation<Intent>({
     clearAfterReview: () => {
       if (!busy && saved.pending && persist(null)) {
         toast(`Saved action cleared. Check ${checkDescription} before making changes.`);
-        void refresh();
+        void refresh(saved.pending.intent);
       }
     },
   };

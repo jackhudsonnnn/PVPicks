@@ -1,7 +1,8 @@
+import type { User } from "@/features/people";
 import { secondsUntil, signed } from "@/features/bets/cards";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import type { Bet } from "@/features/bets/api";
 import {
   deciding,
@@ -18,7 +19,6 @@ import {
 } from "@/features/bets/components/card-game/card-game-ticket";
 import {
   PlayRow,
-  type People,
   PlayerName,
   Tile,
   TimerRing,
@@ -38,8 +38,7 @@ function Spot({
   order,
   seats,
   timeLeft,
-  ...people
-}: People & {
+}: {
   seat: JackblackSeat;
   /** It's this seat's turn. */
   turn: boolean;
@@ -48,7 +47,7 @@ function Spot({
   /** The share of the decision timer left, on this seat's turn. */
   timeLeft: number | null;
 }) {
-  const { user, expire, peopleKey } = people;
+  const user = useUser();
   const thinking = turn;
   const waiting = !turn && stillToPlay(seat);
   return (
@@ -62,25 +61,13 @@ function Spot({
       <div className="flex items-center gap-1.5 text-[11px]">
         {thinking && timeLeft !== null ? (
           <TimerRing fraction={timeLeft}>
-            <PersonAvatar
-              id={seat.userId}
-              size="xs"
-              user={user}
-              expire={expire}
-              queryKey={peopleKey}
-            />
+            <PersonAvatar id={seat.userId} size="xs" />
           </TimerRing>
         ) : (
-          <PersonAvatar
-            id={seat.userId}
-            size="xs"
-            user={user}
-            expire={expire}
-            queryKey={peopleKey}
-          />
+          <PersonAvatar id={seat.userId} size="xs" />
         )}
         <span className="min-w-0 flex-1 truncate font-semibold text-foreground">
-          <PlayerName id={seat.userId} {...people} />
+          <PlayerName id={seat.userId} />
         </span>
         <span
           className={cn(
@@ -134,11 +121,7 @@ function Spot({
 }
 
 /** In a round, every seat with its cards (public, like a real table; only choices stay hidden until everyone has chosen). */
-function Seats({
-  game,
-  timeLeft,
-  ...people
-}: People & { game: JackblackGame; timeLeft: number | null }) {
+function Seats({ game, timeLeft }: { game: JackblackGame; timeLeft: number | null }) {
   const seats = game.seats ?? [];
   return (
     <PlayRow label="Seats">
@@ -150,7 +133,6 @@ function Seats({
           order={order}
           seats={seats.length}
           timeLeft={timeLeft}
-          {...people}
         />
       ))}
     </PlayRow>
@@ -158,7 +140,8 @@ function Seats({
 }
 
 /** Between rounds: how the dealer and every seat did. */
-function Results({ game, ...people }: People & { game: JackblackGame }) {
+function Results({ game }: { game: JackblackGame }) {
+  const user = useUser();
   const round = game.history?.at(-1);
   if (!round) return null;
   const rows = [
@@ -177,8 +160,7 @@ function Results({ game, ...people }: People & { game: JackblackGame }) {
           id={row.id}
           line={`${row.label} ${row.cents === 0 ? "±0" : signed(row.cents)}`}
           tone={row.cents > 0 ? "win" : row.cents < 0 ? "loss" : "muted"}
-          highlight={row.id === people.user.id}
-          {...people}
+          highlight={row.id === user.id}
         />
       ))}
     </PlayRow>
@@ -186,16 +168,11 @@ function Results({ game, ...people }: People & { game: JackblackGame }) {
 }
 
 /** The table region: the shoe, then the dealer's hand (or where it will be dealt). */
-function TableRegion({
-  game,
-  bet,
-  user,
-  expire,
-  peopleKey,
-}: People & { game: JackblackGame; bet: Bet }) {
+function TableRegion({ game, bet }: { game: JackblackGame; bet: Bet }) {
+  const user = useUser();
   const revealed = !!game.dealer && game.dealer[1] !== undefined && game.dealer[1] !== "??";
   const dealerId = game.phase === "results" ? game.history?.at(-1)?.dealerId : game.dealerId;
-  const dealer = usePerson(dealerId ?? bet.proposerId, user, expire, peopleKey);
+  const dealer = usePerson(dealerId ?? bet.proposerId);
   const dealerName = dealerId === user.id ? "You" : (dealer?.name ?? "…");
   const round = game.phase === "results" ? game.history?.at(-1) : undefined;
   const live = game.phase === "play" || game.phase === "dealer";
@@ -235,7 +212,7 @@ function TableRegion({
 /** What's happening while it's played, and between rounds, in one line. */
 function statusLine(
   game: JackblackGame,
-  { user, now, actingName }: { user: People["user"]; now: number; actingName: string },
+  { user, now, actingName }: { user: User; now: number; actingName: string },
 ) {
   const left = secondsUntil(game.deadline, now);
   const timer = left !== null ? `, ${left}s left` : "";

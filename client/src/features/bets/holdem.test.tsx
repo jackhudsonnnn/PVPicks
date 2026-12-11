@@ -86,16 +86,7 @@ function wrap(children: ReactNode) {
 
 function ticket(start = vi.fn()) {
   const actions = { start, busy: false, pending: null, storageError: null } as never;
-  wrap(
-    <HoldemTicket
-      bet={holdem}
-      table={summaryOf(table, user.id)}
-      user={user}
-      expire={() => {}}
-      peopleKey={["people"]}
-      actions={actions}
-    />,
-  );
+  wrap(<HoldemTicket bet={holdem} table={summaryOf(table, user.id)} actions={actions} />);
   return start;
 }
 

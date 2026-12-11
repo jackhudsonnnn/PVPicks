@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetCsrf } from "@/lib/api-client";
 import { executeBetAction } from "./actions";
 
 const userId = "123e4567-e89b-42d3-a456-426614174000";
@@ -29,17 +30,16 @@ const bet = {
 };
 const json = (value: unknown) => new Response(JSON.stringify(value));
 
+beforeEach(() => forgetCsrf());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("gated bet actions", () => {
-  it("uses CSRF and supplied retry keys for proposal, pick and clear", async () => {
+  it("uses one CSRF token and the supplied retry keys for proposal, pick and clear", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(json({ token: "one" }))
       .mockResolvedValueOnce(json(bet))
-      .mockResolvedValueOnce(json({ token: "two" }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(json({ token: "three" }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetch);
     const proposal = {
@@ -61,19 +61,19 @@ describe("gated bet actions", () => {
         body: JSON.stringify({ modeId: "u2pick", config: {}, ...proposal }),
       },
     ]);
-    expect(fetch.mock.calls[3]).toMatchObject([
+    expect(fetch.mock.calls[2]).toMatchObject([
       `/api/bets/${betId}/pick`,
       {
         method: "PUT",
-        headers: { "X-CSRF-TOKEN": "two", "Idempotency-Key": "pick-key" },
+        headers: { "X-CSRF-TOKEN": "one", "Idempotency-Key": "pick-key" },
         body: '{"choice":"Yes"}',
       },
     ]);
-    expect(fetch.mock.calls[5]).toMatchObject([
+    expect(fetch.mock.calls[3]).toMatchObject([
       `/api/bets/${betId}/pick`,
-      { method: "DELETE", headers: { "X-CSRF-TOKEN": "three", "Idempotency-Key": "clear-key" } },
+      { method: "DELETE", headers: { "X-CSRF-TOKEN": "one", "Idempotency-Key": "clear-key" } },
     ]);
-    expect(fetch.mock.calls[5]?.[1]).not.toHaveProperty("body");
+    expect(fetch.mock.calls[3]?.[1]).not.toHaveProperty("body");
   });
 
   it("rejects leaked active picks and a mismatched proposal response", async () => {

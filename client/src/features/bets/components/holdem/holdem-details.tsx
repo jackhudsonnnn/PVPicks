@@ -27,17 +27,11 @@ type Props = CardGameDetailsProps;
 export function HoldemFacts({
   bet,
   table,
-  user,
-  expire,
-  peopleKey,
   onNavigate,
 }: Props & { onNavigate?: (() => void) | undefined }) {
   const rules = holdemRulesFromConfig(bet.config);
   const status = ticketStatus(bet);
-  const game = gameOf(
-    useCardGame(bet, user, status === "active" || status === "pending").data,
-    "holdem",
-  );
+  const game = gameOf(useCardGame(bet, status === "active" || status === "pending").data, "holdem");
   const players = game ? gamePlayers(game).length : null;
   const big = bet.forFun ? 100 : bet.wagerCents;
   // Before the deal the server's setup says the stack; once dealt, the game does.
@@ -73,7 +67,7 @@ export function HoldemFacts({
           )}
         </FactRow>
         <FactRow label="Proposed by">
-          <PersonName id={bet.proposerId} user={user} expire={expire} queryKey={peopleKey} />
+          <PersonName id={bet.proposerId} />
         </FactRow>
         <FactRow label="Blinds">
           {formatCents(Math.floor(big / 2))} / {formatCents(big)}

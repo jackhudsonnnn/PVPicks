@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "@/test/render";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +21,7 @@ afterEach(() => {
 describe.skipIf(!process.env["PVPICKS_TEST_PORT"])("isolated settlement integration", () => {
   it("signs in, reviews a changed balance and settles every open receipt", async () => {
     useIsolatedBackend();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testQueryClient();
     render(
       <QueryClientProvider client={client}>
         <App />

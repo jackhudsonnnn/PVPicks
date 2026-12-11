@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
@@ -8,12 +8,11 @@ import { LoadMore } from "@/components/load-more";
 import { ScrollContainer } from "@/components/scroll-container";
 import { Button } from "@/components/ui/button";
 import { backendErrorMessage } from "@/lib/api-client";
-import { userKey } from "@/lib/query-keys";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
+import { keys } from "@/lib/query-keys";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { LG_UP } from "@/lib/breakpoints";
 import { cn } from "@/lib/utils";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { listTables, useNewcomer } from "@/features/tables";
 import { FindFriendsDialog } from "@/components/find-friends-dialog";
 import { useBetActions } from "@/features/bets/actions";
@@ -32,15 +31,14 @@ const MIN_SHOWN = 6;
  * inside; stacked below them on a tall tablet it's part of the page. Table cards refresh it when a table's bets
  * change.
  */
-export function HomeTickets({ user, expire }: { user: User; expire: () => void }) {
-  const queryClient = useQueryClient();
+export function HomeTickets() {
+  const user = useUser();
   const tables = useQuery({
-    queryKey: userKey(user.id, "list"),
+    queryKey: keys.tables(user.id),
     queryFn: ({ signal }) => listTables(signal),
-    retry: false,
   });
   const bets = useInfiniteQuery({
-    queryKey: userKey(user.id, "my-bets", "home"),
+    queryKey: keys.myBets(user.id, "home"),
     queryFn: ({ pageParam, signal }) =>
       listMyBets(
         { status: pageParam.status, ...(pageParam.cursor ? { cursor: pageParam.cursor } : {}) },
@@ -48,16 +46,8 @@ export function HomeTickets({ user, expire }: { user: User; expire: () => void }
       ),
     initialPageParam: FIRST_TICKET_PAGE,
     getNextPageParam: (page, _pages, param) => nextTicketPage(page, param),
-    retry: false,
   });
-  const actions = useBetActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
-  );
-  useExpireOnUnauthorized([tables.error, bets.error], expire);
+  const actions = useBetActions();
   const shown = bets.data?.pages.flatMap((page) => page.items) ?? [];
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = bets;
   // Keyed on the page count too: an empty page that arrives at once changes nothing else.
@@ -66,7 +56,6 @@ export function HomeTickets({ user, expire }: { user: User; expire: () => void }
     if (shown.length < MIN_SHOWN && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [pages, shown.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const byId = new Map((tables.data ?? []).map((t) => [t.id, t]));
-  const peopleKey = userKey(user.id, "people");
   const beside = useMediaQuery(LG_UP);
   const newcomer = useNewcomer(user.id);
   const [findFriends, setFindFriends] = useState(false);
@@ -130,15 +119,7 @@ export function HomeTickets({ user, expire }: { user: User; expire: () => void }
               const table = byId.get(bet.tableId);
               return table ? (
                 <AnimatedItem key={bet.id} layout={false} className="min-w-0">
-                  <BetTicket
-                    bet={bet}
-                    table={table}
-                    user={user}
-                    expire={expire}
-                    peopleKey={peopleKey}
-                    actions={actions}
-                    className="max-w-none"
-                  />
+                  <BetTicket bet={bet} table={table} actions={actions} className="max-w-none" />
                 </AnimatedItem>
               ) : null;
             })}

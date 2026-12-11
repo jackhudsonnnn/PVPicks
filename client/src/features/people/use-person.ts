@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Hue } from "@/features/preferences";
-import { getProfile, type User } from "./api";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
+import { keys } from "@/lib/query-keys";
+import { getProfile } from "./api";
+import { useUser } from "./session";
 
 export interface Person {
   name: string;
@@ -10,24 +11,23 @@ export interface Person {
 }
 
 /**
- * A person's display name and color, from the same profile cache `PersonName` uses (`[...queryKey, "profile", id]`).
- * The viewer is always "You".
+ * One person's profile, cached once per session for every name and avatar that shows them. Live profile.changed
+ * events invalidate it (`PersonalUpdates`), so it never refetches on its own. Not for the viewer, who is "You".
  */
-export function usePerson(
-  id: string,
-  user: User,
-  expire: () => void,
-  queryKey: readonly string[],
-): Person | null {
-  const query = useQuery({
-    queryKey: [...queryKey, "profile", id],
+export function useProfile(id: string) {
+  const user = useUser();
+  return useQuery({
+    queryKey: keys.profile(user.id, id),
     queryFn: ({ signal }) => getProfile(id, signal),
-    retry: false,
-    // Live profile.changed events invalidate this, so it never needs to refetch on its own.
     staleTime: Infinity,
     enabled: id !== user.id,
   });
-  useExpireOnUnauthorized([query.error], expire);
+}
+
+/** A person's display name and color; the viewer is always "You". */
+export function usePerson(id: string): Person | null {
+  const user = useUser();
+  const query = useProfile(id);
   // The schema limits hues to 1-5.
   if (id === user.id) return { name: "You", hue: user.hue as Hue, deleted: false };
   if (!query.data) return null;

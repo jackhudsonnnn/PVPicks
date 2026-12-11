@@ -9,7 +9,7 @@ import { LoadingList } from "@/components/loading";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { Chart, SplitBar, Stat } from "./charts";
 import {
@@ -41,22 +41,20 @@ const REASONS: Record<AuditReport["reason"], string> = {
  * recorded in the admin audit log, and the header says so.
  */
 export function UserAuditView({
-  user,
   playerId,
   onBack,
   onOpenReports,
   onOpenPlayer,
 }: {
-  user: User;
   playerId: string;
   onBack: () => void;
   onOpenReports: () => void;
   onOpenPlayer: (id: string) => void;
 }) {
+  const user = useUser();
   const audit = useQuery({
     queryKey: userKey(user.id, "admin-audit", playerId),
     queryFn: ({ signal }) => getUserAudit(playerId, signal),
-    retry: false,
     refetchOnWindowFocus: false,
   });
 
@@ -110,9 +108,9 @@ export function UserAuditView({
       <Panel title={`Tables (${data.tables.length} current, ${data.archivedTables} deleted)`}>
         <TablesTable audit={data} />
       </Panel>
-      <AuditedBy user={user} playerId={playerId} />
+      <AuditedBy playerId={playerId} />
       <Panel title="What they wrote">
-        <WritingSearch user={user} playerId={playerId} />
+        <WritingSearch playerId={playerId} />
       </Panel>
     </article>
   );
@@ -500,7 +498,8 @@ const KIND_TABS = [
 ] as const;
 
 /** Keyword search over everything the player wrote. Each search is logged on the server. */
-function WritingSearch({ user, playerId }: { user: User; playerId: string }) {
+function WritingSearch({ playerId }: { playerId: string }) {
+  const user = useUser();
   const [text, setText] = useState("");
   const [kind, setKind] = useState<"all" | ActivityKind>("all");
   const query = useDebounced(text.trim(), 400);
@@ -510,7 +509,6 @@ function WritingSearch({ user, playerId }: { user: User; playerId: string }) {
       listUserActivity(playerId, { kind: kind === "all" ? null : kind, query }, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
     refetchOnWindowFocus: false,
   });
   const list = items.data?.pages.flatMap((page) => page.items) ?? [];
@@ -614,7 +612,7 @@ function Highlighted({ text, term }: { text: string; term: string }) {
  * Who audited this player, collapsed by default (it can run long and is rarely the point); the list only loads once
  * opened.
  */
-function AuditedBy({ user, playerId }: { user: User; playerId: string }) {
+function AuditedBy({ playerId }: { playerId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <section className={PANEL}>
@@ -632,7 +630,7 @@ function AuditedBy({ user, playerId }: { user: User; playerId: string }) {
       </button>
       {open && (
         <div id="audited-by" className="mt-3">
-          <ViewsList user={user} playerId={playerId} />
+          <ViewsList playerId={playerId} />
         </div>
       )}
     </section>
@@ -640,13 +638,13 @@ function AuditedBy({ user, playerId }: { user: User; playerId: string }) {
 }
 
 /** Every admin who opened this audit or searched in it, newest first, a page at a time. */
-function ViewsList({ user, playerId }: { user: User; playerId: string }) {
+function ViewsList({ playerId }: { playerId: string }) {
+  const user = useUser();
   const views = useInfiniteQuery({
     queryKey: userKey(user.id, "admin-audit-log", "subject", playerId),
     queryFn: ({ pageParam, signal }) => listAuditLog(pageParam, signal, playerId),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
     refetchOnWindowFocus: false,
   });
   if (views.isPending)

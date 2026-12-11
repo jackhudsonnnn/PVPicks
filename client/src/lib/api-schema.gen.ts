@@ -3388,7 +3388,7 @@ export interface components {
             speed?: number;
             paused?: boolean;
         };
-        /** @description Every error body. `message` is one plain sentence a player can read (points language), saying what to do next; clients show it as is and never reword it. `code` is for programs: a client may branch on it for behaviour (401 ends the session, 429 waits), not for wording. A 429 message ends with when to try again, which the Retry-After header repeats in seconds. */
+        /** @description Every error body. `message` is one plain sentence a player can read (points language), saying what to do next; clients show it as is and never reword it. `code` is for programs: a client may branch on it for behaviour (401 ends the session, 429 waits, 403 bad_csrf fetches a new CSRF token and resends once), not for wording. A 429 message ends with when to try again, which the Retry-After header repeats in seconds. */
         Error: {
             code: string;
             message: string;

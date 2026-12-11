@@ -1,3 +1,4 @@
+import { keys } from "@/lib/query-keys";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Plus, Search, Ticket } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
@@ -22,7 +23,7 @@ import {
 } from "@/features/bets";
 import { cn } from "@/lib/utils";
 import type { Table } from "@/features/tables/api";
-import { type User, PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { arrangeSeats, seatPosition } from "@/features/tables/seating";
 import { formatCents } from "@/lib/money";
 import { useNow } from "@/lib/use-now";
@@ -41,12 +42,6 @@ const SEAT_ROOM = { x: 40, top: 46, bottom: 52 };
 const ROOMY_WIDTH = { min: 330, max: 480 };
 /** Before the first measurement (and in tests), a phone-sized felt. */
 const FALLBACK = { width: 300, height: 420 };
-
-interface People {
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}
 
 /**
  * The card-room table, which fills the space it's given: a rail of the open bets along the top, the felt (a long
@@ -103,8 +98,7 @@ export function Felt({
   joinDisabled,
   gameControls,
   raisePanel,
-  ...people
-}: People & {
+}: {
   table: Table;
   bets: Bet[];
   focused: Bet | undefined;
@@ -133,7 +127,7 @@ export function Felt({
   /** Hold'em's raise amount, sliding up over the bottom of the felt. */
   raisePanel?: ReactNode;
 }) {
-  const { user } = people;
+  const user = useUser();
   const { ref, size } = useFeltSize();
   // The felt's look for its size (`FeltTier`). It depends on the screen, never on the game, so nothing moves mid-hand.
   const tier = feltTier(size.height);
@@ -142,7 +136,7 @@ export function Felt({
     tier,
   });
   // What each seat shows about the focused bet, from its mode (the same marks, drawn the same way, for every mode).
-  const marksOf = useSeatMarks(focused, user);
+  const marksOf = useSeatMarks(focused);
   const reduced = !!useReducedMotionConfig();
   const seatTransition = { duration: reduced ? 0 : 0.18 };
   const aspect = size.height / size.width;
@@ -173,14 +167,7 @@ export function Felt({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 pb-2 pt-2">
       {/* Always there, empty or not, so the felt keeps its size. */}
-      <BetRail
-        bets={bets}
-        focusedId={focused?.id}
-        onFocus={choose}
-        user={user}
-        expire={people.expire}
-        peopleKey={people.peopleKey}
-      />
+      <BetRail bets={bets} focusedId={focused?.id} onFocus={choose} />
       <div ref={ref} className="relative min-h-0 flex-1">
         <div
           className="felt-table on-felt absolute"
@@ -230,7 +217,6 @@ export function Felt({
                     roomy={roomy}
                     onPick={onPick}
                     onDetails={onDetails}
-                    {...people}
                   />
                 ) : (
                   <NoBets block={proposeBlock} />
@@ -259,7 +245,6 @@ export function Felt({
                     // Only your own cards go on the felt above you; a spectator's bottom seat keeps them beside it.
                     bottom={seat === 0 ? (id === user.id ? cardsWhere : "beside") : undefined}
                     onClick={() => onSelectUser(id)}
-                    {...people}
                   />
                 </motion.div>
                 {/* A pick bet's winner (won) or a card game's (points up). */}
@@ -447,16 +432,10 @@ function BetRail({
   bets,
   focusedId,
   onFocus,
-  user,
-  expire,
-  peopleKey,
 }: {
   bets: Bet[];
   focusedId: string | undefined;
   onFocus: (id: string) => void;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
 }) {
   const titles = new Map<string, number>();
   for (const bet of bets) titles.set(chipTitle(bet), (titles.get(chipTitle(bet)) ?? 0) + 1);
@@ -487,9 +466,6 @@ function BetRail({
             key="search"
             bets={bets}
             now={now}
-            user={user}
-            expire={expire}
-            peopleKey={peopleKey}
             onPick={(id) => {
               setSearching(false);
               onFocus(id);
@@ -520,9 +496,8 @@ function BetRail({
             bet={bet}
             focused={bet.id === focusedId}
             onClick={() => onFocus(bet.id)}
-            user={user}
             now={now}
-            people={(titles.get(chipTitle(bet)) ?? 0) > 1 ? { expire, peopleKey } : undefined}
+            namesProposer={(titles.get(chipTitle(bet)) ?? 0) > 1}
           />
         ))}
       </div>
@@ -531,18 +506,8 @@ function BetRail({
 }
 
 /** ", Ann" after a chip's title; mounted only on chips that share a title, so others never load a profile. */
-function ProposerSuffix({
-  id,
-  user,
-  expire,
-  peopleKey,
-}: {
-  id: string;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}) {
-  const person = usePerson(id, user, expire, peopleKey);
+function ProposerSuffix({ id }: { id: string }) {
+  const person = usePerson(id);
   return person ? <span className="font-normal opacity-80">, {person.name}</span> : null;
 }
 
@@ -561,29 +526,22 @@ const STATUS_WORDS: Record<ReturnType<typeof ticketStatus>, string> = {
 function RailSearch({
   bets,
   now,
-  user,
-  expire,
-  peopleKey,
   onPick,
   onClose,
 }: {
   bets: Bet[];
   now: number;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
   onPick: (id: string) => void;
   onClose: () => void;
 }) {
+  const user = useUser();
   const [query, setQuery] = useState("");
   const queryClient = useQueryClient();
   const nameOf = (id: string) => {
     if (id === user.id) return `you ${user.username}`;
-    const data = queryClient.getQueryData<{ username?: string; displayName?: string }>([
-      ...peopleKey,
-      "profile",
-      id,
-    ]);
+    const data = queryClient.getQueryData<{ username?: string; displayName?: string }>(
+      keys.profile(user.id, id),
+    );
     return data?.username ?? data?.displayName ?? "";
   };
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -686,12 +644,7 @@ function RailSearch({
                         "w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-accent",
                       )}
                     >
-                      <ProposerName
-                        id={bet.proposerId}
-                        user={user}
-                        expire={expire}
-                        peopleKey={peopleKey}
-                      />
+                      <ProposerName id={bet.proposerId} />
                       <span className="min-w-0 truncate">{chipTitle(bet)}</span>
                       <span className="text-right font-mono text-[11px] uppercase text-muted-foreground">
                         {status === "active" ? formatClock(secondsLeft(bet, now)) : "Live"}
@@ -712,18 +665,8 @@ function RailSearch({
 const SEARCH_COLUMNS = "grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_3rem] items-center gap-3";
 
 /** A search result's proposer: "You", or their name once loaded (most already are, from the seats). */
-function ProposerName({
-  id,
-  user,
-  expire,
-  peopleKey,
-}: {
-  id: string;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}) {
-  const person = usePerson(id, user, expire, peopleKey);
+function ProposerName({ id }: { id: string }) {
+  const person = usePerson(id);
   return <span className="min-w-0 truncate text-muted-foreground">{person?.name ?? ""}</span>;
 }
 
@@ -732,26 +675,24 @@ function chipTitle(bet: Bet): string {
   return isCardGame(bet.modeId) ? MODES.find((m) => m.id === bet.modeId)!.name : bet.question;
 }
 
-/** `people` is set when another chip shares this one's title, so the chip names its proposer to tell them apart. */
+/** `namesProposer` when another chip shares this one's title, so the chip names its proposer to tell them apart. */
 function RailChip({
   bet,
   focused,
   onClick,
-  user,
   now,
-  people,
+  namesProposer,
 }: {
   bet: Bet;
   focused: boolean;
   onClick: () => void;
-  user: User;
   now: number;
-  people: { expire: () => void; peopleKey: readonly string[] } | undefined;
+  namesProposer: boolean;
 }) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const Icon = mode.icon;
   const status = ticketStatus(bet);
-  const needsYou = useNeedsYou(bet, user);
+  const needsYou = useNeedsYou(bet);
   return (
     <button
       type="button"
@@ -768,7 +709,7 @@ function RailChip({
       <Icon className="size-3.5 shrink-0" />
       <span className="max-w-36 truncate">
         {chipTitle(bet)}
-        {people && <ProposerSuffix id={bet.proposerId} user={user} {...people} />}
+        {namesProposer && <ProposerSuffix id={bet.proposerId} />}
       </span>
       {status === "active" ? (
         // A plain clock: dozens of rolling ones in a row would be noise.
@@ -804,8 +745,7 @@ function Seat({
   tier,
   bottom,
   onClick,
-  ...people
-}: People & {
+}: {
   /**
    * The bottom seat (yours, when you're in) keeps nothing under its name, so the felt needs no room there (owner
    * decisions, 2026-12-09): its chip, pill or tag sit to the left of the picture, and its cards on the felt above it
@@ -822,8 +762,8 @@ function Seat({
   tier: FeltTier;
   onClick: () => void;
 }) {
-  const { user, expire, peopleKey } = people;
-  const person = usePerson(id, user, expire, peopleKey);
+  const user = useUser();
+  const person = usePerson(id);
   const name = person?.name ?? "…";
   const { turn, out, dealer, result } = marks;
   const tight = tier === "tight";
@@ -864,9 +804,6 @@ function Seat({
             id === user.id && "ring-primary",
             held && "opacity-50 outline-dashed outline-2 outline-offset-2 outline-primary",
           )}
-          user={user}
-          expire={expire}
-          queryKey={peopleKey}
         />
         {focused?.proposerId === id && (
           <Badge className="-right-1" title="Proposer">

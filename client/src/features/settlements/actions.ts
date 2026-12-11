@@ -1,4 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { useUser } from "@/features/people";
+import { keys } from "@/lib/query-keys";
 import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import { acknowledgeReview, createSettle, rejectSettle } from "./api";
@@ -16,16 +19,13 @@ const intentSchema = z.discriminatedUnion("kind", [
 ]);
 
 /** Reviewing a balance change, settling chosen receipts, and rejecting a settle, with retry-key safety. */
-export function useSettlementActions(
-  userId: string,
-  refresh: () => Promise<void>,
-  expire: () => void,
-) {
+export function useSettlementActions() {
+  const user = useUser();
+  const queryClient = useQueryClient();
   return useRetryableMutation({
-    storageKey: `p2picks:settlement-action:${userId}`,
+    storageKey: `p2picks:settlement-action:${user.id}`,
     intentSchema,
-    refresh,
-    expire,
+    refresh: () => queryClient.invalidateQueries({ queryKey: keys.settlements(user.id) }),
     checkDescription: "the ledger",
     execute: async (intent, key) => {
       if (intent.kind === "review") {

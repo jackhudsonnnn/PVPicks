@@ -1,7 +1,14 @@
 import { formatCents } from "@/lib/money";
 import { parse, parseNumberAndBigInt } from "lossless-json";
 import { z } from "zod";
-import { BackendError, mutationRequest, request, idSchema } from "@/lib/api-client";
+import {
+  BackendError,
+  mutationRequest,
+  request,
+  idSchema,
+  unexpectedResponse,
+  parsed,
+} from "@/lib/api-client";
 
 const uuid = idSchema;
 const integer = z.union([z.number().int().safe(), z.bigint()]).transform((value) => BigInt(value));
@@ -95,9 +102,7 @@ export async function readExact<T>(response: Response, schema: z.ZodType<T, unkn
     if (error instanceof SyntaxError) throw new BackendError("The backend returned invalid JSON.");
     throw error;
   }
-  const result = schema.safeParse(value);
-  if (!result.success) throw new BackendError("The backend returned an unexpected response.");
-  return result.data;
+  return parsed(value, schema);
 }
 
 function validId(id: string) {
@@ -135,7 +140,7 @@ export async function listSettlementGroups(
         group.pendingSettles.some((settle) => !directSettle(settle, actor, group.otherUserId)),
     )
   )
-    throw new BackendError("The backend returned an unexpected response.");
+    throw unexpectedResponse();
   return groups;
 }
 
@@ -182,7 +187,7 @@ export async function receiptHistory(
     page.closed.some((line) => line.status === "unpaid") ||
     (options.tableId !== undefined && lines.some((line) => line.tableId !== options.tableId))
   )
-    throw new BackendError("The backend returned an unexpected response.");
+    throw unexpectedResponse();
   return page;
 }
 
@@ -203,8 +208,7 @@ export async function listSettles(
     ),
     settlePageSchema,
   );
-  if (page.items.some((settle) => !directSettle(settle, actor, other)))
-    throw new BackendError("The backend returned an unexpected response.");
+  if (page.items.some((settle) => !directSettle(settle, actor, other))) throw unexpectedResponse();
   return page;
 }
 

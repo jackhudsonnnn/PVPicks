@@ -189,7 +189,9 @@ For a browser origin other than `http://127.0.0.1:8080`, set
 
 The browser flow is: `GET /auth/csrf`, then `POST /auth/code` (players) or `POST
 /auth/login` (admins) with the token in `X-CSRF-TOKEN` and a same-origin
-`Origin`; fetch a new token after sign-in and sign-out. A stale or revoked
+`Origin`; fetch a new token after sign-in and sign-out. A refused token
+answers 403 `bad_csrf` (a refused origin is `forbidden`), so the browser,
+which keeps one token, fetches a new one and resends once. A stale or revoked
 session cookie never blocks these ways in (`security.JwtCookieFilter`), so a
 player whose code was rotated can sign straight back in with the new one.
 Sessions are HttpOnly, SameSite=Strict cookies that expire after eight hours.

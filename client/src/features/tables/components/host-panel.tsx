@@ -6,9 +6,9 @@ import { PageEdge } from "@/components/client-pages";
 import { useClientPages } from "@/components/use-client-pages";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { cn } from "@/lib/utils";
-import { PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
-import { PERMISSIONS, PanelProps, People, SWITCHES } from "./host-shared";
+import { PERMISSIONS, PanelProps, SWITCHES } from "./host-shared";
 import { SettleSection, SettlementPreview } from "./host-settle";
 import { DeleteTableSection, QuickPicksSection, TableDetailsSection } from "./host-table-settings";
 import { AddPlayersSection, MemberButton, MemberSettingsDialog } from "./host-members";
@@ -62,8 +62,8 @@ export function HostPanel(props: PanelProps) {
   );
 }
 
-export function PersonLabel({ id, user, expire, peopleKey }: People & { id: string }) {
-  return <>{usePerson(id, user, expire, peopleKey)?.name ?? "…"}</>;
+export function PersonLabel({ id }: { id: string }) {
+  return <>{usePerson(id)?.name ?? "…"}</>;
 }
 
 function OnOff({ on }: { on: boolean }) {
@@ -76,7 +76,8 @@ function OnOff({ on }: { on: boolean }) {
 
 /** Read-only view of the table's host settings, your permissions and where settlement stands. */
 export function AboutPanel(props: PanelProps) {
-  const { table, user, expire, peopleKey, className } = props;
+  const user = useUser();
+  const { table, className } = props;
   const off = table.disabledPermissions[user.id] ?? [];
   return (
     <ScrollContainer isVisible={false} className={cn("space-y-4 p-4", className)}>
@@ -84,9 +85,9 @@ export function AboutPanel(props: PanelProps) {
         <div className="space-y-2 px-4 py-3.5 sm:px-5">
           {table.hostIds.map((id) => (
             <div key={id} className="flex items-center gap-2.5 text-sm">
-              <PersonAvatar id={id} size="sm" user={user} expire={expire} queryKey={peopleKey} />
+              <PersonAvatar id={id} size="sm" />
               <span className="min-w-0 flex-1 break-words font-semibold">
-                <PersonLabel id={id} user={user} expire={expire} peopleKey={peopleKey} />
+                <PersonLabel id={id} />
               </span>
               <Crown className="size-4 text-primary" aria-label="Host" />
             </div>

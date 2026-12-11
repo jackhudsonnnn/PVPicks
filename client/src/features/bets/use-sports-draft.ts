@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Bet, BetLiveStats } from "@/features/bets/api";
 import type { ModeDef } from "@/features/bets/modes";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { type TickerGame, useGamePlayers, useTicker } from "@/features/sports";
 import {
   DEFAULT_LINE,
@@ -28,13 +28,13 @@ const LEAGUES: TickerGame["league"][] = ["NBA", "NFL"];
  * preview's terms and the proposal to send.
  */
 export function useSportsDraft(
-  user: User,
   mode: ModeDef | null,
   open: boolean,
   from: Bet | undefined,
   /** Leagues a host turned off at the table (Bet types): their games aren't offered. */
   leaguesOff: readonly string[] = [],
 ) {
+  const user = useUser();
   const leagues = LEAGUES.filter((l) => !leaguesOff.includes(l));
   const [gameId, setGameId] = useState<string | null>(null);
   const [league, setLeague] = useState<TickerGame["league"]>("NBA");

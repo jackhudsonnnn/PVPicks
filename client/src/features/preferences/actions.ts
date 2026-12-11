@@ -1,4 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { useUser } from "@/features/people";
+import { sessionKey, userKey } from "@/lib/query-keys";
 import { useRetryableMutation } from "@/lib/mutation";
 import { putDebtCap, putInvitePreferences, updateProfile } from "./api";
 
@@ -17,16 +20,18 @@ const intentSchema = z.discriminatedUnion("kind", [
 ]);
 
 /** Invite preferences, points limit and profile changes, with retry-key safety. */
-export function usePreferencesActions(
-  userId: string,
-  refresh: () => Promise<void>,
-  expire: () => void,
-) {
+export function usePreferencesActions() {
+  const user = useUser();
+  const queryClient = useQueryClient();
   return useRetryableMutation({
-    storageKey: `p2picks:preferences-action:${userId}`,
+    storageKey: `p2picks:preferences-action:${user.id}`,
     intentSchema,
-    refresh,
-    expire,
+    // A profile change shows everywhere your name does, and in the session.
+    refresh: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: userKey(user.id) }),
+        queryClient.invalidateQueries({ queryKey: sessionKey }),
+      ]),
     checkDescription: "your preferences",
     execute: async (intent, key) => {
       switch (intent.kind) {

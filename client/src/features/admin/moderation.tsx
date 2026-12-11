@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
 import { dateTimeLabel } from "@/lib/time";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import {
   changeUser,
   listFlagged,
@@ -41,13 +41,12 @@ const REASONS: Record<ModerationReport["reason"], string> = {
  * players with strikes or a frozen account, with unfreeze and clear strikes.
  */
 export function Moderation({
-  user,
   onOpenPlayer,
 }: {
-  user: User;
   /** Opens a player's audit from their name. */
   onOpenPlayer?: (id: string) => void;
 }) {
+  const user = useUser();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<"open" | "all">("open");
   const key = userKey(user.id, "moderation");
@@ -56,7 +55,6 @@ export function Moderation({
     queryFn: ({ pageParam, signal }) => listReports(filter === "all", pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
   const [search, setSearch] = useState("");
   const term = useDebounced(search.trim().toLowerCase());
@@ -65,7 +63,6 @@ export function Moderation({
     queryFn: ({ pageParam, signal }) => listFlagged(pageParam, signal, term),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
   const reportList = reports.data?.pages.flatMap((page) => page.items) ?? [];
   const flaggedList = flagged.data?.pages.flatMap((page) => page.items) ?? [];

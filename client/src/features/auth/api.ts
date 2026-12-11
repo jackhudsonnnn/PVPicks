@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BackendError, csrf, read, request, isUnauthorized } from "@/lib/api-client";
+import { BackendError, forgetCsrf, read, request, isUnauthorized, write } from "@/lib/api-client";
 import { userSchema } from "@/features/people";
 
 const currentUserSchema = userSchema.extend({ role: z.enum(["PLAYER", "ADMIN"]) });
@@ -18,16 +18,8 @@ export async function currentUser(signal?: AbortSignal): Promise<CurrentUser | n
 
 /** Admin sign-in with username and password (players sign in with a code). */
 export async function signIn(username: string, password: string): Promise<CurrentUser> {
-  const token = await csrf();
-  await request("/auth/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": token },
-    body: JSON.stringify({ username, password }),
-  });
-  const user = await currentUser();
-  if (!user)
-    throw new BackendError("The session could not be verified. Please try signing in again.");
-  return user;
+  await write("/auth/login", "POST", { body: { username, password } });
+  return signedIn();
 }
 
 /** Signs a player in with their code (typed, or from their QR link); case, spaces and dashes don't matter. */
@@ -39,31 +31,19 @@ export async function signInWithCode(
   who: { username: string } | { player: string },
   code: string,
 ): Promise<CurrentUser> {
-  const token = await csrf();
-  await request("/auth/code", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": token },
-    body: JSON.stringify({ ...who, code }),
-  });
-  const user = await currentUser();
-  if (!user)
-    throw new BackendError("The session could not be verified. Please try signing in again.");
-  return user;
+  await write("/auth/code", "POST", { body: { ...who, code } });
+  return signedIn();
 }
 
 /** Changes your own password (admins only; players have none); your other sessions end. */
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  const token = await csrf();
-  await request("/auth/password", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": token },
-    body: JSON.stringify({ currentPassword, newPassword }),
-  });
+  await write("/auth/password", "POST", { body: { currentPassword, newPassword } });
+  forgetCsrf();
 }
 
 export async function signOut(): Promise<void> {
-  const token = await csrf();
-  await request("/auth/logout", { method: "POST", headers: { "X-CSRF-TOKEN": token } });
+  await write("/auth/logout", "POST");
+  forgetCsrf();
 }
 
 const demoAccountSchema = userSchema.extend({
@@ -97,12 +77,16 @@ export async function demoAccounts(
 
 /** Signs in as a demo account without a password (dev demo only). */
 export async function signInAs(userId: string): Promise<CurrentUser> {
-  const token = await csrf();
-  await request("/dev/demo/sign-in", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": token },
-    body: JSON.stringify({ userId }),
-  });
+  await write("/dev/demo/sign-in", "POST", { body: { userId } });
+  return signedIn();
+}
+
+/**
+ * The account a sign-in just started. The sign-in rotated the CSRF cookie, so the kept token is dropped. Null here
+ * means the new session cookie didn't stick (a blocked cookie), which only a fresh sign-in can fix.
+ */
+async function signedIn(): Promise<CurrentUser> {
+  forgetCsrf();
   const user = await currentUser();
   if (!user)
     throw new BackendError("The session could not be verified. Please try signing in again.");

@@ -1,12 +1,4 @@
-import {
-  type ComponentProps,
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { type ComponentProps, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
@@ -14,10 +6,9 @@ import { ScrollContainer } from "@/components/scroll-container";
 import { cn } from "@/lib/utils";
 import { backendErrorMessage } from "@/lib/api-client";
 import type { Table } from "@/features/tables";
-import { type User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { type SocialActions } from "@/features/social";
 import { ActionStatus } from "@/components/action-status";
-import { userKey } from "@/lib/query-keys";
 import { type ChatMessage } from "./api";
 import { useMarkRead } from "./use-mark-read";
 import { useChatActions } from "./actions";
@@ -31,18 +22,14 @@ import { LoadingChat } from "@/components/loading";
 
 /** A table's chat: paged history, text, GIFs and polls, reactions, votes and read position, updated live. */
 export function TableChat({
-  user,
   table,
-  expire,
   onOpenBet,
   onSelectUser,
   social,
   readOnly = false,
   fill = false,
 }: {
-  user: User;
   table: Pick<Table, "id" | "disabledPermissions" | "pollsEnabled">;
-  expire: () => void;
   /** Opens a bet's ticket from its card. */
   onOpenBet?: (betId: string) => void;
   /** Opens someone's profile from their avatar. */
@@ -54,7 +41,8 @@ export function TableChat({
   /** Fill the parent's height (side panel) instead of capping the history at 60% of the screen. */
   fill?: boolean;
 }) {
-  const chat = useBackendChat(table.id, expire, { readOnly });
+  const user = useUser();
+  const chat = useBackendChat(table.id, { readOnly });
   const { state } = chat;
   useRealtimeFeed(readOnly ? null : tableChatFeed(table.id), () => void chat.refresh());
   // Changes may have been missed while disconnected, so refresh after every reconnect.
@@ -63,18 +51,13 @@ export function TableChat({
   useEffect(() => {
     if (live) void refresh();
   }, [live, refresh]);
-  const actions = useChatActions(
-    user.id,
-    async (intent) => {
-      if (intent?.kind === "react" || intent?.kind === "vote")
-        await chat.refreshAround(intent.messageId);
-      else await chat.refresh();
-    },
-    expire,
-  );
+  const actions = useChatActions(async (intent) => {
+    if (intent.kind === "react" || intent?.kind === "vote")
+      await chat.refreshAround(intent.messageId);
+    else await chat.refresh();
+  });
   const disabled = table.disabledPermissions[user.id] ?? [];
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
-  const names = useMemo(() => userKey(user.id, "people"), [user.id]);
   // Rows are memoized, so they get stable handlers that read the latest props and actions.
   const latest = useRef({ actions, onOpenBet, onSelectUser });
   latest.current = { actions, onOpenBet, onSelectUser };
@@ -102,7 +85,7 @@ export function TableChat({
   const openBet = useCallback((betId: string) => latest.current.onOpenBet?.(betId), []);
   const selectUser = useCallback((userId: string) => latest.current.onSelectUser?.(userId), []);
 
-  useMarkRead(table.id, !readOnly && state.atEnd ? state.messages.at(-1)?.id : undefined, expire);
+  useMarkRead(table.id, !readOnly && state.atEnd ? state.messages.at(-1)?.id : undefined);
   const { ref: scroller, pinToBottom } = useChatScroll(state.messages);
 
   if (state.status === "loading") return <LoadingChat />;
@@ -166,9 +149,6 @@ export function TableChat({
                   key={message.id}
                   message={message}
                   unreadDivider={message.id === state.firstUnreadId}
-                  user={user}
-                  expire={expire}
-                  names={names}
                   tableId={table.id}
                   onOpenBet={onOpenBet ? openBet : undefined}
                   onSelectUser={onSelectUser ? selectUser : undefined}

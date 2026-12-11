@@ -10,6 +10,5 @@ export function useMyBalance(userId: string) {
   return useQuery({
     queryKey: myBalanceKey(userId),
     queryFn: ({ signal }) => getMyBalance(signal),
-    retry: false,
   });
 }

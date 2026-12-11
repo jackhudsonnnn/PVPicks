@@ -12,7 +12,6 @@ export function useAppMode(): AppMode | undefined {
     queryKey: ["app-mode"],
     queryFn: ({ signal }) => getAppMode(signal),
     staleTime: Infinity,
-    retry: false,
     refetchInterval: (state) => (state.state.status === "error" ? 3000 : false),
   });
   return query.data;

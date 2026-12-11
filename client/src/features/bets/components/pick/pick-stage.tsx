@@ -2,7 +2,7 @@ import { Lock, Trophy, Undo2 } from "lucide-react";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
-import { usePerson } from "@/features/people";
+import { usePerson, useUser } from "@/features/people";
 import { myResultCents, ticketStatus } from "@/features/bets/ticket-model";
 import type { StageProps } from "@/features/bets/components/mode-views";
 import { SettlerWho } from "@/features/bets/components/outcome-menu";
@@ -15,9 +15,10 @@ import { StakeLine } from "@/features/bets/components/widgets/stake-line";
  * (when you can pick) over the pick window draining; once locked, a sports bet's live numbers (`SportsLive`) or who
  * calls a U2Pick, and your stake (`StakeLine`); then the winning choice and your share, or why it washed.
  */
-export function PickStage({ bet, user, expire, peopleKey, onPick }: StageProps) {
+export function PickStage({ bet, onPick }: StageProps) {
+  const user = useUser();
   const status = ticketStatus(bet);
-  const proposer = usePerson(bet.proposerId, user, expire, peopleKey);
+  const proposer = usePerson(bet.proposerId);
   if (status === "active")
     return (
       <>

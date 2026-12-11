@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "@/test/render";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { devAction, getDemo, getDevSports, resetDemo } from "./api";
@@ -18,9 +19,7 @@ const onReset = vi.fn();
 
 function renderPage() {
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={testQueryClient()}>
       <DevPage scope={user.id} onReset={onReset} />
     </QueryClientProvider>,
   );

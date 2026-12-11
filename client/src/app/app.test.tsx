@@ -1,5 +1,6 @@
+import { testQueryClient } from "@/test/render";
 import { summaryOf } from "@/test/api-fixtures";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -164,7 +165,7 @@ const bet: Bet = {
 };
 
 function renderApp() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testQueryClient();
   return render(
     <QueryClientProvider client={client}>
       <App />
@@ -370,9 +371,7 @@ describe("backend app", () => {
     route.pathname = "/tables/123e4567-e89b-42d3-a456-426614174002";
     vi.mocked(getTable).mockRejectedValue(new BackendError("not found", 404));
     rerender(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={testQueryClient()}>
         <App />
       </QueryClientProvider>,
     );
@@ -389,7 +388,7 @@ describe("backend app", () => {
     first.unmount();
     vi.mocked(listTables).mockRejectedValue(new BackendError("expired", 401));
     renderApp();
-    await waitFor(() => expect(screen.getByText(/session expired/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/signed out/i)).toBeInTheDocument());
   });
 
   it("shows bets as tickets without exposing other active picks", async () => {
@@ -500,13 +499,12 @@ describe("backend app", () => {
     vi.mocked(listTableBets).mockResolvedValue([locked]);
     vi.mocked(getProfile).mockRejectedValue(new BackendError("expired", 401));
     renderApp();
-    // The ticket's proposer avatar looks the person up.
-    await openTicket("Who wins?");
-    expect(await screen.findByText(/session expired/i)).toBeInTheDocument();
+    // The felt's seats look the people up as soon as the table shows.
+    expect(await screen.findByText(/signed out/i)).toBeInTheDocument();
   });
 
   it("clears cached participant profiles on logout", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testQueryClient();
     const memberId = "123e4567-e89b-42d3-a456-426614174003";
     const locked: Bet = {
       ...bet,
@@ -526,7 +524,7 @@ describe("backend app", () => {
       </QueryClientProvider>,
     );
     await openTicket("Who wins?");
-    const profileKey = ["backend-tables", user.id, "people", "profile", memberId];
+    const profileKey = ["backend-tables", user.id, "profile", memberId];
     await waitFor(() =>
       expect(client.getQueryData(profileKey)).toMatchObject({ username: "player" }),
     );
@@ -563,7 +561,7 @@ describe("backend app", () => {
     vi.mocked(getTable).mockResolvedValue(table);
     vi.mocked(listTableBets).mockRejectedValue(new BackendError("expired", 401));
     renderApp();
-    expect(await screen.findByText(/session expired/i)).toBeInTheDocument();
+    expect(await screen.findByText(/signed out/i)).toBeInTheDocument();
   });
 
   it("refreshes the table list, the open table and displayed names from realtime feeds", async () => {

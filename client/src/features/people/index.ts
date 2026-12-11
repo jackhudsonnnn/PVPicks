@@ -5,3 +5,4 @@ export { AvatarStack, PersonAvatar } from "./avatar";
 export { HUE_BG } from "./hue";
 export { PersonName } from "./person-name";
 export { usePerson } from "./use-person";
+export { SignedInUser, useUser } from "./session";

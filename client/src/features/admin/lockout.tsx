@@ -1,15 +1,14 @@
 import { LockOpen, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { backendErrorMessage } from "@/lib/api-client";
-import type { User } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { NameTag } from "./avatar";
 import { inMinutes } from "./format";
 import { useLockouts } from "./lockout-state";
 
 /** Shown on Users only while someone is locked out (or the shared address backstop is), with Unlock for each. */
-export function LockoutBanner({ user }: { user: User }) {
-  const { lockouts, clear } = useLockouts(user);
+export function LockoutBanner() {
+  const { lockouts, clear } = useLockouts();
   const data = lockouts.data;
   const locked = data?.players.filter((p) => p.locked) ?? [];
   if (!data || (locked.length === 0 && !data.address.locked)) return null;
@@ -62,8 +61,8 @@ export function LockoutBanner({ user }: { user: User }) {
 }
 
 /** The Perf tab's always-on view: players with wrong codes, the shared backstop, and Clear all. */
-export function LockoutRow({ user }: { user: User }) {
-  const { lockouts, clear } = useLockouts(user);
+export function LockoutRow() {
+  const { lockouts, clear } = useLockouts();
   if (lockouts.isError)
     return (
       <p role="alert" className="text-sm">

@@ -1,5 +1,6 @@
+import { testQueryClient } from "@/test/render";
 import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScoreTicker } from "./ticker";
@@ -30,7 +31,6 @@ vi.mock("@/lib/realtime", () => ({
   },
 }));
 
-const user = { id: "123e4567-e89b-42d3-a456-426614174000", username: "me", hue: 1 };
 const live: TickerGame = {
   id: "NBA-1",
   league: "NBA",
@@ -57,10 +57,8 @@ function respond(status: number, body?: unknown) {
 
 function renderTicker() {
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <ScoreTicker user={user} expire={() => {}} />
+    <QueryClientProvider client={testQueryClient()}>
+      <ScoreTicker />
     </QueryClientProvider>,
   );
 }

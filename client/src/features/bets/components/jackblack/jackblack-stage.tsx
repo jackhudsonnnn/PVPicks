@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
-import { type User, usePerson } from "@/features/people";
+import { usePerson, useUser } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
 import { handLabel, jackblackTable } from "@/features/bets/jackblack-game";
 import { gameOf, gamePlayers } from "@/features/bets/card-game";
@@ -17,13 +17,14 @@ import { BetWindow } from "@/features/bets/components/bet-window";
  * name, so on your turn your hand is at your seat, over your buttons. The seats'
  * marks come from `useJackblackSeatMarks`.
  */
-export function JackblackStage({ bet, user, expire, peopleKey, roomy }: StageProps) {
+export function JackblackStage({ bet, roomy }: StageProps) {
+  const user = useUser();
   // A big phone: the hands a size up.
   const size = roomy ? "fluid" : "md";
   const reduced = !!useReducedMotionConfig();
   const status = ticketStatus(bet);
   const data = gameOf(
-    useCardGame(bet, user, status === "active" || status === "pending").data,
+    useCardGame(bet, status === "active" || status === "pending").data,
     "jackblack",
   );
   const table = jackblackTable(data);
@@ -69,13 +70,7 @@ export function JackblackStage({ bet, user, expire, peopleKey, roomy }: StagePro
               exit={reduced ? { opacity: 0 } : { opacity: 0, x: -28 }}
               transition={{ duration: reduced ? 0 : 0.26, ease: [0.2, 0.8, 0.2, 1] }}
             >
-              <ActingHand
-                seat={acting}
-                user={user}
-                expire={expire}
-                peopleKey={peopleKey}
-                size={size}
-              />
+              <ActingHand seat={acting} size={size} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -85,20 +80,8 @@ export function JackblackStage({ bet, user, expire, peopleKey, roomy }: StagePro
 }
 
 /** The seat whose turn it is: their hands side by side (a split makes two), the one being played bright. */
-function ActingHand({
-  seat,
-  user,
-  expire,
-  peopleKey,
-  size,
-}: {
-  seat: JackblackSeat;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-  size: "md" | "fluid";
-}) {
-  const name = usePerson(seat.userId, user, expire, peopleKey)?.name ?? "…";
+function ActingHand({ seat, size }: { seat: JackblackSeat; size: "md" | "fluid" }) {
+  const name = usePerson(seat.userId)?.name ?? "…";
   const split = seat.hands.length > 1;
   const current = seat.hands.find((h) => h.current) ?? seat.hands[0];
   return (

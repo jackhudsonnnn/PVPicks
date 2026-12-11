@@ -1,3 +1,4 @@
+import { signInForTests } from "@/test/signed-in";
 import { renderWithQuery } from "@/test/render";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -62,6 +63,7 @@ vi.mock("@/lib/realtime", () => ({
 }));
 
 const me = { id: "123e4567-e89b-42d3-a456-426614174000", username: "me", hue: 1 };
+beforeEach(() => signInForTests(me));
 const friend = "123e4567-e89b-42d3-a456-426614174001";
 const table: Table = {
   id: "123e4567-e89b-42d3-a456-426614174010",
@@ -83,27 +85,22 @@ const table: Table = {
   quickPickCode: "K4R7QX",
   disabledPermissions: {},
 };
-const expire = vi.fn();
-const peopleKey = ["backend-tables", me.id, "people"];
 
 function wrap(children: ReactNode) {
   return renderWithQuery(children);
 }
 
 function Chat() {
-  const social = useSocialActions(me.id, async () => {}, expire);
-  return <TableChat user={me} table={table} expire={expire} social={social} />;
+  const social = useSocialActions();
+  return <TableChat table={table} social={social} />;
 }
 
 function Profile({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
-  const social = useSocialActions(me.id, async () => {}, expire);
+  const social = useSocialActions();
   return (
     <ProfileDialog
       userId={friend}
       table={table}
-      user={me}
-      expire={expire}
-      peopleKey={peopleKey}
       social={social}
       onOpenBet={() => {}}
       onOpenChange={onOpenChange}
@@ -112,8 +109,8 @@ function Profile({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
 }
 
 function Host() {
-  const tableActions = useTableActions(me.id, async () => {}, expire);
-  const betActions = useBetActions(me.id, async () => {}, expire);
+  const tableActions = useTableActions();
+  const betActions = useBetActions();
   return (
     <HostPanel
       table={table}
@@ -121,9 +118,6 @@ function Host() {
       balances={[]}
       tableActions={tableActions}
       betActions={betActions}
-      user={me}
-      expire={expire}
-      peopleKey={peopleKey}
     />
   );
 }
@@ -232,9 +226,6 @@ describe("quick picks", () => {
         balances={{ data: [], error: null }}
         onSelectUser={() => {}}
         onSelectBalance={() => {}}
-        user={me}
-        expire={expire}
-        peopleKey={peopleKey}
       />,
     );
     expect(await screen.findByText("crowd0")).toBeInTheDocument();
@@ -267,9 +258,6 @@ describe("quick picks", () => {
         }}
         onSelectUser={onSelectUser}
         onSelectBalance={onSelectBalance}
-        user={me}
-        expire={expire}
-        peopleKey={peopleKey}
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: "friend's profile" }));
@@ -311,9 +299,6 @@ describe("quick picks", () => {
         memberId={friend}
         betsKey={["backend-tables", me.id, table.id, "bets"]}
         onOpenChange={() => {}}
-        user={me}
-        expire={expire}
-        peopleKey={peopleKey}
       />,
     );
     const dialog = within(await screen.findByRole("dialog"));
@@ -379,9 +364,6 @@ describe("the felt's rail", () => {
         joining={false}
         onJoin={() => {}}
         joinDisabled={false}
-        user={me}
-        expire={expire}
-        peopleKey={peopleKey}
       />,
     );
     // The circled i after the felt's question opens the bet's details.

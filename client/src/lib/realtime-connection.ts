@@ -5,7 +5,7 @@ import {
   type StompSubscription,
 } from "@stomp/stompjs";
 import { z } from "zod";
-import { csrf } from "./api-client";
+import { csrf, forgetCsrf } from "./api-client";
 
 /**
  * Realtime invalidations (backend/api/realtime.schema.json). They only say what changed; views refetch the
@@ -95,7 +95,9 @@ export class RealtimeConnection {
         const delay = Math.max(this.retryAt - Date.now(), quickDropBackoff(this.quickDrops));
         // The client skips the connect if it was stopped meanwhile.
         if (delay > 0) await wait(delay);
-        // The CONNECT frame must carry the CSRF token matching the cookie sent with the handshake.
+        // The CONNECT frame must carry the CSRF token matching the cookie sent with the handshake. Connects are rare
+        // and a refused one would repeat, so each fetches a fresh token (which later writes then reuse).
+        forgetCsrf();
         client.connectHeaders = { "X-CSRF-TOKEN": await csrf() };
       },
       onConnect: () => {

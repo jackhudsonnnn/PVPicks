@@ -37,7 +37,6 @@ export function SignIn({
     queryFn: ({ signal }) => demoAccounts("", signal),
     // Only dev has the demo. A dev backend without it (tests) answers 404, which resolves to null: codes then.
     enabled: mode === "dev",
-    retry: false,
     refetchInterval: (query) => (query.state.status === "error" ? 3000 : false),
   });
   const [playerName, setPlayerName] = useState("");

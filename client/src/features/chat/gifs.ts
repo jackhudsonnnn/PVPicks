@@ -14,7 +14,6 @@ export function useGifs() {
     queryKey: ["gifs"],
     queryFn: ({ signal }) => listGifs(signal),
     staleTime: Infinity,
-    retry: false,
   });
 }
 
@@ -45,7 +44,6 @@ export function useGifFavorites(userId: string) {
     queryKey: key,
     queryFn: ({ signal }) => listGifFavorites(signal),
     staleTime: Infinity,
-    retry: false,
   });
   const toggle = useMutation({
     mutationFn: ({ gifId, favorite }: { gifId: string; favorite: boolean }) =>

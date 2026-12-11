@@ -28,15 +28,12 @@ type Props = CardGameDetailsProps;
 export function JackblackFacts({
   bet,
   table,
-  user,
-  expire,
-  peopleKey,
   onNavigate,
 }: Props & { onNavigate?: (() => void) | undefined }) {
   const rules = rulesFromConfig(bet.config);
   const status = ticketStatus(bet);
   const game = gameOf(
-    useCardGame(bet, user, status === "active" || status === "pending").data,
+    useCardGame(bet, status === "active" || status === "pending").data,
     "jackblack",
   );
   const players = game ? gamePlayers(game).length : null;
@@ -67,7 +64,7 @@ export function JackblackFacts({
           )}
         </FactRow>
         <FactRow label="Proposed by">
-          <PersonName id={bet.proposerId} user={user} expire={expire} queryKey={peopleKey} />
+          <PersonName id={bet.proposerId} />
         </FactRow>
         <FactRow label="Ante">
           {formatCents(bet.wagerCents)} pts a hand{bet.forFun && " (4fun, no points)"}

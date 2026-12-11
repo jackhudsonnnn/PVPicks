@@ -15,7 +15,6 @@ export function useDevSports(userId: string, live = false) {
   return useQuery({
     queryKey: devKey(userId, "dev-sports"),
     queryFn: ({ signal }) => getDevSports(signal),
-    retry: false,
     refetchInterval: live ? 3000 : false,
   });
 }
@@ -25,7 +24,6 @@ export function useDemo(userId: string, live = false) {
   return useQuery({
     queryKey: devKey(userId, "dev-demo"),
     queryFn: ({ signal }) => getDemo(signal),
-    retry: false,
     refetchInterval: live ? 5000 : false,
   });
 }

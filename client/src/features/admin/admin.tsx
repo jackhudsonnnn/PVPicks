@@ -14,7 +14,7 @@ import { Logo } from "@/components/logo";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ChangePasswordSection } from "@/features/auth";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { PERF_WINDOWS, type League, type PerfWindow } from "./dashboard-api";
 import { FeedbackInbox } from "./feedback";
@@ -38,7 +38,8 @@ const PANELS: SportsPanel[] = ["score", "timeline", "players", "json"];
  * only: Users (players and their audits), Reports (moderation and feedback), Perf (API and app performance) and
  * Sports (the stored feed data). The URL holds where they are, so links and screenshots point at the exact view.
  */
-export function AdminWorkspace({ user, logout }: { user: User; logout: () => Promise<void> }) {
+export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
+  const user = useUser();
   const [view, go] = useAdminView();
   const [password, setPassword] = useState(false);
   const setTab = (tab: AdminTab) => go({ tab }, true);
@@ -156,21 +157,18 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
         <div className="mx-auto max-w-[1600px]">
           {view.tab === "users" ? (
             <UsersTab
-              user={user}
               playerId={view.user ?? null}
               openPlayer={(id) => go({ tab: "users", ...(id ? { user: id } : {}) }, true)}
               openReports={() => go({ tab: "reports" }, true)}
             />
           ) : view.tab === "reports" ? (
             <ReportsTab
-              user={user}
               section={view.section === "feedback" ? "feedback" : "moderation"}
               onSection={(section) => go({ tab: "reports", section }, false)}
               openPlayer={(id) => go({ tab: "users", user: id }, true)}
             />
           ) : view.tab === "perf" ? (
             <PerfTab
-              user={user}
               window={
                 PERF_WINDOWS.includes(view.window as PerfWindow)
                   ? (view.window as PerfWindow)
@@ -192,7 +190,6 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
             />
           ) : (
             <SportsTab
-              user={user}
               selection={{
                 league:
                   view.league === "NBA" || view.league === "NFL" ? (view.league as League) : null,
@@ -234,12 +231,10 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
 }
 
 function ReportsTab({
-  user,
   section,
   onSection,
   openPlayer,
 }: {
-  user: User;
   section: "moderation" | "feedback";
   onSection: (section: "moderation" | "feedback") => void;
   openPlayer: (id: string) => void;
@@ -257,9 +252,9 @@ function ReportsTab({
         onChange={onSection}
       />
       {section === "moderation" ? (
-        <Moderation user={user} onOpenPlayer={openPlayer} />
+        <Moderation onOpenPlayer={openPlayer} />
       ) : (
-        <FeedbackInbox user={user} onOpenPlayer={openPlayer} />
+        <FeedbackInbox onOpenPlayer={openPlayer} />
       )}
     </div>
   );

@@ -12,7 +12,7 @@ import { MODES, cardSettingsOf, isCardGame, useProposalOptions } from "@/feature
 import { rulesFromConfig } from "@/features/bets/jackblack";
 import { useBetGame } from "@/features/bets/live-stats";
 import { tickerStatus } from "@/features/sports";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { type FeltTier, leaner } from "@/features/bets/felt-tier";
 import { MODE_VIEWS } from "./mode-views";
 import { BetHero } from "./widgets/bet-hero";
@@ -27,18 +27,12 @@ import { Scoreboard } from "./widgets/scoreboard";
  */
 export function FeltCenter({
   bet,
-  user,
-  expire,
-  peopleKey,
   tier,
   roomy = false,
   onPick,
   onDetails,
 }: {
   bet: Bet;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
   /** The felt's look for its size. */
   tier: FeltTier;
   /** A big phone's felt: the hero and the stage a size up (`sm` already is). */
@@ -48,10 +42,11 @@ export function FeltCenter({
   /** Opens the bet's details (the circled i after its question). */
   onDetails?: (() => void) | undefined;
 }) {
+  const user = useUser();
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   // The felt mounts a new middle for each bet, so the mode (and so these hooks) never changes under it.
   const { Stage, useStageLoading } = MODE_VIEWS[bet.modeId];
-  const { game, loading: gameLoading } = useBetGame(bet, user);
+  const { game, loading: gameLoading } = useBetGame(bet);
   const stageLoading = useStageLoading(bet, user);
   const ready = useHeldUntil(!gameLoading && !stageLoading);
   const reduced = !!useReducedMotionConfig();
@@ -89,14 +84,7 @@ export function FeltCenter({
           live={game.status === "LIVE"}
         />
       )}
-      <Stage
-        bet={bet}
-        user={user}
-        expire={expire}
-        peopleKey={peopleKey}
-        roomy={roomy && shown === "full"}
-        onPick={onPick}
-      />
+      <Stage bet={bet} roomy={roomy && shown === "full"} onPick={onPick} />
     </motion.div>
   );
 }

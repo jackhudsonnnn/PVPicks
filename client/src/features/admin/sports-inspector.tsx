@@ -6,7 +6,7 @@ import { LoadingList } from "@/components/loading";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { Chart } from "./charts";
 import {
@@ -72,25 +72,23 @@ function Changed({
 }
 
 export function GameInspector({
-  user,
   gameId,
   panel,
   player,
   onPanel,
   onPlayer,
 }: {
-  user: User;
   gameId: string;
   panel: SportsPanel;
   player: string | null;
   onPanel: (panel: SportsPanel) => void;
   onPlayer: (player: string | null) => void;
 }) {
+  const user = useUser();
   const detail = useQuery({
     queryKey: userKey(user.id, "admin-sports", "game", gameId),
     queryFn: ({ signal }) => getSportsGame(gameId, signal),
     refetchInterval: (query) => (query.state.data?.game.status === "LIVE" ? LIVE_MS : false),
-    retry: false,
   });
   const live = detail.data?.game.status === "LIVE";
   const snapshots = useQuery({
@@ -98,7 +96,6 @@ export function GameInspector({
     queryFn: ({ signal }) => listGameSnapshots(gameId, signal),
     enabled: panel === "timeline" || panel === "json",
     refetchInterval: live ? LIVE_MS : false,
-    retry: false,
   });
   if (detail.isPending)
     return <LoadingList label="Loading the game" rows={4} rowClassName="h-20" />;
@@ -125,13 +122,7 @@ export function GameInspector({
           <Timeline game={game} snapshots={snapshots.data} />
         )
       ) : panel === "players" ? (
-        <PlayersPanel
-          user={user}
-          detail={detail.data}
-          player={player}
-          onPlayer={onPlayer}
-          live={live}
-        />
+        <PlayersPanel detail={detail.data} player={player} onPlayer={onPlayer} live={live} />
       ) : (
         <JsonTree
           label="game"
@@ -368,13 +359,11 @@ function diff(before: GameSnapshot, after: GameSnapshot) {
 }
 
 function PlayersPanel({
-  user,
   detail,
   player,
   onPlayer,
   live,
 }: {
-  user: User;
   detail: SportsGameDetail;
   player: string | null;
   onPlayer: (id: string | null) => void;
@@ -489,37 +478,27 @@ function PlayersPanel({
           </tbody>
         </table>
       </div>
-      {chosen && (
-        <PlayerHistory
-          user={user}
-          gameId={detail.game.id}
-          player={chosen}
-          keys={keys}
-          live={live}
-        />
-      )}
+      {chosen && <PlayerHistory gameId={detail.game.id} player={chosen} keys={keys} live={live} />}
     </div>
   );
 }
 
 function PlayerHistory({
-  user,
   gameId,
   player,
   keys,
   live,
 }: {
-  user: User;
   gameId: string;
   player: SportsPlayer;
   keys: string[];
   live: boolean;
 }) {
+  const user = useUser();
   const history = useQuery({
     queryKey: userKey(user.id, "admin-sports", "player", gameId, player.id),
     queryFn: ({ signal }) => listPlayerSnapshots(gameId, player.id, signal),
     refetchInterval: live ? LIVE_MS : false,
-    retry: false,
   });
   const [stat, setStat] = useState(keys.includes("pts") ? "pts" : (keys[0] ?? ""));
   return (

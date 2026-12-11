@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AUDIT_ACTIONS } from "./audit-log";
-import { csrf, idSchema, read, request } from "@/lib/api-client";
+import { idSchema, read, request, write } from "@/lib/api-client";
 import { page, withCursor, type AdminPage } from "./api";
 
 const at = z.string().datetime({ offset: true });
@@ -225,10 +225,8 @@ export async function listFeedback(
 
 /** Marks feedback Done or New with a private note. Idempotent, so a retry is harmless. */
 export async function updateFeedback(id: string, status: "NEW" | "DONE", note: string) {
-  await request(`/admin/feedback/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    headers: { "X-CSRF-TOKEN": await csrf(), "Content-Type": "application/json" },
-    body: JSON.stringify({ status, note: note.trim() || null }),
+  await write(`/admin/feedback/${encodeURIComponent(id)}`, "PUT", {
+    body: { status, note: note.trim() || null },
   });
 }
 
@@ -480,10 +478,10 @@ export async function getSignInLockouts(signal?: AbortSignal): Promise<SignInLoc
 
 /** Unlocks one player (`playerId`), or every counter when omitted. */
 export async function clearSignInLockout(playerId?: string) {
-  await request(
+  await write(
     playerId
       ? `/admin/sign-in-lockout/players/${encodeURIComponent(playerId)}`
       : "/admin/sign-in-lockout",
-    { method: "DELETE", headers: { "X-CSRF-TOKEN": await csrf() } },
+    "DELETE",
   );
 }

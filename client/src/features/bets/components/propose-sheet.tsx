@@ -43,7 +43,7 @@ import { backendErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
 import type { Table } from "@/features/tables";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { BetDetailsBody } from "./bet-details";
 import type { BetActions } from "./bet-controls";
 import {
@@ -71,9 +71,6 @@ export function ProposeBetSheet({
   open,
   onOpenChange,
   table,
-  user,
-  expire,
-  peopleKey,
   actions,
   from,
   forGame,
@@ -85,11 +82,9 @@ export function ProposeBetSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   table: Table;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
   actions: BetActions;
 }) {
+  const user = useUser();
   const [mode, setMode] = useState<ModeDef | null>(null);
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState(["Yes", "No"]);
@@ -127,7 +122,7 @@ export function ProposeBetSheet({
     { wagerCents: wager, ...cardRules },
     !!cardMode && !!cardRules,
   );
-  const sports = useSportsDraft(user, mode, open, from, table.leaguesOff);
+  const sports = useSportsDraft(mode, open, from, table.leaguesOff);
   // Resend: the bet whose filled-in terms still need checking before the preview opens.
   const [checking, setChecking] = useState<string | null>(null);
 
@@ -365,9 +360,6 @@ export function ProposeBetSheet({
               <BetDetailsBody
                 bet={previewBet}
                 table={table}
-                user={user}
-                expire={expire}
-                peopleKey={peopleKey}
                 preview={{ live: sports.previewLiveStats() }}
               />
             </div>

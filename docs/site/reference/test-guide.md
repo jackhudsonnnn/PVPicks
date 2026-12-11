@@ -3,7 +3,10 @@
 Run frontend tests with `npm --prefix client test`. They cover backend session,
 tables, betting, receipts, chat, the ticker, realtime handling, the demo
 picker and Dev page, storage isolation, betting calculations, chat unread
-state, settlement warnings and toasts.
+state, settlement warnings and toasts. A test renders with `testQueryClient()`
+(`src/test/render.tsx`: the app's query client without retries) and signs
+in with `signInForTests(user)` (`src/test/signed-in.ts`); components read that
+user through `useUser()` as they do in the app.
 
 Run backend tests from `backend/` with `./gradlew test` (all projects) or
 `./gradlew :app:test`. Integration tests use disposable PostgreSQL, Redis and

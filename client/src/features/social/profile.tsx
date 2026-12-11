@@ -19,12 +19,11 @@ import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { backendErrorMessage } from "@/lib/api-client";
 import { type Table } from "@/features/tables";
-import { type User, PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { BlockDialog, ReportDialog, type SocialActions } from "./safety";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { listSettlementGroups, receiptHistory } from "@/features/settlements";
 import { useRelationships } from "./queries";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { LoadingList } from "@/components/loading";
 
 type Tab = "bets" | "settlements";
@@ -36,35 +35,29 @@ type Tab = "bets" | "settlements";
 export function ProfileDialog({
   userId,
   table,
-  user,
-  expire,
-  peopleKey,
   social,
   onOpenBet,
   onOpenChange,
 }: {
   userId: string | null;
   table: Table;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
   social: SocialActions;
   onOpenBet: (betId: string) => void;
   onOpenChange: (open: boolean) => void;
 }) {
+  const user = useUser();
   const [tab, setTab] = useState<Tab>("bets");
   const id = userId ?? user.id;
   const self = id === user.id;
-  const person = usePerson(id, user, expire, peopleKey);
+  const person = usePerson(id);
   const name = person?.name ?? "…";
-  const record = useMemberRecord(user.id, table.id, id, expire);
-  const history = useMemberBets(user.id, table.id, id, expire);
+  const record = useMemberRecord(user.id, table.id, id);
+  const history = useMemberBets(user.id, table.id, id);
   const theirs = history.data?.pages.flatMap((page) => page.items) ?? [];
   const stats = record.data ?? { played: 0, won: 0, lost: 0, netCents: 0 };
   const groups = useQuery({
-    queryKey: [...userKey(user.id, "settlements"), "groups"],
+    queryKey: [...keys.settlements(user.id), "groups"],
     queryFn: ({ signal }) => listSettlementGroups(user.id, signal),
-    retry: false,
     enabled: !!userId && !self,
   });
   const net = groups.data?.find((group) => group.otherUserId === id)?.netCents;
@@ -79,14 +72,7 @@ export function ProfileDialog({
     >
       <DialogContent className="flex max-h-[85dvh] flex-col gap-4">
         <DialogHeader className="flex-row items-center gap-4 space-y-0 text-left">
-          <PersonAvatar
-            id={id}
-            size="lg"
-            className="ring-0"
-            user={user}
-            expire={expire}
-            queryKey={peopleKey}
-          />
+          <PersonAvatar id={id} size="lg" className="ring-0" />
           <div className="min-w-0">
             <DialogTitle className="break-words font-display text-3xl font-black uppercase leading-none">
               {name}
@@ -119,9 +105,7 @@ export function ProfileDialog({
           </div>
         </DialogHeader>
 
-        {!self && userId && (
-          <SafetyButtons userId={id} name={name} table={table} user={user} social={social} />
-        )}
+        {!self && userId && <SafetyButtons userId={id} name={name} table={table} social={social} />}
 
         <SegmentedTabs
           size="sm"
@@ -140,7 +124,7 @@ export function ProfileDialog({
 
         <ScrollContainer isVisible={false} className="-mx-1 min-h-0 flex-1 px-1">
           {tab === "settlements" && !self && userId ? (
-            <Receipts otherId={id} tableId={table.id} user={user} expire={expire} />
+            <Receipts otherId={id} tableId={table.id} />
           ) : history.isPending ? (
             <LoadingList label="Loading bets" rows={3} rowClassName="h-20" className="py-4" />
           ) : history.isError ? (
@@ -217,15 +201,14 @@ function SafetyButtons({
   userId,
   name,
   table,
-  user,
   social,
 }: {
   userId: string;
   name: string;
   table: Table;
-  user: User;
   social: SocialActions;
 }) {
+  const user = useUser();
   const [report, setReport] = useState(false);
   const [block, setBlock] = useState(false);
   const relationships = useRelationships(user.id);
@@ -261,26 +244,15 @@ function SafetyButtons({
 }
 
 /** Your receipts with this person from this table: open ones first, then closed ones, newest first and paged. */
-function Receipts({
-  otherId,
-  tableId,
-  user,
-  expire,
-}: {
-  otherId: string;
-  tableId: string;
-  user: User;
-  expire: () => void;
-}) {
+function Receipts({ otherId, tableId }: { otherId: string; tableId: string }) {
+  const user = useUser();
   const query = useInfiniteQuery({
-    queryKey: [...userKey(user.id, "settlements"), "history", otherId, tableId],
+    queryKey: [...keys.settlements(user.id), "history", otherId, tableId],
     queryFn: ({ pageParam, signal }) =>
       receiptHistory(user.id, otherId, { tableId, cursor: pageParam }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
-  useExpireOnUnauthorized([query.error], expire);
   if (query.isPending)
     return <LoadingList label="Loading receipts" rows={2} rowClassName="h-14" className="py-4" />;
   if (query.isError) return <p role="alert">{backendErrorMessage(query.error)}</p>;

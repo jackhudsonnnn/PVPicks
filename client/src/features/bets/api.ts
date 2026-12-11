@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AllParse, ParsesSpec, Spec, SpecResponse } from "@/lib/api-spec";
-import { BackendError, idSchema, read, request } from "@/lib/api-client";
+import { idSchema, read, request, idSegment, unexpectedResponse } from "@/lib/api-client";
 
 const uuid = idSchema;
 const betSchema = z
@@ -99,13 +99,14 @@ const betSchema = z
 export type Bet = z.infer<typeof betSchema>;
 
 export async function listTableBets(tableId: string, signal?: AbortSignal): Promise<Bet[]> {
-  if (!uuid.safeParse(tableId).success) throw new BackendError("Table not found.", 404);
   const bets = await read(
-    await request(`/tables/${encodeURIComponent(tableId)}/bets`, signal ? { signal } : undefined),
+    await request(
+      `/tables/${idSegment(tableId, "Table not found.")}/bets`,
+      signal ? { signal } : undefined,
+    ),
     z.array(betSchema),
   );
-  if (bets.some((bet) => bet.tableId !== tableId))
-    throw new BackendError("The backend returned an unexpected response.");
+  if (bets.some((bet) => bet.tableId !== tableId)) throw unexpectedResponse();
   return bets;
 }
 
@@ -131,7 +132,7 @@ export async function listMyBets(
     betPageSchema,
   );
   if (filter.status && page.items.some((bet) => bet.status !== filter.status))
-    throw new BackendError("The backend returned an unexpected response.");
+    throw unexpectedResponse();
   return page;
 }
 
@@ -143,28 +144,22 @@ export async function readProposedBet(
 ): Promise<Bet> {
   const bet = await read(response, betSchema);
   if (bet.tableId !== tableId || bet.proposerId !== userId || bet.modeId !== modeId)
-    throw new BackendError("The backend returned an unexpected response.");
+    throw unexpectedResponse();
   return bet;
 }
 
 /** One bet, for tickets opened outside the table's live set (chat cards, profiles). */
 export async function getBet(tableId: string, betId: string, signal?: AbortSignal): Promise<Bet> {
-  if (!uuid.safeParse(tableId).success || !uuid.safeParse(betId).success)
-    throw new BackendError("Bet not found.", 404);
   const bet = await read(
-    await request(`/bets/${encodeURIComponent(betId)}`, signal ? { signal } : undefined),
+    await request(`/bets/${idSegment(betId, "Bet not found.")}`, signal ? { signal } : undefined),
     betSchema,
   );
-  if (bet.id !== betId || bet.tableId !== tableId)
-    throw new BackendError("The backend returned an unexpected response.");
+  if (bet.id !== betId || bet.tableId !== tableId) throw unexpectedResponse();
   return bet;
 }
 
-const memberPath = (tableId: string, userId: string) => {
-  if (!uuid.safeParse(tableId).success || !uuid.safeParse(userId).success)
-    throw new BackendError("Member not found.", 404);
-  return `/tables/${encodeURIComponent(tableId)}/members/${encodeURIComponent(userId)}`;
-};
+const memberPath = (tableId: string, userId: string) =>
+  `/tables/${idSegment(tableId, "Table not found.")}/members/${idSegment(userId, "Member not found.")}`;
 
 /** Bets at a table that involve a member, newest first, a page at a time. */
 export async function listMemberBets(
@@ -178,8 +173,7 @@ export async function listMemberBets(
     await request(`${memberPath(tableId, userId)}/bets${query}`, signal ? { signal } : undefined),
     betPageSchema,
   );
-  if (page.items.some((bet) => bet.tableId !== tableId))
-    throw new BackendError("The backend returned an unexpected response.");
+  if (page.items.some((bet) => bet.tableId !== tableId)) throw unexpectedResponse();
   return page;
 }
 
@@ -287,9 +281,11 @@ const liveStatsSchema = z.object({
 export type BetLiveStats = z.infer<typeof liveStatsSchema>;
 
 export async function getBetLiveStats(betId: string, signal?: AbortSignal): Promise<BetLiveStats> {
-  if (!uuid.safeParse(betId).success) throw new BackendError("Bet not found.", 404);
   return read(
-    await request(`/bets/${encodeURIComponent(betId)}/live`, signal ? { signal } : undefined),
+    await request(
+      `/bets/${idSegment(betId, "Bet not found.")}/live`,
+      signal ? { signal } : undefined,
+    ),
     liveStatsSchema,
   );
 }

@@ -13,12 +13,9 @@ import { BetWindow } from "@/features/bets/components/bet-window";
  * river turned over), and under it the join window's ring with "N in" while seats fill, then the pot (owner decision, 2026-12-09: no "your move"
  * pulse; the turn ring and the move buttons already say it). The seats' marks come from `useHoldemSeatMarks`.
  */
-export function HoldemStage({ bet, user }: StageProps) {
+export function HoldemStage({ bet }: StageProps) {
   const status = ticketStatus(bet);
-  const data = gameOf(
-    useCardGame(bet, user, status === "active" || status === "pending").data,
-    "holdem",
-  );
+  const data = gameOf(useCardGame(bet, status === "active" || status === "pending").data, "holdem");
   const board = data?.phase === "play" ? (data.board ?? []) : (data?.history?.at(-1)?.board ?? []);
   const waiting = !data || data.phase === "waiting";
   return (

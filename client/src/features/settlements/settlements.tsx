@@ -4,12 +4,11 @@ import { AnimatedItem, AnimatedList } from "@/components/animated-list";
 import { EmptyState } from "@/components/empty-state";
 import { ScrollContainer } from "@/components/scroll-container";
 import { backendErrorMessage } from "@/lib/api-client";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { useRealtimeFeed } from "@/lib/realtime";
 import { settlementsFeed } from "@/lib/realtime-connection";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { cn } from "@/lib/utils";
-import { PersonAvatar, PersonName, type User } from "@/features/people";
+import { PersonAvatar, PersonName, useUser } from "@/features/people";
 import { useSettlementActions } from "./actions";
 import { listSettlementGroups, type SettlementGroup } from "./api";
 import { cardTone, groupSummary, sortGroups } from "./ledger-model";
@@ -22,23 +21,16 @@ import { LoadingList } from "@/components/loading";
  * to review, a send you can still reject), then red (you owe), green (you're owed) and neutral (even), in that
  * order. Each opens the ledger with that person.
  */
-export function SettlementReceipts({ user, expire }: { user: User; expire: () => void }) {
+export function SettlementReceipts() {
+  const user = useUser();
   const queryClient = useQueryClient();
-  const key = userKey(user.id, "settlements");
+  const key = keys.settlements(user.id);
   useRealtimeFeed(settlementsFeed, () => void queryClient.invalidateQueries({ queryKey: key }));
   const groups = useQuery({
     queryKey: [...key, "groups"],
     queryFn: ({ signal }) => listSettlementGroups(user.id, signal),
-    retry: false,
   });
-  useExpireOnUnauthorized([groups.error], expire);
-  const actions = useSettlementActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: key });
-    },
-    expire,
-  );
+  const actions = useSettlementActions();
 
   return (
     <section className="space-y-4" aria-labelledby="settlements-heading">
@@ -72,13 +64,7 @@ export function SettlementReceipts({ user, expire }: { user: User; expire: () =>
           <AnimatedList>
             {sortGroups(groups.data).map((group) => (
               <AnimatedItem key={group.otherUserId} isHorizontal className="shrink-0 snap-start">
-                <SettleCard
-                  group={group}
-                  user={user}
-                  expire={expire}
-                  queryKey={key}
-                  actions={actions}
-                />
+                <SettleCard group={group} queryKey={key} actions={actions} />
               </AnimatedItem>
             ))}
           </AnimatedList>
@@ -91,14 +77,10 @@ export function SettlementReceipts({ user, expire }: { user: User; expire: () =>
 /** A person's net with you; actions live on the dated receipts and group actions in the popup. */
 function SettleCard({
   group,
-  user,
-  expire,
   queryKey,
   actions,
 }: {
   group: SettlementGroup;
-  user: User;
-  expire: () => void;
   queryKey: readonly string[];
   actions: Actions;
 }) {
@@ -121,10 +103,10 @@ function SettleCard({
       )}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <PersonAvatar id={other} size="md" user={user} expire={expire} queryKey={queryKey} />
+        <PersonAvatar id={other} size="md" />
         <div className="min-w-0 flex-1">
           <p className="break-words font-semibold leading-tight">
-            <PersonName id={other} user={user} expire={expire} queryKey={queryKey} />
+            <PersonName id={other} />
           </p>
           <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
             {net < 0n ? "You're down" : net > 0n ? "You're up" : "You're even"}
@@ -138,13 +120,7 @@ function SettleCard({
         <Net cents={net} className="scoreboard text-3xl leading-none" />
       </div>
       <div className="mt-auto">
-        <LedgerDialog
-          user={user}
-          expire={expire}
-          group={group}
-          actions={actions}
-          queryKey={queryKey}
-        />
+        <LedgerDialog group={group} actions={actions} queryKey={queryKey} />
       </div>
     </div>
   );

@@ -142,9 +142,12 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                 .anySatisfy(header -> assertThat(header).startsWith("session=").contains("Max-Age=0"));
         mvc.perform(get("/config").cookie(tampered)).andExpect(status().isOk());
         Csrf logoutCsrf = csrf();
+        // A token from before rotation is refused with its own code, so the app fetches a new one and resends.
         mvc.perform(post("/auth/logout").header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", csrf.token()).cookie(session, logoutCsrf.cookie()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code")
+                        .value("bad_csrf"));
         MvcResult replacement = mvc.perform(post("/auth/login").header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", logoutCsrf.token()).cookie(session, logoutCsrf.cookie())
                         .contentType(MediaType.APPLICATION_JSON).content(login))

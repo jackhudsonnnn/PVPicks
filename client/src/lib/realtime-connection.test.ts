@@ -11,6 +11,7 @@ import {
 vi.mock("./api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api-client")>()),
   csrf: vi.fn(),
+  forgetCsrf: vi.fn(),
 }));
 
 const table = "123e4567-e89b-42d3-a456-426614174001";

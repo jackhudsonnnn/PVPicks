@@ -89,7 +89,7 @@ const round: JackblackGame = {
 /** The felt's bottom row, as the table page fills it. */
 function Row({ bet, start }: { bet: Bet; start: () => void }) {
   const actions = { start, busy: false, pending: null, storageError: null } as never;
-  const game = useFeltGameControls(bet, table, user, actions);
+  const game = useFeltGameControls(bet, table, actions);
   return (
     <div>
       {game.raise}

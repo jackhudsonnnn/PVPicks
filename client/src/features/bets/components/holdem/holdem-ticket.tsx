@@ -1,19 +1,15 @@
+import type { User } from "@/features/people";
 import { secondsUntil, signed } from "@/features/bets/cards";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { PersonAvatar } from "@/features/people";
+import { PersonAvatar, useUser } from "@/features/people";
 import { STREET_LABEL, positionOf, type HoldemGame } from "@/features/bets/holdem";
 import type { TicketProps } from "@/features/bets/components/mode-views";
 import {
   CardGameTicket,
   type CardGameParts,
 } from "@/features/bets/components/card-game/card-game-ticket";
-import {
-  PlayRow,
-  type People,
-  PlayerName,
-  TimerRing,
-} from "@/features/bets/components/card-game/play-area";
+import { PlayRow, PlayerName, TimerRing } from "@/features/bets/components/card-game/play-area";
 import { DealtCard, Deck, PlayingCard } from "@/features/bets/components/widgets/playing-cards";
 
 /** The deck and the five board cards: face down before the flop, then three, four and five turned over. */
@@ -45,8 +41,7 @@ function SeatTile({
   seat,
   timeLeft,
   mine,
-  ...people
-}: People & {
+}: {
   game: HoldemGame;
   seat: NonNullable<HoldemGame["seats"]>[number];
   /** The share of the turn timer left, for whoever's to act. */
@@ -86,23 +81,11 @@ function SeatTile({
         <span className="relative">
           {turn && timeLeft !== null ? (
             <TimerRing fraction={timeLeft}>
-              <PersonAvatar
-                id={seat.userId}
-                size="sm"
-                user={people.user}
-                expire={people.expire}
-                queryKey={people.peopleKey}
-              />
+              <PersonAvatar id={seat.userId} size="sm" />
             </TimerRing>
           ) : (
             <span className="inline-flex p-1">
-              <PersonAvatar
-                id={seat.userId}
-                size="sm"
-                user={people.user}
-                expire={people.expire}
-                queryKey={people.peopleKey}
-              />
+              <PersonAvatar id={seat.userId} size="sm" />
             </span>
           )}
           {position && (
@@ -112,7 +95,7 @@ function SeatTile({
           )}
         </span>
         <span className="mt-1 w-full truncate text-[11px] font-semibold text-foreground">
-          <PlayerName id={seat.userId} {...people} />
+          <PlayerName id={seat.userId} />
         </span>
         <span className="font-mono text-[10px] font-bold text-foreground/80">
           {formatCents(game.stacks?.[seat.userId] ?? 0)}
@@ -139,11 +122,8 @@ function SeatTile({
 }
 
 /** In a hand, every seat in table order, your cards on your own. */
-function Seats({
-  game,
-  timeLeft,
-  ...people
-}: People & { game: HoldemGame; timeLeft: number | null }) {
+function Seats({ game, timeLeft }: { game: HoldemGame; timeLeft: number | null }) {
+  const user = useUser();
   return (
     <PlayRow label="Seats">
       {(game.seats ?? []).map((seat) => (
@@ -152,8 +132,7 @@ function Seats({
           game={game}
           seat={seat}
           timeLeft={timeLeft}
-          mine={seat.userId === people.user.id ? game.me : undefined}
-          {...people}
+          mine={seat.userId === user.id ? game.me : undefined}
         />
       ))}
     </PlayRow>
@@ -161,7 +140,7 @@ function Seats({
 }
 
 /** Between hands: everyone's result and the hands shown at a showdown. */
-function Results({ game, ...people }: People & { game: HoldemGame }) {
+function Results({ game }: { game: HoldemGame }) {
   const hand = game.history?.at(-1);
   if (!hand) return null;
   const winners = new Set(hand.pots.flatMap((pot) => pot.winners));
@@ -176,7 +155,7 @@ function Results({ game, ...people }: People & { game: HoldemGame }) {
           )}
         >
           <span className="w-full truncate text-[11px] font-semibold text-foreground">
-            <PlayerName id={id} {...people} />
+            <PlayerName id={id} />
           </span>
           {hand.shown[id] ? (
             <span className="flex -space-x-2">
@@ -207,7 +186,7 @@ function Results({ game, ...people }: People & { game: HoldemGame }) {
 /** What's happening while it's played, and between hands, in one line. */
 function statusLine(
   game: HoldemGame,
-  { user, now, actingName }: { user: People["user"]; now: number; actingName: string },
+  { user, now, actingName }: { user: User; now: number; actingName: string },
 ) {
   const left = secondsUntil(game.deadline, now);
   const timer = left !== null ? `, ${left}s left` : "";

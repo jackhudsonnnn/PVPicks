@@ -1,3 +1,4 @@
+import { userKey } from "@/lib/query-keys";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
@@ -10,13 +11,7 @@ import { cn } from "@/lib/utils";
 import { backendErrorMessage } from "@/lib/api-client";
 import { searchTableMembers, type Table, type TableBalance } from "@/features/tables/api";
 import { searchTerm } from "@/features/social";
-import { type User, PersonAvatar, usePerson } from "@/features/people";
-
-interface People {
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 
 /**
  * Everyone at the table with their balance here, biggest first. A name opens the profile; a balance opens the
@@ -28,14 +23,14 @@ export function PeersPanel({
   onSelectUser,
   onSelectBalance,
   className,
-  ...people
-}: People & {
+}: {
   onSelectUser: (userId: string) => void;
   onSelectBalance: (userId: string) => void;
   table: Table;
   balances: { data?: TableBalance[] | undefined; error: unknown };
   className?: string;
 }) {
+  const user = useUser();
   const [query, setQuery] = useState("");
   const byId = new Map((balances.data ?? []).map((b) => [b.userId, b]));
   const rows = [...table.memberIds].sort((a, b) => {
@@ -49,12 +44,11 @@ export function PeersPanel({
   const searching = query.trim() !== "";
   const term = searchTerm(query);
   const search = useInfiniteQuery({
-    queryKey: [...people.peopleKey, "member-search", table.id, term ?? ""],
+    queryKey: userKey(user.id, "member-search", table.id, term ?? ""),
     queryFn: ({ pageParam, signal }) => searchTableMembers(table.id, term!, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
     enabled: term !== null,
-    retry: false,
   });
   const matches = search.data?.pages.flatMap((page) => page.items) ?? [];
   const shownRows = searching ? matches : rowPages.shown;
@@ -90,7 +84,6 @@ export function PeersPanel({
                 balance={byId.get(id)}
                 onSelect={() => onSelectUser(id)}
                 onSelectBalance={() => onSelectBalance(id)}
-                {...people}
               />
             ))}
           </AnimatedList>
@@ -132,14 +125,13 @@ function PeerRow({
   balance,
   onSelect,
   onSelectBalance,
-  ...people
-}: People & {
+}: {
   onSelect: () => void;
   onSelectBalance: () => void;
   id: string;
   balance: TableBalance | undefined;
 }) {
-  const person = usePerson(id, people.user, people.expire, people.peopleKey);
+  const person = usePerson(id);
   const name = person?.name ?? "…";
   return (
     <AnimatedItem as="li" className="flex items-stretch gap-1.5">
@@ -149,14 +141,7 @@ function PeerRow({
         aria-label={`${name}'s profile`}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border bg-surface px-3 py-2.5 text-left transition-colors hover:border-primary/60"
       >
-        <PersonAvatar
-          id={id}
-          size="sm"
-          className="ring-surface"
-          user={people.user}
-          expire={people.expire}
-          queryKey={people.peopleKey}
-        />
+        <PersonAvatar id={id} size="sm" className="ring-surface" />
         <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-tight">
           {name}
         </span>

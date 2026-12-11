@@ -16,16 +16,16 @@ import { Button } from "@/components/ui/button";
 import { SettingsSection } from "@/components/settings";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { userKey } from "@/lib/query-keys";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
+import { keys } from "@/lib/query-keys";
 import { getPointsSettlement } from "@/features/tables/api";
-import { PersonAvatar } from "@/features/people";
+import { PersonAvatar, useUser } from "@/features/people";
 import { PanelProps, busy } from "./host-shared";
 import { PersonLabel } from "./host-panel";
 import { LoadingList } from "@/components/loading";
 
 /** Each member's results from resolved bets, what the next settlement moves; everyone nets through the host. */
-export function SettlementPreview({ table, balances, ...people }: PanelProps) {
+export function SettlementPreview({ table, balances }: PanelProps) {
+  const user = useUser();
   const rows = (balances ?? []).filter((b) => b.unsettledCents !== 0n);
   if (!balances) return <LoadingList label="Loading balances" rows={3} rowClassName="h-6" />;
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">Everyone is at 0.</p>;
@@ -33,17 +33,11 @@ export function SettlementPreview({ table, balances, ...people }: PanelProps) {
     <ul className="space-y-1.5">
       {rows.map((row) => (
         <li key={row.userId} className="flex items-center gap-2.5 text-sm">
-          <PersonAvatar
-            id={row.userId}
-            size="xs"
-            user={people.user}
-            expire={people.expire}
-            queryKey={people.peopleKey}
-          />
+          <PersonAvatar id={row.userId} size="xs" />
           <span className="min-w-0 flex-1 break-words">
-            <PersonLabel id={row.userId} {...people} />{" "}
+            <PersonLabel id={row.userId} />{" "}
             <span className="text-muted-foreground">
-              {row.userId === people.user.id ? "are " : "is "}
+              {row.userId === user.id ? "are " : "is "}
               {row.unsettledCents > 0n ? "up" : "down"}
             </span>
           </span>
@@ -65,14 +59,13 @@ export function SettlementPreview({ table, balances, ...people }: PanelProps) {
 }
 
 export function SettleSection(props: PanelProps) {
-  const { table, user, expire, betActions } = props;
+  const user = useUser();
+  const { table, betActions } = props;
   // Under the table's bets key, so every bet change (a result, a points settlement) refreshes it.
   const count = useQuery({
-    queryKey: [...userKey(user.id, table.id, "bets"), "points-settlement"],
+    queryKey: [...keys.tableBets(user.id, table.id), "points-settlement"],
     queryFn: ({ signal }) => getPointsSettlement(table.id, signal),
-    retry: false,
   });
-  useExpireOnUnauthorized([count.error], expire);
   const waiting = count.data?.waitingBets;
   return (
     <SettingsSection

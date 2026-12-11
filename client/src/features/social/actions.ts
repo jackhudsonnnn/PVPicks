@@ -1,4 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { useUser } from "@/features/people";
+import { userKey } from "@/lib/query-keys";
 import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import { respondToInvite, setBlock, setFollow, submitReport } from "./api";
@@ -18,12 +21,14 @@ const intentSchema = z.discriminatedUnion("kind", [
 ]);
 
 /** Following, blocking and reports, with retry-key safety. Invitations have their own ({@link useInviteActions}). */
-export function useSocialActions(userId: string, refresh: () => Promise<void>, expire: () => void) {
+export function useSocialActions() {
+  const user = useUser();
+  const queryClient = useQueryClient();
   return useRetryableMutation({
-    storageKey: `p2picks:social-action:${userId}`,
+    storageKey: `p2picks:social-action:${user.id}`,
     intentSchema,
-    refresh,
-    expire,
+    // Follows and blocks change members, chat and invites too, so all your data reloads.
+    refresh: () => queryClient.invalidateQueries({ queryKey: userKey(user.id) }),
     checkDescription: "your follows, blocks and reports",
     execute: async (intent, key) => {
       if (intent.kind === "follow") {
@@ -55,17 +60,13 @@ const inviteIntentSchema = z.object({
  * answer while a page's social actions (table page, Friends) are mounted too; mount one at a time. `onJoined` runs
  * after an accept goes through (it opens the table).
  */
-export function useInviteActions(
-  userId: string,
-  refresh: () => Promise<void>,
-  expire: () => void,
-  onJoined?: (tableId: string) => void,
-) {
+export function useInviteActions(onJoined?: (tableId: string) => void) {
+  const user = useUser();
+  const queryClient = useQueryClient();
   return useRetryableMutation({
-    storageKey: `p2picks:invite-action:${userId}`,
+    storageKey: `p2picks:invite-action:${user.id}`,
     intentSchema: inviteIntentSchema,
-    refresh,
-    expire,
+    refresh: () => queryClient.invalidateQueries({ queryKey: userKey(user.id) }),
     checkDescription: "your tables and requests",
     execute: async (intent, key) => {
       await respondToInvite(intent.inviteId, intent.accept, key);

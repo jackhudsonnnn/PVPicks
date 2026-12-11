@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BackendError, idSchema, read, request } from "@/lib/api-client";
+import { BackendError, idSchema, read, request, unexpectedResponse } from "@/lib/api-client";
 
 export const userSchema = z.object({
   id: z.guid(),
@@ -81,7 +81,7 @@ async function loadProfiles(ids: string[]): Promise<Map<string, UserProfile>> {
     const id = ids[0]!;
     try {
       const profile = await read(await request(`/users/${encodeURIComponent(id)}`), profileSchema);
-      if (profile.id !== id) throw new BackendError("The backend returned an unexpected response.");
+      if (profile.id !== id) throw unexpectedResponse();
       return new Map([[id, profile]]);
     } catch (error) {
       if (error instanceof BackendError && error.status === 404) return new Map();
@@ -95,8 +95,7 @@ async function loadProfiles(ids: string[]): Promise<Map<string, UserProfile>> {
   const asked = new Set(ids);
   const found = new Map<string, UserProfile>();
   for (const profile of page.items) {
-    if (!asked.has(profile.id))
-      throw new BackendError("The backend returned an unexpected response.");
+    if (!asked.has(profile.id)) throw unexpectedResponse();
     found.set(profile.id, profile);
   }
   return found;

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { listArchives, listTables } from "./api";
 
 export interface TableName {
@@ -15,14 +15,12 @@ export interface TableName {
  */
 export function useTableNames(userId: string): (tableId: string) => TableName | null {
   const tables = useQuery({
-    queryKey: userKey(userId, "list"),
+    queryKey: keys.tables(userId),
     queryFn: ({ signal }) => listTables(signal),
-    retry: false,
   });
   const archives = useQuery({
-    queryKey: userKey(userId, "archives"),
+    queryKey: keys.archives(userId),
     queryFn: ({ signal }) => listArchives(signal),
-    retry: false,
   });
   return (tableId) => {
     const table = tables.data?.find((t) => t.id === tableId);

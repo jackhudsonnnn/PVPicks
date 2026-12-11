@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Heart, Palette, ShieldAlert, UserCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { DeleteAccountSection } from "./delete-account";
-import { HUE_BG, type User } from "@/features/people";
+import { HUE_BG, useUser } from "@/features/people";
 import { DisplaySettings } from "./display-settings";
 import { INVITE_MODES } from "@/features/social";
 import { HUES, normalizeUsername, usernameError, type Hue } from "./profile-rules";
@@ -23,7 +23,7 @@ import {
   type InviteMode,
   type InvitePreferences,
 } from "./api";
-import { userKey, sessionKey } from "@/lib/query-keys";
+import { userKey } from "@/lib/query-keys";
 import { formatPoints } from "@/features/settlements";
 import { parseCap } from "./rules";
 import { LoadingList } from "@/components/loading";
@@ -45,25 +45,14 @@ const INVITE_ROWS = [
 
 /** Preferences: who can add you to tables, and your account (username, color, points limit). */
 export function PreferencesPage({
-  user,
-  expire,
   onAccountDeleted,
 }: {
-  user: User;
-  expire: () => void;
   /** Signs out with a "deleted" notice once the account is gone. */
   onAccountDeleted: () => void;
 }) {
-  const queryClient = useQueryClient();
+  const user = useUser();
   const [tab, setTab] = useState<"tables" | "account" | "display">("tables");
-  const actions = usePreferencesActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-      await queryClient.invalidateQueries({ queryKey: sessionKey });
-    },
-    expire,
-  );
+  const actions = usePreferencesActions();
   const disabled = actions.busy || !!actions.pending || !!actions.storageError;
   return (
     <div className="space-y-6">
@@ -84,13 +73,13 @@ export function PreferencesPage({
         checkText="Check your preferences first."
       />
       {tab === "tables" ? (
-        <InviteSettings user={user} disabled={disabled} actions={actions} />
+        <InviteSettings disabled={disabled} actions={actions} />
       ) : tab === "display" ? (
         <DisplaySettings />
       ) : (
         // Keyed by username so the form resets to the saved name after a rename.
         <div className="space-y-6">
-          <AccountSettings key={user.username} user={user} disabled={disabled} actions={actions} />
+          <AccountSettings key={user.username} disabled={disabled} actions={actions} />
           <DeleteAccountSection username={user.username} onDeleted={onAccountDeleted} />
         </div>
       )}
@@ -99,18 +88,16 @@ export function PreferencesPage({
 }
 
 function InviteSettings({
-  user,
   disabled,
   actions,
 }: {
-  user: User;
   disabled: boolean;
   actions: ReturnType<typeof usePreferencesActions>;
 }) {
+  const user = useUser();
   const query = useQuery({
     queryKey: userKey(user.id, "invite-preferences"),
     queryFn: ({ signal }) => getInvitePreferences(signal),
-    retry: false,
   });
   if (query.isPending)
     return <LoadingList label="Loading invite settings" rows={2} rowClassName="h-12" />;
@@ -145,14 +132,13 @@ function InviteSettings({
 }
 
 function AccountSettings({
-  user,
   disabled,
   actions,
 }: {
-  user: User;
   disabled: boolean;
   actions: ReturnType<typeof usePreferencesActions>;
 }) {
+  const user = useUser();
   const [username, setUsername] = useState(user.username);
   const [problem, setProblem] = useState<string | null>(null);
   const changed = normalizeUsername(username) !== user.username;
@@ -208,29 +194,26 @@ function AccountSettings({
           </div>
         </SettingRow>
       </SettingsSection>
-      <DebtCapSettings user={user} disabled={disabled} actions={actions} />
+      <DebtCapSettings disabled={disabled} actions={actions} />
     </div>
   );
 }
 
 function DebtCapSettings({
-  user,
   disabled,
   actions,
 }: {
-  user: User;
   disabled: boolean;
   actions: ReturnType<typeof usePreferencesActions>;
 }) {
+  const user = useUser();
   const cap = useQuery({
     queryKey: userKey(user.id, "debt-cap"),
     queryFn: ({ signal }) => getDebtCap(signal),
-    retry: false,
   });
   const debt = useQuery({
     queryKey: userKey(user.id, "debt"),
     queryFn: ({ signal }) => getDebt(signal),
-    retry: false,
   });
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);

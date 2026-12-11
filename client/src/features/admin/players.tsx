@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { LoadingList, Spinner } from "@/components/loading";
 import { ConfirmAction } from "@/components/confirm-action";
 import { backendErrorMessage } from "@/lib/api-client";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { userKey } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import {
@@ -37,18 +37,17 @@ import { useAppMode } from "@/lib/app-mode";
  * There's no registration: the admin creates each account and the player scans their QR code (or types the code).
  */
 export function PlayerList({
-  user,
   selected,
   onOpen,
   onClose,
 }: {
-  user: User;
   /** The selected player: their card is highlighted, their QR shown and their audit open. One rule, both ways. */
   selected: string | null;
   onOpen: (playerId: string) => void;
   /** Deselects: hides the QR and closes the audit. */
   onClose: () => void;
 }) {
+  const user = useUser();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const term = useDebounced(search.trim().toLowerCase());
@@ -58,17 +57,15 @@ export function PlayerList({
     queryFn: ({ pageParam, signal }) => listPlayers(pageParam, signal, term),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
   const playerList = players.data?.pages.flatMap((page) => page.items) ?? [];
-  const { lockouts, clear } = useLockouts(user);
+  const { lockouts, clear } = useLockouts();
   const locked = lockedById(lockouts.data?.players);
   const lan = useAppMode() === "lan";
   const party = useQuery({
     queryKey: userKey(user.id, "admin-party"),
     queryFn: ({ signal }) => getLanParty(signal),
     enabled: lan,
-    retry: false,
   });
   const remove = useMutation({
     mutationFn: (player: AdminPlayer) => deletePlayer(player.id),
@@ -236,7 +233,6 @@ export function PlayerList({
                 )}
               </div>
               <CodePanel
-                user={user}
                 player={player}
                 shown={selected === player.id}
                 onShow={() => onOpen(player.id)}
@@ -340,18 +336,17 @@ const codeKey = (adminId: string, playerId: string) =>
  * stops working.
  */
 function CodePanel({
-  user,
   player,
   shown,
   onShow,
   onHide,
 }: {
-  user: User;
   player: AdminPlayer;
   shown: boolean;
   onShow: () => void;
   onHide: () => void;
 }) {
+  const user = useUser();
   const queryClient = useQueryClient();
   const key = codeKey(user.id, player.id);
   const code = useQuery({
@@ -359,7 +354,6 @@ function CodePanel({
     queryFn: ({ signal }) => getPlayerCode(player.id, signal),
     enabled: shown,
     staleTime: Infinity,
-    retry: false,
   });
   const rotate = useMutation({
     mutationFn: () => rotatePlayerCode(player.id),

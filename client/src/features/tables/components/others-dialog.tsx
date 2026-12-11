@@ -6,7 +6,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollContainer } from "@/components/scroll-container";
-import { type User, PersonAvatar, PersonName } from "@/features/people";
+import { PersonAvatar, PersonName } from "@/features/people";
 
 /**
  * The felt's "+N others" seat when it isn't showing a ticket's players: everyone at the table who didn't fit around
@@ -17,17 +17,11 @@ export function OthersDialog({
   open,
   onOpenChange,
   onSelectUser,
-  user,
-  expire,
-  peopleKey,
 }: {
   ids: string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelectUser: (id: string) => void;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -45,15 +39,9 @@ export function OthersDialog({
                   onClick={() => onSelectUser(id)}
                   className="flex w-full items-center gap-3 rounded-lg border bg-surface px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:border-primary/60"
                 >
-                  <PersonAvatar
-                    id={id}
-                    size="sm"
-                    user={user}
-                    expire={expire}
-                    queryKey={peopleKey}
-                  />
+                  <PersonAvatar id={id} size="sm" />
                   <span className="min-w-0 flex-1 truncate">
-                    <PersonName id={id} user={user} expire={expire} queryKey={peopleKey} />
+                    <PersonName id={id} />
                   </span>
                 </button>
               </li>

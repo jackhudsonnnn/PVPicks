@@ -12,7 +12,7 @@ import {
 import { LoadingList } from "@/components/loading";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import {
   LEAGUES,
@@ -47,14 +47,13 @@ const today = () =>
  * columns become a drill-down with a breadcrumb. The URL holds the selection.
  */
 export function SportsTab({
-  user,
   selection,
   onSelect,
 }: {
-  user: User;
   selection: SportsSelection;
   onSelect: (next: SportsSelection, push?: boolean) => void;
 }) {
+  const user = useUser();
   // The league is a dropdown; with none in the address yet, NBA.
   const league: League = selection.league ?? "NBA";
   const { day, game } = selection;
@@ -62,13 +61,11 @@ export function SportsTab({
     queryKey: userKey(user.id, "admin-sports", "leagues"),
     queryFn: ({ signal }) => listSportsLeagues(signal),
     refetchInterval: 30_000,
-    retry: false,
   });
   const days = useQuery({
     queryKey: userKey(user.id, "admin-sports", "days", league),
     queryFn: ({ signal }) => listSportsDays(league, signal),
     refetchInterval: 60_000,
-    retry: false,
   });
   const games = useQuery({
     queryKey: userKey(user.id, "admin-sports", "games", league, day ?? ""),
@@ -76,7 +73,6 @@ export function SportsTab({
     enabled: day !== null,
     refetchInterval: (query) =>
       query.state.data?.some((g) => g.status === "LIVE") ? LIVE_MS : 60_000,
-    retry: false,
   });
   const pick = (next: Partial<SportsSelection>, push = true) =>
     onSelect({ ...selection, league, ...next }, push);
@@ -223,7 +219,6 @@ export function SportsTab({
           ) : (
             <GameInspector
               key={game}
-              user={user}
               gameId={game}
               panel={selection.panel}
               player={selection.player}

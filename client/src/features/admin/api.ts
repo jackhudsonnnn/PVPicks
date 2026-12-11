@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BackendError, csrf, idSchema, mutationRequest, read, request } from "@/lib/api-client";
+import { idSchema, mutationRequest, read, request, write, idSegment } from "@/lib/api-client";
 
 const person = z.object({
   id: idSchema,
@@ -69,10 +69,6 @@ export async function listFlagged(
   );
 }
 
-const valid = (id: string) => {
-  if (!idSchema.safeParse(id).success) throw new BackendError("Not found.", 404);
-};
-
 /**
  * Admin actions. Each is one-shot on the server (a second strike or dismissal of the same report answers
  * "already handled"), so a fresh key per attempt is safe and there's no saved retry.
@@ -81,9 +77,8 @@ export async function moderate(
   action: "dismiss" | "strike",
   reportId: string,
 ): Promise<{ strikes: number; frozen: boolean } | null> {
-  valid(reportId);
   const response = await mutationRequest(
-    `/admin/reports/${encodeURIComponent(reportId)}/${action}`,
+    `/admin/reports/${idSegment(reportId, "Report not found.")}/${action}`,
     "POST",
     crypto.randomUUID(),
   );
@@ -92,9 +87,8 @@ export async function moderate(
 }
 
 export async function changeUser(action: "unfreeze" | "clear-strikes", userId: string) {
-  valid(userId);
   await mutationRequest(
-    `/admin/users/${encodeURIComponent(userId)}/${action}`,
+    `/admin/users/${idSegment(userId, "Player not found.")}/${action}`,
     "POST",
     crypto.randomUUID(),
   );
@@ -131,16 +125,8 @@ export async function listPlayers(
   );
 }
 
-async function post(path: string, body?: object, method: "POST" | "DELETE" = "POST") {
-  const token = await csrf();
-  return request(path, {
-    method,
-    headers: {
-      "X-CSRF-TOKEN": token,
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+function post(path: string, body?: object, method: "POST" | "DELETE" = "POST") {
+  return write(path, method, body === undefined ? {} : { body });
 }
 
 /** Creates a player, with their sign-in code. */

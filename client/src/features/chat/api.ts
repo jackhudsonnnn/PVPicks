@@ -1,11 +1,11 @@
 import { z } from "zod";
 import {
-  BackendError,
   mutationRequest,
   read,
   request,
   idSchema,
   idSegment,
+  unexpectedResponse,
 } from "@/lib/api-client";
 import { exactCents, readExact } from "@/features/settlements";
 
@@ -125,8 +125,7 @@ export async function getChatWindow(
     ),
     windowSchema,
   );
-  if (result.items.some((message) => message.tableId !== tableId))
-    throw new BackendError("The backend returned an unexpected response.");
+  if (result.items.some((message) => message.tableId !== tableId)) throw unexpectedResponse();
   return result;
 }
 
@@ -155,15 +154,13 @@ export async function createPoll(
 
 /** Votes for one option (0-based), or removes your vote with null. */
 export async function setVote(messageId: string, option: number | null, key: string) {
-  if (!uuid.safeParse(messageId).success) throw new BackendError("Poll not found.", 404);
-  const path = `/messages/${encodeURIComponent(messageId)}/vote`;
+  const path = `/messages/${idSegment(messageId, "Poll not found.")}/vote`;
   if (option === null) await mutationRequest(path, "DELETE", key);
   else await mutationRequest(path, "PUT", key, { option });
 }
 
 export async function setReaction(messageId: string, emoji: string | null, key: string) {
-  if (!uuid.safeParse(messageId).success) throw new BackendError("Message not found.", 404);
-  const path = `/messages/${encodeURIComponent(messageId)}/reaction`;
+  const path = `/messages/${idSegment(messageId, "Message not found.")}/reaction`;
   if (emoji === null) await mutationRequest(path, "DELETE", key);
   else await mutationRequest(path, "PUT", key, { emoji });
 }

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Bet } from "@/features/bets/api";
 import { type Table, type TableSummary } from "@/features/tables";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { useNow } from "@/lib/use-now";
 import { secondsLeft, ticketStatus } from "@/features/bets/ticket-model";
 import { gamePlayers, type CardGame } from "@/features/bets/card-game";
@@ -36,20 +36,19 @@ const blockedBy = (actions: BetActions | undefined) =>
 export function useGameControls({
   bet,
   table,
-  user,
   game,
   actions,
   left,
 }: {
   bet: Bet;
   table: Table | TableSummary;
-  user: User;
   game: CardGame | undefined;
   /** None in a preview. */
   actions: BetActions | undefined;
   /** Seconds left in the join window. */
   left: number;
 }): GameControls {
+  const user = useUser();
   const [raising, setRaising] = useState(false);
   const raiseMove = game?.moves?.options.find((m) => m.action === "raise");
   // A raise panel left open closes when the turn moves on.
@@ -127,16 +126,14 @@ export function useGameControls({
 export function useFeltGameControls(
   bet: Bet | undefined,
   table: Table,
-  user: User,
   actions: BetActions,
 ): GameControls {
   const live = !!bet && (bet.status === "ACTIVE" || bet.status === "PENDING");
   const now = useNow(live);
-  const game = useCardGame(bet, user, live).data;
+  const game = useCardGame(bet, live).data;
   const controls = useGameControls({
     bet: bet ?? ({ id: "", tableId: "" } as Bet),
     table,
-    user,
     game: bet ? game : undefined,
     actions,
     left: bet ? secondsLeft(bet, now) : 0,

@@ -16,14 +16,7 @@ const even = "123e4567-e89b-42d3-a456-42661417400a";
 describe("Standings", () => {
   it("lists every total best first, with the viewer as You and zero as Even", () => {
     vi.mocked(getProfile).mockImplementation(async (id) => ({ id, username: "rival", hue: 1 }));
-    renderWithQuery(
-      <Standings
-        totals={{ [user.id]: -250, [up]: 250, [even]: 0 }}
-        user={user}
-        expire={() => {}}
-        peopleKey={["people"]}
-      />,
-    );
+    renderWithQuery(<Standings totals={{ [user.id]: -250, [up]: 250, [even]: 0 }} />);
 
     expect(screen.getByRole("list", { name: "Standings" })).toBeInTheDocument();
     const lines = screen.getAllByRole("listitem").map((tile) => tile.textContent);

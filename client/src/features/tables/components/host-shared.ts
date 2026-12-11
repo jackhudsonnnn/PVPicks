@@ -17,18 +17,11 @@ import {
   type Permission,
   type TableBalance,
 } from "@/features/tables/api";
-import { type User } from "@/features/people";
 import type { useTableActions } from "@/features/tables/actions";
 
 type TableActions = ReturnType<typeof useTableActions>;
 
-export interface People {
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}
-
-export interface PanelProps extends People {
+export interface PanelProps {
   table: Table;
   bets: Bet[] | undefined;
   balances: TableBalance[] | undefined;

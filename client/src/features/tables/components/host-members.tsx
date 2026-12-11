@@ -26,7 +26,7 @@ import { ScrollContainer } from "@/components/scroll-container";
 import { PageEdge } from "@/components/client-pages";
 import { useClientPages } from "@/components/use-client-pages";
 import { SettingRow, SettingsSection } from "@/components/settings";
-import { PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { addableFollowers } from "@/features/tables/rules";
 import { useRelationships } from "@/features/social";
 import { PERMISSIONS, PanelProps, busy, hasOpenBets } from "./host-shared";
@@ -37,9 +37,8 @@ export function MemberButton({
   id,
   onOpen,
   table,
-  ...people
 }: PanelProps & { id: string; onOpen: () => void }) {
-  const person = usePerson(id, people.user, people.expire, people.peopleKey);
+  const person = usePerson(id);
   const host = table.hostIds.includes(id);
   const limits = table.disabledPermissions[id]?.length ?? 0;
   return (
@@ -48,14 +47,7 @@ export function MemberButton({
       onClick={onOpen}
       className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-raised sm:px-5"
     >
-      <PersonAvatar
-        id={id}
-        size="sm"
-        className="ring-surface"
-        user={people.user}
-        expire={people.expire}
-        queryKey={people.peopleKey}
-      />
+      <PersonAvatar id={id} size="sm" className="ring-surface" />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-1.5 break-words text-sm font-semibold">
           {person?.name ?? "…"}
@@ -81,11 +73,12 @@ export function MemberSettingsDialog({
   onOpenChange,
   ...props
 }: PanelProps & { userId: string | null; onOpenChange: (open: boolean) => void }) {
-  const { table, bets, tableActions, user, expire, peopleKey } = props;
+  const user = useUser();
+  const { table, bets, tableActions } = props;
   const focusPermissions = useRef(false);
   const open = !!userId && table.memberIds.includes(userId);
   const id = userId ?? user.id;
-  const person = usePerson(id, user, expire, peopleKey);
+  const person = usePerson(id);
   const name = person?.name ?? "…";
   const you = id === user.id;
   const host = table.hostIds.includes(id);
@@ -106,7 +99,7 @@ export function MemberSettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         <DialogHeader className="flex-row items-center gap-3 space-y-0 border-b px-5 py-4 text-left">
-          <PersonAvatar id={id} size="md" user={user} expire={expire} queryKey={peopleKey} />
+          <PersonAvatar id={id} size="md" />
           <div className="min-w-0">
             <DialogTitle className="flex flex-wrap items-center gap-1.5 break-words">
               {name}
@@ -231,8 +224,9 @@ export function MemberSettingsDialog({
 }
 
 /** Friends and followers who aren't here yet; their settings decide whether they join or get a request. */
-export function AddPlayersSection({ table, tableActions, ...people }: PanelProps) {
-  const relationships = useRelationships(people.user.id);
+export function AddPlayersSection({ table, tableActions }: PanelProps) {
+  const user = useUser();
+  const relationships = useRelationships(user.id);
   const data = relationships.data;
   const candidates = data ? addableFollowers(table, data.followerIds, data.blockedIds) : [];
   const friends = candidates.filter((id) => data?.followingIds.includes(id));
@@ -284,17 +278,10 @@ export function AddPlayersSection({ table, tableActions, ...people }: PanelProps
                   key={id}
                   className="flex items-center gap-3 px-4 py-2.5 sm:px-5"
                 >
-                  <PersonAvatar
-                    id={id}
-                    size="sm"
-                    className="ring-surface"
-                    user={people.user}
-                    expire={people.expire}
-                    queryKey={people.peopleKey}
-                  />
+                  <PersonAvatar id={id} size="sm" className="ring-surface" />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-semibold">
-                      <PersonLabel id={id} {...people} />
+                      <PersonLabel id={id} />
                     </span>
                     <span className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                       {friends.includes(id) ? (

@@ -1,5 +1,7 @@
-import { useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { useUser } from "@/features/people";
+import { userKey, keys } from "@/lib/query-keys";
 import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import {
@@ -62,8 +64,6 @@ const intentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("rotate"), tableId: uuid }),
 ]);
 
-type TableIntent = z.infer<typeof intentSchema>;
-
 /** "2 added, 1 invited, 1 couldn't be added" for the people a host asked to add. */
 export function describeOutcomes(outcomes: MemberOutcome[]): string {
   const count = (kind: MemberOutcome["outcome"]) =>
@@ -76,22 +76,24 @@ export function describeOutcomes(outcomes: MemberOutcome[]): string {
   return parts.join(", ");
 }
 
-/** Table creation and management, with the same retry-key safety as bets and receipts. */
-export function useTableActions(
-  userId: string,
-  refresh: (intent: TableIntent | null) => Promise<void>,
-  expire: () => void,
-) {
-  // The intent being executed, so the refresh after it knows what changed.
-  const last = useRef<TableIntent | null>(null);
+/**
+ * Table creation and management, with the same retry-key safety as bets and receipts. After a delete only the table
+ * list reloads (the deleted table's queries would just fail) and `onDeleted` runs; anything else reloads all your data.
+ */
+export function useTableActions(onDeleted?: () => void) {
+  const user = useUser();
+  const queryClient = useQueryClient();
   return useRetryableMutation({
-    storageKey: `p2picks:table-action:${userId}`,
+    storageKey: `p2picks:table-action:${user.id}`,
     intentSchema,
-    refresh: () => refresh(last.current),
-    expire,
+    refresh: async (intent) => {
+      if (intent.kind !== "delete")
+        return queryClient.invalidateQueries({ queryKey: userKey(user.id) });
+      await queryClient.invalidateQueries({ queryKey: keys.tables(user.id) });
+      onDeleted?.();
+    },
     checkDescription: "your tables and their members",
     execute: async (intent, key) => {
-      last.current = intent;
       switch (intent.kind) {
         case "create": {
           const result = await createTable(
@@ -101,39 +103,16 @@ export function useTableActions(
           const people = describeOutcomes(result.outcomes);
           return `Table created${people ? `: ${people}` : ""}.`;
         }
-        case "profile":
-          await updateTableProfile(
-            intent.tableId,
-            {
-              ...(intent.name === undefined ? {} : { name: intent.name }),
-              ...(intent.emoji === undefined ? {} : { emoji: intent.emoji }),
-            },
-            key,
-          );
+        case "profile": {
+          const { kind: _kind, tableId, ...change } = intent;
+          await updateTableProfile(tableId, change, key);
           return "Table updated.";
-        case "settings":
-          await updateTableSettings(
-            intent.tableId,
-            {
-              ...(intent.hostsOnlyBets === undefined
-                ? {}
-                : { hostsOnlyBets: intent.hostsOnlyBets }),
-              ...(intent.u2pickEnabled === undefined
-                ? {}
-                : { u2pickEnabled: intent.u2pickEnabled }),
-              ...(intent.pollsEnabled === undefined ? {} : { pollsEnabled: intent.pollsEnabled }),
-              ...(intent.jackblackAccess === undefined
-                ? {}
-                : { jackblackAccess: intent.jackblackAccess }),
-              ...(intent.holdemAccess === undefined ? {} : { holdemAccess: intent.holdemAccess }),
-              ...(intent.sportsModesOff === undefined
-                ? {}
-                : { sportsModesOff: intent.sportsModesOff }),
-              ...(intent.leaguesOff === undefined ? {} : { leaguesOff: intent.leaguesOff }),
-            },
-            key,
-          );
+        }
+        case "settings": {
+          const { kind: _kind, tableId, ...change } = intent;
+          await updateTableSettings(tableId, change, key);
           return "Settings saved.";
+        }
         case "delete":
           await deleteTable(intent.tableId, key);
           return "Table deleted. Its chat stays readable for 90 days.";

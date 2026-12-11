@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
@@ -7,12 +7,11 @@ import { ActionStatus } from "@/components/action-status";
 import { EmptyState } from "@/components/empty-state";
 import { ScrollContainer } from "@/components/scroll-container";
 import { backendErrorMessage } from "@/lib/api-client";
-import { userKey } from "@/lib/query-keys";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
+import { keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { useInPlayTables } from "@/features/bets";
 import { previewText, useChatPreview } from "@/features/chat";
-import { AvatarStack, type User, usePerson } from "@/features/people";
+import { AvatarStack, usePerson, useUser } from "@/features/people";
 import {
   type InviteActions,
   type TableInvite,
@@ -29,8 +28,6 @@ import { CreateTableDialog } from "./create-table-dialog";
 import { InviteDialog } from "./invite-dialog";
 import { LoadingList } from "@/components/loading";
 
-type Props = { user: User; expire: () => void };
-
 /**
  * Your tables as cards, by most recent bet (up to 100; they mount 20 at a time as you scroll). A table where you
  * have a live pick shows green.
@@ -41,38 +38,27 @@ type Props = { user: User; expire: () => void };
  *   requests come first.
  * - With the sidebar, requests live there instead (see `SidebarTables`).
  */
-export function TableCards({ user, expire }: Props) {
+export function TableCards() {
   const sidebar = useMediaQuery(NAV_SIDEBAR);
-  return sidebar ? (
-    <TableCardList user={user} expire={expire} />
-  ) : (
-    <TableCardsWithRequests user={user} expire={expire} />
-  );
+  return sidebar ? <TableCardList /> : <TableCardsWithRequests />;
 }
 
 /** Mounted only without the sidebar, so one invite-actions hook is live at a time (the sidebar has the other). */
-function TableCardsWithRequests({ user, expire }: Props) {
-  const queryClient = useQueryClient();
+function TableCardsWithRequests() {
   const navigate = useNavigate();
   const actions = useInviteActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
     (tableId) => void navigate({ to: "/tables/$tableId", params: { tableId } }),
   );
-  return <TableCardList user={user} expire={expire} actions={actions} />;
+  return <TableCardList actions={actions} />;
 }
 
-function TableCardList({ user, expire, actions }: Props & { actions?: InviteActions }) {
+function TableCardList({ actions }: { actions?: InviteActions }) {
+  const user = useUser();
   const tables = useQuery({
-    queryKey: userKey(user.id, "list"),
+    queryKey: keys.tables(user.id),
     queryFn: ({ signal }) => listTables(signal),
-    retry: false,
   });
   const invites = useInvites(user.id);
-  useExpireOnUnauthorized([tables.error, invites.error], expire);
   const requests = newestFirst(invites.data ?? []);
   const inPlay = useInPlayTables(user.id);
   const tablePages = useClientPages(byRecentBet(tables.data ?? []));
@@ -93,7 +79,7 @@ function TableCardList({ user, expire, actions }: Props & { actions?: InviteActi
         >
           Tables
         </h2>
-        <CreateTableDialog user={user} expire={expire} />
+        <CreateTableDialog />
       </div>
       {actions && (
         <ActionStatus
@@ -138,14 +124,12 @@ function TableCardList({ user, expire, actions }: Props & { actions?: InviteActi
                     <InviteDialog
                       invite={invite}
                       actions={actions}
-                      user={user}
-                      expire={expire}
                       triggerClassName={cn(
                         CARD,
                         "border-invite/70 bg-invite/10 transition-colors hover:bg-invite/15",
                       )}
                     >
-                      <InviteCard invite={invite} user={user} expire={expire} />
+                      <InviteCard invite={invite} />
                     </InviteDialog>
                   </AnimatedItem>
                 ))}
@@ -172,12 +156,7 @@ function TableCardList({ user, expire, actions }: Props & { actions?: InviteActi
                   isHorizontal
                   className={CARD_SLOT}
                 >
-                  <TableCard
-                    table={table}
-                    inPlay={inPlay.has(table.id)}
-                    user={user}
-                    expire={expire}
-                  />
+                  <TableCard table={table} inPlay={inPlay.has(table.id)} />
                 </AnimatedItem>
               ))}
             </AnimatedList>
@@ -246,9 +225,7 @@ function CardBody({
   memberPreview,
   memberCount,
   chevronClass,
-  user,
-  expire,
-}: Props & {
+}: {
   emoji: string;
   emojiClass: string;
   name: string;
@@ -282,14 +259,7 @@ function CardBody({
         </span>
       </span>
       <span className="flex shrink-0 items-center justify-between gap-3">
-        <AvatarStack
-          ids={memberPreview}
-          total={memberCount}
-          max={3}
-          user={user}
-          expire={expire}
-          queryKey={userKey(user.id, "people")}
-        />
+        <AvatarStack ids={memberPreview} total={memberCount} max={3} />
         <ChevronRight
           className={cn(
             "size-4 shrink-0 transition-transform group-hover:translate-x-0.5",
@@ -301,15 +271,11 @@ function CardBody({
   );
 }
 
-function TableCard({
-  table,
-  inPlay,
-  user,
-  expire,
-}: Props & { table: TableSummary; inPlay: boolean }) {
+function TableCard({ table, inPlay }: { table: TableSummary; inPlay: boolean }) {
+  const user = useUser();
   const preview = useChatPreview(user.id, table.id);
   const message = preview?.message ?? null;
-  const author = usePerson(message?.authorId ?? user.id, user, expire, userKey(user.id, "people"));
+  const author = usePerson(message?.authorId ?? user.id);
   const line = preview
     ? previewText(message, message?.authorId ? (author?.name ?? null) : null)
     : "";
@@ -343,15 +309,13 @@ function TableCard({
         memberPreview={table.memberPreview}
         memberCount={table.memberCount}
         chevronClass="text-muted-foreground"
-        user={user}
-        expire={expire}
       />
     </Link>
   );
 }
 
-function InviteCard({ invite, user, expire }: Props & { invite: TableInvite }) {
-  const from = usePerson(invite.fromId, user, expire, userKey(user.id, "people"));
+function InviteCard({ invite }: { invite: TableInvite }) {
+  const from = usePerson(invite.fromId);
   return (
     <CardBody
       emoji={invite.tableEmoji}
@@ -366,8 +330,6 @@ function InviteCard({ invite, user, expire }: Props & { invite: TableInvite }) {
       memberPreview={invite.memberPreview}
       memberCount={invite.memberCount}
       chevronClass="text-invite"
-      user={user}
-      expire={expire}
     />
   );
 }

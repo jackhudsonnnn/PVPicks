@@ -1,4 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onSessionExpired } from "@/lib/session-expiry";
+import { testQueryClient } from "@/test/render";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendError } from "@/lib/api-client";
@@ -80,14 +82,14 @@ const incoming: Settle = {
   lines: [],
 };
 const expire = vi.fn();
+// A 401 anywhere ends the session through the app-wide handler.
+beforeEach(() => onSessionExpired(expire));
 const storageKey = `p2picks:settlement-action:${user.id}`;
 
 function renderScreen() {
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <SettlementReceipts user={user} expire={expire} />
+    <QueryClientProvider client={testQueryClient()}>
+      <SettlementReceipts />
     </QueryClientProvider>,
   );
 }

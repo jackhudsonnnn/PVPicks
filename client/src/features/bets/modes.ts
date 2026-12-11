@@ -116,7 +116,6 @@ export function useProposalOptions(enabled = true) {
     queryFn: ({ signal }) => getProposalOptions(signal),
     enabled,
     staleTime: 5 * 60_000,
-    retry: false,
   }).data;
 }
 
@@ -150,7 +149,6 @@ export function useCardGameQuote(
     // Only once the settings have settled, never for a stale set.
     enabled: enabled && settled === current,
     staleTime: Infinity,
-    retry: false,
     placeholderData: keepPreviousData,
   });
 }

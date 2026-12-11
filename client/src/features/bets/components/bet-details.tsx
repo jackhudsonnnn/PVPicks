@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import type { Bet, BetLiveStats } from "@/features/bets/api";
 import { useBetLiveStats } from "@/features/bets/live-stats";
 import type { TableRef } from "@/features/tables";
-import { type User, PersonName } from "@/features/people";
+import { PersonName, useUser } from "@/features/people";
 import { formatClock, potCents, ticketStatus } from "@/features/bets/ticket-model";
 import {
   JackblackFacts,
@@ -38,44 +38,16 @@ const SETTLER = {
 interface Props {
   bet: Bet;
   table: TableRef;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
 }
 
 /** The "Bet" facts. */
 /** `onNavigate` makes the table a link (closing the dialog first); the proposal preview leaves it plain. */
-function BetFacts({
-  bet,
-  table,
-  user,
-  expire,
-  peopleKey,
-  onNavigate,
-}: Props & { onNavigate?: (() => void) | undefined }) {
+function BetFacts({ bet, table, onNavigate }: Props & { onNavigate?: (() => void) | undefined }) {
   if (bet.modeId === "holdem") {
-    return (
-      <HoldemFacts
-        bet={bet}
-        table={table}
-        user={user}
-        expire={expire}
-        peopleKey={peopleKey}
-        onNavigate={onNavigate}
-      />
-    );
+    return <HoldemFacts bet={bet} table={table} onNavigate={onNavigate} />;
   }
   if (bet.modeId === "jackblack") {
-    return (
-      <JackblackFacts
-        bet={bet}
-        table={table}
-        user={user}
-        expire={expire}
-        peopleKey={peopleKey}
-        onNavigate={onNavigate}
-      />
-    );
+    return <JackblackFacts bet={bet} table={table} onNavigate={onNavigate} />;
   }
   const pot = potCents(bet);
   const windowSec = Math.round((Date.parse(bet.locksAt) - Date.parse(bet.createdAt)) / 1000);
@@ -99,7 +71,7 @@ function BetFacts({
         )}
       </FactRow>
       <FactRow label="Proposed by">
-        <PersonName id={bet.proposerId} user={user} expire={expire} queryKey={peopleKey} />
+        <PersonName id={bet.proposerId} />
       </FactRow>
       <FactRow label="Wager">
         {bet.forFun ? "4fun, no points" : `${formatCents(bet.wagerCents)} pts`}
@@ -111,7 +83,7 @@ function BetFacts({
       {bet.winningChoice && <FactRow label="Outcome">{bet.winningChoice}</FactRow>}
       {bet.calledBy && (
         <FactRow label="Called">
-          <PersonName id={bet.calledBy} user={user} expire={expire} queryKey={peopleKey} />
+          <PersonName id={bet.calledBy} />
         </FactRow>
       )}
     </FactSection>
@@ -175,7 +147,8 @@ export function BetDetailsBody({
   preview?: { live: BetLiveStats | null };
   onNavigate?: (() => void) | undefined;
 }) {
-  const { bet, user, expire, peopleKey } = props;
+  const user = useUser();
+  const { bet } = props;
   const status = ticketStatus(bet);
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const done = status === "resolved" || status === "washed";
@@ -275,15 +248,9 @@ export function BetDetailsBody({
                   const d = bet.deltasCents?.[id];
                   return (
                     <div key={id} className="flex items-center gap-2 py-1.5 text-sm">
-                      <PlayerAvatar
-                        id={id}
-                        table={props.table}
-                        user={user}
-                        expire={expire}
-                        peopleKey={peopleKey}
-                      />
+                      <PlayerAvatar id={id} table={props.table} />
                       <span className="min-w-0 flex-1 break-words">
-                        <PersonName id={id} user={user} expire={expire} queryKey={peopleKey} />
+                        <PersonName id={id} />
                       </span>
                       <span className="break-words text-muted-foreground">{pick}</span>
                       {d !== undefined && (

@@ -3,6 +3,24 @@ import { render } from "@testing-library/react";
 import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
+import { resetTestUser } from "./signed-in";
+
+// A view rendered on its own (not inside the app's <SignedInUser>) sees the test's signed-in account
+// (`signInForTests`, the fixture player by default) instead of failing.
+vi.mock("@/features/people/session", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/features/people/session")>();
+  const { testUser } = await import("./signed-in");
+  return {
+    ...real,
+    useUser: () => {
+      try {
+        return real.useUser();
+      } catch {
+        return testUser();
+      }
+    },
+  };
+});
 
 // The app's toasts, so tests can find what users are told (outcomes are toasts, not inline text).
 beforeEach(() => {
@@ -10,6 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   toast.dismiss?.();
+  resetTestUser();
 });
 
 globalThis.ResizeObserver = class {

@@ -591,7 +591,27 @@ picks or amounts; the views always reload from HTTP.
 Profiles load in batches: the lookups one render asks for (every avatar and
 name on Home, say) go out together as one `GET /profiles?ids=…`, up to 50
 people each (`features/people/api.ts`). A single lookup uses
-`GET /users/{id}`.
+`GET /users/{id}`. Each person is one cached query (`keys.profile`), shared by
+every `PersonName` and `PersonAvatar` that shows them.
+
+The signed-in account is context, not a prop: the workspace is wrapped in
+`SignedInUser` (`features/people/session.tsx`) and components read it with
+`useUser()`. The query client (`lib/query-client.ts`) retries a read once,
+and only after a network error or a 5xx. A 401 from any query or mutation
+ends the session in one place (`expireIfUnauthorized`, `lib/session-expiry.ts`):
+the app returns to sign-in with the server's message, or "You're signed out.
+Sign in again to keep going." when it sent none. Every query lives under the user's key (`userKey`,
+`lib/query-keys.ts`), so signing out drops all of it; keys that more than one
+module reads are named in `keys` there. Each actions hook reloads what its
+writes change: bet, table, follow and invite actions reload all your data,
+settle-up actions only the settle-ups, and deleting a table only the table
+list (then the page leaves).
+
+Writes send the CSRF token as `X-CSRF-TOKEN` (`write()` in
+`lib/api-client.ts`). The client fetches it once and reuses it; sign-in and
+sign-out rotate it on the server, and the client drops its copy then. If the
+server answers `403 bad_csrf` (the token rotated in another tab, say), the
+client fetches a fresh token and resends once. The realtime CONNECT always fetches a fresh one.
 
 Every mutation sends an `Idempotency-Key`. When an outcome is unknown (for
 example, a lost response), the action and its key are saved per user in
@@ -714,7 +734,8 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
     names (`foreground`, `muted-foreground`, `primary`, `win`, `loss`);
     the surface sets them: a ticket is `.on-paper`, the felt `.on-felt`.
 - `src/components/` and `src/lib/`: shared UI and infrastructure. This covers
-  the HTTP client, retryable mutations, query keys, the realtime client,
+  the HTTP client, the query client (`query-client.ts`), session expiry
+  (`session-expiry.ts`), retryable mutations, query keys, the realtime client,
   storage and small hooks such as `use-debounced.ts` (search boxes). They never
   import features. In `components/segmented-tabs.tsx`, a tab's `disabled` only
   blocks it (for example while a change saves); `soon` greys it out with a

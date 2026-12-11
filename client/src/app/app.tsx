@@ -3,7 +3,14 @@ import { startPerfReporting } from "@/lib/perf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { backendErrorMessage, forgetReads, isUnauthorized } from "@/lib/api-client";
+import {
+  SIGNED_OUT,
+  backendErrorMessage,
+  forgetReads,
+  isTransient,
+  isUnauthorized,
+} from "@/lib/api-client";
+import { expireSession, onSessionExpired } from "@/lib/session-expiry";
 import {
   CodeLinkSignIn,
   currentUser,
@@ -14,7 +21,7 @@ import {
   SignIn,
 } from "@/features/auth";
 import { GamePage, HomePage, TablePage, myBalanceKey } from "@/features/tables";
-import type { User } from "@/features/people";
+import { SignedInUser, type User } from "@/features/people";
 import { AppShell } from "./shell";
 import { resetDemo, useDevAvailable } from "@/features/devdata";
 import { DevLinks } from "./dev-links";
@@ -24,7 +31,7 @@ import { RealtimeProvider, useRealtimeFeed } from "@/lib/realtime";
 import { personalFeed } from "@/lib/realtime-connection";
 import { useInvalidateSoon } from "@/lib/invalidate-soon";
 import { chatPreviewsKey } from "@/features/chat";
-import { sessionKey, tablesKey, userKey } from "@/lib/query-keys";
+import { sessionKey, tablesKey, keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { LoadingScreen, Spinner } from "@/components/loading";
 import { toast } from "sonner";
@@ -115,7 +122,6 @@ export function App() {
   const session = useQuery({
     queryKey: sessionKey,
     queryFn: ({ signal }) => currentUser(signal),
-    retry: false,
   });
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Signed out, the dev icons and the Dev page still work on a dev backend.
@@ -126,6 +132,19 @@ export function App() {
     queryClient.setQueryData(sessionKey, null);
     setNotice(message ?? null);
   }
+
+  // Any read or write the server answers with 401 ends the session here, with the server's words
+  // (lib/session-expiry.ts), so no view handles that itself.
+  useEffect(
+    () =>
+      onSessionExpired((message) => {
+        if (!queryClient.getQueryData(sessionKey)) return;
+        void queryClient.cancelQueries({ queryKey: sessionKey });
+        queryClient.setQueryData(sessionKey, null);
+        setNotice(message);
+      }),
+    [queryClient],
+  );
 
   // Drop the previous user's data only after the signed-in views have unmounted; removing it
   // while they are still mounted lets a re-render fetch it again.
@@ -227,7 +246,9 @@ export function App() {
   if (session.data.role === "ADMIN")
     return (
       <Page>
-        <AdminWorkspace key={session.data.id} user={session.data} logout={logout} />
+        <SignedInUser user={session.data}>
+          <AdminWorkspace key={session.data.id} logout={logout} />
+        </SignedInUser>
       </Page>
     );
   return (
@@ -235,7 +256,6 @@ export function App() {
       key={session.data.id}
       user={session.data}
       logout={logout}
-      expire={() => void clearSession("Your session expired. Please sign in again.")}
       endSession={(message) => void clearSession(message)}
       resetWorld={() => void resetWorld()}
     />
@@ -264,13 +284,11 @@ function SignedOutDev({ onReset }: { onReset: () => void }) {
 function TableWorkspace({
   user,
   logout,
-  expire,
   endSession,
   resetWorld,
 }: {
   user: User;
   logout: () => Promise<void>;
-  expire: () => void;
   /** Signs out with a notice (account deleted). */
   endSession: (message: string) => void;
   /** Resets the demo world (Dev page); ends the session when done. */
@@ -302,79 +320,79 @@ function TableWorkspace({
   }
 
   return (
-    <RealtimeProvider
-      // Updates may have been missed while disconnected, so refetch everything on (re)connect.
-      onConnected={() => void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id] })}
-      // A closed socket can mean the session ended; HTTP is authoritative, so ask it. Network
-      // failures are ignored here and the socket keeps reconnecting.
-      onClosed={() =>
-        void currentUser()
-          .then((current) => {
-            if (current?.id !== user.id) expire();
-          })
-          .catch(() => {})
-      }
-    >
-      <PersonalUpdates user={user} />
-      <AppShell
-        user={user}
-        pathname={pathname}
-        expire={expire}
-        onSignOut={() => void handleLogout()}
-        signingOut={busy}
+    <SignedInUser user={user}>
+      <RealtimeProvider
+        // Updates may have been missed while disconnected, so refetch everything on (re)connect.
+        onConnected={() =>
+          void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id] })
+        }
+        // A closed socket can mean the session ended; HTTP is authoritative, so ask it. A dropped
+        // connection or a server failure is left to the reconnecting socket; anything else is a bug and
+        // reaches error capture.
+        onClosed={() =>
+          void currentUser().then(
+            (current) => {
+              if (current?.id !== user.id) expireSession(SIGNED_OUT);
+            },
+            (error: unknown) => {
+              if (!isTransient(error)) throw error;
+            },
+          )
+        }
       >
-        {error && (
-          <p role="alert" className="mx-auto max-w-4xl px-4 pt-4 text-loss md:px-8">
-            {error}
-          </p>
-        )}
-        {tableId ? (
-          // The table page fills the screen, like the felt in a card room.
-          <TablePage key={tableId} user={user} tableId={tableId} expire={expire} />
-        ) : (
-          // Home (its Tickets column), the guide (its card rows) and the game page (two lists) are wider on desktop.
-          <div
-            className={cn(
-              "mx-auto space-y-6 px-4 py-8 md:px-8",
-              pathname === "/" || pathname === "/how-to-play" || pathname === "/games"
-                ? "max-w-6xl"
-                : "max-w-4xl",
-            )}
-          >
-            <Page inline>
-              {pathname === "/" ? (
-                <HomePage user={user} expire={expire} />
-              ) : pathname === "/games" ? (
-                <GamePage user={user} expire={expire} />
-              ) : pathname === "/friends" ? (
-                <FriendsPage user={user} expire={expire} />
-              ) : pathname === "/how-to-play" ? (
-                <GuidePage user={user} expire={expire} />
-              ) : pathname === "/preferences" ? (
-                <PreferencesPage
-                  user={user}
-                  expire={expire}
-                  onAccountDeleted={() => endSession("Your account was deleted.")}
-                />
-              ) : archiveId ? (
-                <ArchivedTable key={archiveId} user={user} tableId={archiveId} expire={expire} />
-              ) : pathname === "/dev" ? (
-                <DevPage scope={user.id} onReset={resetWorld} />
-              ) : pathname === "/tickets" ? (
-                <TicketsPage user={user} expire={expire} />
-              ) : (
-                <div className="space-y-3">
-                  <h1 className="text-xl font-semibold">This page is not connected yet</h1>
-                  <Link to="/" className="text-primary underline">
-                    Your tables
-                  </Link>
-                </div>
+        <PersonalUpdates user={user} />
+        <AppShell pathname={pathname} onSignOut={() => void handleLogout()} signingOut={busy}>
+          {error && (
+            <p role="alert" className="mx-auto max-w-4xl px-4 pt-4 text-loss md:px-8">
+              {error}
+            </p>
+          )}
+          {tableId ? (
+            // The table page fills the screen, like the felt in a card room.
+            <TablePage key={tableId} tableId={tableId} />
+          ) : (
+            // Home (its Tickets column), the guide (its card rows) and the game page (two lists) are wider on desktop.
+            <div
+              className={cn(
+                "mx-auto space-y-6 px-4 py-8 md:px-8",
+                pathname === "/" || pathname === "/how-to-play" || pathname === "/games"
+                  ? "max-w-6xl"
+                  : "max-w-4xl",
               )}
-            </Page>
-          </div>
-        )}
-      </AppShell>
-    </RealtimeProvider>
+            >
+              <Page inline>
+                {pathname === "/" ? (
+                  <HomePage />
+                ) : pathname === "/games" ? (
+                  <GamePage />
+                ) : pathname === "/friends" ? (
+                  <FriendsPage />
+                ) : pathname === "/how-to-play" ? (
+                  <GuidePage />
+                ) : pathname === "/preferences" ? (
+                  <PreferencesPage
+                    onAccountDeleted={() => endSession("Your account was deleted.")}
+                  />
+                ) : archiveId ? (
+                  <ArchivedTable key={archiveId} tableId={archiveId} />
+                ) : pathname === "/dev" ? (
+                  <DevPage scope={user.id} onReset={resetWorld} />
+                ) : pathname === "/tickets" ? (
+                  <TicketsPage />
+                ) : (
+                  <div className="space-y-3">
+                    <h1 className="text-xl font-semibold">This page is not connected yet</h1>
+                    <Link to="/" className="text-primary underline">
+                      Your tables
+                    </Link>
+                  </div>
+                )}
+              </Page>
+            </div>
+          )}
+        </AppShell>
+      </RealtimeProvider>
+    </SignedInUser>
   );
 }
 
@@ -389,7 +407,7 @@ function PersonalUpdates({ user }: { user: User }) {
   useRealtimeFeed(personalFeed, (event) => {
     if (event.type === "bet.changed" || event.type === "bets.changed") {
       // Home's tickets, in-play tables and the Tickets page all live under "my-bets".
-      invalidateSoon(userKey(user.id, "my-bets"), staleAfterBetChange);
+      invalidateSoon(keys.myBets(user.id), staleAfterBetChange);
     } else if (event.type === "chat.changed") {
       invalidateSoon(chatPreviewsKey(user.id));
     } else if (event.type === "invitations.changed") {
@@ -398,7 +416,7 @@ function PersonalUpdates({ user }: { user: User }) {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "list"] });
       // Joining, leaving or a deleted table changes which tables your balance sums and whose tickets you see.
       void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
-      void queryClient.invalidateQueries({ queryKey: userKey(user.id, "my-bets") });
+      void queryClient.invalidateQueries({ queryKey: keys.myBets(user.id) });
     } else if (event.type === "balance.changed") {
       void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
     } else if (event.type === "profile.changed" && event.resourceId) {

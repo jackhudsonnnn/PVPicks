@@ -1,11 +1,11 @@
 import { z } from "zod";
 import {
-  BackendError,
   idSchema,
   idSegment,
   mutationRequest,
   read,
   request,
+  unexpectedResponse,
 } from "@/lib/api-client";
 
 const uuid = idSchema;
@@ -104,11 +104,7 @@ export async function listTables(signal?: AbortSignal): Promise<TableSummary[]> 
 }
 
 export async function getTable(id: string, signal?: AbortSignal): Promise<Table> {
-  if (!uuid.safeParse(id).success) throw new BackendError("Table not found.", 404);
-  return read(
-    await request(`/tables/${encodeURIComponent(id)}`, signal ? { signal } : undefined),
-    tableSchema,
-  );
+  return read(await request(tablePath(id), signal ? { signal } : undefined), tableSchema);
 }
 
 const outcomeSchema = z.object({
@@ -162,24 +158,26 @@ export async function createTable(
   return { tableId: result.table.id, outcomes: result.outcomes };
 }
 
+/** Fields left undefined stay as they are (JSON drops them). */
 export async function updateTableProfile(
   tableId: string,
-  change: { name?: string; emoji?: string },
+  change: { name?: string | undefined; emoji?: string | undefined },
   key: string,
 ) {
   await mutationRequest(tablePath(tableId), "PATCH", key, change);
 }
 
+/** Settings left undefined stay as they are (JSON drops them). */
 export async function updateTableSettings(
   tableId: string,
   change: {
-    hostsOnlyBets?: boolean;
-    u2pickEnabled?: boolean;
-    pollsEnabled?: boolean;
-    jackblackAccess?: JackblackAccess;
-    holdemAccess?: HoldemAccess;
-    sportsModesOff?: Table["sportsModesOff"];
-    leaguesOff?: Table["leaguesOff"];
+    hostsOnlyBets?: boolean | undefined;
+    u2pickEnabled?: boolean | undefined;
+    pollsEnabled?: boolean | undefined;
+    jackblackAccess?: JackblackAccess | undefined;
+    holdemAccess?: HoldemAccess | undefined;
+    sportsModesOff?: Table["sportsModesOff"] | undefined;
+    leaguesOff?: Table["leaguesOff"] | undefined;
   },
   key: string,
 ) {
@@ -246,12 +244,8 @@ export async function getPointsSettlement(
   tableId: string,
   signal?: AbortSignal,
 ): Promise<{ waitingBets: number }> {
-  if (!uuid.safeParse(tableId).success) throw new BackendError("Table not found.", 404);
   return read(
-    await request(
-      `/tables/${encodeURIComponent(tableId)}/points-settlement`,
-      signal ? { signal } : undefined,
-    ),
+    await request(`${tablePath(tableId)}/points-settlement`, signal ? { signal } : undefined),
     z.object({ waitingBets: z.number().int().min(0) }),
   );
 }
@@ -260,12 +254,8 @@ export async function listTableBalances(
   tableId: string,
   signal?: AbortSignal,
 ): Promise<TableBalance[]> {
-  if (!uuid.safeParse(tableId).success) throw new BackendError("Table not found.", 404);
   return read(
-    await request(
-      `/tables/${encodeURIComponent(tableId)}/balances`,
-      signal ? { signal } : undefined,
-    ),
+    await request(`${tablePath(tableId)}/balances`, signal ? { signal } : undefined),
     z.array(balanceSchema),
   );
 }
@@ -275,17 +265,14 @@ export async function getMemberBalance(
   memberId: string,
   signal?: AbortSignal,
 ): Promise<MemberBalance> {
-  if (!uuid.safeParse(tableId).success || !uuid.safeParse(memberId).success)
-    throw new BackendError("Table not found.", 404);
   const balance = await read(
     await request(
-      `/tables/${encodeURIComponent(tableId)}/members/${encodeURIComponent(memberId)}/balance`,
+      `${tablePath(tableId)}/members/${personSegment(memberId)}/balance`,
       signal ? { signal } : undefined,
     ),
     memberBalanceSchema,
   );
-  if (balance.userId !== memberId)
-    throw new BackendError("The backend returned an unexpected response.");
+  if (balance.userId !== memberId) throw unexpectedResponse();
   return balance;
 }
 

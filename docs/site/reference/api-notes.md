@@ -19,8 +19,9 @@ only a stale or broken client sends one. Codes with their own handling include
 `bad_idempotency_key`, `bad_cursor`, `conflict` (a retry key reused with
 different details), `invalid_settings` (a card game setting out of range),
 `last_host`, `quick_picks_off`, `host_permissions`, `points_down`,
-`invite_unavailable`, `account_not_square`, `wrong_username` and, on admin
-sign-in, `invalid_credentials`.
+`invite_unavailable`, `account_not_square`, `wrong_username`, `bad_csrf` (403:
+the CSRF token was rotated by a sign-in or sign-out; the client fetches a new
+one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
 
 ## By area
 

@@ -32,9 +32,7 @@ export async function getTicker(signal?: AbortSignal): Promise<TickerGame[] | nu
     if (error instanceof BackendError && error.status === 503) return null;
     throw error;
   }
-  const result = snapshotSchema.safeParse(await response.json().catch(() => null));
-  if (!result.success) throw new BackendError("The backend returned an unexpected response.");
-  return result.data.games;
+  return (await read(response, snapshotSchema)).games;
 }
 
 /** Whether a game can take new bets: not yet over, canceled or postponed. The server rechecks. */

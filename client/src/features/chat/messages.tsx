@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { StatusBadge, MODES, statusOf } from "@/features/bets";
 import { useGifs } from "./gifs";
 import { cn } from "@/lib/utils";
-import { type User, AvatarStack, PersonAvatar, usePerson, PersonName } from "@/features/people";
+import { AvatarStack, PersonAvatar, usePerson, PersonName, useUser } from "@/features/people";
 import { SafetyMenu, type SocialActions } from "@/features/social";
 import { type ChatMessage } from "./api";
 import { QUICK_REACTIONS, pollResults, reactionChips } from "./model";
@@ -13,9 +13,6 @@ import { formatPoints } from "@/features/settlements";
 import { timeLabel } from "@/lib/time";
 
 interface RowProps {
-  user: User;
-  expire: () => void;
-  names: readonly string[];
   tableId: string;
   onOpenBet?: ((betId: string) => void) | undefined;
   onSelectUser?: ((userId: string) => void) | undefined;
@@ -48,17 +45,15 @@ export function MessageRow({ message, ...props }: RowProps & { message: ChatMess
 
 function Bubble({
   message,
-  user,
-  expire,
-  names,
   tableId,
   onSelectUser,
   social,
   canReact,
   onReact,
 }: RowProps & { message: Extract<ChatMessage, { kind: "text" | "gif" }> }) {
+  const user = useUser();
   const mine = message.authorId === user.id;
-  const person = usePerson(message.authorId, user, expire, names);
+  const person = usePerson(message.authorId);
   const name = person?.name ?? "…";
   const gifs = useGifs();
   const gif =
@@ -72,7 +67,7 @@ function Bubble({
           aria-label={`${name}'s profile`}
           disabled={!onSelectUser}
         >
-          <PersonAvatar id={message.authorId} user={user} expire={expire} queryKey={names} />
+          <PersonAvatar id={message.authorId} />
         </button>
       )}
       <div className={cn("min-w-0 max-w-[78%]", mine && "text-right")}>
@@ -101,7 +96,7 @@ function Bubble({
               {message.text}
             </p>
           )}
-          {canReact && <ReactButton message={message} user={user} onReact={onReact} />}
+          {canReact && <ReactButton message={message} onReact={onReact} />}
           {!mine && social && (
             <SafetyMenu
               userId={message.authorId}
@@ -119,9 +114,6 @@ function Bubble({
         </div>
         <ReactionChips
           message={message}
-          user={user}
-          names={names}
-          expire={expire}
           canReact={canReact}
           onReact={onReact}
           className={cn(mine && "justify-end")}
@@ -136,14 +128,11 @@ function Bubble({
 
 function BetCard({
   message,
-  user,
-  expire,
-  names,
   onOpenBet,
   canReact,
   onReact,
 }: RowProps & { message: Extract<ChatMessage, { kind: "bet" }> }) {
-  const person = usePerson(message.authorId, user, expire, names);
+  const person = usePerson(message.authorId);
   const summary = message.bet;
   const mode = MODES.find((m) => m.id === summary?.modeId) ?? MODES.find((m) => m.id === "u2pick")!;
   const Icon = mode.icon;
@@ -183,16 +172,9 @@ function BetCard({
             )}
           </span>
         </button>
-        {canReact && <ReactButton message={message} user={user} onReact={onReact} />}
+        {canReact && <ReactButton message={message} onReact={onReact} />}
       </div>
-      <ReactionChips
-        message={message}
-        user={user}
-        names={names}
-        expire={expire}
-        canReact={canReact}
-        onReact={onReact}
-      />
+      <ReactionChips message={message} canReact={canReact} onReact={onReact} />
     </div>
   );
 }
@@ -203,9 +185,6 @@ function BetCard({
  */
 function PollCard({
   message,
-  user,
-  expire,
-  names,
   tableId,
   social,
   canReact,
@@ -213,7 +192,8 @@ function PollCard({
   canVote,
   onVote,
 }: RowProps & { message: Extract<ChatMessage, { kind: "poll" }> }) {
-  const person = usePerson(message.authorId, user, expire, names);
+  const user = useUser();
+  const person = usePerson(message.authorId);
   const name = person?.name ?? "…";
   const results = pollResults(message, user.id);
   const mineByAuthor = message.authorId === user.id;
@@ -261,15 +241,7 @@ function PollCard({
                     <span className="relative flex items-center gap-2">
                       {chosen && <Check className="size-3.5 shrink-0 text-primary" />}
                       <span className="min-w-0 flex-1 break-words">{option.label}</span>
-                      {option.voters.length > 0 && (
-                        <AvatarStack
-                          ids={option.voters}
-                          max={3}
-                          user={user}
-                          expire={expire}
-                          queryKey={names}
-                        />
-                      )}
+                      {option.voters.length > 0 && <AvatarStack ids={option.voters} max={3} />}
                       <span className="scoreboard shrink-0 text-xs">{option.voters.length}</span>
                     </span>
                   </button>
@@ -278,7 +250,7 @@ function PollCard({
                       {option.voters.map((id, i) => (
                         <span key={id}>
                           {i > 0 && ", "}
-                          <PersonName id={id} user={user} expire={expire} queryKey={names} />
+                          <PersonName id={id} />
                         </span>
                       ))}
                     </p>
@@ -292,7 +264,7 @@ function PollCard({
             {canVote && (results.mine === null ? ". Tap to vote." : ". Tap your vote to undo.")}
           </p>
         </section>
-        {canReact && <ReactButton message={message} user={user} onReact={onReact} />}
+        {canReact && <ReactButton message={message} onReact={onReact} />}
         {!mineByAuthor && social && (
           <SafetyMenu
             userId={message.authorId}
@@ -303,14 +275,7 @@ function PollCard({
           />
         )}
       </div>
-      <ReactionChips
-        message={message}
-        user={user}
-        names={names}
-        expire={expire}
-        canReact={canReact}
-        onReact={onReact}
-      />
+      <ReactionChips message={message} canReact={canReact} onReact={onReact} />
     </div>
   );
 }
@@ -318,9 +283,6 @@ function PollCard({
 /** The host's points settlement, posted for everyone: who's down to whom. Settle-ups live on Friends. */
 function SettlementCard({
   message,
-  user,
-  expire,
-  names,
 }: RowProps & { message: Extract<ChatMessage, { kind: "settlement" }> }) {
   const lines = message.settlementSummary.lines;
   return (
@@ -329,14 +291,8 @@ function SettlementCard({
         <Scale className="size-3.5" /> Points settled {timeLabel(message.createdAt)}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
-        Settled by{" "}
-        <PersonName
-          id={message.settlementSummary.hostId}
-          user={user}
-          expire={expire}
-          queryKey={names}
-        />
-        . {lines.length === 0 ? "Everyone's even." : "Settle up on the Friends page."}
+        Settled by <PersonName id={message.settlementSummary.hostId} />.{" "}
+        {lines.length === 0 ? "Everyone's even." : "Settle up on the Friends page."}
       </p>
       {lines.length > 0 && (
         <ul className="mt-2 divide-y">
@@ -346,9 +302,9 @@ function SettlementCard({
               className="flex items-center justify-between gap-3 py-1.5 text-sm"
             >
               <span className="min-w-0 break-words">
-                <PersonName id={line.payerId} user={user} expire={expire} queryKey={names} />
+                <PersonName id={line.payerId} />
                 <span className="text-muted-foreground"> → </span>
-                <PersonName id={line.payeeId} user={user} expire={expire} queryKey={names} />
+                <PersonName id={line.payeeId} />
               </span>
               <span className="scoreboard shrink-0 text-base">
                 {formatPoints(line.amountCents)} points
@@ -364,13 +320,12 @@ function SettlementCard({
 /** Small smiley that opens the quick-reaction bar. */
 function ReactButton({
   message,
-  user,
   onReact,
 }: {
   message: ChatMessage;
-  user: User;
   onReact: (emoji: string) => void;
 }) {
+  const user = useUser();
   const [open, setOpen] = useState(false);
   const current = reactionChips(message, user.id).find((chip) => chip.mine)?.emoji;
   return (
@@ -411,19 +366,16 @@ function ReactButton({
 /** Reaction chips under a message; tap one to add or remove your own. */
 function ReactionChips({
   message,
-  user,
   canReact,
   onReact,
   className,
 }: {
   message: ChatMessage;
-  user: User;
-  names: readonly string[];
-  expire: () => void;
   canReact: boolean;
   onReact: (emoji: string) => void;
   className?: string;
 }) {
+  const user = useUser();
   const chips = reactionChips(message, user.id);
   if (!chips.length) return null;
   return (

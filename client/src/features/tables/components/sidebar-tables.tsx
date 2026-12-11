@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ActionStatus } from "@/components/action-status";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
@@ -7,11 +7,11 @@ import { ScrollContainer } from "@/components/scroll-container";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { PageEdge } from "@/components/client-pages";
 import { useClientPages } from "@/components/use-client-pages";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { NAV_SIDEBAR } from "@/lib/breakpoints";
 import { cn } from "@/lib/utils";
-import { type User, usePerson } from "@/features/people";
+import { usePerson, useUser } from "@/features/people";
 import {
   type InviteActions,
   type TableInvite,
@@ -22,7 +22,7 @@ import { listTables } from "@/features/tables/api";
 import { byRecentBet, newestFirst } from "@/features/tables/table-order";
 import { InviteDialog } from "./invite-dialog";
 
-type Props = { user: User; pathname: string; expire: () => void };
+type Props = { pathname: string };
 type Tab = "tables" | "requests";
 
 /**
@@ -40,21 +40,15 @@ export function SidebarTables(props: Props) {
   return shown ? <SidebarLists {...props} /> : null;
 }
 
-function SidebarLists({ user, pathname, expire }: Props) {
-  const queryClient = useQueryClient();
+function SidebarLists({ pathname }: Props) {
+  const user = useUser();
   const navigate = useNavigate();
   const tables = useQuery({
-    queryKey: userKey(user.id, "list"),
+    queryKey: keys.tables(user.id),
     queryFn: ({ signal }) => listTables(signal),
-    retry: false,
   });
   const invites = useInvites(user.id);
   const actions = useInviteActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
     (tableId) => void navigate({ to: "/tables/$tableId", params: { tableId } }),
   );
   const [chosen, setChosen] = useState<Tab>("tables");
@@ -100,7 +94,7 @@ function SidebarLists({ user, pathname, expire }: Props) {
           {tab === "requests"
             ? requestPages.shown.map((invite) => (
                 <AnimatedItem key={`invite-${invite.id}`} className="flex flex-col">
-                  <RequestRow invite={invite} actions={actions} user={user} expire={expire} />
+                  <RequestRow invite={invite} actions={actions} />
                 </AnimatedItem>
               ))
             : tablePages.shown.map((table) => (
@@ -141,24 +135,12 @@ const ROW =
   "flex h-9 items-center gap-3 rounded-lg border px-3 text-left text-sm transition-colors";
 
 /** A request in the sidebar: the table and who sent it. Opening it asks to accept or decline, right there. */
-function RequestRow({
-  invite,
-  actions,
-  user,
-  expire,
-}: {
-  invite: TableInvite;
-  actions: InviteActions;
-  user: User;
-  expire: () => void;
-}) {
-  const from = usePerson(invite.fromId, user, expire, userKey(user.id, "people"));
+function RequestRow({ invite, actions }: { invite: TableInvite; actions: InviteActions }) {
+  const from = usePerson(invite.fromId);
   return (
     <InviteDialog
       invite={invite}
       actions={actions}
-      user={user}
-      expire={expire}
       triggerClassName={cn(ROW, "border-invite/50 bg-invite/10 text-invite hover:bg-invite/20")}
     >
       <span className="text-base">{invite.tableEmoji}</span>

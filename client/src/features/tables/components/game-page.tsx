@@ -6,10 +6,9 @@ import { LoadingList } from "@/components/loading";
 import { PageEdge } from "@/components/client-pages";
 import { ScrollContainer } from "@/components/scroll-container";
 import { useClientPages } from "@/components/use-client-pages";
-import { userKey } from "@/lib/query-keys";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
+import { keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { gameBlock, gamesForPicking, proposeBlock } from "@/features/bets";
 import { canTakeBets, GameChoices, useTicker } from "@/features/sports";
 import { listTables } from "@/features/tables/api";
@@ -21,18 +20,17 @@ import { byRecentBet } from "@/features/tables/table-order";
  * this game (`/tables/<id>?game=<id>`). Games that can't take bets any more are listed greyed; tables where you
  * can't start a bet are greyed with the reason. On desktop the two lists sit side by side.
  */
-export function GamePage({ user, expire }: { user: User; expire: () => void }) {
+export function GamePage() {
+  const user = useUser();
   const navigate = useNavigate();
   const requested = useRouterState({
     select: (state) => (state.location.search as { game?: string } | undefined)?.game,
   });
   const ticker = useTicker(user.id);
   const tables = useQuery({
-    queryKey: userKey(user.id, "list"),
+    queryKey: keys.tables(user.id),
     queryFn: ({ signal }) => listTables(signal),
-    retry: false,
   });
-  useExpireOnUnauthorized([ticker.error, tables.error], expire);
   const games = gamesForPicking(ticker.data);
   // The tapped game, or else the first that can take bets (a stale link, or the page opened on its own).
   const game = games.find((g) => g.id === requested) ?? games.find(canTakeBets) ?? null;

@@ -102,6 +102,18 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
   return response;
 }
 
+/** The server sent something this client can't use: a mismatch between the two, never the player's doing. */
+export function unexpectedResponse() {
+  return new BackendError("The backend returned an unexpected response.");
+}
+
+/** A response body held to its schema. */
+export function parsed<T>(value: unknown, schema: z.ZodType<T, unknown>): T {
+  const result = schema.safeParse(value);
+  if (!result.success) throw unexpectedResponse();
+  return result.data;
+}
+
 export async function read<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   let value: unknown;
   try {
@@ -110,33 +122,80 @@ export async function read<T>(response: Response, schema: z.ZodType<T>): Promise
     if (error instanceof SyntaxError) throw new BackendError("The backend returned invalid JSON.");
     throw error;
   }
-  const result = schema.safeParse(value);
-  if (!result.success) throw new BackendError("The backend returned an unexpected response.");
-  return result.data;
+  return parsed(value, schema);
 }
 
-export async function csrf(): Promise<string> {
-  const response = await request("/auth/csrf");
-  return (await read(response, z.object({ token: z.string().min(1) }))).token;
+let csrfToken: Promise<string> | null = null;
+
+/**
+ * The CSRF token every write sends, fetched once and kept: it only changes when a sign-in or sign-out rotates the
+ * cookie. `write()` refetches it when the server refuses it (a sign-in in another tab rotated it).
+ */
+export function csrf(): Promise<string> {
+  if (csrfToken) return csrfToken;
+  const pending = request("/auth/csrf")
+    .then((response) => read(response, z.object({ token: z.string().min(1) })))
+    .then(({ token }) => token);
+  csrfToken = pending;
+  // A failed fetch isn't kept: the next write tries again.
+  pending.catch(() => {
+    if (csrfToken === pending) csrfToken = null;
+  });
+  return pending;
 }
 
-export async function mutationRequest(
+/** Drops the kept CSRF token; the next write fetches a new one. After every sign-in and sign-out. */
+export function forgetCsrf() {
+  csrfToken = null;
+}
+
+/**
+ * Sends a write (POST, PUT, PATCH, DELETE) with the CSRF token and, for retry-safe writes, an `Idempotency-Key`. A
+ * refused token (`bad_csrf`: rotated since it was fetched) is refetched and the write sent once more; the server
+ * refuses it before doing anything, so the second send is the only one that can act.
+ */
+export async function write(
+  path: string,
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  { body, key }: { body?: object; key?: string } = {},
+): Promise<Response> {
+  if (key !== undefined && (!key || key.length > 255)) throw new BackendError("Invalid retry key.");
+  const send = async () =>
+    request(path, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        "X-CSRF-TOKEN": await csrf(),
+        ...(key === undefined ? {} : { "Idempotency-Key": key }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  try {
+    return await send();
+  } catch (error) {
+    if (!(error instanceof BackendError && error.code === "bad_csrf")) throw error;
+    forgetCsrf();
+    return send();
+  }
+}
+
+/** A retry-safe write: the same `key` on a retry makes the server answer as before instead of acting twice. */
+export function mutationRequest(
   path: string,
   method: "POST" | "PUT" | "PATCH" | "DELETE",
   key: string,
   body?: object,
 ): Promise<Response> {
-  if (!key || key.length > 255) throw new BackendError("Invalid retry key.");
-  const token = await csrf();
-  return request(path, {
-    method,
-    headers: {
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      "X-CSRF-TOKEN": token,
-      "Idempotency-Key": key,
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  return write(path, method, body === undefined ? { key } : { key, body });
+}
+
+/** The 401 sentence for when the server's own didn't come with it (the same words as the server's). */
+export const SIGNED_OUT = "You're signed out. Sign in again to keep going.";
+
+/** A failure that may pass on its own: no answer came back (a dropped connection) or the server failed (5xx). */
+export function isTransient(error: unknown): boolean {
+  if (error instanceof BackendError) return (error.status ?? 0) >= 500;
+  return error instanceof TypeError;
 }
 
 /**
@@ -147,6 +206,7 @@ export function backendErrorMessage(error: unknown): string {
   if (error instanceof BackendError) {
     if (error.detail) return error.detail;
     if (error.status === undefined) return error.message;
+    if (error.status === 401) return SIGNED_OUT;
     if (error.status === 404) return "That isn't here anymore. Refresh and try again.";
     return "Something went wrong on our side. Try again in a moment.";
   }

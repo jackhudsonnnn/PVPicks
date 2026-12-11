@@ -13,10 +13,9 @@ import {
 } from "@/components/ui/dialog";
 import { backendErrorMessage } from "@/lib/api-client";
 import { formatCents } from "@/lib/money";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { cn } from "@/lib/utils";
 import { MODES } from "@/features/bets";
-import { PersonAvatar, type User, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { type BalanceTicket, getMemberBalance } from "@/features/tables/api";
 
 interface Props {
@@ -26,9 +25,6 @@ interface Props {
   /** The table's bets key: every bet change refreshes this along with the table's balances. */
   betsKey: readonly string[];
   onOpenChange: (open: boolean) => void;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
 }
 
 /**
@@ -50,19 +46,15 @@ function BalanceBody({
   tableId,
   memberId,
   betsKey,
-  user,
-  expire,
-  peopleKey,
 }: Omit<Props, "memberId" | "onOpenChange"> & { memberId: string }) {
-  const person = usePerson(memberId, user, expire, peopleKey);
+  const user = useUser();
+  const person = usePerson(memberId);
   const own = memberId === user.id;
   const name = own ? "Your" : person ? `${person.name}'s` : "Their";
   const balance = useQuery({
     queryKey: [...betsKey, "balances", memberId],
     queryFn: ({ signal }) => getMemberBalance(tableId, memberId, signal),
-    retry: false,
   });
-  useExpireOnUnauthorized([balance.error], expire);
   const [wins, setWins] = useState<ReadonlySet<string>>(new Set());
   const tickets = balance.data?.tickets ?? [];
   // Tickets that resolve while this is open drop out of the what-if on the next refresh.
@@ -85,7 +77,7 @@ function BalanceBody({
     <>
       <DialogHeader>
         <div className="flex items-center gap-3">
-          <PersonAvatar id={memberId} size="md" user={user} expire={expire} queryKey={peopleKey} />
+          <PersonAvatar id={memberId} size="md" />
           <div className="min-w-0 text-left">
             <DialogTitle className="break-words">{name} balance</DialogTitle>
             <DialogDescription>

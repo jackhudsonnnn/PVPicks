@@ -35,7 +35,6 @@ export function DemoPicker({
     queryKey: ["demo-accounts", search],
     queryFn: ({ signal }) => demoAccounts(search, signal),
     enabled: search !== "",
-    retry: false,
   });
   const others = search === "" ? initial.others : (results.data?.others ?? []);
 

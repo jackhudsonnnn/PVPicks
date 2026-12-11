@@ -17,7 +17,7 @@ import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LockoutRow } from "./lockout";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { Chart, Stat } from "./charts";
 import {
@@ -48,18 +48,17 @@ const errorRate = (stats: PerfStats) =>
  * and when it was read.
  */
 export function PerfTab({
-  user,
   window,
   source,
   route,
   onChange,
 }: {
-  user: User;
   window: PerfWindow;
   source: PerfSource;
   route: string | null;
   onChange: (next: { window: PerfWindow; source: PerfSource; route: string | null }) => void;
 }) {
+  const user = useUser();
   const selected = route
     ? { method: route.slice(0, route.indexOf(" ")), route: route.slice(route.indexOf(" ") + 1) }
     : null;
@@ -67,14 +66,12 @@ export function PerfTab({
     queryKey: userKey(user.id, "admin-perf", window, source, route ?? ""),
     queryFn: ({ signal }) => getPerf({ window, source, route: selected }, signal),
     refetchInterval: 30_000,
-    retry: false,
   });
   // The route table always lists every route, so drilling in keeps the table.
   const all = useQuery({
     queryKey: userKey(user.id, "admin-perf", window, source, ""),
     queryFn: ({ signal }) => getPerf({ window, source, route: null }, signal),
     refetchInterval: 30_000,
-    retry: false,
     enabled: route !== null,
   });
   const routes = (route ? all.data : report.data)?.routes ?? [];
@@ -103,7 +100,7 @@ export function PerfTab({
         />
       </div>
 
-      <LivePanel user={user} />
+      <LivePanel />
 
       {route && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
@@ -140,18 +137,17 @@ export function PerfTab({
   );
 }
 
-function LivePanel({ user }: { user: User }) {
+function LivePanel() {
+  const user = useUser();
   const live = useQuery({
     queryKey: userKey(user.id, "admin-perf-live"),
     queryFn: ({ signal }) => getPerfLive(signal),
     refetchInterval: 10_000,
-    retry: false,
   });
   const health = useQuery({
     queryKey: userKey(user.id, "admin-health"),
     queryFn: ({ signal }) => getAdminHealth(signal),
     refetchInterval: 10_000,
-    retry: false,
   });
   return (
     <section aria-labelledby="live-heading" className={cn(PANEL, "space-y-2")}>
@@ -185,7 +181,7 @@ function LivePanel({ user }: { user: User }) {
         </div>
       )}
       {health.isError && <p role="alert">{backendErrorMessage(health.error)}</p>}
-      <LockoutRow user={user} />
+      <LockoutRow />
       {live.isPending ? (
         <LoadingList label="Loading live gauges" rows={1} rowClassName="h-20" />
       ) : live.isError ? (

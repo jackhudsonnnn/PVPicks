@@ -20,9 +20,8 @@ import {
 } from "@/components/ui/dialog";
 import { backendErrorMessage } from "@/lib/api-client";
 import { dateTimeLabel } from "@/lib/time";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { cn } from "@/lib/utils";
-import { type User, usePerson } from "@/features/people";
+import { usePerson, useUser } from "@/features/people";
 import { useTableNames } from "@/features/tables";
 import type { useSettlementActions } from "./actions";
 import {
@@ -39,8 +38,6 @@ export type Actions = ReturnType<typeof useSettlementActions>;
 type Tab = "settle" | "history";
 
 interface LedgerProps {
-  user: User;
-  expire: () => void;
   /** Everything open with this person: receipts, net, any balance change to review, settles still in their window. */
   group: SettlementGroup;
   actions: Actions;
@@ -53,8 +50,8 @@ interface LedgerProps {
  * it's even; final). History: every settle, newest first.
  */
 export function LedgerDialog(props: LedgerProps) {
-  const { user, expire, group, queryKey } = props;
-  const person = usePerson(group.otherUserId, user, expire, queryKey);
+  const { group } = props;
+  const person = usePerson(group.otherUserId);
   const name = person?.name ?? "them";
   const net = group.netCents;
   const points = formatPoints(net < 0n ? -net : net);
@@ -131,7 +128,8 @@ const ACTION_COPY: Record<SettleKind, { label: (amount: string) => string; confi
   },
 };
 
-function SettleTab({ user, group, actions, name }: LedgerProps & { name: string }) {
+function SettleTab({ group, actions, name }: LedgerProps & { name: string }) {
+  const user = useUser();
   const other = group.otherUserId;
   const review = group.pendingReviewRevision;
   const tableName = useTableNames(user.id);
@@ -279,23 +277,15 @@ function ReceiptChoice({
   );
 }
 
-function HistoryTab({
-  user,
-  expire,
-  group,
-  actions,
-  queryKey,
-  name,
-}: LedgerProps & { name: string }) {
+function HistoryTab({ group, actions, queryKey, name }: LedgerProps & { name: string }) {
+  const user = useUser();
   const other = group.otherUserId;
   const history = useInfiniteQuery({
     queryKey: [...queryKey, "settles", other],
     queryFn: ({ pageParam, signal }) => listSettles(user.id, other, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
-  useExpireOnUnauthorized([history.error], expire);
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const settles = history.data?.pages.flatMap((page) => page.items) ?? [];
   if (history.isPending) return <LoadingList label="Loading history" rows={3} />;

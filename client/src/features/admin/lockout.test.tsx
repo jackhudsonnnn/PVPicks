@@ -1,3 +1,4 @@
+import { signInForTests } from "@/test/signed-in";
 import { renderWithQuery } from "@/test/render";
 import type { ReactNode } from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
@@ -12,6 +13,7 @@ vi.mock("./dashboard-api", async (importOriginal) => ({
 }));
 
 const admin = { id: "123e4567-e89b-42d3-a456-426614174000", username: "admin", hue: 4 };
+beforeEach(() => signInForTests(admin));
 const dana = "123e4567-e89b-42d3-a456-426614174001";
 const soon = () => new Date(Date.now() + 9 * 60_000).toISOString();
 const quiet: SignInLockouts = {
@@ -39,7 +41,7 @@ describe("sign-in lockouts", () => {
       })
       .mockResolvedValue(quiet);
     vi.mocked(clearSignInLockout).mockResolvedValue();
-    wrap(<LockoutBanner user={admin} />);
+    wrap(<LockoutBanner />);
     expect(await screen.findByText("Locked out of code sign-in.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("dana");
     expect(screen.getByRole("alert")).toHaveTextContent("9 min left");
@@ -55,14 +57,14 @@ describe("sign-in lockouts", () => {
         { id: dana, username: "dana", hue: 2, wrongCodes: 2, locked: false, resetsAt: soon() },
       ],
     });
-    wrap(<LockoutBanner user={admin} />);
+    wrap(<LockoutBanner />);
     await waitFor(() => expect(getSignInLockouts).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("summarizes on Perf, with Clear all off when there's nothing to clear", async () => {
     vi.mocked(getSignInLockouts).mockResolvedValue(quiet);
-    wrap(<LockoutRow user={admin} />);
+    wrap(<LockoutRow />);
     expect(
       await screen.findByText(/0 locked, 0 with wrong codes, network 0 of 100/),
     ).toBeInTheDocument();

@@ -4,7 +4,7 @@ import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
 import { canBetAt } from "@/features/tables";
-import { usePerson } from "@/features/people";
+import { usePerson, useUser } from "@/features/people";
 import {
   activeHint,
   choiceTallies,
@@ -27,15 +27,8 @@ import { PickConfirm } from "./pick-confirm";
  * clear it, call the result from the locked ticket when your settler rule allows. A sports bet shows its game's score
  * under the mode and its live numbers under the question (`SportsLive`), open or locked.
  */
-export function PickTicket({
-  bet,
-  table,
-  user,
-  expire,
-  peopleKey,
-  className,
-  actions,
-}: TicketProps) {
+export function PickTicket({ bet, table, className, actions }: TicketProps) {
+  const user = useUser();
   const preview = !actions;
   const status = ticketStatus(bet);
   const now = useNow(status === "active" && !preview);
@@ -47,8 +40,8 @@ export function PickTicket({
   const blocked = !actions || actions.busy || !!actions.pending || !!actions.storageError;
   // In the last seconds only someone already in can change their pick (the server enforces it too).
   const canPick = status === "active" && canBet && left > 0 && !blocked;
-  const proposer = usePerson(bet.proposerId, user, expire, peopleKey);
-  const score = useBetScoreLine(bet, user);
+  const proposer = usePerson(bet.proposerId);
+  const score = useBetScoreLine(bet);
   // Every sports bet settles from the feed (U2Pick is called by its settlers).
   const sports = !!bet.gameId;
   // The server says who may override (hosts, sports bets, before points settle) or call a result.
@@ -87,14 +80,7 @@ export function PickTicket({
           {bet.question}
         </h3>
         {!preview && sports && <SportsLive bet={bet} />}
-        <TicketByline
-          bet={bet}
-          table={table}
-          user={user}
-          expire={expire}
-          peopleKey={peopleKey}
-          preview={preview}
-        />
+        <TicketByline bet={bet} table={table} preview={preview} />
         {bet.forFun && (
           <div className="flex flex-wrap gap-1.5">
             <span className="rounded-full bg-ticket-foreground px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-ticket">

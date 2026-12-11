@@ -21,8 +21,9 @@ paths:
   `/quote` worst case). Never re-derive server rules on the client. Show an
   error's `message` as is (`backendErrorMessage`); no client error maps.
   Response types come from `openapi.yaml` (`npm run gen:api`); hold zod
-  schemas to them with `ParsesSpec`. Handle 401s with
-  `useExpireOnUnauthorized` and validate ids with `idSchema`.
+  schemas to them with `ParsesSpec`. A 401 ends the session in one
+  place (the query client's caches and `expireIfUnauthorized`); read the
+  signed-in user with `useUser()`. Validate ids with `idSchema`.
 - **Request budget.** Never send requests in proportion to other people's
   activity (for example, one call per incoming message). Throttle or batch
   background calls (read markers, polling), so the user's own actions don't

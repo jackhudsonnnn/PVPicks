@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { backendErrorMessage, forgetReads, read, request } from "./api-client";
+import { backendErrorMessage, forgetCsrf, forgetReads, read, request, write } from "./api-client";
 
 vi.mock("./perf", () => ({ recordApiCall: vi.fn() }));
 
@@ -11,6 +11,7 @@ const schema = z.object({ n: z.number() });
 
 beforeEach(() => {
   forgetReads();
+  forgetCsrf();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -82,5 +83,47 @@ describe("error messages", () => {
   it("falls back to plain words only when no message came back", async () => {
     expect(backendErrorMessage(await failure(502, "<html>Bad gateway</html>"))).toMatch(/our side/);
     expect(backendErrorMessage(new TypeError("Failed to fetch"))).toMatch(/reach the server/);
+  });
+});
+
+describe("writes", () => {
+  const token = (value: string) => new Response(JSON.stringify({ token: value }), { status: 200 });
+  const sentToken = (call: number) =>
+    new Headers(fetchMock.mock.calls[call]![1]?.headers).get("X-CSRF-TOKEN");
+
+  it("fetch the CSRF token once and reuse it", async () => {
+    fetchMock.mockResolvedValueOnce(token("t1"));
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }));
+    await write("/a", "POST");
+    await write("/b", "DELETE", { key: "k" });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/auth/csrf",
+      "/api/a",
+      "/api/b",
+    ]);
+    expect(sentToken(2)).toBe("t1");
+    expect(new Headers(fetchMock.mock.calls[2]![1]?.headers).get("Idempotency-Key")).toBe("k");
+  });
+
+  it("refetch a refused token and send once more", async () => {
+    fetchMock
+      .mockResolvedValueOnce(token("old"))
+      .mockResolvedValueOnce(
+        new Response('{"code":"bad_csrf","message":"Blocked."}', { status: 403 }),
+      )
+      .mockResolvedValueOnce(token("new"))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await write("/a", "POST", { body: { n: 1 } });
+    expect(sentToken(1)).toBe("old");
+    expect(sentToken(3)).toBe("new");
+    expect(fetchMock.mock.calls[3]![1]?.body).toBe('{"n":1}');
+  });
+
+  it("don't resend any other refusal", async () => {
+    fetchMock
+      .mockResolvedValueOnce(token("t"))
+      .mockResolvedValueOnce(new Response('{"code":"forbidden","message":"No."}', { status: 403 }));
+    await expect(write("/a", "POST")).rejects.toMatchObject({ code: "forbidden" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

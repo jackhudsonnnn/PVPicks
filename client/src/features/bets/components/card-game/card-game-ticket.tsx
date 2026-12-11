@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from "react";
 import type { Bet } from "@/features/bets/api";
 import { secondsUntil } from "@/features/bets/cards";
 import { useNow } from "@/lib/use-now";
-import { type User, usePerson } from "@/features/people";
+import { type User, usePerson, useUser } from "@/features/people";
 import { secondsLeft, ticketStatus } from "@/features/bets/ticket-model";
 import {
   cardRules,
@@ -21,7 +21,6 @@ import {
   PlayArea,
   PlayNote,
   PlayRow,
-  type People,
   Standings,
   Tile,
   finalLine,
@@ -49,11 +48,11 @@ export interface CardGameParts<M extends CardMode> {
   /** The table region before the game is read. */
   idleTable: ReactNode;
   /** The table region: the shoe and the dealer's hand, the deck and the board. */
-  Table: ComponentType<People & { game: GameOf<M>; bet: Bet }>;
+  Table: ComponentType<{ game: GameOf<M>; bet: Bet }>;
   /** The people row while it's played: every seat. */
-  Seats: ComponentType<People & { game: GameOf<M>; timeLeft: number | null }>;
+  Seats: ComponentType<{ game: GameOf<M>; timeLeft: number | null }>;
   /** The people row between rounds or hands: how everyone did. */
-  Results: ComponentType<People & { game: GameOf<M> }>;
+  Results: ComponentType<{ game: GameOf<M> }>;
   /** Who's acting (named in the status line and kept in view in the seats). */
   acting: (game: GameOf<M>) => string | undefined;
   /** The status line while it's played and between rounds or hands. */
@@ -70,8 +69,7 @@ function PeopleRow<M extends CardMode>({
   status,
   washReason,
   timeLeft,
-  ...people
-}: People & {
+}: {
   parts: CardGameParts<M>;
   game: GameOf<M>;
   at: number;
@@ -79,6 +77,7 @@ function PeopleRow<M extends CardMode>({
   washReason: string | undefined;
   timeLeft: number | null;
 }) {
+  const user = useUser();
   // Keep whoever's acting in view.
   const row = useActingInView(`${at}-${parts.acting(game)}`);
   if (status === "washed") return <PlayNote>{washReason ?? "Washed"}</PlayNote>;
@@ -86,15 +85,15 @@ function PeopleRow<M extends CardMode>({
     return (
       <PlayRow label="Players">
         {gamePlayers(game).map((id) => (
-          <Tile key={id} id={id} line="In" highlight={id === people.user.id} {...people} />
+          <Tile key={id} id={id} line="In" highlight={id === user.id} />
         ))}
       </PlayRow>
     );
-  if (game.phase === "done") return <Standings totals={game.totals} {...people} />;
-  if (game.phase === "results") return <parts.Results game={game} {...people} />;
+  if (game.phase === "done") return <Standings totals={game.totals} />;
+  if (game.phase === "results") return <parts.Results game={game} />;
   return (
     <div ref={row} className="h-full">
-      <parts.Seats game={game} timeLeft={timeLeft} {...people} />
+      <parts.Seats game={game} timeLeft={timeLeft} />
     </div>
   );
 }
@@ -109,17 +108,14 @@ export function CardGameTicket<M extends CardMode>({
   parts,
   bet,
   table,
-  user,
-  expire,
-  peopleKey,
   className,
   actions,
 }: TicketProps & { parts: CardGameParts<M> }) {
-  const people = { user, expire, peopleKey };
+  const user = useUser();
   const preview = !actions;
   const status = ticketStatus(bet);
   const live = !preview && (status === "active" || status === "pending");
-  const query = useCardGame(bet, user, live, !preview);
+  const query = useCardGame(bet, live, !preview);
   const now = useNow(live);
   const left = secondsLeft(bet, now);
   const game = gameOf(query.data, parts.mode);
@@ -127,8 +123,8 @@ export function CardGameTicket<M extends CardMode>({
   const rules = cardRules(bet);
   const [at, of] = parts.progress.at(game, players.length, status);
   const acting = game && parts.acting(game);
-  const actingPerson = usePerson(acting ?? bet.proposerId, user, expire, peopleKey);
-  const { node: controls, raise } = useGameControls({ bet, table, user, game, actions, left });
+  const actingPerson = usePerson(acting ?? bet.proposerId);
+  const { node: controls, raise } = useGameControls({ bet, table, game, actions, left });
 
   const statusLine = () => {
     if (!game) return "";
@@ -161,7 +157,7 @@ export function CardGameTicket<M extends CardMode>({
       ]}
       className={className}
     >
-      <TicketByline bet={bet} table={table} {...people} preview={preview} />
+      <TicketByline bet={bet} table={table} preview={preview} />
       {preview ? (
         <p className="text-sm text-ticket-muted">{parts.intro}</p>
       ) : !game ? (
@@ -176,7 +172,7 @@ export function CardGameTicket<M extends CardMode>({
         />
       ) : (
         <PlayArea
-          table={<parts.Table game={game} bet={bet} {...people} />}
+          table={<parts.Table game={game} bet={bet} />}
           people={
             <PeopleRow
               parts={parts}
@@ -189,7 +185,6 @@ export function CardGameTicket<M extends CardMode>({
                   ? (secondsUntil(game.deadline, now) ?? 0) / rules.decisionSec
                   : null
               }
-              {...people}
             />
           }
           status={statusLine()}

@@ -34,6 +34,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 @Configuration(proxyBeanMethods = false)
@@ -166,9 +167,13 @@ class SessionSecurity {
                                 response.sendRedirect("/admin");
                                 return;
                             }
+                            // A refused CSRF token is its own code: the app refetches the token (rotated by a sign-in
+                            // in another tab) and sends the write once more.
+                            String code = exception instanceof CsrfException ? "bad_csrf" : "forbidden";
                             response.setStatus(403);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.getWriter().write("{\"code\":\"forbidden\",\"message\":\"That request was blocked. Refresh the page and try again.\"}");
+                            response.getWriter().write("{\"code\":\"" + code
+                                    + "\",\"message\":\"That request was blocked. Refresh the page and try again.\"}");
                         }));
         return http.build();
     }

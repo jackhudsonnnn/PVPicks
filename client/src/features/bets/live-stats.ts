@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
+import { userKey } from "@/lib/query-keys";
 import { tickerStatus, useTicker, type TickerGame } from "@/features/sports";
 import { getBetLiveStats, type Bet } from "./api";
 import { scoreLine } from "./sports-model";
@@ -13,11 +14,12 @@ const LIVE_REFRESH_MS = 15_000;
  * called.
  */
 export function useBetLiveStats(betId: string, enabled = true) {
+  const user = useUser();
   return useQuery({
-    queryKey: ["bet-live", betId],
+    // Under your key: members-only data, cleared when you sign out.
+    queryKey: userKey(user.id, "bet-live", betId),
     queryFn: ({ signal }) => getBetLiveStats(betId, signal),
     enabled,
-    retry: false,
     refetchInterval: (query) =>
       query.state.data?.status === "LIVE" && !query.state.data.closed ? LIVE_REFRESH_MS : false,
   });
@@ -27,17 +29,15 @@ export function useBetLiveStats(betId: string, enabled = true) {
  * The bet's game from the score strip (undefined for a bet without one, or once the strip drops it), and whether the
  * strip is still on its first load for a bet that has one.
  */
-export function useBetGame(
-  bet: Bet,
-  user: User,
-): { game: TickerGame | undefined; loading: boolean } {
+export function useBetGame(bet: Bet): { game: TickerGame | undefined; loading: boolean } {
+  const user = useUser();
   const ticker = useTicker(user.id);
   if (!bet.gameId) return { game: undefined, loading: false };
   return { game: ticker.data?.find((g) => g.id === bet.gameId), loading: ticker.isLoading };
 }
 
 /** The bet's game as one line ("NYK 98 at BOS 101, Q4 1:22"), for a ticket's header. */
-export function useBetScoreLine(bet: Bet, user: User): string | undefined {
-  const { game } = useBetGame(bet, user);
+export function useBetScoreLine(bet: Bet): string | undefined {
+  const { game } = useBetGame(bet);
   return game ? scoreLine(game, tickerStatus(game)) : undefined;
 }

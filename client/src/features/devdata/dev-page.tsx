@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { backendErrorMessage } from "@/lib/api-client";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { devAction, type DemoWorld, type DevKind, type DevSource, type DevSports } from "./api";
 import { devKey, useDemo, useDevSports } from "./use-dev-sports";
@@ -137,8 +137,7 @@ function SportsSections({ scope, sports }: { scope: string; sports: DevSports })
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: devKey(scope, "dev-sports") });
       // Signed out there's no ticker to refresh.
-      if (scope !== "guest")
-        void queryClient.invalidateQueries({ queryKey: userKey(scope, "ticker") });
+      if (scope !== "guest") void queryClient.invalidateQueries({ queryKey: keys.ticker(scope) });
     },
   });
   const { scenarios, chunks, speeds } = sports;

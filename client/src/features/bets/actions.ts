@@ -1,4 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { useUser } from "@/features/people";
+import { userKey } from "@/lib/query-keys";
 import { BackendError, mutationRequest, idSchema } from "@/lib/api-client";
 import { readProposedBet } from "./api";
 import { movesSchema } from "./card-moves";
@@ -166,13 +169,15 @@ export async function executeBetAction(userId: string, intent: BetIntent, key: s
   }
 }
 
-export function useBetActions(userId: string, refresh: () => Promise<void>, expire: () => void) {
+/** Bet actions, with retry-key safety. A bet touches tickets, balances and settle-ups, so it reloads all your data. */
+export function useBetActions() {
+  const user = useUser();
+  const queryClient = useQueryClient();
   return useRetryableMutation({
-    storageKey: `p2picks:bet-action:${userId}`,
+    storageKey: `p2picks:bet-action:${user.id}`,
     intentSchema,
-    refresh,
-    expire,
+    refresh: () => queryClient.invalidateQueries({ queryKey: userKey(user.id) }),
     checkDescription: "the bet list, your pick and the table's results",
-    execute: (intent, key) => executeBetAction(userId, intent, key),
+    execute: (intent, key) => executeBetAction(user.id, intent, key),
   });
 }

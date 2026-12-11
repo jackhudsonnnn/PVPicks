@@ -1,4 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "@/test/render";
+import { signInForTests } from "@/test/signed-in";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendError } from "@/lib/api-client";
@@ -27,13 +29,12 @@ vi.mock("./api", async (importOriginal) => ({
 const onAccountDeleted = vi.fn();
 
 const me = { id: "123e4567-e89b-42d3-a456-426614174000", username: "me_one", hue: 2 };
+beforeEach(() => signInForTests(me));
 
 function renderPage() {
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <PreferencesPage user={me} expire={() => {}} onAccountDeleted={onAccountDeleted} />
+    <QueryClientProvider client={testQueryClient()}>
+      <PreferencesPage onAccountDeleted={onAccountDeleted} />
     </QueryClientProvider>,
   );
 }

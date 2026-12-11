@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/empty-state";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { backendErrorMessage } from "@/lib/api-client";
-import { type User, PersonAvatar, PersonName } from "@/features/people";
+import { PersonAvatar, PersonName, useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { ConfirmAction } from "@/components/confirm-action";
 import { SettlementReceipts } from "@/features/settlements";
@@ -42,36 +42,19 @@ const HINTS: Record<Tab, string> = {
  * Friends: settle-ups, then your people in tabs (find, followers, following, blocked), each newest first. Friends
  * are people in both Followers and Following, so they have no tab of their own.
  */
-export function FriendsPage({ user, expire }: { user: User; expire: () => void }) {
-  const queryClient = useQueryClient();
+export function FriendsPage() {
+  const user = useUser();
   const relationships = useRelationships(user.id);
-  const actions = useSocialActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
-  );
+  const actions = useSocialActions();
   const [tab, setTab] = useState<Tab>("find");
-  const names = userKey(user.id, "people");
   const data = relationships.data ?? noRelationships;
 
-  const row = (id: string) => (
-    <PersonRow
-      key={id}
-      id={id}
-      user={user}
-      expire={expire}
-      names={names}
-      relationships={data}
-      actions={actions}
-    />
-  );
+  const row = (id: string) => <PersonRow key={id} id={id} relationships={data} actions={actions} />;
 
   return (
     <div className="space-y-10">
       <h1 className="sr-only">Friends</h1>
-      <SettlementReceipts user={user} expire={expire} />
+      <SettlementReceipts />
 
       <section className="space-y-4" aria-labelledby="network-heading">
         {/* Same heading style as Settle-ups above. */}
@@ -111,7 +94,7 @@ export function FriendsPage({ user, expire }: { user: User; expire: () => void }
             />
             <p className="text-sm text-muted-foreground">{HINTS[tab]}</p>
             {tab === "find" ? (
-              <FindPeople user={user} row={row} />
+              <FindPeople row={row} />
             ) : peopleIn(tab, data).length === 0 ? (
               <EmptyState boxed>No one here yet.</EmptyState>
             ) : (
@@ -128,7 +111,8 @@ export function FriendsPage({ user, expire }: { user: User; expire: () => void }
 const SEARCH_MIN = 3;
 const SEARCH_DELAY_MS = 500;
 
-function FindPeople({ user, row }: { user: User; row: (id: string) => React.ReactNode }) {
+function FindPeople({ row }: { row: (id: string) => React.ReactNode }) {
+  const user = useUser();
   const [text, setText] = useState("");
   const valid = searchTerm(text);
   const tooShort = valid !== null && valid.length < SEARCH_MIN;
@@ -142,7 +126,6 @@ function FindPeople({ user, row }: { user: User; row: (id: string) => React.Reac
     getNextPageParam: (page) => page.nextCursor,
     enabled: term !== null,
     placeholderData: keepPreviousData,
-    retry: false,
   });
   const people = results.data?.pages.flatMap((page) => page.items) ?? [];
   return (
@@ -223,16 +206,10 @@ function PeopleRow({
 /** One person as a card: who they are to you, then big follow and block buttons that each ask first. */
 function PersonRow({
   id,
-  user,
-  expire,
-  names,
   relationships,
   actions,
 }: {
   id: string;
-  user: User;
-  expire: () => void;
-  names: string[];
   relationships: Relationships;
   actions: ReturnType<typeof useSocialActions>;
 }) {
@@ -244,10 +221,10 @@ function PersonRow({
   return (
     <div className="flex min-h-48 w-60 flex-col gap-3 rounded-lg border bg-surface p-3">
       <div className="flex min-w-0 items-center gap-3">
-        <PersonAvatar id={id} user={user} expire={expire} queryKey={names} size="lg" />
+        <PersonAvatar id={id} size="lg" />
         <div className="min-w-0">
           <p className="break-words font-semibold leading-tight">
-            <PersonName id={id} user={user} expire={expire} queryKey={names} />
+            <PersonName id={id} />
           </p>
           <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
             {blocked

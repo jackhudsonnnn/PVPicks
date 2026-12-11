@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { type User, PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { signed } from "@/features/bets/cards";
 import { useNow } from "@/lib/use-now";
 import { formatClock } from "@/features/bets/ticket-model";
@@ -120,16 +120,10 @@ export function TimerRing({ fraction, children }: { fraction: number; children: 
 export const GAME_OUTLINE =
   "border-foreground/25 bg-transparent text-foreground hover:bg-foreground/10 hover:text-foreground";
 
-/** What naming and drawing players needs: the viewer and the people cache. */
-export interface People {
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}
-
 /** A player's name, or "You". */
-export function PlayerName({ id, user, expire, peopleKey }: People & { id: string }) {
-  const person = usePerson(id, user, expire, peopleKey);
+export function PlayerName({ id }: { id: string }) {
+  const user = useUser();
+  const person = usePerson(id);
   return <>{id === user.id ? "You" : (person?.name ?? "…")}</>;
 }
 
@@ -139,8 +133,7 @@ export function Tile({
   line,
   tone,
   highlight,
-  ...people
-}: People & {
+}: {
   id: string;
   line: ReactNode;
   tone?: "win" | "loss" | "muted" | "live";
@@ -153,15 +146,9 @@ export function Tile({
         highlight && "border-primary/70 bg-primary/10",
       )}
     >
-      <PersonAvatar
-        id={id}
-        size="sm"
-        user={people.user}
-        expire={people.expire}
-        queryKey={people.peopleKey}
-      />
+      <PersonAvatar id={id} size="sm" />
       <span className="w-full truncate text-[11px] font-semibold text-foreground">
-        <PlayerName id={id} {...people} />
+        <PlayerName id={id} />
       </span>
       <span
         className={cn(
@@ -182,10 +169,8 @@ export function Tile({
 }
 
 /** The people row once a game is over: everyone's total, best first. */
-export function Standings({
-  totals,
-  ...people
-}: People & { totals: Record<string, number> | undefined }) {
+export function Standings({ totals }: { totals: Record<string, number> | undefined }) {
+  const user = useUser();
   const ranked = Object.entries(totals ?? {}).sort(([, a], [, b]) => b - a);
   return (
     <PlayRow label="Standings">
@@ -195,8 +180,7 @@ export function Standings({
           id={id}
           line={cents === 0 ? "Even" : signed(cents)}
           tone={cents > 0 ? "win" : cents < 0 ? "loss" : "muted"}
-          highlight={id === people.user.id}
-          {...people}
+          highlight={id === user.id}
         />
       ))}
     </PlayRow>

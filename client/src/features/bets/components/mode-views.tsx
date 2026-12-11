@@ -24,10 +24,6 @@ export interface TicketProps {
   bet: Bet;
   /** The whole table (on its page) or your summary of it (ticket lists): either has what a ticket needs. */
   table: Table | TableSummary;
-  user: User;
-  expire: () => void;
-  /** Profile cache key shared by every name and avatar on the page. */
-  peopleKey: readonly string[];
   className?: string | undefined;
   /** Without them the ticket renders as a preview. */
   actions?: BetActions | undefined;
@@ -35,9 +31,6 @@ export interface TicketProps {
 
 export interface StageProps {
   bet: Bet;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
   /** A big phone's felt: draw a size up (`sm` screens already are). */
   roomy: boolean;
   /** While you can pick a side: tapping one asks to confirm it, right over the felt (pick bets). */

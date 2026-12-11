@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { useBetChanges } from "./bet-feed";
 import type { Bet } from "./api";
 import { getCardGame, isCardMode } from "./card-game";
@@ -10,7 +10,8 @@ import { getCardGame, isCardMode } from "./card-game";
  * whatever its mode). Refreshes with the bet's changes on the personal feed, and every few seconds while it's live
  * and realtime is down. Off for anything but a card game.
  */
-export function useCardGame(bet: Bet | undefined, user: User, live: boolean, enabled = true) {
+export function useCardGame(bet: Bet | undefined, live: boolean, enabled = true) {
+  const user = useUser();
   const stub = bet ?? ({ id: "", tableId: "" } as Bet);
   const on = enabled && isCardMode(bet?.modeId);
   const key = userKey(user.id, "game", stub.id);
@@ -23,12 +24,11 @@ export function useCardGame(bet: Bet | undefined, user: User, live: boolean, ena
     queryFn: ({ signal }) => getCardGame(stub.id, signal),
     enabled: on,
     refetchInterval: poll,
-    retry: false,
   });
 }
 
 /** Whether a card game's state is still on its first load (the felt holds its middle until it's in). */
-export function useCardGameLoading(bet: Bet, user: User) {
+export function useCardGameLoading(bet: Bet) {
   // Not live: the stage's own `useCardGame` already follows the game's changes.
-  return useCardGame(bet, user, false).isLoading;
+  return useCardGame(bet, false).isLoading;
 }
