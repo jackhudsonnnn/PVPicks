@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import org.springframework.web.util.UrlPathHelper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -51,8 +52,8 @@ final class JwtCookieFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        // The path within the app (servletPath is empty under some dispatch setups, e.g. MockMvc).
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // Decoded, as the route rules and the rate limiter see it, so all three agree on the path.
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         // Ways in don't need the old session, and a stale one (e.g. after the demo reset wiped sessions) mustn't
         // block them: sign-in replaces it. The dev endpoints (dev only) work without a session.
         if (sessionFree(path)) {
