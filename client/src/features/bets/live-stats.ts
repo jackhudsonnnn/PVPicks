@@ -23,14 +23,21 @@ export function useBetLiveStats(betId: string, enabled = true) {
   });
 }
 
-/** The bet's game from the score strip; undefined for a bet without one (or once the strip drops it). */
-export function useBetGame(bet: Bet, user: User): TickerGame | undefined {
+/**
+ * The bet's game from the score strip (undefined for a bet without one, or once the strip drops it), and whether the
+ * strip is still on its first load for a bet that has one.
+ */
+export function useBetGame(
+  bet: Bet,
+  user: User,
+): { game: TickerGame | undefined; loading: boolean } {
   const ticker = useTicker(user.id);
-  return bet.gameId ? ticker.data?.find((g) => g.id === bet.gameId) : undefined;
+  if (!bet.gameId) return { game: undefined, loading: false };
+  return { game: ticker.data?.find((g) => g.id === bet.gameId), loading: ticker.isLoading };
 }
 
 /** The bet's game as one line ("NYK 98 at BOS 101, Q4 1:22"), for a ticket's header. */
 export function useBetScoreLine(bet: Bet, user: User): string | undefined {
-  const game = useBetGame(bet, user);
+  const { game } = useBetGame(bet, user);
   return game ? scoreLine(game, tickerStatus(game)) : undefined;
 }

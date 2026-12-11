@@ -58,15 +58,26 @@ const SPORTS_LIVE: Record<SportsMode, LiveView | null> = {
 };
 
 /**
- * A sports bet's live numbers, drawn the way its mode says, while picks are open and once locked (owner decision,
- * 2026-12-09: an open ticket shows them too, so you pick knowing where things stand); nothing after the call or
- * without numbers.
+ * How a bet's live numbers are drawn, while picks are open and once locked (owner decision, 2026-12-09: an open
+ * ticket shows them too, so you pick knowing where things stand); null after the call, without a game, or for a mode
+ * with nothing to fill.
  */
-export function SportsLive({ bet }: { bet: Bet }) {
+function liveViewOf(bet: Bet): LiveView | null {
   const View = SPORTS_LIVE[bet.modeId as SportsMode] ?? null;
-  const live = (bet.status === "ACTIVE" || bet.status === "PENDING") && !!bet.gameId && !!View;
-  const stats = useBetLiveStats(bet.id, live);
-  if (!live || !View || !stats.data || stats.data.rows.length === 0) return null;
+  const open = bet.status === "ACTIVE" || bet.status === "PENDING";
+  return open && bet.gameId ? View : null;
+}
+
+/** Whether a bet's live numbers are still on their first load (the felt holds its middle until they're in). */
+export function useSportsLiveLoading(bet: Bet) {
+  return useBetLiveStats(bet.id, !!liveViewOf(bet)).isLoading;
+}
+
+/** A sports bet's live numbers, drawn the way its mode says (`liveViewOf`); nothing without numbers. */
+export function SportsLive({ bet }: { bet: Bet }) {
+  const View = liveViewOf(bet);
+  const stats = useBetLiveStats(bet.id, !!View);
+  if (!View || !stats.data || stats.data.rows.length === 0) return null;
   return (
     <section aria-label="Right now" className="w-full">
       <View live={stats.data} />

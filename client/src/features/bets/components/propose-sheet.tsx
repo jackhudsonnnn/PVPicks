@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Eye, Info, Send } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -61,7 +62,10 @@ const windowLabel = (sec: number) => (sec < 60 ? `${sec}s` : `${Math.round(sec /
 /**
  * Propose a bet: choose a mode (`ModeGrid`), set it up, preview its Details, send. The server says which modes can
  * be proposed; the rest show "Coming soon". Opened for a game (`forGame`, from the game page), it offers only the
- * sports modes and starts each on that game; the game can still be changed in the setup.
+ * sports modes and starts each on that game; the game can still be changed in the setup. A resent bet (`from`) opens
+ * on its preview (owner decision, 2026-12-10); a card game, which has no preview, on its filled-in setup. Terms that no
+ * longer work (its game stopped taking bets, a player left the roster) say so in a toast and start the mode's setup
+ * over.
  */
 export function ProposeBetSheet({
   open,
@@ -124,6 +128,8 @@ export function ProposeBetSheet({
     !!cardMode && !!cardRules,
   );
   const sports = useSportsDraft(user, mode, open, from, table.leaguesOff);
+  // Resend: the bet whose filled-in terms still need checking before the preview opens.
+  const [checking, setChecking] = useState<string | null>(null);
 
   // Resend: fill the form with a finished bet's terms once the sheet opens with it.
   useEffect(() => {
@@ -142,6 +148,7 @@ export function ProposeBetSheet({
     }
     if (def.cardGame === "jackblack") setRules(rulesFromConfig(from.config));
     if (def.cardGame === "holdem") setHoldemRules(holdemRulesFromConfig(from.config));
+    setChecking(def.cardGame ? null : from.id);
     // Only when a new bet is handed over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, from?.id]);
@@ -168,6 +175,31 @@ export function ProposeBetSheet({
     setAbout(false);
     sports.startMode(next, forGame);
   }
+
+  // Resend: once the setup and the game's data have loaded, the filled-in terms open on the preview if they still
+  // work; if not, a toast says so and the mode starts over with an empty setup. (The table's own blocks aren't the
+  // terms' fault: the preview shows those.)
+  const termsProblem = mode?.custom ? customBetProblem(question, options) : sports.problem;
+  const checkLoading =
+    !offer || timer === null || sports.ticker.isLoading || sports.roster.isLoading;
+  useEffect(() => {
+    if (!checking || !mode || checkLoading) return;
+    setChecking(null);
+    if (!termsProblem) {
+      setPreviewing(true);
+      return;
+    }
+    toast.error(
+      sports.lostGame
+        ? "That game isn't taking bets anymore. Set the bet up again."
+        : "That bet's setup isn't available anymore. Set it up again.",
+    );
+    const def = mode;
+    reset();
+    pickMode(def);
+    // Only once the check can be made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checking, checkLoading]);
 
   const previewBet: Bet = useMemo(() => {
     const now = Date.now();
@@ -213,6 +245,7 @@ export function ProposeBetSheet({
     sports.reset();
     setRules(null);
     setHoldemRules(null);
+    setChecking(null);
   }
 
   function submit() {
@@ -272,8 +305,9 @@ export function ProposeBetSheet({
       }}
     >
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
-        <SheetHeader className="border-b px-5 py-4">
-          <div className="flex items-center gap-2">
+        <SheetHeader className="border-b px-5 py-4 text-left">
+          {/* The back arrow in its own column, so the line under the title starts where the title does, left-aligned. */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
             {mode && (
               <Button
                 variant="ghost"
@@ -287,29 +321,35 @@ export function ProposeBetSheet({
                 <ArrowLeft />
               </Button>
             )}
-            <SheetTitle className="font-display text-2xl font-extrabold uppercase">
-              {previewing ? "Preview" : mode ? mode.name : "Propose a bet"}
-            </SheetTitle>
-            {mode && !previewing && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className={cn("size-8", about ? "text-primary" : "text-muted-foreground")}
-                onClick={() => setAbout((open) => !open)}
-                aria-label={`How ${mode.name} works`}
-                aria-pressed={about}
-              >
-                <Info />
-              </Button>
-            )}
+            <div
+              className={cn("flex min-w-0 items-center gap-2", mode ? "col-start-2" : "col-span-2")}
+            >
+              <SheetTitle className="font-display text-2xl font-extrabold uppercase">
+                {previewing ? "Preview" : mode ? mode.name : "Propose a bet"}
+              </SheetTitle>
+              {mode && !previewing && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={cn("size-8", about ? "text-primary" : "text-muted-foreground")}
+                  onClick={() => setAbout((open) => !open)}
+                  aria-label={`How ${mode.name} works`}
+                  aria-pressed={about}
+                >
+                  <Info />
+                </Button>
+              )}
+            </div>
+            <SheetDescription
+              className={cn(mode ? "col-start-2" : "col-span-2", !mode && !askedGame && "sr-only")}
+            >
+              {mode
+                ? mode.tagline
+                : askedGame
+                  ? `Choose a mode for ${askedGame.away.abbreviation} @ ${askedGame.home.abbreviation}.`
+                  : "Choose a mode to set up a bet."}
+            </SheetDescription>
           </div>
-          <SheetDescription className={cn(!mode && !askedGame && "sr-only")}>
-            {mode
-              ? mode.tagline
-              : askedGame
-                ? `Choose a mode for ${askedGame.away.abbreviation} @ ${askedGame.home.abbreviation}.`
-                : "Choose a mode to set up a bet."}
-          </SheetDescription>
         </SheetHeader>
 
         <ScrollContainer
@@ -317,7 +357,7 @@ export function ProposeBetSheet({
           isVisible={false}
           className="min-h-0 flex-1 px-5 py-5"
         >
-          {mode && about ? (
+          {checking ? null : mode && about ? (
             <ModeInfo mode={mode} />
           ) : previewing ? (
             // Exactly what Details will show once it's sent, minus who's joined (owner decision, 2026-12-09).
@@ -423,7 +463,7 @@ export function ProposeBetSheet({
             </Button>
           </div>
         )}
-        {mode && !about && (
+        {mode && !about && !checking && (
           <div className="space-y-2 border-t bg-sidebar p-4">
             {(problem ?? block) && (
               <p className="text-center text-xs text-muted-foreground">{problem ?? block}</p>

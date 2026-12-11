@@ -2,8 +2,8 @@ import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /**
- * Your side of a locked bet, in two labelled cells: which side, and what comes back if you win (your points plus your
- * share, from the server, in green with a +), or that it would wash.
+ * Your side of a locked bet, in two labelled cells split by a divider, each centered in its half: which side, and what
+ * comes back if you win (your points plus your share, from the server, in green with a +), or that it would wash.
  */
 export function StakeLine({
   side,
@@ -24,9 +24,9 @@ export function StakeLine({
     },
   ];
   return (
-    <dl className="grid w-full grid-cols-2 gap-2 text-left">
+    <dl className="grid w-full grid-cols-2 divide-x divide-border text-center">
       {cells.map((cell) => (
-        <div key={cell.label} className="min-w-0">
+        <div key={cell.label} className="min-w-0 px-2">
           <dt className="truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
             {cell.label}
           </dt>

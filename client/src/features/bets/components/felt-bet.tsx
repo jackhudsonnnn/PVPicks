@@ -4,7 +4,8 @@
  * opened from under the felt; a card game is also played from the felt's bottom row (`useFeltGameControls`). The
  * server's projection decides everything shown; nothing here re-derives a rule.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { motion, useReducedMotionConfig } from "motion/react";
 import { formatCents } from "@/lib/money";
 import type { Bet } from "@/features/bets/api";
 import { MODES, cardSettingsOf, isCardGame, useProposalOptions } from "@/features/bets/modes";
@@ -20,7 +21,9 @@ import { Scoreboard } from "./widgets/scoreboard";
 /**
  * The middle of the felt. Spacing is the stack's (`gap-2`, `sm:gap-3`): the hero and the stage bring no outer margins
  * (owner decision, 2026-12-09). Its look is the felt's (`tier`), one leaner if its content still doesn't fit
- * (`useLeanerOnOverflow`), set as `data-felt-tier` for the widgets' `compact:` and `tight:` styles.
+ * (`useLeanerOnOverflow`), set as `data-felt-tier` for the widgets' `compact:` and `tight:` styles. It shows in one
+ * piece (owner decision, 2026-12-10): held hidden until the scoreboard and the stage's data are in (`useHeldUntil`),
+ * then faded in quickly, so nothing arrives late and pushes the rest up.
  */
 export function FeltCenter({
   bet,
@@ -46,15 +49,25 @@ export function FeltCenter({
   onDetails?: (() => void) | undefined;
 }) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
-  const { Stage } = MODE_VIEWS[bet.modeId];
-  const game = useBetGame(bet, user);
+  // The felt mounts a new middle for each bet, so the mode (and so these hooks) never changes under it.
+  const { Stage, useStageLoading } = MODE_VIEWS[bet.modeId];
+  const { game, loading: gameLoading } = useBetGame(bet, user);
+  const stageLoading = useStageLoading(bet, user);
+  const ready = useHeldUntil(!gameLoading && !stageLoading);
+  const reduced = !!useReducedMotionConfig();
   const { ref, shown } = useLeanerOnOverflow(tier, `${bet.id}:${bet.status}`);
   const holdem = bet.modeId === "holdem";
   const stackBigBlinds = cardSettingsOf(useProposalOptions(holdem), "holdem")?.stackBigBlinds;
   return (
-    <div
+    <motion.div
       ref={ref}
       data-felt-tier={shown}
+      // Laid out (and fitted) while hidden, so it's already settled when it shows.
+      initial={{ opacity: 0 }}
+      animate={{ opacity: ready ? 1 : 0 }}
+      transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
+      inert={!ready}
+      aria-busy={!ready}
       className="flex max-h-full min-h-0 w-full flex-col items-center gap-2 text-center compact:gap-1.5 sm:gap-3"
     >
       <BetHero
@@ -84,8 +97,23 @@ export function FeltCenter({
         roomy={roomy && shown === "full"}
         onPick={onPick}
       />
-    </div>
+    </motion.div>
   );
+}
+
+/** Longest the middle stays hidden for slow data: past it, it shows with what it has. */
+const MAX_HOLD_MS = 1500;
+
+/** True once `loaded` first is (or `MAX_HOLD_MS` has passed); it stays true, so a later refetch never hides it again. */
+function useHeldUntil(loaded: boolean) {
+  const [ready, setReady] = useState(loaded);
+  if (loaded && !ready) setReady(true);
+  useEffect(() => {
+    if (ready) return;
+    const timer = setTimeout(() => setReady(true), MAX_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [ready]);
+  return ready;
 }
 
 /**

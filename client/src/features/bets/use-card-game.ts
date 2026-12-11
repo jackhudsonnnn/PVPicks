@@ -26,3 +26,9 @@ export function useCardGame(bet: Bet | undefined, user: User, live: boolean, ena
     retry: false,
   });
 }
+
+/** Whether a card game's state is still on its first load (the felt holds its middle until it's in). */
+export function useCardGameLoading(bet: Bet, user: User) {
+  // Not live: the stage's own `useCardGame` already follows the game's changes.
+  return useCardGame(bet, user, false).isLoading;
+}

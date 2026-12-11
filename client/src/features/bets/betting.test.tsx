@@ -235,7 +235,7 @@ afterEach(() => vi.unstubAllGlobals());
 // The tests that render the whole app through the proposal sheet take ~1 s alone but several under a full parallel
 // run, so those two get a longer limit.
 describe("U2Pick betting", () => {
-  it("resends a finished bet: the proposal sheet opens filled in with its terms", async () => {
+  it("resends a finished bet: the proposal sheet opens on its preview, its setup filled in behind it", async () => {
     const settled: Bet = {
       ...locked,
       status: "SETTLED",
@@ -247,8 +247,41 @@ describe("U2Pick betting", () => {
     vi.mocked(listTableBets).mockResolvedValue([settled]);
     route.search = { resend: settled.id };
     renderApp();
+    // The whole app loads, then the sheet checks the terms: slower under the full suite's load.
+    expect(
+      await screen.findByText("Preview", { selector: "h2" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Send/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to setup" }));
     expect(await screen.findByLabelText("Bet question")).toHaveValue("Will Sam be late?");
     expect(screen.getByDisplayValue("Maybe")).toBeInTheDocument();
+  });
+
+  it("resends a bet whose game stopped taking bets: a toast says so and the mode starts over", async () => {
+    const settled: Bet = {
+      ...locked,
+      status: "SETTLED",
+      modeId: "totals",
+      gameId: "NBA-99999",
+      config: { line: 210.5 },
+      includesOvertime: true,
+      question: "Total points: over or under 210.5?",
+      choices: ["Over", "Under"],
+      winningChoice: "Over",
+    };
+    vi.mocked(listTableBets).mockResolvedValue([settled]);
+    route.search = { resend: settled.id };
+    renderApp();
+    expect(
+      await screen.findByText(
+        "That game isn't taking bets anymore. Set the bet up again.",
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    // Totals' setup, started over on the open game, not the preview.
+    expect(screen.getByText("Totals", { selector: "h2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
   });
 
   it("opens a mode's info from the (i) beside its name, in place of the setup", async () => {

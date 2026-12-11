@@ -387,9 +387,12 @@ earlier prototype (git tag `prototype-ui`).
   what comes back (your points plus your share, from the server's
   `viewerIfWin`) as one green "+N", or that it would wash.
   **Resend** on a resolved or washed ticket (`resend-button.tsx`) opens its
-  table's proposal sheet filled in with the same terms (`?resend=<bet id>`);
-  anyone who may propose there can, and it's checked like any new bet, so a
-  game that's over or a line that's been passed is refused with the reason. Jackblack's form uses the same
+  table's proposal sheet on the preview of the same terms (`?resend=<bet id>`),
+  with the setup filled in behind it (a card game, which has no preview, opens
+  on its filled-in setup). If the terms no longer work (the game stopped taking
+  bets, a player left the roster), an error toast says so and the mode's setup
+  starts over, empty. Anyone who may propose there can, and it's checked like
+  any new bet when sent, so a line that's been passed is refused with the reason. Jackblack's form uses the same
   layout: its Game and Setup sections (`jackblack-setup.tsx`), then the same
   wager slider as the ante (with each player's worst case under it) and the
   same window tabs as the join window. The ranges, starting values, wager
@@ -653,7 +656,10 @@ The felt's look decides the seats (`Seat`, `arrangeSeats`) and where your
 cards go; the middle (`FeltCenter`) uses it as `data-felt-tier` for the
 widgets' `compact:` and `tight:` styles (`compact:` applies to the tight look
 too), and goes one look leaner only if its content still overflows (an
-unusually long question, many sides). Inside a browser with its toolbars, a
+unusually long question, many sides). The middle shows in one piece: it stays
+hidden until the scoreboard and its stage's data have loaded (each mode's
+`useStageLoading`), or for at most 1.5 s, then fades in quickly, so no widget
+arrives late and pushes the rest up. Inside a browser with its toolbars, a
 phone's felt is shorter than the device size suggests, so it can get a
 leaner look than in the device emulator.
 
@@ -686,8 +692,9 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
 - `features/bets/components/` is split by mode, since a mode draws itself in
   two places, its ticket and the table's felt (owner decision, 2026-12-09):
   - `mode-views.tsx` is the one place that picks a mode's views: its
-    `Ticket` and its `Stage` (what's live under the bet's hero on the felt).
-    `BetTicket` and `FeltCenter` only look them up.
+    `Ticket` and its `Stage` (what's live under the bet's hero on the felt),
+    plus `useStageLoading`, which says whether the stage's data is still on its
+    first load. `BetTicket` and `FeltCenter` only look them up.
   - `pick/` holds U2Pick and the sports modes (one ticket, one stage),
     `sports/` what only sports bets show (`SportsLive`, the setup forms),
     `holdem/` and `jackblack/` each card game's ticket, stage, controls,

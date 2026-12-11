@@ -6,6 +6,8 @@ import type { User } from "@/features/people";
 import type { BetActions } from "./bet-controls";
 import { PickTicket } from "./pick/pick-ticket";
 import { PickStage } from "./pick/pick-stage";
+import { useSportsLiveLoading } from "./sports/sports-live";
+import { useCardGameLoading } from "@/features/bets/use-card-game";
 import { HoldemTicket } from "./holdem/holdem-ticket";
 import { HoldemStage } from "./holdem/holdem-stage";
 import { JackblackTicket } from "./jackblack/jackblack-ticket";
@@ -45,9 +47,15 @@ export interface StageProps {
 interface ModeView {
   Ticket: ComponentType<TicketProps>;
   Stage: ComponentType<StageProps>;
+  /** Whether the data the stage draws is still on its first load: the felt holds its middle until it's in. */
+  useStageLoading: (bet: Bet, user: User) => boolean;
 }
 
-const PICK: ModeView = { Ticket: PickTicket, Stage: PickStage };
+const PICK: ModeView = {
+  Ticket: PickTicket,
+  Stage: PickStage,
+  useStageLoading: useSportsLiveLoading,
+};
 
 export const MODE_VIEWS: Record<ModeId, ModeView> = {
   u2pick: PICK,
@@ -56,6 +64,10 @@ export const MODE_VIEWS: Record<ModeId, ModeView> = {
   player_props: PICK,
   king_of_the_hill: PICK,
   next_score: PICK,
-  jackblack: { Ticket: JackblackTicket, Stage: JackblackStage },
-  holdem: { Ticket: HoldemTicket, Stage: HoldemStage },
+  jackblack: {
+    Ticket: JackblackTicket,
+    Stage: JackblackStage,
+    useStageLoading: useCardGameLoading,
+  },
+  holdem: { Ticket: HoldemTicket, Stage: HoldemStage, useStageLoading: useCardGameLoading },
 };
