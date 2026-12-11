@@ -24,7 +24,7 @@ public record JackblackRules(boolean doubling, boolean splitting, String blackja
 
     public JackblackRules {
         RuleInput.range("decisionSec", decisionSec, MIN_DECISION_SEC, MAX_DECISION_SEC);
-        if (!PAYS.contains(blackjackPays)) throw new IllegalArgumentException("blackjackPays must be 3:2 or 6:5");
+        if (!PAYS.contains(blackjackPays)) throw new RuleInput.BadSetting("A natural pays 3:2 or 6:5");
         RuleInput.range("minPlayers", minPlayers, MIN_PLAYERS, MAX_PLAYERS);
         RuleInput.range("maxPlayers", maxPlayers, minPlayers, MAX_PLAYERS);
     }

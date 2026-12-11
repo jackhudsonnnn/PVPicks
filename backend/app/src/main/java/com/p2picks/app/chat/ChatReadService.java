@@ -1,5 +1,6 @@
 package com.p2picks.app.chat;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
@@ -11,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class ChatReadService {
-    enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, NOT_FOUND }
 
     record UnreadState(UUID firstUnreadMessageId, long unreadCount) {}
     record ReadResult(boolean authenticated, boolean accessible, UnreadState state) {}
@@ -52,18 +52,16 @@ class ChatReadService {
     }
 
     @Transactional
-    public Outcome advance(Jwt jwt, UUID tableId, UUID messageId, String key) {
+    public WriteOutcome advance(Jwt jwt, UUID tableId, UUID messageId, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
         List<UUID> tables = jdbc.query("""
                 SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> rs.getObject("id", UUID.class), tableId);
         if (tables.isEmpty() || jdbc.query("""
                 SELECT user_id FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getObject("user_id", UUID.class), tableId, userId).isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
+            return WriteOutcome.NOT_FOUND;
         }
         List<Long> positions = jdbc.query(("""
                 SELECT m.message_order FROM chat_messages m
@@ -72,15 +70,11 @@ class ChatReadService {
                 WHERE m.id = ? AND m.table_id = ? AND %s FOR SHARE OF m
                 """).formatted(ChatVisibility.VISIBLE),
                 (rs, row) -> rs.getLong("message_order"), userId, messageId, tableId);
-        if (positions.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (positions.isEmpty()) return WriteOutcome.NOT_FOUND;
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "chat.read-position.v1",
                 tableId + "|" + messageId);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         long position = positions.getFirst();
         jdbc.update("""
                 INSERT INTO chat_read_positions (table_id, user_id, last_read_order)
@@ -89,7 +83,6 @@ class ChatReadService {
                 SET last_read_order = EXCLUDED.last_read_order, updated_at = clock_timestamp()
                 WHERE chat_read_positions.last_read_order < EXCLUDED.last_read_order
                 """, tableId, userId, position);
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 }

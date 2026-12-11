@@ -1,11 +1,11 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -52,7 +52,7 @@ class TableSettingsController {
     @PatchMapping("/tables/{tableId}/settings")
     ResponseEntity<?> update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         if (!input.isObject() || input.isEmpty()
                 || input.size() != SETTINGS.stream().filter(input::has).count()
                 || SETTINGS.stream().anyMatch(name -> !ACCESS_SETTINGS.contains(name)
@@ -61,7 +61,7 @@ class TableSettingsController {
                         && list(input.get(list.getKey()), list.getValue()) == null)
                 || ACCESS_SETTINGS.stream().anyMatch(name -> input.has(name)
                         && !ACCESS.contains(input.get(name).asText("")))) {
-            return error(400, "bad_request", "Invalid table settings.");
+            return ApiErrors.unreadable();
         }
         var changes = new TableSettingsService.Changes(flag(input, "hostsOnlyBets"), flag(input, "u2pickEnabled"),
                 flag(input, "pollsEnabled"),
@@ -69,16 +69,8 @@ class TableSettingsController {
                 input.has("holdemAccess") ? input.get("holdemAccess").textValue() : null,
                 input.has("sportsModesOff") ? list(input.get("sportsModesOff"), BetTypes.SPORTS_MODES.keySet()) : null,
                 input.has("leaguesOff") ? list(input.get("leaguesOff"), BetTypes.LEAGUES) : null);
-        try {
-            return switch (settings.update(jwt, tableId, changes, key)) {
-                case UPDATED, REPLAYED -> tableReads.get(jwt, tableId);
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "Only a host can change table settings.");
-                case NOT_FOUND -> error(404, "not_found", "Table not found.");
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        WriteOutcome outcome = settings.update(jwt, tableId, changes, key);
+        return outcome.succeeded() ? tableReads.get(jwt, tableId)
+                : outcome.error("Table not found.", "Only a host can change table settings.");
     }
 }

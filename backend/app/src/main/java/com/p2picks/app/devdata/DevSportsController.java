@@ -65,7 +65,7 @@ class DevSportsController {
             case "chunks" -> DevSportsRunner.Kind.CHUNK;
             default -> null;
         };
-        if (parsed == null || !DevSources.NAME.matcher(name).matches()) return error(404, "not_found", "Not found.");
+        if (parsed == null || !DevSources.NAME.matcher(name).matches()) return error(404, "not_found", "No dev data source has that name.");
         try {
             boolean exists = parsed == DevSportsRunner.Kind.SCENARIO
                     ? DevSources.scenarioNames(runner.root()).contains(name)

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
@@ -160,14 +161,14 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         Jwt hostJwt = decoder.decode(loginAs("pointshost").getValue());
         Jwt loserJwt = decoder.decode(loginAs("pointsloser").getValue());
         assertThat(pointsSettlement.settle(loserJwt, table, "not-host").outcome())
-                .isEqualTo(TablePointsSettlementService.Outcome.FORBIDDEN);
+                .isEqualTo(WriteOutcome.FORBIDDEN);
         var result = pointsSettlement.settle(hostJwt, table, "points-key");
-        assertThat(result.outcome()).isEqualTo(TablePointsSettlementService.Outcome.CREATED);
+        assertThat(result.outcome()).isEqualTo(WriteOutcome.DONE);
         assertThat(pointsSettlement.settle(hostJwt, table, "points-key"))
                 .isEqualTo(new TablePointsSettlementService.Result(
-                        TablePointsSettlementService.Outcome.REPLAYED, result.settlementId()));
+                        WriteOutcome.REPLAYED, result.settlementId()));
         assertThat(pointsSettlement.settle(hostJwt, oldTable, "points-key").outcome())
-                .isEqualTo(TablePointsSettlementService.Outcome.NOT_FOUND);
+                .isEqualTo(WriteOutcome.NOT_FOUND);
         assertThatThrownBy(() -> pointsSettlement.settle(hostJwt, table, "points-new"))
                 .isInstanceOf(TablePointsSettlementService.NoEligibleBets.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM settlement_bets WHERE settlement_id = ?",
@@ -209,7 +210,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 """, Integer.class, result.settlementId().toString())).isEqualTo(1);
         jdbc.update("UPDATE table_members SET role = 'MEMBER' WHERE table_id = ? AND user_id = ?", table, host);
         assertThat(pointsSettlement.settle(hostJwt, table, "points-key").outcome())
-                .isEqualTo(TablePointsSettlementService.Outcome.FORBIDDEN);
+                .isEqualTo(WriteOutcome.FORBIDDEN);
     }
 
     @Test
@@ -302,7 +303,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, host))
                 .isZero();
         assertThat(pointsSettlement.settle(jwt, table, "rollback-points").outcome())
-                .isEqualTo(TablePointsSettlementService.Outcome.CREATED);
+                .isEqualTo(WriteOutcome.DONE);
     }
 
     @Test
@@ -444,7 +445,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
             var a = first.get(10, TimeUnit.SECONDS);
             var b = second.get(10, TimeUnit.SECONDS);
             assertThat(List.of(a.outcome(), b.outcome())).containsExactlyInAnyOrder(
-                    TablePointsSettlementService.Outcome.CREATED, TablePointsSettlementService.Outcome.REPLAYED);
+                    WriteOutcome.DONE, WriteOutcome.REPLAYED);
             assertThat(a.settlementId()).isEqualTo(b.settlementId());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM settlements WHERE table_id = ?", Integer.class, table))
                     .isEqualTo(1);

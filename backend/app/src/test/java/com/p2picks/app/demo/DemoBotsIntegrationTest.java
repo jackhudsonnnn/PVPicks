@@ -147,7 +147,7 @@ class DemoBotsIntegrationTest {
                 """, Integer.class, array(demoMembers))).as("they act with real sessions").isPositive();
         @SuppressWarnings("unchecked")
         var done = (java.util.Map<String, Integer>) bots.status().get("done");
-        assertThat(done).containsKey("pick updated");
+        assertThat(done).containsKey("pick done");
         jdbc.update("UPDATE users SET username = 'pro' WHERE id = ?", DemoWorld.PRO);
         jdbc.update("UPDATE users SET username = 'intermediate' WHERE id = ?", DemoWorld.INTERMEDIATE);
     }

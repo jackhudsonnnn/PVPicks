@@ -1,5 +1,7 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,18 +23,22 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class U2PickResolutionService {
-    public enum Outcome { RESOLVED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
-
-    static class Closed extends RuntimeException {}
-    static class InvalidChoice extends RuntimeException {}
-    static class CopyPropagationUnavailable extends IllegalStateException {
-        CopyPropagationUnavailable() {
-            super("Quick Pick result propagation is not implemented");
+    static class Closed extends Refusal {
+        Closed() {
+            super(409, "bet_not_pending", "This bet is no longer waiting for a result. Refresh to see its outcome.");
         }
     }
-    static class MembersChanged extends RuntimeException {
+
+    static class InvalidChoice extends Refusal {
+        InvalidChoice() {
+            super(400, "invalid_choice", "That result isn't one of the bet's choices.");
+        }
+    }
+
+    /** Players changed while the users were being locked; the caller retries. */
+    static class MembersChanged extends Refusal {
         MembersChanged() {
-            super("Affected users changed while acquiring locks; retry the transaction");
+            super(409, "bet_affected_users_changed", "Players changed while the result was being saved. Try again.");
         }
     }
 
@@ -52,7 +58,7 @@ public class U2PickResolutionService {
     }
 
     @Transactional
-    public Outcome resolve(Jwt jwt, UUID betId, String winningChoice, String key) {
+    public WriteOutcome resolve(Jwt jwt, UUID betId, String winningChoice, String key) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         if (winningChoice != null && !PostgresText.valid(winningChoice)) throw new InvalidChoice();
         UUID actor = UUID.fromString(jwt.getSubject());
@@ -64,38 +70,33 @@ public class U2PickResolutionService {
                 UNION SELECT proposer_id FROM bets WHERE id = ?
                 """, (rs, row) -> rs.getObject(1, UUID.class), tableHints.getFirst(), betId, betId);
         Map<UUID, String> lockedUsers = authentication.lockActiveWithTargets(jwt, targets);
-        if (lockedUsers == null) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (lockedUsers == null) return WriteOutcome.UNAUTHORIZED;
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return Outcome.FORBIDDEN;
+            return WriteOutcome.FORBIDDEN;
         }
-        if (tableHints.isEmpty()) return Outcome.NOT_FOUND;
+        if (tableHints.isEmpty()) return WriteOutcome.NOT_FOUND;
         UUID tableId = tableHints.getFirst();
         if (jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId).isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
+            return WriteOutcome.NOT_FOUND;
         }
         List<Member> members = jdbc.query("""
                 SELECT m.user_id, m.role, u.role AS account_role, u.status
                 FROM table_members m JOIN users u ON u.id = m.user_id WHERE m.table_id = ?
                 """, (rs, row) -> new Member(rs.getObject("user_id", UUID.class), rs.getString("role"),
                         rs.getString("account_role"), rs.getString("status")), tableId);
-        if (members.stream().noneMatch(member -> member.id().equals(actor))) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (members.stream().noneMatch(member -> member.id().equals(actor))) return WriteOutcome.NOT_FOUND;
         List<Bet> bets = jdbc.query("""
-                SELECT proposer_id, mode, source_bet_id, status, choices::text, wager_cents, is_4fun,
+                SELECT proposer_id, mode, status, choices::text, wager_cents, is_4fun,
                        settler_rule
                 FROM bets WHERE id = ? AND table_id = ? FOR UPDATE
                 """, (rs, row) -> new Bet(rs.getObject("proposer_id", UUID.class), rs.getString("mode"),
-                        rs.getObject("source_bet_id", UUID.class), rs.getString("status"),
+                        rs.getString("status"),
                         rs.getString("choices"), rs.getLong("wager_cents"), rs.getBoolean("is_4fun"),
                         rs.getString("settler_rule")), betId, tableId);
         if (bets.isEmpty()) throw new IllegalStateException("Bet disappeared during resolution");
         Bet bet = bets.getFirst();
-        if (!bet.mode().equals("u2pick") || bet.sourceBetId() != null) return Outcome.FORBIDDEN;
+        if (!bet.mode().equals("u2pick")) return WriteOutcome.FORBIDDEN;
         if (bet.status().equals("ACTIVE")) throw new Closed();
         List<PayoutCalculator.Participant> participants = jdbc.query("""
                 SELECT bp.user_id, p.choice FROM bet_participants bp
@@ -123,26 +124,18 @@ public class U2PickResolutionService {
         if (bet.settlerRule() == null) throw new IllegalStateException("U2Pick has no settler rule");
         U2PickSettler.Rule settler = U2PickSettler.Rule.valueOf(bet.settlerRule().toUpperCase(Locale.ROOT));
         if (!U2PickSettler.canSettle(settler, actor, bet.proposerId(), eligible, hosts, inPot)) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.FORBIDDEN;
+            return WriteOutcome.FORBIDDEN;
         }
         String request = betId + "|" + (winningChoice == null ? "null" : "choice:" + winningChoice);
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, "bet.u2pick.resolve.v1", request);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (!bet.status().equals("PENDING")) throw new Closed();
-        Boolean hasCopies = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM bets WHERE source_bet_id = ?)",
-                Boolean.class, betId);
-        if (!Boolean.FALSE.equals(hasCopies)) {
-            throw new CopyPropagationUnavailable();
-        }
         List<String> choices = choices(bet.choices());
         if (winningChoice != null && !choices.contains(winningChoice)) throw new InvalidChoice();
         writer.resolve(new BetResolutionWriter.LockedBet(betId, tableId, bet.wagerCents(), bet.forFun(), choices,
                 participants), winningChoice, actor);
-        authentication.requireUnexpired(jwt);
-        return Outcome.RESOLVED;
+        return WriteOutcome.DONE;
     }
 
     private List<String> choices(String serialized) {
@@ -161,6 +154,6 @@ public class U2PickResolutionService {
     }
 
     private record Member(UUID id, String role, String accountRole, String status) {}
-    private record Bet(UUID proposerId, String mode, UUID sourceBetId, String status, String choices,
+    private record Bet(UUID proposerId, String mode, String status, String choices,
                        long wagerCents, boolean forFun, String settlerRule) {}
 }

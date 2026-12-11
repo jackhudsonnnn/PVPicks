@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -45,7 +46,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
         var proposal = new U2PickProposalService.Proposal(new U2PickDefinition(" Question? ", List.of(" Yes ", "No")),
                 config, 100, 45, false, null);
         var created = u2PickProposals.create(jwt, table, proposal, "proposal-key");
-        assertThat(created.outcome()).isEqualTo(U2PickProposalService.Outcome.CREATED);
+        assertThat(created.outcome()).isEqualTo(WriteOutcome.DONE);
         UUID bet = created.betId();
         assertThat(bet).isNotNull();
         assertThat(jdbc.queryForObject("SELECT EXTRACT(EPOCH FROM (locks_at - created_at)) FROM bets WHERE id = ?",
@@ -69,28 +70,28 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 json.createObjectNode().put("a", "metadata").put("z", 2), 100, 45, false,
                 U2PickSettler.Rule.HOSTS);
         assertThat(u2PickProposals.create(jwt, table, reordered, "proposal-key"))
-                .isEqualTo(new U2PickProposalService.Result(U2PickProposalService.Outcome.REPLAYED, bet));
+                .isEqualTo(new BetProposalWriter.Result(WriteOutcome.REPLAYED, bet));
         var changed = new U2PickProposalService.Proposal(reordered.definition(), reordered.config(), 100, 60,
                 false, U2PickSettler.Rule.HOSTS);
         assertThat(u2PickProposals.create(jwt, table, changed, "proposal-key").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.CONFLICT);
+                .isEqualTo(WriteOutcome.CONFLICT);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.created.v1'
                 """, Integer.class, bet.toString())).isEqualTo(1);
         jdbc.update("UPDATE tables SET u2pick_enabled = false, hosts_only_bets = true WHERE id = ?", table);
         assertThat(u2PickProposals.create(jwt, table, reordered, "proposal-key").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.REPLAYED);
+                .isEqualTo(WriteOutcome.REPLAYED);
         assertThat(u2PickProposals.create(jwt, table, reordered, "proposal-denied").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.FORBIDDEN);
+                .isEqualTo(WriteOutcome.FORBIDDEN);
         jdbc.update("UPDATE table_members SET can_bet = false WHERE table_id = ? AND user_id = ?", table, player);
         assertThat(u2PickProposals.create(jwt, table, reordered, "proposal-key").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.FORBIDDEN);
+                .isEqualTo(WriteOutcome.FORBIDDEN);
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, player);
         assertThat(u2PickProposals.create(jwt, table, reordered, "proposal-key").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.NOT_FOUND);
+                .isEqualTo(WriteOutcome.NOT_FOUND);
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", player);
         assertThat(u2PickProposals.create(jwt, table, reordered, "proposal-key").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.UNAUTHORIZED);
+                .isEqualTo(WriteOutcome.UNAUTHORIZED);
     }
 
     @Test
@@ -116,7 +117,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
         var proposal = new U2PickProposalService.Proposal(definition, json.createObjectNode(), 100, 30,
                 false, U2PickSettler.Rule.ME);
         assertThat(u2PickProposals.create(jwt, table, proposal, "proposal-cap").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.FORBIDDEN);
+                .isEqualTo(WriteOutcome.FORBIDDEN);
         jdbc.update("UPDATE tables SET hosts_only_bets = false WHERE id = ?", table);
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, proposal, "proposal-cap"))
                 .isInstanceOf(BetProposalWriter.DebtCapExceeded.class);
@@ -124,10 +125,10 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
         var fun = new U2PickProposalService.Proposal(definition, json.createObjectNode(), 100, 600,
                 true, U2PickSettler.Rule.ANYONE);
         assertThat(u2PickProposals.create(jwt, table, fun, "proposal-fun").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.CREATED);
+                .isEqualTo(WriteOutcome.DONE);
         jdbc.update("UPDATE debt_caps SET cap_cents = 100 WHERE user_id = ?", player);
         assertThat(u2PickProposals.create(jwt, table, proposal, "proposal-cap").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.CREATED);
+                .isEqualTo(WriteOutcome.DONE);
         assertThatThrownBy(() -> new U2PickProposalService.Proposal(definition, json.createObjectNode(), 9, 30,
                 false, null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new U2PickProposalService.Proposal(definition, json.createObjectNode(), 100, 601,
@@ -141,7 +142,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, invalidText, "proposal-invalid"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(u2PickProposals.create(jwt, table, proposal, "proposal-invalid").outcome())
-                .isEqualTo(U2PickProposalService.Outcome.CREATED);
+                .isEqualTo(WriteOutcome.DONE);
     }
 
     @Test
@@ -191,11 +192,11 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
             assertThat(waiting).isTrue();
             release.countDown();
             writer.get(10, TimeUnit.SECONDS);
-            assertThat(request.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(U2PickProposalService.Outcome.FORBIDDEN);
+            assertThat(request.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.FORBIDDEN);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM bets WHERE table_id = ?", Integer.class, table)).isZero();
             jdbc.update("UPDATE tables SET u2pick_enabled = true WHERE id = ?", table);
             assertThat(u2PickProposals.create(jwt, table, proposal, "proposal-race").outcome())
-                    .isEqualTo(U2PickProposalService.Outcome.CREATED);
+                    .isEqualTo(WriteOutcome.DONE);
         } finally {
             release.countDown();
             executor.shutdownNow();

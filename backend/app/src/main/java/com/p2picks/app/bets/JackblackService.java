@@ -1,12 +1,13 @@
 package com.p2picks.app.bets;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.p2picks.app.common.JsonBodies;
+import com.p2picks.app.common.WriteOutcome;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,8 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
  * and again at the deal, where anyone who can no longer cover it is dropped, latest joiner first.
  */
 @Service
-public class JackblackService {
+public class JackblackService implements CardGameMode {
     public static final String MODE = "jackblack";
+    private static final java.util.Set<String> MOVES = java.util.Set.of("hit", "stand", "double", "split", "deal");
+
+    record Move(@com.fasterxml.jackson.annotation.JsonProperty(required = true) String action) {}
     private static final String PROPOSE = "bet.jackblack.propose.v1";
     /** Everyone's worst case with this many players. */
     private static final CardGames.Risk RISK =
@@ -62,25 +66,40 @@ public class JackblackService {
                 BetProposalWriter.Gate.JACKBLACK,
                 () -> new BetProposalWriter.NewBet(MODE, null, config, "Jackblack", "[\"Up\",\"Down\"]",
                         anteCents, forFun, durationSec, null, null, null, risk));
-        if (result.outcome() == BetProposalWriter.Outcome.CREATED) {
+        if (result.outcome() == WriteOutcome.DONE) {
             games.seatProposer(result.betId(), UUID.fromString(jwt.getSubject()), risk);
         }
         return result;
     }
 
+    @Override
+    public String mode() {
+        return MODE;
+    }
+
+    @Override
     @Transactional
-    public CardGames.Outcome join(Jwt jwt, UUID betId, String key) {
+    public BetProposalWriter.Result rerun(Jwt jwt, UUID tableId, JsonNode config, long anteCents, int windowSec,
+            boolean forFun, String key) {
+        return propose(jwt, tableId, JackblackRules.fromConfig(config), anteCents, windowSec, forFun, key);
+    }
+
+    @Override
+    @Transactional
+    public WriteOutcome join(Jwt jwt, UUID betId, String key) {
         return games.seat(MODE, jwt, betId, true, key, RISK);
     }
 
+    @Override
     @Transactional
-    public CardGames.Outcome leave(Jwt jwt, UUID betId, String key) {
+    public WriteOutcome leave(Jwt jwt, UUID betId, String key) {
         return games.seat(MODE, jwt, betId, false, key, RISK);
     }
 
     // ----- Deal and play -----
 
     /** Deals once the join window has closed. Returns false when it wasn't due or is already dealt. */
+    @Override
     @Transactional
     public boolean deal(UUID betId) {
         CardGames.Bet bet = games.lockForDeal(MODE, betId);
@@ -92,9 +111,18 @@ public class JackblackService {
         return true;
     }
 
+    /** {@code {action}}: see {@link #act}. */
+    @Override
+    @Transactional
+    public WriteOutcome play(Jwt jwt, UUID betId, JsonNode move, String key) {
+        String action = JsonBodies.read(move, Move.class).action();
+        if (!MOVES.contains(action)) throw new IllegalArgumentException("Invalid action");
+        return act(jwt, betId, action, key);
+    }
+
     /** {@code hit}, {@code stand}, {@code double} or {@code split} for a player; {@code deal} for the round's dealer. */
     @Transactional
-    public CardGames.Outcome act(Jwt jwt, UUID betId, String action, String key) {
+    public WriteOutcome act(Jwt jwt, UUID betId, String action, String key) {
         return games.act(MODE, JackblackGame.class, jwt, betId, key, action, this::timeout,
                 (bet, game, userId, now) -> {
                     if (action.equals("deal")) {
@@ -108,6 +136,7 @@ public class JackblackService {
     }
 
     /** Applies a lapsed timer (the worker). Returns whether the game moved on. */
+    @Override
     @Transactional
     public boolean expire(UUID betId) {
         return games.expire(MODE, JackblackGame.class, betId, this::timeout);
@@ -159,96 +188,101 @@ public class JackblackService {
      * ({@code turnId}, with that hand marked current). Each round's shuffle
      * commitment is shown from the deal; its secret (deck count and seed) only once the game is over.
      */
-    Map<String, Object> view(UUID betId, UUID viewer) {
-        JackblackGame game = games.load(betId, JackblackGame.class);
-        Map<String, Object> view = new LinkedHashMap<>();
-        if (game == null) {
-            view.put("phase", "waiting");
-            view.put("players", games.players(betId));
-            return view;
-        }
-        JackblackRules rules = rules(betId);
-        view.put("phase", game.phase);
-        boolean pause = JackblackGame.RESULTS.equals(game.phase);
-        // During the pause between rounds the finished round is the one shown (its results are in history).
-        view.put("round", pause ? game.round : Math.min(game.round + 1, game.rounds));
-        view.put("rounds", game.rounds);
-        view.put("order", game.order);
-        if (pause) {
-            view.put("deadline", Instant.ofEpochMilli(game.deadline).toString());
-        } else if (!JackblackGame.DONE.equals(game.phase)) {
-            view.put("dealerId", game.dealerId());
-            view.put("dealer", game.revealed ? game.dealer : List.of(game.dealer.getFirst(), "??"));
-            if (game.revealed) view.put("dealerTotal", JackblackGame.total(game.dealer));
-            if (game.deadline > 0) view.put("deadline", Instant.ofEpochMilli(game.deadline).toString());
-            String move = game.dealerMove();
-            if (move != null) view.put("dealerMove", move);
-            JackblackGame.Seat acting = game.acting();
-            if (acting != null) view.put("turnId", acting.userId);
-            List<Map<String, Object>> seats = new ArrayList<>();
-            for (JackblackGame.Seat seat : game.seats) seats.add(seat(rules, game, seat, viewer, acting));
-            view.put("seats", seats);
-        }
-        boolean over = JackblackGame.DONE.equals(game.phase);
-        List<Map<String, Object>> shuffles = new ArrayList<>();
-        for (CardShuffle.Secret secret : game.secrets) {
-            Map<String, Object> s = new LinkedHashMap<>();
-            s.put("round", secret.round);
-            s.put("commitment", secret.commitment());
-            if (over) {
-                s.put("decks", secret.decks);
-                s.put("seed", secret.seed);
-            }
-            shuffles.add(s);
-        }
-        view.put("shuffles", shuffles);
-        view.put("totals", game.totals);
-        List<Map<String, Object>> history = new ArrayList<>();
-        for (JackblackGame.Round round : game.history) {
-            Map<String, Object> r = new LinkedHashMap<>();
-            r.put("number", round.number);
-            r.put("dealerId", round.dealerId);
-            r.put("dealer", round.dealer);
-            r.put("dealerTotal", JackblackGame.total(round.dealer));
-            r.put("dealerDeltaCents", round.dealerDelta);
-            List<Map<String, Object>> seats = new ArrayList<>();
-            for (JackblackGame.Seat seat : round.seats) seats.add(seat(rules, game, seat, null, null));
-            r.put("seats", seats);
-            history.add(r);
-        }
-        view.put("history", history);
-        return view;
+    @Override
+    public CardGameSettings settings() {
+        JackblackRules d = JackblackRules.defaults();
+        return new CardGameSettings(
+                new CardGameSettings.Range(JackblackRules.MIN_DECISION_SEC, JackblackRules.MAX_DECISION_SEC),
+                new CardGameSettings.Range(JackblackRules.MIN_PLAYERS, JackblackRules.MAX_PLAYERS), null,
+                java.util.Map.of("doubling", d.doubling(), "splitting", d.splitting(), "blackjackPays", d.blackjackPays(),
+                        "decisionSec", d.decisionSec(), "minPlayers", d.minPlayers(), "maxPlayers", d.maxPlayers()));
     }
 
-    /** A seat's hands; the acting seat's hand in play is marked current, and the viewer's own turn adds what's allowed. */
-    private static Map<String, Object> seat(JackblackRules rules, JackblackGame game, JackblackGame.Seat seat,
-            UUID viewer, JackblackGame.Seat acting) {
-        Map<String, Object> view = new LinkedHashMap<>();
-        view.put("userId", seat.userId);
-        List<Map<String, Object>> hands = new ArrayList<>();
+    @Override
+    public long worstCase(JsonNode rules, long wagerCents, int players) {
+        return JackblackRules.parse(rules).worstCase(wagerCents, players);
+    }
+
+    @Override
+    public CardGameSettings.Range players(JsonNode rules) {
+        JackblackRules parsed = JackblackRules.parse(rules);
+        return new CardGameSettings.Range(parsed.minPlayers(), parsed.maxPlayers());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CardGameView.Jackblack view(UUID betId, UUID viewer) {
+        JackblackGame game = games.load(betId, JackblackGame.class);
+        if (game == null) return CardGameView.Jackblack.waiting(games.players(betId));
+        JackblackRules rules = rules(betId);
+        boolean pause = JackblackGame.RESULTS.equals(game.phase);
+        boolean over = JackblackGame.DONE.equals(game.phase);
+        // During the pause between rounds the finished round is the one shown (its results are in history).
+        int round = pause ? game.round : Math.min(game.round + 1, game.rounds);
+        String deadline = game.deadline > 0 && !over ? Instant.ofEpochMilli(game.deadline).toString() : null;
+        UUID dealerId = null;
+        List<String> dealer = null;
+        Integer dealerTotal = null;
+        UUID turnId = null;
+        List<CardGameView.Jackblack.Seat> seats = null;
+        CardGameMoves moves = null;
+        if (!pause && !over) {
+            dealerId = game.dealerId();
+            dealer = game.revealed ? game.dealer : List.of(game.dealer.getFirst(), "??");
+            if (game.revealed) dealerTotal = JackblackGame.total(game.dealer);
+            JackblackGame.Seat acting = game.acting();
+            if (acting != null) turnId = acting.userId;
+            seats = new ArrayList<>();
+            for (JackblackGame.Seat seat : game.seats) seats.add(seat(seat, acting, false));
+            moves = moves(rules, game, viewer, acting, game.dealerMove());
+        }
+        List<CardGameView.Jackblack.Round> history = new ArrayList<>();
+        for (JackblackGame.Round played : game.history) {
+            List<CardGameView.Jackblack.Seat> playedSeats = new ArrayList<>();
+            for (JackblackGame.Seat seat : played.seats) playedSeats.add(seat(seat, null, true));
+            history.add(new CardGameView.Jackblack.Round(played.number, played.dealerId, played.dealer,
+                    JackblackGame.total(played.dealer), played.dealerDelta, playedSeats));
+        }
+        return new CardGameView.Jackblack(MODE, game.phase, null, round, game.rounds, game.order, deadline, dealerId,
+                dealer, dealerTotal, turnId, seats, moves, CardGameView.Shuffle.of(game.secrets, over), game.totals,
+                history);
+    }
+
+    /**
+     * The viewer's buttons: the dealer's one button on their turn; for a seat with a hand still to play, hit, stand,
+     * double and split (allowed only on their turn, and double and split only where the rules and the hand allow them).
+     * The seat's buttons show while it waits, so the ticket keeps its shape; null for anyone else.
+     */
+    private static CardGameMoves moves(JackblackRules rules, JackblackGame game, UUID viewer,
+            JackblackGame.Seat acting, String dealerMove) {
+        if (dealerMove != null && viewer.equals(game.dealerId())) {
+            return CardGameMoves.of(true, List.of(new CardGameMoves.Option("deal", true, null, null, null, null,
+                    dealerMove)));
+        }
+        if (!JackblackGame.PLAY.equals(game.phase)) return null;
+        JackblackGame.Seat mine = game.seatOf(viewer);
+        JackblackGame.Hand hand = mine == null ? null : JackblackGame.current(mine);
+        if (hand == null) return null;
+        boolean turn = mine == acting;
+        return CardGameMoves.of(turn, List.of(
+                CardGameMoves.Option.of("hit", turn),
+                CardGameMoves.Option.of("stand", turn),
+                CardGameMoves.Option.of("double", turn && game.canDouble(rules, hand)),
+                CardGameMoves.Option.of("split", turn && game.canSplit(rules, mine, hand))));
+    }
+
+    /** A seat's hands; the acting seat's hand in play is marked current. A finished round's seat adds its result. */
+    private static CardGameView.Jackblack.Seat seat(JackblackGame.Seat seat, JackblackGame.Seat acting,
+            boolean finished) {
         JackblackGame.Hand current = seat == acting ? JackblackGame.current(seat) : null;
+        List<CardGameView.Jackblack.Hand> hands = new ArrayList<>();
         for (JackblackGame.Hand hand : seat.hands) {
-            Map<String, Object> h = new LinkedHashMap<>();
-            h.put("cards", hand.cards);
-            h.put("total", JackblackGame.total(hand.cards));
-            h.put("soft", JackblackGame.soft(hand.cards));
-            h.put("stakeCents", hand.stake);
-            h.put("doubled", hand.doubled);
-            h.put("done", hand.done);
-            h.put("current", hand == current);
-            if (hand.result != null) {
-                h.put("result", hand.result);
-                h.put("deltaCents", hand.delta);
-            }
-            hands.add(h);
+            boolean settled = hand.result != null;
+            hands.add(new CardGameView.Jackblack.Hand(hand.cards, JackblackGame.total(hand.cards),
+                    JackblackGame.soft(hand.cards), hand.stake, hand.doubled, hand.done, hand == current,
+                    settled ? hand.result : null, settled ? hand.delta : null));
         }
-        view.put("hands", hands);
-        if (current != null && seat.userId.equals(viewer)) {
-            view.put("canDouble", game.canDouble(rules, current));
-            view.put("canSplit", game.canSplit(rules, seat, current));
-        }
-        if (viewer == null) view.put("deltaCents", seat.delta);
-        return view;
+        return new CardGameView.Jackblack.Seat(seat.userId, hands, finished ? seat.delta : null);
     }
 
     private JackblackRules rules(UUID betId) {

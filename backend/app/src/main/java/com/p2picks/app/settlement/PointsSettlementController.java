@@ -3,8 +3,8 @@ package com.p2picks.app.settlement;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -29,29 +29,16 @@ class PointsSettlementController {
     ResponseEntity<?> settle(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody(required = false) byte[] body) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
-        if (body != null && body.length != 0) return error(400, "bad_request", "This operation does not accept a body.");
-        try {
-            var result = settlements.settle(jwt, tableId, key);
-            return switch (result.outcome()) {
-                case CREATED, REPLAYED -> {
-                    var view = settlements.readForHost(jwt, result.settlementId());
-                    if (!view.authenticated()) yield unauthorized();
-                    if (view.settlement() == null) yield notFound();
-                    yield ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(view.settlement());
-                }
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "The operation is not permitted.");
-                case NOT_FOUND -> notFound();
-            };
-        } catch (TablePointsSettlementService.NoEligibleBets exception) {
-            return error(409, "no_eligible_bets", "There are no resolved bets to settle.");
-        } catch (TablePointsSettlementService.AffectedUsersChanged exception) {
-            return error(409, "settlement_affected_users_changed", "Affected users changed; retry the request.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+        if (body != null && body.length != 0) return ApiErrors.unreadable();
+        var result = settlements.settle(jwt, tableId, key);
+        if (!result.outcome().succeeded()) {
+            return result.outcome().error("Table or settlement not found.", "Only a host can settle points at this table.");
         }
+        var view = settlements.readForHost(jwt, result.settlementId());
+        if (!view.authenticated()) return unauthorized();
+        if (view.settlement() == null) return notFound();
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(view.settlement());
     }
 
     private static ResponseEntity<Map<String, String>> notFound() {

@@ -45,7 +45,7 @@ class SubscriptionGuard implements ChannelInterceptor {
         private final long retryAfterSeconds;
 
         SubscriptionLimitReached(long retryAfterSeconds) {
-            super("Too many realtime subscriptions. Try again in " + retryAfterSeconds + " seconds.");
+            super("Too many realtime subscriptions. Try again " + com.p2picks.app.common.ApiErrors.in(retryAfterSeconds) + ".");
             this.retryAfterSeconds = retryAfterSeconds;
         }
 

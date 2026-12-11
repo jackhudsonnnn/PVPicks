@@ -1,5 +1,6 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
@@ -15,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class TableProfileService {
-    enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
     record Changes(String name, String emoji) {}
     private record Profile(String name, String emoji) {}
 
@@ -35,30 +35,24 @@ class TableProfileService {
     }
 
     @Transactional
-    public Outcome update(Jwt jwt, UUID tableId, Changes changes, String key) {
+    public WriteOutcome update(Jwt jwt, UUID tableId, Changes changes, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
         List<Profile> tables = jdbc.query("""
                 SELECT name, emoji FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new Profile(rs.getString("name"), rs.getString("emoji")), tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
         List<String> roles = jdbc.query("""
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
-        authentication.requireUnexpired(jwt);
-        if (roles.isEmpty()) return Outcome.NOT_FOUND;
-        if (!roles.getFirst().equals("HOST")) return Outcome.FORBIDDEN;
+        if (roles.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (!roles.getFirst().equals("HOST")) return WriteOutcome.FORBIDDEN;
 
         String request = tableId + "|" + canonical(changes.name()) + "|" + canonical(changes.emoji());
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "table.profile.update.v1",
                 request, IdempotencyGuard.SuccessStatus.OK);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
 
         Profile current = tables.getFirst();
         boolean changed = changes.name() != null && !changes.name().equals(current.name())
@@ -70,8 +64,7 @@ class TableProfileService {
             chatMessages.system(tableId, "Table details changed");
             outbox.append(OutboxEvent.TABLE_PROFILE_CHANGED, tableId, Map.of("tableId", tableId));
         }
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 
     private static String canonical(String value) {

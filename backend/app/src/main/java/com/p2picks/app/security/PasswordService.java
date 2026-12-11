@@ -43,7 +43,6 @@ class PasswordService {
         }
         if (!sessions.matches(user, current)) return ChangeResult.WRONG_PASSWORD;
         sessions.changePassword(user, UUID.fromString(jwt.getId()), next);
-        authentication.requireUnexpired(jwt);
         return ChangeResult.CHANGED;
     }
 }

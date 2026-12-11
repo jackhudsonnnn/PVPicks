@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.settlement.DebtQuery;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -57,7 +56,6 @@ class BetLockWorkerTest {
         UUID broken = bet(brokenTable, frozen, "u2pick", "3 minutes");
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", broken, frozen);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", broken, frozen);
-        UUID sports = bet(table, host, "predict_drive", "2 minutes");
         for (int i = 0; i < 101; i++) bet(table, host, "u2pick", "1 minute");
         UUID future = UUID.randomUUID();
         jdbc.update("""
@@ -73,11 +71,6 @@ class BetLockWorkerTest {
                 """, Integer.class, table)).isEqualTo(101);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, broken)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, broken)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, sports)).isEqualTo("ACTIVE");
-        var locks = new BetLockService(jdbc, new DebtQuery(jdbc), new Outbox(jdbc, new ObjectMapper()),
-                new BetResolutionWriter(jdbc, new Outbox(jdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats());
-        assertThatThrownBy(() -> transaction.executeWithoutResult(ignored -> locks.lock(sports, Set.of("u2pick"))))
-                .isInstanceOf(BetLockService.UnsupportedMode.class);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, future)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM bets WHERE table_id = ? AND status = 'WASHED'
@@ -90,8 +83,6 @@ class BetLockWorkerTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, broken)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?", Integer.class, broken))
                 .isZero();
-        jdbc.update("UPDATE bets SET mode = 'u2pick', game_id = NULL WHERE id = ?", sports);
-        worker.poll();
         UUID race = bet(table, host, "u2pick", "1 minute");
         var start = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(2);

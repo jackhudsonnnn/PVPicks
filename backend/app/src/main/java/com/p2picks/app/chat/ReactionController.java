@@ -1,15 +1,13 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ibm.icu.lang.UCharacter;
 import com.ibm.icu.lang.UProperty;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -33,7 +31,7 @@ class ReactionController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody JsonNode input) {
         if (!IdempotencyGuard.validKey(key)) {
-            return error(400, "bad_request", "A valid Idempotency-Key is required.");
+            return ApiErrors.badKey();
         }
         if (!input.isObject() || input.size() != 1 || !input.path("emoji").isTextual()
                 || !UCharacter.hasBinaryProperty(input.path("emoji").textValue(), UProperty.RGI_EMOJI)) {
@@ -47,25 +45,16 @@ class ReactionController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody(required = false) byte[] body) {
         if (!IdempotencyGuard.validKey(key)) {
-            return error(400, "bad_request", "A valid Idempotency-Key is required.");
+            return ApiErrors.badKey();
         }
         if (body != null && body.length != 0) {
-            return error(400, "bad_request", "This operation does not accept a request body.");
+            return ApiErrors.unreadable();
         }
         return change(jwt, messageId, null, key);
     }
 
     private ResponseEntity<?> change(Jwt jwt, UUID messageId, String emoji, String key) {
-        try {
-            return switch (reactions.change(jwt, messageId, emoji, key)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "React permission is disabled.");
-                case NOT_FOUND -> error(404, "not_found", "Message not found.");
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        return reactions.change(jwt, messageId, emoji, key)
+                .noContent("Message not found.", "The host has turned off reactions for you at this table.");
     }
 }

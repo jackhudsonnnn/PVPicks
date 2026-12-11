@@ -306,50 +306,6 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void quickPickCopiesReferenceTheirActualSourceAndAreUniqueAtTheTarget() {
-        UUID userId = UUID.randomUUID();
-        UUID sourceTable = UUID.randomUUID();
-        UUID targetTable = UUID.randomUUID();
-        UUID unrelatedTable = UUID.randomUUID();
-        UUID original = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'copy_author', 1, 'test-hash', 'PLAYER', 'ACTIVE')
-                """, userId);
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code)
-                VALUES (?, 'Source bet', 'T', 'Y4R7QX'), (?, 'Target bet', 'T', 'Z4R7QX'),
-                       (?, 'Unrelated', 'T', '234567')
-                """, sourceTable, targetTable, unrelatedTable);
-        jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Next play?', '["Pass","Run"]'::jsonb,
-                        100, false, now())
-                """, original, sourceTable, userId);
-        String insertCopy = """
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at, source_bet_id, source_table_id)
-                SELECT ?, ?, proposer_id, mode, config, question, choices,
-                       wager_cents, is_4fun, locks_at, ?, ?
-                FROM bets WHERE id = ?
-                """;
-        jdbc.update(insertCopy, UUID.randomUUID(), targetTable, original, sourceTable, original);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertCopy, UUID.randomUUID(), targetTable, original, sourceTable, original))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertCopy, UUID.randomUUID(), targetTable, original, unrelatedTable, original))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertCopy, UUID.randomUUID(), sourceTable, original, sourceTable, original))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertCopy, UUID.randomUUID(), targetTable, original, null, original))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
     void settlementHistoryRetainsLineIdentityAndBetAssociations() {
         UUID host = UUID.randomUUID();
         UUID member = UUID.randomUUID();

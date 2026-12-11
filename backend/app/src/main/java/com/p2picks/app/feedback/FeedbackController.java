@@ -1,12 +1,12 @@
 package com.p2picks.app.feedback;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.PostgresText;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.http.CacheControl;
@@ -35,21 +35,15 @@ class FeedbackController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody JsonNode input) {
         if (!IdempotencyGuard.validKey(key)) {
-            return error(400, "bad_request", "A valid Idempotency-Key is required.");
+            return ApiErrors.badKey();
         }
         FeedbackService.Submission submission = parse(input);
         if (submission == null) {
-            return error(400, "bad_request", "Invalid feedback.");
+            return ApiErrors.unreadable();
         }
-        try {
-            return switch (feedback.submit(jwt, key, submission)) {
-                case CREATED, REPLAYED -> ResponseEntity.status(201).cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        WriteOutcome outcome = feedback.submit(jwt, key, submission);
+        if (!outcome.succeeded()) return outcome.error("Your account isn't here anymore.");
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).build();
     }
 
     private static FeedbackService.Submission parse(JsonNode input) {

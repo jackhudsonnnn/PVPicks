@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +79,7 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
     }
 
     private JsonNode game(Player who, UUID bet) throws Exception {
-        MockHttpServletResponse response = mvc.perform(get("/bets/{id}/holdem", bet).cookie(who.session()))
+        MockHttpServletResponse response = mvc.perform(get("/bets/{id}/game", bet).cookie(who.session()))
                 .andReturn().getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode game = json.readTree(response.getContentAsString());
@@ -87,7 +88,7 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
     }
 
     private MockHttpServletResponse act(Player who, UUID bet, String action) throws Exception {
-        return send(post("/bets/{id}/holdem/actions", bet), who, Map.of("action", action));
+        return send(post("/bets/{id}/game/actions", bet), who, Map.of("action", action));
     }
 
     private void deal(UUID bet, String... decks) {
@@ -132,7 +133,7 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         // A 10-big-blind stack lost in every hand, a hand per player (2 at the fewest), is held against the limit.
         assertThat(jdbc.queryForList("SELECT risk_cents FROM card_players WHERE bet_id = ?", Long.class, bet))
                 .containsOnly(2_000L);
-        assertThat(send(put("/bets/{id}/holdem/seat", bet), ann, null).getStatus()).isEqualTo(204);
+        assertThat(send(put("/bets/{id}/game/seat", bet), ann, null).getStatus()).isEqualTo(204);
         assertThat(game(cat, bet).path("phase").asText()).isEqualTo("waiting");
 
         // Hand 1: seat 0 (after the button, the big blind heads-up) gets aces, the button kings.
@@ -148,7 +149,18 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         assertThat(game(big, bet).path("me").path("hole")).extracting(JsonNode::asText).containsExactly("AS", "AH");
         JsonNode asButton = game(button, bet);
         assertThat(asButton.path("me").path("hole")).extracting(JsonNode::asText).containsExactly("KD", "KC");
-        assertThat(asButton.path("me").path("toCall").asLong()).isEqualTo(50);
+        // The one to act gets their buttons with what they need; the big blind, waiting, the pre-moves; others none.
+        JsonNode moves = asButton.path("moves");
+        assertThat(moves.path("yourMove").asBoolean()).isTrue();
+        assertThat(moves.path("options")).extracting(o -> o.path("action").asText())
+                .containsExactly("fold", "call", "raise");
+        assertThat(moves.path("options").get(1).path("amount").asLong()).isEqualTo(50);
+        assertThat(moves.path("options").get(2).path("min").asLong()).isEqualTo(200);
+        JsonNode waiting = game(big, bet).path("moves");
+        assertThat(waiting.path("yourMove").asBoolean()).isFalse();
+        assertThat(waiting.path("options")).extracting(o -> o.path("action").asText())
+                .containsExactly("check_fold", "call_any");
+        assertThat(asCat.has("moves")).isFalse();
         assertThat(asButton.toString()).doesNotContain("\"AS\"");
         assertThat(asButton.path("shuffles")).hasSize(2);
         assertThat(asButton.path("shuffles").get(0).has("seed")).isFalse();
@@ -157,7 +169,7 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         MockHttpServletResponse early = act(big, bet, "check");
         assertThat(early.getStatus()).isEqualTo(409);
         assertThat(early.getContentAsString()).contains("holdem_refused").contains("isn't your turn");
-        MockHttpServletResponse small = send(post("/bets/{id}/holdem/actions", bet), button,
+        MockHttpServletResponse small = send(post("/bets/{id}/game/actions", bet), button,
                 Map.of("action", "raise", "amount", 150));
         assertThat(small.getContentAsString()).contains("smallest raise is to 200");
         // Picks don't apply to a card game.
@@ -171,13 +183,13 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         // A pre-move is armed on the server, seen only by whoever armed it, and played when the turn arrives.
         assertThat(act(big, bet, "check_fold").getStatus()).isEqualTo(409);
         assertThat(act(button, bet, "check_fold").getStatus()).isEqualTo(204);
-        assertThat(game(button, bet).path("me").path("preMove").asText()).isEqualTo("check_fold");
-        assertThat(game(big, bet).path("me").has("preMove")).isFalse();
+        assertThat(armed(game(button, bet))).containsExactly("check_fold");
+        assertThat(armed(game(big, bet))).isEmpty();
         assertThat(game(big, bet).toString()).doesNotContain("check_fold");
         assertThat(act(big, bet, "check").getStatus()).isEqualTo(204);
         JsonNode turned = game(button, bet);
         assertThat(turned.path("street").asText()).isEqualTo("turn");
-        assertThat(turned.path("me").has("preMove")).isFalse();
+        assertThat(armed(turned)).isEmpty();
         for (int street = 0; street < 2; street++) {
             assertThat(act(big, bet, "check").getStatus()).isEqualTo(204);
             assertThat(act(button, bet, "check").getStatus()).isEqualTo(204);
@@ -246,5 +258,14 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         assertThat(full.getStatus()).isEqualTo(409);
         assertThat(full.getContentAsString()).contains("debt_cap_exceeded");
         proposed(propose(pat, table, 400, false));
+    }
+
+    /** The pre-moves the viewer has set. */
+    private static List<String> armed(JsonNode game) {
+        List<String> armed = new ArrayList<>();
+        for (JsonNode option : game.path("moves").path("options")) {
+            if (option.path("armed").asBoolean()) armed.add(option.path("action").asText());
+        }
+        return armed;
     }
 }

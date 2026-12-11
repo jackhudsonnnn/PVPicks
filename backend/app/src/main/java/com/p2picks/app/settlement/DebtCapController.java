@@ -3,10 +3,10 @@ package com.p2picks.app.settlement;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -63,10 +63,10 @@ class DebtCapController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody JsonNode input) {
         if (!IdempotencyGuard.validKey(key)) {
-            return error(400, "bad_request", "A valid Idempotency-Key is required.");
+            return ApiErrors.badKey();
         }
         if (!input.isObject() || input.size() != 1 || !input.has("capCents")) {
-            return error(400, "bad_request", "Invalid points limit.");
+            return ApiErrors.unreadable();
         }
         JsonNode value = input.path("capCents");
         if (!value.isNull() && (!value.isIntegralNumber() || !value.canConvertToInt()
@@ -74,17 +74,7 @@ class DebtCapController {
             return error(400, "bad_request", "The points limit must be a nonnegative whole number of points.");
         }
         Integer capCents = value.isNull() ? null : value.intValue();
-        try {
-            return switch (caps.replace(jwt, key, capCents)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-            };
-        } catch (DebtCapService.OutstandingDebt exception) {
-            return error(409, "conflict", "Settle everything you're down before changing your points limit.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        return caps.replace(jwt, key, capCents).noContent("Your account isn't here anymore.");
     }
 
     private record DebtCap(@JsonInclude(JsonInclude.Include.ALWAYS) Integer capCents) {}

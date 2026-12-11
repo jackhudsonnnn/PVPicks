@@ -1,5 +1,7 @@
 package com.p2picks.app.social;
 
+import com.p2picks.app.common.Refusal;
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.MembershipLimits;
@@ -17,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class InvitationResponseService {
-    public enum Outcome { UPDATED, REPLAYED, CONFLICT, STALE, UNAUTHORIZED, NOT_FOUND, TABLE_LIMIT, TABLE_FULL }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -37,30 +38,32 @@ public class InvitationResponseService {
         this.chatMessages = chatMessages;
     }
 
-    @Transactional
-    public Outcome respond(Jwt jwt, UUID invitationId, boolean accept, String key) {
+    /** The invitation can't be answered any more; its cancelled or expired status still commits. */
+    public static class Stale extends Refusal {
+        public Stale() {
+            super(409, "invite_unavailable", "That invitation isn't available anymore.");
+        }
+    }
+
+    @Transactional(noRollbackFor = Stale.class)
+    public WriteOutcome respond(Jwt jwt, UUID invitationId, boolean accept, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
         List<Invitation> hints = jdbc.query("""
                 SELECT from_id, table_id, status FROM table_invites WHERE id = ? AND user_id = ?
                 """, (rs, row) -> new Invitation(rs.getObject("from_id", UUID.class),
                         rs.getObject("table_id", UUID.class), rs.getString("status")), invitationId, userId);
         if (hints.isEmpty()) {
-            if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
+            if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+            return WriteOutcome.NOT_FOUND;
         }
         Invitation hint = hints.getFirst();
         MutationAuthentication.PairStatus pair = authentication.lockActivePair(jwt, hint.sender());
-        if (pair == MutationAuthentication.PairStatus.UNAUTHORIZED) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
-        if (pair == MutationAuthentication.PairStatus.TARGET_UNAVAILABLE) return Outcome.NOT_FOUND;
+        if (pair == MutationAuthentication.PairStatus.UNAUTHORIZED) return WriteOutcome.UNAUTHORIZED;
+        if (pair == MutationAuthentication.PairStatus.TARGET_UNAVAILABLE) return WriteOutcome.NOT_FOUND;
         List<UUID> tables = jdbc.query("""
                 SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> rs.getObject("id", UUID.class), hint.table());
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
         // A request past its lifetime is expired, whatever its stored status says (the hourly job may not have run).
         List<Invitation> locked = jdbc.query("""
                 SELECT from_id, table_id,
@@ -68,10 +71,7 @@ public class InvitationResponseService {
                 FROM table_invites i WHERE id = ? AND user_id = ? FOR UPDATE
                 """.formatted(MembershipLimits.LAPSED), (rs, row) -> new Invitation(rs.getObject("from_id", UUID.class),
                         rs.getObject("table_id", UUID.class), rs.getString("status")), invitationId, userId);
-        if (locked.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (locked.isEmpty()) return WriteOutcome.NOT_FOUND;
         Invitation invitation = locked.getFirst();
         if (!invitation.sender().equals(hint.sender()) || !invitation.table().equals(hint.table())) {
             throw new IllegalStateException("Invitation identity changed during response");
@@ -80,14 +80,12 @@ public class InvitationResponseService {
         if (relationships.blocked(userId, invitation.sender())
                 || invitation.status().equals("PENDING") && member
                 || invitation.status().equals("ACCEPTED") && !member) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
+            return WriteOutcome.NOT_FOUND;
         }
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "invitation.respond.v1",
                 invitationId + "|" + accept);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (!invitation.status().equals("PENDING")
                 || !eligible(invitation.table(), userId, invitation.sender())) {
             if (invitation.status().equals("PENDING")) {
@@ -96,20 +94,15 @@ public class InvitationResponseService {
                 jdbc.update("UPDATE table_invites SET status = 'EXPIRED' WHERE id = ?", invitationId);
             }
             idempotency.discardNewClaim(userId, key);
-            authentication.requireUnexpired(jwt);
-            return Outcome.STALE;
+            throw new Stale();
         }
         // Membership limits, counted under the user and table locks taken above. The request stays waiting, so it
         // can be accepted after leaving a table or once the table has room.
         if (accept && MembershipLimits.tables(jdbc, userId) >= MembershipLimits.TABLES_PER_USER) {
-            idempotency.discardNewClaim(userId, key);
-            authentication.requireUnexpired(jwt);
-            return Outcome.TABLE_LIMIT;
+            throw new Refusal(409, "table_limit", MembershipLimits.TABLE_LIMIT_MESSAGE);
         }
         if (accept && MembershipLimits.members(jdbc, invitation.table()) >= MembershipLimits.MEMBERS_PER_TABLE) {
-            idempotency.discardNewClaim(userId, key);
-            authentication.requireUnexpired(jwt);
-            return Outcome.TABLE_FULL;
+            throw new Refusal(409, "table_full", MembershipLimits.TABLE_FULL_MESSAGE);
         }
         jdbc.update("UPDATE table_invites SET status = ? WHERE id = ?",
                 accept ? "ACCEPTED" : "DECLINED", invitationId);
@@ -122,8 +115,7 @@ public class InvitationResponseService {
                     Map.of("tableId", invitation.table(), "userId", userId));
             chatMessages.system(invitation.table(), username + " joined the table");
         }
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 
     private boolean isMember(UUID table, UUID user) {

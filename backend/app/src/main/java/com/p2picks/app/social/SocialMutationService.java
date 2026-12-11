@@ -1,5 +1,7 @@
 package com.p2picks.app.social;
 
+import com.p2picks.app.common.Refusal;
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
@@ -23,7 +25,6 @@ public class SocialMutationService {
         }
     }
 
-    public enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, NOT_FOUND, BAD_REQUEST }
 
     private final JdbcTemplate jdbc;
     private final IdempotencyGuard idempotency;
@@ -39,30 +40,25 @@ public class SocialMutationService {
     }
 
     @Transactional
-    public Outcome mutate(Jwt jwt, UUID targetId, String key, Operation operation) {
+    public WriteOutcome mutate(Jwt jwt, UUID targetId, String key, Operation operation) {
         UUID userId = UUID.fromString(jwt.getSubject());
         MutationAuthentication.PairStatus pair = authentication.lockActivePair(jwt, targetId);
         if (pair == MutationAuthentication.PairStatus.UNAUTHORIZED) {
-            return Outcome.UNAUTHORIZED;
+            return WriteOutcome.UNAUTHORIZED;
         }
-        authentication.requireUnexpired(jwt);
         if (userId.equals(targetId)) {
-            return Outcome.BAD_REQUEST;
+            throw new Refusal(400, "bad_request", "You can't do that with yourself.");
         }
         if (pair == MutationAuthentication.PairStatus.TARGET_UNAVAILABLE) {
-            return Outcome.NOT_FOUND;
+            return WriteOutcome.NOT_FOUND;
         }
-        if (operation == Operation.FOLLOW && relationships.blocked(userId, targetId)) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (operation == Operation.FOLLOW && relationships.blocked(userId, targetId)) return WriteOutcome.NOT_FOUND;
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation.fingerprintName, targetId.toString());
-        authentication.requireUnexpired(jwt);
         if (claim == IdempotencyGuard.Claim.CONFLICT) {
-            return Outcome.CONFLICT;
+            return WriteOutcome.CONFLICT;
         }
         if (claim == IdempotencyGuard.Claim.REPLAY) {
-            return Outcome.REPLAYED;
+            return WriteOutcome.REPLAYED;
         }
         switch (operation) {
             case FOLLOW -> jdbc.update("""
@@ -92,8 +88,7 @@ public class SocialMutationService {
         if (operation == Operation.FOLLOW || operation == Operation.UNFOLLOW) {
             relationships.cancelIneligibleForPair(userId, targetId);
         }
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 
 }

@@ -39,8 +39,8 @@ means mutual follows, not people you already share a table with.
 - The points limit (`debt_caps` in code) is off by default; changing it requires being down nothing. Proposal, pick
   and lock transactions enforce the limit.
 
-Every mode but Predict Drive is available over HTTP and in the frontend:
-U2Pick, the score modes, the player modes, Next Score and Jackblack, with points
+Every mode is available over HTTP and in the frontend:
+U2Pick, the score modes, the player modes, Next Score, Jackblack and Hold'em, with points
 settlement and receipts. When a bet washes, at lock or at resolution, is listed
 in the domain rules ("Wash triggers").
 
@@ -56,8 +56,8 @@ in the domain rules ("Wash triggers").
   they joined. Overrides apply immediately, are announced in chat and can
   overrule an automatic wash or correct an earlier result. After points
   settlement every result is final.
-- A subscriber table's host has the same powers over a Quick Pick copy; the
-  copy then stops following the source table.
+- Planned, not implemented: a subscriber table's host will have the same powers
+  over a Quick Pick copy; the copy then stops following the source table.
 
 ## Privacy
 

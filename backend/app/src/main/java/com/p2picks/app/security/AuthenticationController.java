@@ -4,6 +4,7 @@ import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.AppMode;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class AuthenticationController {
+    static final String FROZEN = "This account is frozen. Talk to the admin.";
+
     private final Sessions sessions;
     private final CsrfTokenRepository csrfTokens;
     private final JdbcTemplate jdbc;
@@ -73,11 +76,7 @@ class AuthenticationController {
                 .map(throttle::attemptFromDevice)
                 .orElseGet(() -> throttle.attempt(username, address));
         if (attempt.refused()) {
-            return ResponseEntity.status(429).header(HttpHeaders.RETRY_AFTER,
-                            Long.toString(throttle.window().toSeconds()))
-                    .cacheControl(CacheControl.noStore())
-                    .body(Map.of("code", "rate_limited",
-                            "message", "Too many failed sign-in attempts. Try again later."));
+            throw com.p2picks.app.common.Refusal.tooMany("rate_limited", "Too many wrong passwords.", throttle.window().toSeconds());
         }
         String token;
         try {
@@ -85,9 +84,11 @@ class AuthenticationController {
         } catch (Sessions.Frozen frozen) {
             // The password was right; a frozen account is not a guessing attempt.
             throttle.notAGuess(attempt);
-            return error(403, "account_frozen", "This account is frozen.");
+            return error(403, "account_frozen", FROZEN);
         }
-        if (token == null) return unauthorized();
+        if (token == null) {
+            return error(401, "invalid_credentials", "That username and password don't match an admin account.");
+        }
         throttle.succeeded(attempt);
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie(token, Duration.ofHours(8)));
         UUID signedIn = adminNamed(username);
@@ -104,7 +105,7 @@ class AuthenticationController {
     @PostMapping("/auth/code")
     ResponseEntity<?> code(@RequestBody JsonNode input, HttpServletRequest request, HttpServletResponse response) {
         // Also refused by the security rules; checked here too, so production can never sign in with a code.
-        if (!codeSignIn) return error(404, "not_found", "Not found.");
+        if (!codeSignIn) return error(404, "not_found", "Sign-in codes aren't available here.");
         // Typed: {username, code}. A QR link: {player, code}, the player's id, so a rename doesn't break the photo.
         boolean typed = input.path("username").isTextual();
         boolean scanned = input.path("player").isTextual();
@@ -122,15 +123,14 @@ class AuthenticationController {
                 .orElseGet(() -> player != null ? throttle.attemptPlayerCode(player, address)
                         : throttle.attemptCode(subject, address));
         if (attempt.refused()) {
-            return ResponseEntity.status(429).header(HttpHeaders.RETRY_AFTER,
-                            Long.toString(throttle.window().toSeconds()))
-                    .cacheControl(CacheControl.noStore())
-                    .body(Map.of("code", "rate_limited",
-                            "message", "Too many wrong codes. Wait a few minutes, or ask the admin to unlock you."));
+            throw com.p2picks.app.common.Refusal.tooMany("rate_limited", "Too many wrong codes. Ask the admin to unlock you, or wait.",
+                    throttle.window().toSeconds());
         }
         // An unknown username and a wrong code get the same answer, so sign-in doesn't reveal who exists.
+        String wrongCode = typed ? "That username and code don't match. Check them with the admin."
+                : "This QR code no longer works. Ask the admin for your current one.";
         if (player == null || !codes.matches(player, input.path("code").textValue())) {
-            return error(401, "invalid_code", "That username and code don't match. Check them with the admin.");
+            return error(401, "invalid_code", wrongCode);
         }
         Cookie[] cookies = request.getCookies();
         String previousToken = cookies == null ? null : Arrays.stream(cookies)
@@ -141,9 +141,9 @@ class AuthenticationController {
             token = sessions.signInWithoutPassword(player, previousToken);
         } catch (Sessions.Frozen frozen) {
             throttle.notAGuess(attempt);
-            return error(403, "account_frozen", "This account is frozen.");
+            return error(403, "account_frozen", FROZEN);
         }
-        if (token == null) return error(401, "invalid_code", "That username and code don't match. Check them with the admin.");
+        if (token == null) return error(401, "invalid_code", wrongCode);
         throttle.succeeded(attempt);
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie(token, Duration.ofHours(8)));
         response.addHeader(HttpHeaders.SET_COOKIE, devices.issue(player));

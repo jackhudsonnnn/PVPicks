@@ -1,5 +1,7 @@
 package com.p2picks.app.accounts;
 
+import com.p2picks.app.common.Refusal;
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.bets.AccountBetWashes;
 import com.p2picks.app.bets.BetAccountChecks;
@@ -27,12 +29,18 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 class AccountDeletionService {
-    enum Outcome { DELETED, UNAUTHORIZED, WRONG_USERNAME, NOT_SQUARE }
+    /** Why deletion is blocked, in the words the refusal lists. */
+    enum Blocker {
+        OPEN_BETS("you're in an Active or Pending bet"),
+        UNSETTLED_POINTS("a host hasn't settled points from a bet you won or lost"),
+        OPEN_RECEIPTS("you have receipts that aren't settled");
 
-    /** Why deletion is blocked, for the client to explain. */
-    enum Blocker { OPEN_BETS, UNSETTLED_POINTS, OPEN_RECEIPTS }
+        final String reason;
 
-    record Result(Outcome outcome, List<Blocker> blockers) {}
+        Blocker(String reason) {
+            this.reason = reason;
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -70,50 +78,52 @@ class AccountDeletionService {
      * with). Refused while they're in open bets or owe or are owed anything.
      */
     @Transactional
-    public Result delete(Jwt jwt, String typedUsername) {
-        if (!authentication.lockActive(jwt)) return new Result(Outcome.UNAUTHORIZED, List.of());
+    public WriteOutcome delete(Jwt jwt, String typedUsername) {
+        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
         UUID user = UUID.fromString(jwt.getSubject());
         String username = jdbc.queryForObject("SELECT username::text FROM users WHERE id = ? AND role = 'PLAYER'",
                 String.class, user);
         if (username == null || typedUsername == null
                 || !username.equalsIgnoreCase(PostgresText.trim(typedUsername))) {
-            return new Result(Outcome.WRONG_USERNAME, List.of());
+            throw new Refusal(403, "wrong_username", "That isn't your username.");
         }
         List<Blocker> blockers = new ArrayList<>();
         if (bets.inOpenBets(user)) blockers.add(Blocker.OPEN_BETS);
         if (bets.hasUnsettledPoints(user)) blockers.add(Blocker.UNSETTLED_POINTS);
         if (settlement.hasOpenReceipts(user)) blockers.add(Blocker.OPEN_RECEIPTS);
-        if (!blockers.isEmpty()) return new Result(Outcome.NOT_SQUARE, List.copyOf(blockers));
+        if (!blockers.isEmpty()) {
+            throw new Refusal(409, "account_not_square", "Settle your points first: "
+                    + String.join("; ", blockers.stream().map(blocker -> blocker.reason).toList()) + ".");
+        }
 
         erase(user);
-        return new Result(Outcome.DELETED, List.of());
+        return WriteOutcome.DONE;
     }
 
     /** What the admin's delete reports: how many open bets it washed. */
-    record AdminResult(Outcome outcome, int washedBets) {}
+    record AdminResult(WriteOutcome outcome, int washedBets) {}
 
     /**
      * The admin deletes a player outright (domain rules, "Admin account deletion"), with no need to be square:
      * every open bet they proposed or picked in is washed for everyone, then their account is deleted as if they'd
      * done it themselves. Points already won or lost, settle-ups and receipts stay, under "Deleted user". Their
-     * username becomes free. Returns {@code UNAUTHORIZED} for a bad admin session and {@code WRONG_USERNAME} when
+     * username becomes free. Returns {@code UNAUTHORIZED} for a bad admin session and {@code NOT_FOUND} when
      * there's no such player.
      */
     @Transactional
     public AdminResult deleteByAdmin(Jwt adminJwt, UUID player) {
-        if (!authentication.lockActive(adminJwt)) return new AdminResult(Outcome.UNAUTHORIZED, 0);
+        if (!authentication.lockActive(adminJwt)) return new AdminResult(WriteOutcome.UNAUTHORIZED, 0);
         Boolean exists = jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'PLAYER' AND status IN ('ACTIVE', 'FROZEN'))
                 """, Boolean.class, player);
-        if (!Boolean.TRUE.equals(exists)) return new AdminResult(Outcome.WRONG_USERNAME, 0);
+        if (!Boolean.TRUE.equals(exists)) return new AdminResult(WriteOutcome.NOT_FOUND, 0);
         int washed = washes.washOpenBetsOf(player);
         // Locked after the bets: their order puts users first, and this row is already locked if they had any.
         jdbc.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, player);
         erase(player);
         // In the same transaction, so the deletion and its audit entry commit together or not at all.
         auditLog.record(adminJwt, AdminAuditLog.Action.DELETE_PLAYER, player, washed + " open bets washed");
-        authentication.requireUnexpired(adminJwt);
-        return new AdminResult(Outcome.DELETED, washed);
+        return new AdminResult(WriteOutcome.DONE, washed);
     }
 
     /** Removes the account's personal data, ends its sessions and marks it deleted, freeing the username. */

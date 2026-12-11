@@ -1,13 +1,13 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.PostgresText;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,30 +31,22 @@ class TableProfileController {
     @PatchMapping("/tables/{tableId}")
     ResponseEntity<?> update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         if (!input.isObject() || input.isEmpty() || input.size() > 2
                 || input.has("name") && !input.get("name").isTextual()
                 || input.has("emoji") && !input.get("emoji").isTextual()
                 || input.size() != (input.has("name") ? 1 : 0) + (input.has("emoji") ? 1 : 0)) {
-            return error(400, "bad_request", "Invalid table details.");
+            return ApiErrors.unreadable();
         }
         String name = input.has("name") ? PostgresText.trim(input.get("name").textValue()) : null;
         String emoji = input.has("emoji") ? input.get("emoji").textValue() : null;
         if (name != null && !TableProfileValidation.validName(name)
                 || emoji != null && !TableProfileValidation.validEmoji(emoji)) {
-            return error(400, "bad_request", "Invalid table details.");
+            return ApiErrors.unreadable();
         }
         if (AbusiveLanguage.contains(name)) return error(400, "abusive_language", AbusiveLanguage.MESSAGE);
-        try {
-            return switch (profiles.update(jwt, tableId, new TableProfileService.Changes(name, emoji), key)) {
-                case UPDATED, REPLAYED -> tableReads.get(jwt, tableId);
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "Only a host can change table details.");
-                case NOT_FOUND -> error(404, "not_found", "Table not found.");
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        WriteOutcome outcome = profiles.update(jwt, tableId, new TableProfileService.Changes(name, emoji), key);
+        return outcome.succeeded() ? tableReads.get(jwt, tableId)
+                : outcome.error("Table not found.", "Only a host can change table details.");
     }
 }

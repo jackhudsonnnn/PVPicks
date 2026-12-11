@@ -1,5 +1,7 @@
 package com.p2picks.app.moderation;
 
+import com.p2picks.app.common.Refusal;
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.accounts.AccountStatus;
 import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.common.IdempotencyGuard;
@@ -24,13 +26,12 @@ class ModerationService {
     /** Admin lists page this many rows at a time. */
     static final int PAGE = 50;
 
-    enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, NOT_FOUND, ALREADY_HANDLED }
 
     record Person(UUID id, String username, Integer hue, String status, int strikes) {}
     record ReportView(UUID id, String reason, String note, String status, OffsetDateTime createdAt, Person reporter,
                       Person target, UUID tableId, String tableName, String messageSnapshot) {}
     record Page<T>(List<T> items, String nextCursor) {}
-    record StrikeResult(Outcome outcome, int strikes, boolean frozen) {}
+    record StrikeResult(WriteOutcome outcome, int strikes, boolean frozen) {}
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -128,27 +129,29 @@ class ModerationService {
     }
 
     @Transactional
-    public Outcome dismiss(Jwt jwt, UUID reportId, String key) {
-        Outcome start = begin(jwt, key, "moderation.report.dismiss.v1", reportId.toString());
+    public WriteOutcome dismiss(Jwt jwt, UUID reportId, String key) {
+        WriteOutcome start = begin(jwt, key, "moderation.report.dismiss.v1", reportId.toString());
         if (start != null) return start;
         List<UUID> targets = jdbc.query(
                 "UPDATE reports SET status = 'DISMISSED' WHERE id = ? AND status = 'OPEN' RETURNING target_id",
                 (rs, row) -> rs.getObject("target_id", UUID.class), reportId);
         if (!targets.isEmpty()) {
             auditLog.record(jwt, AdminAuditLog.Action.DISMISS_REPORT, targets.getFirst(), "report " + reportId);
-            return Outcome.UPDATED;
+            return WriteOutcome.DONE;
         }
-        return exists(reportId) ? Outcome.ALREADY_HANDLED : Outcome.NOT_FOUND;
+        if (exists(reportId)) throw alreadyHandled();
+        throw reportGone();
     }
 
     @Transactional
     public StrikeResult strike(Jwt jwt, UUID reportId, String key) {
-        Outcome start = begin(jwt, key, "moderation.report.strike.v1", reportId.toString());
+        WriteOutcome start = begin(jwt, key, "moderation.report.strike.v1", reportId.toString());
         if (start != null) return new StrikeResult(start, 0, false);
         List<UUID> targets = jdbc.query("SELECT target_id FROM reports WHERE id = ? AND status = 'OPEN' FOR UPDATE",
                 (rs, row) -> rs.getObject("target_id", UUID.class), reportId);
         if (targets.isEmpty()) {
-            return new StrikeResult(exists(reportId) ? Outcome.ALREADY_HANDLED : Outcome.NOT_FOUND, 0, false);
+            if (exists(reportId)) throw alreadyHandled();
+            throw reportGone();
         }
         UUID target = targets.getFirst();
         jdbc.query("SELECT id FROM users WHERE id = ? FOR UPDATE", rs -> { }, target);
@@ -161,37 +164,53 @@ class ModerationService {
         boolean frozen = strikes != null && strikes >= STRIKES_TO_FREEZE && accounts.freeze(target);
         auditLog.record(jwt, AdminAuditLog.Action.STRIKE_REPORT, target,
                 "report " + reportId + (frozen ? ", frozen" : ""));
-        return new StrikeResult(Outcome.UPDATED, strikes == null ? 0 : strikes, frozen);
+        return new StrikeResult(WriteOutcome.DONE, strikes == null ? 0 : strikes, frozen);
     }
 
     @Transactional
-    public Outcome unfreeze(Jwt jwt, UUID userId, String key) {
-        Outcome start = begin(jwt, key, "moderation.user.unfreeze.v1", userId.toString());
+    public WriteOutcome unfreeze(Jwt jwt, UUID userId, String key) {
+        WriteOutcome start = begin(jwt, key, "moderation.user.unfreeze.v1", userId.toString());
         if (start != null) return start;
-        if (!lockPlayer(userId)) return Outcome.NOT_FOUND;
-        if (!accounts.unfreeze(userId)) return Outcome.ALREADY_HANDLED;
+        if (!lockPlayer(userId)) throw playerGone();
+        if (!accounts.unfreeze(userId)) throw alreadyHandled();
         auditLog.record(jwt, AdminAuditLog.Action.UNFREEZE, userId);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 
     @Transactional
-    public Outcome clearStrikes(Jwt jwt, UUID userId, String key) {
-        Outcome start = begin(jwt, key, "moderation.user.clear_strikes.v1", userId.toString());
+    public WriteOutcome clearStrikes(Jwt jwt, UUID userId, String key) {
+        WriteOutcome start = begin(jwt, key, "moderation.user.clear_strikes.v1", userId.toString());
         if (start != null) return start;
-        if (!lockPlayer(userId)) return Outcome.NOT_FOUND;
+        if (!lockPlayer(userId)) throw playerGone();
         jdbc.update("UPDATE admin_user_flags SET strike_count = 0 WHERE user_id = ?", userId);
         auditLog.record(jwt, AdminAuditLog.Action.CLEAR_STRIKES, userId);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
+    }
+
+    private static Refusal alreadyHandled() {
+        return new Refusal(409, "already_handled", "Someone already handled this.");
+    }
+
+    /*
+     * A missing report or player is thrown, not returned, so the retry key's claim rolls back with it: a retry must
+     * get the same 404, never a replayed "done".
+     */
+    private static Refusal reportGone() {
+        return new Refusal(404, "not_found", "That report isn't here anymore.");
+    }
+
+    private static Refusal playerGone() {
+        return new Refusal(404, "not_found", "That player isn't here anymore.");
     }
 
     /** Locks the admin, claims the key; null to go on, or the outcome to return. */
-    private Outcome begin(Jwt jwt, String key, String operation, String request) {
+
+    private WriteOutcome begin(Jwt jwt, String key, String operation, String request) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
+        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
         IdempotencyGuard.Claim claim = idempotency.claim(UUID.fromString(jwt.getSubject()), key, operation, request);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         return null;
     }
 

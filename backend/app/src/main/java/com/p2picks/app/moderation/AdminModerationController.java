@@ -1,9 +1,9 @@
 package com.p2picks.app.moderation;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.ApiErrors;
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -50,7 +50,7 @@ class AdminModerationController {
             body.put("nextCursor", page.nextCursor());
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
     }
 
@@ -82,22 +82,16 @@ class AdminModerationController {
         return respond(key, () -> moderation.clearStrikes(jwt, userId, key), null);
     }
 
-    private ResponseEntity<?> respond(String key, Supplier<ModerationService.Outcome> action, Supplier<Object> body) {
-        if (key == null || key.isBlank()) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+    private ResponseEntity<?> respond(String key, Supplier<WriteOutcome> action, Supplier<Object> body) {
+        if (key == null || key.isBlank()) return ApiErrors.badKey();
         try {
-            return switch (action.get()) {
-                case UPDATED -> body == null ? ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build()
-                        : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body.get());
-                case REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case NOT_FOUND -> error(404, "not_found", "Not found.");
-                case ALREADY_HANDLED -> error(409, "already_handled", "Someone already handled this.");
-            };
+            WriteOutcome outcome = action.get();
+            if (!outcome.succeeded()) return outcome.error("That report or player isn't here anymore.");
+            return outcome == WriteOutcome.DONE && body != null
+                    ? ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body.get())
+                    : ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
         } catch (IllegalArgumentException invalid) {
-            return error(400, "bad_request", "A valid Idempotency-Key is required.");
-        } catch (MutationAuthentication.ExpiredSession expired) {
-            return unauthorized();
+            return ApiErrors.badKey();
         }
     }
 }

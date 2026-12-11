@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
@@ -359,8 +360,8 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 return userProfiles.update(second, new UserProfileService.Changes(null, 5), "two");
             });
             start.countDown();
-            assertThat(one.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(UserProfileService.Outcome.UPDATED);
-            assertThat(two.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(UserProfileService.Outcome.UPDATED);
+            assertThat(one.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
+            assertThat(two.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("SELECT username = 'profilnew'::citext AND hue = 5 FROM users WHERE id = ?",
                     Boolean.class, user)).isTrue();
         } finally {

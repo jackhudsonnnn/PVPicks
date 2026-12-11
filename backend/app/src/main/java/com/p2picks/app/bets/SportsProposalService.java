@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -121,9 +122,9 @@ public class SportsProposalService {
     }
 
     /** The proposal can't be made on this game as it stands: a player or line the rules don't allow. */
-    static class InvalidTerms extends RuntimeException {
+    static class InvalidTerms extends Refusal {
         InvalidTerms(String message) {
-            super(message);
+            super(409, "invalid_terms", message + ".");
         }
     }
 
@@ -159,9 +160,9 @@ public class SportsProposalService {
         return writer.create(jwt, tableId, key, OPERATION, write(fingerprint),
                 BetProposalWriter.Gate.sports(proposal.mode(), league), () -> {
             GameLookup.Game game = games.find(proposal.gameId())
-                    .orElseThrow(() -> new BetProposalWriter.ModeUnavailable("Game not found"));
+                    .orElseThrow(BetProposalWriter.ModeUnavailable::new);
             if (game.status() != GameStatus.SCHEDULED && game.status() != GameStatus.LIVE) {
-                throw new BetProposalWriter.ModeUnavailable("The game is over");
+                throw new BetProposalWriter.ModeUnavailable();
             }
             Terms terms = terms(proposal, game);
             ObjectNode config = json.createObjectNode();

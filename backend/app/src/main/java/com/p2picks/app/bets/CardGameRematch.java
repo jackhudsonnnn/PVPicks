@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
@@ -22,18 +23,16 @@ public class CardGameRematch {
     static final int JOIN_WINDOW_SEC = 30;
 
     /** {@code betId} is the rematch (created or joined) when the outcome is DONE. */
-    public record Result(CardGames.Outcome outcome, UUID betId, boolean created) {}
+    public record Result(WriteOutcome outcome, UUID betId, boolean created) {}
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
-    private final JackblackService jackblack;
-    private final HoldemService holdem;
+    private final CardGameModes modes;
 
-    CardGameRematch(JdbcTemplate jdbc, ObjectMapper json, JackblackService jackblack, HoldemService holdem) {
+    CardGameRematch(JdbcTemplate jdbc, ObjectMapper json, CardGameModes modes) {
         this.jdbc = jdbc;
         this.json = json;
-        this.jackblack = jackblack;
-        this.holdem = holdem;
+        this.modes = modes;
     }
 
     private record Source(UUID tableId, String mode, String status, long wagerCents, boolean forFun, String config) {}
@@ -52,42 +51,33 @@ public class CardGameRematch {
                 """, (rs, row) -> new Source(rs.getObject("table_id", UUID.class), rs.getString("mode"),
                         rs.getString("status"), rs.getLong("wager_cents"), rs.getBoolean("is_4fun"),
                         rs.getString("config")), userId, betId);
-        if (sources.isEmpty()) return new Result(CardGames.Outcome.NOT_FOUND, null, false);
+        if (sources.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null, false);
         Source source = sources.getFirst();
         if (!source.status().equals("SETTLED") && !source.status().equals("WASHED")) {
-            throw new CardGames.Refused("This game isn't over yet.");
+            throw new CardGames.Refused("rematch", "This game isn't over yet.");
         }
         List<Rematch> rematches = jdbc.query("SELECT id, status FROM bets WHERE rematch_of = ?",
                 (rs, row) -> new Rematch(rs.getObject("id", UUID.class), rs.getString("status")), betId);
         if (!rematches.isEmpty()) {
             Rematch rematch = rematches.getFirst();
-            if (!rematch.status().equals("ACTIVE")) throw new CardGames.Refused("The rematch has already started.");
+            if (!rematch.status().equals("ACTIVE")) throw new CardGames.Refused("rematch", "The rematch has already started.");
             // Already in (a retry, or the one who ran it back): nothing to do.
             if (Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM card_players WHERE bet_id = ? AND user_id = ?)
                     """, Boolean.class, rematch.id(), userId))) {
-                return new Result(CardGames.Outcome.DONE, rematch.id(), false);
+                return new Result(WriteOutcome.DONE, rematch.id(), false);
             }
-            CardGames.Outcome joined = source.mode().equals(JackblackService.MODE)
-                    ? jackblack.join(jwt, rematch.id(), key) : holdem.join(jwt, rematch.id(), key);
-            return new Result(joined, rematch.id(), false);
+            try {
+                return new Result(modes.of(source.mode()).join(jwt, rematch.id(), key), rematch.id(), false);
+            } catch (CardGames.Refused refused) {
+                throw new CardGames.Refused("rematch", refused.getMessage());
+            }
         }
         JsonNode config = json.readTree(source.config());
-        BetProposalWriter.Result proposed = source.mode().equals(JackblackService.MODE)
-                ? jackblack.propose(jwt, source.tableId(), JackblackRules.fromConfig(config), source.wagerCents(),
-                        JOIN_WINDOW_SEC, source.forFun(), key)
-                : holdem.propose(jwt, source.tableId(), HoldemRules.fromConfig(config), source.wagerCents(),
-                        JOIN_WINDOW_SEC, source.forFun(), key);
-        if (proposed.outcome() == BetProposalWriter.Outcome.CREATED) {
-            jdbc.update("UPDATE bets SET rematch_of = ? WHERE id = ?", betId, proposed.betId());
-        }
-        return switch (proposed.outcome()) {
-            case CREATED -> new Result(CardGames.Outcome.DONE, proposed.betId(), true);
-            case REPLAYED -> new Result(CardGames.Outcome.REPLAYED, proposed.betId(), false);
-            case CONFLICT -> new Result(CardGames.Outcome.CONFLICT, null, false);
-            case UNAUTHORIZED -> new Result(CardGames.Outcome.UNAUTHORIZED, null, false);
-            case FORBIDDEN -> new Result(CardGames.Outcome.FORBIDDEN, null, false);
-            case NOT_FOUND -> new Result(CardGames.Outcome.NOT_FOUND, null, false);
-        };
+        BetProposalWriter.Result proposed = modes.of(source.mode()).rerun(jwt, source.tableId(), config,
+                source.wagerCents(), JOIN_WINDOW_SEC, source.forFun(), key);
+        boolean created = proposed.outcome() == WriteOutcome.DONE;
+        if (created) jdbc.update("UPDATE bets SET rematch_of = ? WHERE id = ?", betId, proposed.betId());
+        return new Result(proposed.outcome(), proposed.betId(), created);
     }
 }

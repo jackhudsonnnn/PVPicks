@@ -1,5 +1,6 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
@@ -15,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class TableSettingsService {
-    enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
     /**
      * {@code jackblackAccess} and {@code holdemAccess}: who may propose that card game, {@code hosts}, {@code everyone}
      * or {@code off}. {@code sportsModesOff} and {@code leaguesOff}: the sports modes and leagues turned off, in
@@ -51,10 +51,9 @@ class TableSettingsService {
     }
 
     @Transactional
-    public Outcome update(Jwt jwt, UUID tableId, Changes changes, String key) {
+    public WriteOutcome update(Jwt jwt, UUID tableId, Changes changes, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
         List<Settings> tables = jdbc.query("""
                 SELECT hosts_only_bets, u2pick_enabled, polls_enabled, jackblack_access, holdem_access,
                        sports_modes_off, leagues_off
@@ -64,16 +63,12 @@ class TableSettingsService {
                 List.of((String[]) rs.getArray("sports_modes_off").getArray()),
                 List.of((String[]) rs.getArray("leagues_off").getArray())),
                 tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
         List<String> roles = jdbc.query("""
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
-        authentication.requireUnexpired(jwt);
-        if (roles.isEmpty()) return Outcome.NOT_FOUND;
-        if (!roles.getFirst().equals("HOST")) return Outcome.FORBIDDEN;
+        if (roles.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (!roles.getFirst().equals("HOST")) return WriteOutcome.FORBIDDEN;
 
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "table.settings.update.v1",
                 tableId + "|" + changes.hostsOnlyBets() + "|" + changes.u2pickEnabled() + "|" + changes.pollsEnabled()
@@ -82,9 +77,8 @@ class TableSettingsService {
                         + (changes.sportsModesOff() == null ? "" : "|modesOff:" + changes.sportsModesOff())
                         + (changes.leaguesOff() == null ? "" : "|leaguesOff:" + changes.leaguesOff()),
                 IdempotencyGuard.SuccessStatus.OK);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
 
         Settings current = tables.getFirst();
         boolean hostsChanged = changes.hostsOnlyBets() != null
@@ -168,8 +162,7 @@ class TableSettingsService {
             }
             outbox.append(OutboxEvent.TABLE_SETTINGS_CHANGED, tableId, Map.of("tableId", tableId));
         }
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 
     private static String array(List<String> values) {

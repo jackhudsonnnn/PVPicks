@@ -11,7 +11,7 @@ are server-only, so the backend tests are authoritative).
 | Bets | Wagers are 0.10–10.00 points except 4fun; validate each mode and overtime behavior; 4fun creates no tracked pot. | `bets/wager.test.ts`, `bets/sports-model.test.ts`, `bets/betting.test.tsx` | `BetProposalIntegrationTest`, `SportsBetIntegrationTest`, `SportsOutcomeTest`, `PlayerOutcomeTest`, `NextScoreOutcomeTest`, `U2PickDefinitionTest` |
 | Balances and cap | One balance per table: unsettled results minus points in play ([Balances](#balances)). Host settle moves only unsettled results. Points down sums negative table balances and negative open person nets without positive offsets. The points limit cannot change while you're down; enforce on propose, pick and lock; 4fun is exempt. | `tables/api.test.ts` (balances), `tables/table-page.test.tsx` (what-if), `preferences/preferences.test.tsx` (points limit) | `MyBetsAndBalancesIntegrationTest`, `DebtCalculatorTest`, `DebtIntegrationTest` |
 | Settle-ups | Host creates separate receipts per settlement; a settle closes chosen open receipts with one person at once, netted; the person down settles (`sent`: settled at once, rejectable by the other for 48 hours, still counted toward the points limit until then); the person up, or either side when even, marks as settled (`received`, final); no forgive; at most 3 sent settles per pair per rolling 24 hours; a changed balance must be reviewed before settling; cards are yellow, red, green, neutral. | `settlements/api.test.ts`, `settlements/settlements.test.tsx`, `settlements/ledger-model.test.ts`, `settlements/settlement-integration.test.tsx` | `SettleRulesTest`, `SettleIntegrationTest`, `PointsSettlementIntegrationTest`, `TableSettlementCalculatorTest`, `SchemaIntegrationTest` |
-| Quick Picks | Exact copies do not chain; source results propagate; a subscriber host may wash or set a result on their copy, which then stops following the source; existing copies persist when subscriptions change. Every table retains a six-character code; hosts may disable sharing. | `tables/table-page.test.tsx` (sharing and codes) | `BetResolutionIntegrationTest`, `TableSettingsIntegrationTest`, `SchemaIntegrationTest` |
+| Quick Picks | Every table retains a six-character code; hosts may disable sharing. Copying bets between tables is not implemented yet (planned: exact copies do not chain, source results propagate, a subscriber host may wash or set a result on their copy, which then stops following the source). | `tables/table-page.test.tsx` (sharing and codes) | `TableSettingsIntegrationTest`, `SchemaIntegrationTest` |
 | Identity and deletion | Case-insensitive unique username, 3–15 lowercase alphanumeric/underscore characters; deletion removes personal data, preserves ledger identity as Deleted user and hands off hosted tables. | `preferences/profile-rules.test.ts`, `auth/api.test.ts` | `UserIntegrationTest`, `AccountLifecycleIntegrationTest`, `AdminDeletionIntegrationTest` |
 | Social and safety | Mutual follows are friends (account-wide; table members are peers, see [Terms](/domain#terms)); enforce invite preferences and blocks; reports reach admin; three strikes freeze the account. | `tables/management.test.tsx`, `tables/table-page.test.tsx` (reports) | `SocialIntegrationTest`, `ReportsIntegrationTest`, `AccountLifecycleIntegrationTest` |
 | Membership limits | 100 open tables per account (deleted tables don't count), 500 members per table, 100 waiting requests per account; requests expire after 30 days. Enforced on create, on every add (open or request) and on accept. List reads carry summaries and member previews, never whole member lists. | `tables/api.test.ts`, `tables/management.test.tsx`, `tables/table-order.test.ts`, `tables/can-bet.test.ts` | `MembershipLimitsIntegrationTest`, `TableMembershipIntegrationTest` |
@@ -54,7 +54,8 @@ Owner decisions, 2026-11-14:
 - **Account deletion** (`POST /me/delete`, confirmed by typing your own
   username; players have no password):
   - It's blocked until you're square: no Active or Pending bet you proposed or
-    joined, no unsettled table points, and no open receipts.
+    joined, no unsettled table points, and no open receipts. The 409
+    `account_not_square` message lists what's left.
   - It then removes personal data: profile, relationships, invite
     preferences, chat text, GIFs and polls, reactions, poll votes, read positions, starred GIFs, feedback,
     points limit, memberships and archive access, and invitations.
@@ -114,14 +115,23 @@ The server owns every rule, and it tells the client what the viewer may do, so
 the client never re-derives permissions:
 
 - Bets carry `viewerCanCall` (call a Pending U2Pick's result under its settler
-  rule, using the same `U2PickSettler` the result call enforces) and
-  `viewerCanOverride` (a host, a sports bet, points not yet settled).
+  rule, using the same `U2PickSettler` the result call enforces),
+  `viewerCanOverride` (a host, a sports bet, points not yet settled),
+  `viewerCanJoin` (picks or the join window open, betting not off for you, and
+  a card game not full) and `viewerCanRematch` (a finished card game whose
+  rematch you can start or join).
 - Settles: the client works out which settle button a selection gets
   (Settle, or Mark as settled) from the same rules the server enforces
   (`SettleRules`), as a convenience only; the server refuses anything else.
   Each settle says whether the caller `canReject` it now.
-- `GET /modes` says which bet modes accept proposals; the client only
-  describes modes.
+- `GET /modes` says which bet modes accept proposals and holds every proposal
+  limit and starting value: the wager range, the pick windows, and each card
+  game's setup ranges, stack and default rules. `GET /modes/{mode}/quote` works
+  out a card game's worst case for a set of settings. The client keeps no copy
+  of a limit, a default or the worst-case math; it only describes modes.
+- Error messages: every error is `{code, message}`, and `message` is the
+  server's one sentence for the player, shown as is. The client has no error
+  wording of its own beyond "couldn't reach the server".
 - `GET /gifs` serves the GIF library; sending accepts only its ids.
 
 Reads are bounded: `GET /tables/{id}/bets` returns the live set (Active,
@@ -171,7 +181,7 @@ points limit) are dropped first. "No guess" isn't a pick.
 | Stats behind the score at the bet's start (a moment after lock), and the score moves again before they catch up | Next Score | "Couldn't tell the scoring play" | Implemented |
 | No automatic result 48 hours after the game's scheduled start (game stuck, or player stats never delivered; suspended games keep their own rule) | Sports | "No result from the feed" | Implemented |
 | Team scoring totals from player stats still disagree with the score once the grace period has passed, or two different scores (either team's touchdown or field goal, or 3 or 2) first appear in the same update | Next Score | "Couldn't tell the scoring play" | Implemented |
-| Nobody called the result 7 days after lock (checked every ten minutes; Quick Pick originals with copies are skipped) | U2Pick | "Nobody called the result" | Implemented |
+| Nobody called the result 7 days after lock (checked every ten minutes) | U2Pick | "Nobody called the result" | Implemented |
 | The admin deleted a player who proposed or picked in it ([Admin account deletion](#admin-account-deletion)) | All | "A player's account was deleted" | Implemented |
 | Fewer than two players at the deal (after dropping anyone who can't bet here or cover their worst case) | Jackblack | "Not enough players" | Implemented |
 | Safety net: a finished game's results don't add up to zero, or take more from someone than the worst case held for them (an engine bug; logged as an error) | Jackblack, Hold'em | "The game's results didn't add up" | Implemented |
@@ -309,8 +319,6 @@ The owner chose the points limit as the only limit on wagers: the prototype's se
   The internal resolver locks and rechecks eligible membership and picked
   users before calling `U2PickSettler`. A null winning
   choice explicitly washes; a non-null choice must match an available option.
-  Until Quick Pick propagation is implemented, the resolver rejects originals
-  with copies and does not allow direct resolution of a copy.
 - **Settle points and receipts:** a current host settles the table's eligible
   resolved non-4fun bets, including a zero-net group, atomically recording
   settlement history, bet links and any payer/payee receipts. Resolution alone
@@ -329,9 +337,10 @@ receipt revisions and concurrent net changes. The worker has log-based error
 visibility but no operational dashboard or alerting.
 
 For table reads, the user chose to expose the Quick Pick code only to current
-hosts. The same goes for `subscribedTo` (the source tables' ids), and bet reads
-never send a Quick Pick copy's source bet or table id (owner decision,
-2026-11-22: no other table's ids, and no raw ids on screen, Details included). Hosts can see all disabled member permissions; other members can see
+hosts. The same goes for `subscribedTo` (the source tables' ids), and once Quick
+Pick copies exist (not implemented yet), bet reads must never send a copy's
+source bet or table id (owner decision, 2026-11-22: no other table's ids, and no
+raw ids on screen, Details included). Hosts can see all disabled member permissions; other members can see
 only their own. Current, non-archived table membership is required even for an
 administrator or invitee. The dev read endpoints use one PostgreSQL statement
 to check the session, account, membership and role while retrieving the view;
@@ -960,7 +969,7 @@ members not playing alike, as at a real table: each round's shoe is fresh and of
 a random size, so seeing them doesn't help counting, and everyone sees the same.
 Whose turn it is is public too (`turnId`). Only the dealer's hole card stays
 hidden until it's turned over. The server enforces this in
-`GET /bets/{id}/jackblack`, so it can't be read from the network.
+`GET /bets/{id}/game`, so it can't be read from the network.
 
 **Shuffle audit (owner decision, 2026-11-22).** Shared by the card games
 (Jackblack's shoe each round, Hold'em's deck each hand). At the deal the server
@@ -1027,7 +1036,8 @@ like Jackblack:
   slider, default 2–9; fewer than its minimum at the deal washes the game);
   anyone, the proposer included, can leave before the deal.
 - **Betting.** No-limit, in turn: fold, check, call, raise (at least the
-  current bet plus the last full raise) or all in. An all-in for less than a
+  current bet plus the last full raise) or all in (offered only when it's more
+  than a call; otherwise Call already puts your stack in). An all-in for less than a
   full raise doesn't reopen raising to players who already acted (they may
   call or fold). The turn timer is the proposer's (10–60 s, default 30); when
   it runs out you check if you can, otherwise fold. While it isn't your turn
@@ -1065,7 +1075,7 @@ like Jackblack:
 - Hold'em is never picked: `PUT /bets/{id}/pick` on it is 400.
 
 In code: `bets/HoldemRules`, `bets/HoldemGame` (the pure game),
-`bets/HandEvaluator`, `bets/HoldemService`, `bets/HoldemController`,
+`bets/HandEvaluator`, `bets/HoldemService`, `bets/CardGameController`,
 `bets/CardGameWorker`, `bets/CardGames`. Demo bots play it with `demo/HoldemBot`. Tests:
 `HoldemGameTest` (including 500 random games checked zero-sum, no negative
 stacks, every hand played and nobody down more than a stack a hand),
@@ -1109,7 +1119,8 @@ loaded profile by profile to find someone.
 Implemented (dev) for the score modes (2026-11-14), and for the player modes
 and Next Score (2026-11-15): proposals on a stored game, locking, automatic
 results and washes from the feed, and the host override. Predict Drive
-needs GOAT play-by-play and is not implemented. Sports bets resolve from the
+(planned) needs GOAT play-by-play and is not implemented, so it isn't a mode
+yet. Sports bets resolve from the
 feed (ADR 0004, ADR 0005); [Player stats](/player-stats) has how each player
 mode and Next Score decides.
 
@@ -1192,8 +1203,8 @@ Host override:
   zero-sum ledger entries; they never edit or delete earlier entries.
 - Overrides apply immediately, are recorded with the acting host and time, and
   post an attributed system chat message naming the bet and the new outcome.
-- On a Quick Pick copy, the subscriber table's host has the same powers. Once
-  they override, the copy stops following the source table's result. The
+- Planned, not implemented: on a Quick Pick copy, the subscriber table's host
+  will have the same powers. Once they override, the copy stops following the source table's result. The
   source table's later results never change it again.
 - Overrides are part of the shared transactional lifecycle: they recheck that
   the actor is a current host, lock affected users before bets, and are

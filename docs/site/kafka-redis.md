@@ -67,7 +67,8 @@ passwords) and `.code` (player sign-in codes).
 Only wrong guesses stay counted, so legitimate users are never slowed down.
 By default, 10 failures for one account name or 50 from one client address,
 within 15 minutes, block further attempts for that name or address until the
-window ends. Blocked attempts get 429 `rate_limited` with `Retry-After`, even
+window ends. Blocked attempts get 429 `rate_limited` ("… Try again in N
+minutes.") with `Retry-After`, even
 with the right password, and don't add to the count. Each attempt is counted
 before its password or code is checked, in one atomic Lua script that checks
 both limits, increments both counters and starts a window with its first
@@ -186,7 +187,8 @@ unnecessary.
 `common.RateLimits`, a `HandlerInterceptor` with per-route budgets per
 account (per address before sign-in), plus one backstop: every write
 (`POST`, `PUT`, `PATCH`, `DELETE`) counts toward 120 a minute per account,
-whatever its own rule. Over a limit: 429 `rate_limited` with `Retry-After`.
+whatever its own rule. Over a limit: 429 `rate_limited` ("You're doing that
+too often. Try again in N seconds.") with `Retry-After`.
 Rules match the route Spring routed the request to (path variables as `*`),
 not the raw URI, so spelling a path differently (`/%75sers` for `/users`)
 can't dodge a rule. `HEAD` runs the `GET` handler, so it spends the `GET`
@@ -209,9 +211,8 @@ limits directly.
 | Reactions | `PUT`/`DELETE /messages/*/reaction` | 60 a minute |
 | Bet proposals | `POST /tables/*/bets` | 10 a minute |
 | Picks | `PUT`/`DELETE /bets/*/pick` | 30 a minute |
-| Jackblack and Hold'em seats | `PUT`/`DELETE /bets/*/jackblack/seat`, `/bets/*/holdem/seat` | 30 a minute each |
-| Jackblack moves | `POST /bets/*/jackblack/actions` | 60 a minute |
-| Hold'em moves | `POST /bets/*/holdem/actions` | 120 a minute |
+| Card-game seats (Jackblack, Hold'em) | `PUT`/`DELETE /bets/*/game/seat` | 30 a minute |
+| Card-game moves | `POST /bets/*/game/actions` | 120 a minute |
 | Card-game rematches | `POST /bets/*/rematch` | 10 a minute |
 | GIF favorites | `PUT`/`DELETE /me/gif-favorites/*` | 60 a minute |
 | User search | `GET /users` | 30 a minute |

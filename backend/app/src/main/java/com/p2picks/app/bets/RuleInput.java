@@ -8,6 +8,16 @@ import java.util.Set;
  * every value must have the right type and stay in its range. Messages name the field, for the 400.
  */
 final class RuleInput {
+    /**
+     * A setting the proposer chose that the rules don't allow; its message is a sentence for them (without the final
+     * full stop). Anything else wrong with the rules is a broken request, not something a person picked.
+     */
+    static final class BadSetting extends IllegalArgumentException {
+        BadSetting(String message) {
+            super(message);
+        }
+    }
+
     private final JsonNode input;
 
     private RuleInput(JsonNode input) {
@@ -47,10 +57,14 @@ final class RuleInput {
         return value.textValue();
     }
 
-    /** Throws unless {@code min <= value <= max}. */
+    /** Throws unless {@code min <= value <= max}, saying so in words a player reads. */
     static void range(String name, long value, long min, long max) {
         if (value < min || value > max) {
-            throw new IllegalArgumentException(name + " must be between " + min + " and " + max);
+            throw new BadSetting(switch (name) {
+                case "decisionSec" -> "The decision timer is " + min + " to " + max + " seconds";
+                case "minPlayers", "maxPlayers" -> "Players are " + min + " to " + max;
+                default -> name + " must be " + min + " to " + max;
+            });
         }
     }
 }

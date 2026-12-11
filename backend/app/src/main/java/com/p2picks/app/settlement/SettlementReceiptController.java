@@ -1,5 +1,6 @@
 package com.p2picks.app.settlement;
 
+import com.p2picks.app.common.ApiErrors;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
@@ -44,7 +45,7 @@ class SettlementReceiptController {
         try {
             result = receipts.history(jwt, userId, tableId, parameters.getFirst("cursor"));
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
         if (!result.authenticated()) return unauthorized();
         if (!result.player()) return forbidden();

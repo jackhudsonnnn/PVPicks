@@ -1,5 +1,7 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
@@ -16,10 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class TableQuickPickService {
     enum Action { ENABLE, DISABLE, SHARE, STOP_SHARING, ROTATE }
-    enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
-    record Result(Outcome outcome, String code) {}
+    record Result(WriteOutcome outcome, String code) {}
     private record Settings(boolean enabled, boolean sharing, String code) {}
-    static class FeatureDisabled extends RuntimeException {}
+    static class FeatureDisabled extends Refusal {
+        FeatureDisabled() {
+            super(409, "quick_picks_off", "Turn on Quick Picks before sharing.");
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -39,32 +44,26 @@ class TableQuickPickService {
     @Transactional
     public Result change(Jwt jwt, UUID tableId, Action action, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return new Result(Outcome.UNAUTHORIZED, null);
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return new Result(WriteOutcome.UNAUTHORIZED, null);
         List<Settings> tables = jdbc.query("""
                 SELECT quickpicks_enabled, quickpick_sharing, quickpick_code FROM tables
                 WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new Settings(rs.getBoolean("quickpicks_enabled"),
                         rs.getBoolean("quickpick_sharing"), rs.getString("quickpick_code")), tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.NOT_FOUND, null);
-        }
+        if (tables.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
         List<String> roles = jdbc.query("""
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
-        authentication.requireUnexpired(jwt);
-        if (roles.isEmpty()) return new Result(Outcome.NOT_FOUND, null);
-        if (!roles.getFirst().equals("HOST")) return new Result(Outcome.FORBIDDEN, null);
+        if (roles.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
+        if (!roles.getFirst().equals("HOST")) return new Result(WriteOutcome.FORBIDDEN, null);
 
         IdempotencyGuard.SuccessStatus status = action == Action.ROTATE
                 ? IdempotencyGuard.SuccessStatus.OK : IdempotencyGuard.SuccessStatus.NO_CONTENT;
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "table.quickpicks.change.v1",
                 tableId + "|" + action, status);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(Outcome.CONFLICT, null);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         Settings current = tables.getFirst();
-        if (claim == IdempotencyGuard.Claim.REPLAY) return new Result(Outcome.REPLAYED, current.code());
+        if (claim == IdempotencyGuard.Claim.REPLAY) return new Result(WriteOutcome.REPLAYED, current.code());
 
         if (action == Action.SHARE && !current.enabled()) throw new FeatureDisabled();
         boolean changed = switch (action) {
@@ -99,8 +98,7 @@ class TableQuickPickService {
             });
             subscriptions.changedEvent(tableId);
         }
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.UPDATED, code);
+        return new Result(WriteOutcome.DONE, code);
     }
 
     private String rotate(UUID tableId, String previous) {

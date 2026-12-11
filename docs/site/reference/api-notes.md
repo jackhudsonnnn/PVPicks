@@ -6,6 +6,22 @@ paging and what's still missing. The OpenAPI file is the contract; the domain
 rules are the business rules. The [realtime contract](/reference/realtime-contract) covers the WebSocket
 destinations.
 
+## Errors
+
+Every error body is `{code, message}`. `message` is one plain sentence in the
+points language that says what to do next; clients show it as is and never
+reword it. `code` is for behavior only (for example `unauthorized` signs the
+viewer out). A 429 message ends "Try again in N seconds/minutes/hours" and the
+response carries the same wait in `Retry-After`. A request the server can't
+read (a malformed body, a body on a write that takes none) gets 400
+`bad_request` "That request couldn't be read. Refresh the page and try again.";
+only a stale or broken client sends one. Codes with their own handling include
+`bad_idempotency_key`, `bad_cursor`, `conflict` (a retry key reused with
+different details), `invalid_settings` (a card game setting out of range),
+`last_host`, `quick_picks_off`, `host_permissions`, `points_down`,
+`invite_unavailable`, `account_not_square`, `wrong_username` and, on admin
+sign-in, `invalid_credentials`.
+
 ## By area
 
 - Every request: bodies over 128 KB (`pvpicks.request-body-limit`) get 413
@@ -238,17 +254,26 @@ destinations.
   `{modeId: "jackblack", wagerCents, durationSec, rules, forFun}` proposes
   (the wager is the ante, the duration the join window; the proposer is the
   first player; rules outside their limits are 400; a worst case past the
-  points limit is 409 `debt_cap_exceeded`). `PUT`/`DELETE
-  /bets/{id}/jackblack/seat` join or leave while the join window is open (no
-  body). `POST /bets/{id}/jackblack/actions` takes `hit`, `stand`, `double`
-  or `split` (your choice this step) or `deal` (the round's dealer's one
-  button); a tap after the timer ran out is ignored, and anything the game
-  doesn't allow is 409 `jackblack_refused` with the reason. `GET
-  /bets/{id}/jackblack` is the game for table members: every seat's cards
-  for everyone and whose turn it is (`turnId`, only that player's moves are
-  accepted, 409 otherwise), no shoe, and the hole card is `"??"` until it's
-  turned. `PUT /bets/{id}/pick` on a
-  Jackblack bet is 400.
+  points limit is 409 `debt_cap_exceeded`). Hold'em proposes the same way
+  with `modeId: "holdem"` (the wager is the big blind).
+
+- Card games share one surface, served by the bet's mode (`CardGameController`
+  dispatching through `CardGameModes`): `PUT`/`DELETE /bets/{id}/game/seat`
+  join or leave while the join window is open (no body). `POST
+  /bets/{id}/game/actions` takes the mode's move: Jackblack's `hit`, `stand`,
+  `double`, `split` or `deal` (the round's dealer's one button); Hold'em's
+  `fold`, `check`, `call`, `raise` with `amount`, `all_in`, or a pre-move. A
+  move the mode doesn't know is 400; a tap after the timer ran out is
+  ignored, and anything the game doesn't allow is 409 `jackblack_refused` or
+  `holdem_refused` with the reason. `GET /bets/{id}/game` is the game for
+  table members, its `mode` saying which (Jackblack: every seat's cards for
+  everyone, whose turn it is, no shoe, the hole card `"??"` until it's
+  turned; Hold'em: only your own hole cards until a showdown), plus your
+  buttons as `moves` (`yourMove`, and each option's `action`, whether it's
+  `enabled`, and what it needs: a call's `amount`, a raise's `min`/`max`, a
+  pre-move's `armed`, the wording in `as`), so the client never works out
+  whose turn it is or what's allowed. `PUT /bets/{id}/pick` on a card game
+  is 400.
 
 - `GET /users/{id}/settlements?tableId=&cursor=`: your receipts with one
   person, `{open, closed, nextCursor}`. Every open receipt comes in full (you

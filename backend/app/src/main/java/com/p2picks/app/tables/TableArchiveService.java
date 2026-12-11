@@ -1,5 +1,7 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
@@ -16,13 +18,24 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class TableArchiveService {
-    enum Outcome { ARCHIVED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
     record Archive(UUID id, String name, String emoji, OffsetDateTime archivedAt, OffsetDateTime expiresAt) {}
     record ListResult(boolean authenticated, List<Archive> archives) {}
     private record PreliminaryAccess(String role) {}
-    static class UnsettledBets extends RuntimeException {}
-    static class MembershipChanged extends RuntimeException {}
-    static class AlreadyArchived extends RuntimeException {}
+    static class UnsettledBets extends Refusal {
+        UnsettledBets() {
+            super(409, "table_archive_unsettled", "The table can't be deleted while bets are active, pending or awaiting points settlement.");
+        }
+    }
+    static class MembershipChanged extends Refusal {
+        MembershipChanged() {
+            super(409, "table_archive_membership_changed", "Membership changed while deleting. Try again.");
+        }
+    }
+    static class AlreadyArchived extends Refusal {
+        AlreadyArchived() {
+            super(404, "not_found", "Table not found.");
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -65,7 +78,7 @@ class TableArchiveService {
     }
 
     @Transactional
-    public Outcome archive(Jwt jwt, UUID tableId, String key) {
+    public WriteOutcome archive(Jwt jwt, UUID tableId, String key) {
         UUID actor = UUID.fromString(jwt.getSubject());
         List<PreliminaryAccess> access = jdbc.query("""
                 SELECT member.role FROM auth_sessions session JOIN users viewer ON viewer.id = session.user_id
@@ -74,38 +87,30 @@ class TableArchiveService {
                     AND session.expires_at > clock_timestamp() AND viewer.status = 'ACTIVE'
                 """, (rs, row) -> new PreliminaryAccess(rs.getString("role")),
                 tableId, UUID.fromString(jwt.getId()), actor);
-        if (access.isEmpty()) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
-        if (access.getFirst().role() == null) return Outcome.NOT_FOUND;
-        if (!access.getFirst().role().equals("HOST")) return Outcome.FORBIDDEN;
+        if (access.isEmpty()) return WriteOutcome.UNAUTHORIZED;
+        if (access.getFirst().role() == null) return WriteOutcome.NOT_FOUND;
+        if (!access.getFirst().role().equals("HOST")) return WriteOutcome.FORBIDDEN;
         List<UUID> members = memberIds(tableId);
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, members);
-        if (statuses == null) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (statuses == null) return WriteOutcome.UNAUTHORIZED;
         List<Boolean> tables = jdbc.query("SELECT archived_at IS NOT NULL FROM tables WHERE id = ? FOR UPDATE",
                 (rs, row) -> rs.getBoolean(1), tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
         List<UUID> lockedMembers = memberIds(tableId);
         if (!members.equals(lockedMembers)) throw new MembershipChanged();
         List<String> roles = jdbc.query("""
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, actor);
-        authentication.requireUnexpired(jwt);
-        if (roles.isEmpty()) return Outcome.NOT_FOUND;
-        if (!roles.getFirst().equals("HOST")) return Outcome.FORBIDDEN;
+        if (roles.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (!roles.getFirst().equals("HOST")) return WriteOutcome.FORBIDDEN;
         if (tables.getFirst() && !Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM table_archive_members WHERE table_id = ? AND user_id = ?)
-                """, Boolean.class, tableId, actor))) return Outcome.NOT_FOUND;
+                """, Boolean.class, tableId, actor))) return WriteOutcome.NOT_FOUND;
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, "table.archive.v1", tableId.toString());
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (tables.getFirst()) throw new AlreadyArchived();
         boolean blocked = settlementGuard.hasUnsettledBets(tableId);
-        authentication.requireUnexpired(jwt);
         if (blocked) throw new UnsettledBets();
 
         jdbc.update("""
@@ -119,8 +124,7 @@ class TableArchiveService {
                 WHERE id = ?
                 """, tableId);
         outbox.append(OutboxEvent.TABLE_ARCHIVED, tableId, Map.of("tableId", tableId));
-        authentication.requireUnexpired(jwt);
-        return Outcome.ARCHIVED;
+        return WriteOutcome.DONE;
     }
 
     private List<UUID> memberIds(UUID tableId) {

@@ -1,11 +1,10 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -31,9 +30,9 @@ class TableQuickPickController {
     @PutMapping("/tables/{tableId}/quick-picks")
     ResponseEntity<?> enabled(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         if (!input.isObject() || input.size() != 1 || !input.path("enabled").isBoolean()) {
-            return error(400, "bad_request", "Invalid Quick Pick settings.");
+            return ApiErrors.unreadable();
         }
         return change(jwt, tableId, key, input.path("enabled").booleanValue()
                 ? TableQuickPickService.Action.ENABLE : TableQuickPickService.Action.DISABLE);
@@ -62,27 +61,18 @@ class TableQuickPickController {
 
     private ResponseEntity<?> withoutBody(Jwt jwt, UUID tableId, String key, byte[] body,
             TableQuickPickService.Action action) {
-        if (body != null && body.length != 0) return error(400, "bad_request", "This operation does not accept a request body.");
+        if (body != null && body.length != 0) return ApiErrors.unreadable();
         return change(jwt, tableId, key, action);
     }
 
     private ResponseEntity<?> change(Jwt jwt, UUID tableId, String key, TableQuickPickService.Action action) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
-        try {
-            TableQuickPickService.Result result = quickPicks.change(jwt, tableId, action, key);
-            return switch (result.outcome()) {
-                case UPDATED, REPLAYED -> action == TableQuickPickService.Action.ROTATE
-                        ? ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("code", result.code()))
-                        : ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "Only a host can change Quick Pick settings.");
-                case NOT_FOUND -> error(404, "not_found", "Table not found.");
-            };
-        } catch (TableQuickPickService.FeatureDisabled exception) {
-            return error(409, "conflict", "Quick Picks must be enabled before sharing.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+        TableQuickPickService.Result result = quickPicks.change(jwt, tableId, action, key);
+        if (!result.outcome().succeeded()) {
+            return result.outcome().error("Table not found.", "Only a host can change Quick Pick settings.");
         }
+        return action == TableQuickPickService.Action.ROTATE
+                ? ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("code", result.code()))
+                : ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 }

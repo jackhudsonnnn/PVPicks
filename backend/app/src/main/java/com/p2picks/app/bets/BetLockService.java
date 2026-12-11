@@ -23,12 +23,6 @@ public class BetLockService {
         }
     }
 
-    static class UnsupportedMode extends RuntimeException {
-        UnsupportedMode(String mode) {
-            super("Automatic locking is not enabled for mode " + mode);
-        }
-    }
-
     private final ObjectProvider<BetLiveStats> liveStats;
     private final JdbcTemplate jdbc;
     private final DebtQuery debt;
@@ -52,21 +46,16 @@ public class BetLockService {
 
     @Transactional
     public Outcome lock(UUID betId) {
-        return lockInternal(betId, null, false);
-    }
-
-    @Transactional
-    public Outcome lock(UUID betId, Set<String> supportedModes) {
-        return lockInternal(betId, Set.copyOf(supportedModes), false);
+        return lockInternal(betId, false);
     }
 
     /** Locks before the deadline, for a host override on a bet still taking picks. */
     @Transactional
     public Outcome lockNow(UUID betId) {
-        return lockInternal(betId, null, true);
+        return lockInternal(betId, true);
     }
 
-    private Outcome lockInternal(UUID betId, Set<String> supportedModes, boolean early) {
+    private Outcome lockInternal(UUID betId, boolean early) {
         List<UUID> tableIds = jdbc.query("SELECT table_id FROM bets WHERE id = ?",
                 (rs, row) -> rs.getObject("table_id", UUID.class), betId);
         if (tableIds.isEmpty()) return Outcome.NOT_FOUND;
@@ -93,7 +82,6 @@ public class BetLockService {
         Bet bet = bets.getFirst();
         if (!bet.status().equals("ACTIVE")) return Outcome.ALREADY_LOCKED;
         if (!bet.due() && !early) return Outcome.NOT_DUE;
-        if (supportedModes != null && !supportedModes.contains(bet.mode())) throw new UnsupportedMode(bet.mode());
 
         List<Picker> pickers = jdbc.query("""
                 SELECT p.user_id, u.status, u.role, m.can_bet

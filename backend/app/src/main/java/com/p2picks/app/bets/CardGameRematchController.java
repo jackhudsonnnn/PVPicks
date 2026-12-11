@@ -1,10 +1,9 @@
 package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.CacheControl;
@@ -30,32 +29,19 @@ class CardGameRematchController {
     @PostMapping("/bets/{betId}/rematch")
     ResponseEntity<?> runItBack(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) throws Exception {
-        if (!IdempotencyGuard.validKey(key)) return CardGameResponses.badKey();
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         CardGameRematch.Result result;
         try {
             result = rematches.runItBack(jwt, betId, key);
-        } catch (CardGames.Refused refused) {
-            return error(409, "rematch_refused", refused.getMessage());
-        } catch (CardGames.DebtCapExceeded | BetProposalWriter.DebtCapExceeded exception) {
-            return error(409, "debt_cap_exceeded", "Your points limit can't cover this game's worst case.");
         } catch (DataIntegrityViolationException exception) {
             // Someone else ran it back at the same moment: tapping again joins theirs.
             return error(409, "rematch_refused", "Someone just ran it back. Tap again to join.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
         }
-        return switch (result.outcome()) {
-            case DONE, REPLAYED -> {
-                ResponseEntity<?> bet = reads.get(jwt, result.betId());
-                yield bet.getStatusCode().is2xxSuccessful()
-                        ? ResponseEntity.status(result.created() ? 201 : 200).cacheControl(CacheControl.noStore())
-                                .body(bet.getBody())
-                        : bet;
-            }
-            case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-            case UNAUTHORIZED -> unauthorized();
-            case FORBIDDEN -> error(403, "forbidden", "The operation is not permitted.");
-            case NOT_FOUND -> error(404, "not_found", "Bet or table not found.");
-        };
+        if (!result.outcome().succeeded()) return result.outcome().error(BetMutationController.NOT_FOUND);
+        ResponseEntity<?> bet = reads.get(jwt, result.betId());
+        return bet.getStatusCode().is2xxSuccessful()
+                ? ResponseEntity.status(result.created() ? 201 : 200).cacheControl(CacheControl.noStore())
+                        .body(bet.getBody())
+                : bet;
     }
 }

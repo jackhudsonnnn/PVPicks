@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.common.IdempotencyGuard;
 import jakarta.servlet.http.Cookie;
@@ -110,7 +111,7 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
         assertThat(feedbackService.submit(validated, "feedback-first",
                 new FeedbackService.Submission("gif", "Five ideas", "HTTPS://example.com/gif")))
-                .isEqualTo(FeedbackService.Outcome.UNAUTHORIZED);
+                .isEqualTo(WriteOutcome.UNAUTHORIZED);
         mvc.perform(feedbackPost(session, csrf, "feedback-first", first)).andExpect(status().isUnauthorized());
     }
 
@@ -136,7 +137,7 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
             });
             start.countDown();
             assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(FeedbackService.Outcome.CREATED, FeedbackService.Outcome.REPLAYED);
+                    .containsExactlyInAnyOrder(WriteOutcome.DONE, WriteOutcome.REPLAYED);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback WHERE user_id = ?", Integer.class, user))
                     .isEqualTo(1);
         } finally {

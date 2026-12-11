@@ -1,14 +1,11 @@
 package com.p2picks.app.social;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.common.MembershipLimits;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -31,23 +28,12 @@ class InvitationResponseController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody JsonNode input) {
         if (!IdempotencyGuard.validKey(key)) {
-            return error(400, "bad_request", "A valid Idempotency-Key is required.");
+            return ApiErrors.badKey();
         }
         if (!input.isObject() || input.size() != 1 || !input.path("accept").isBoolean()) {
-            return error(400, "bad_request", "Invalid invitation response.");
+            return ApiErrors.unreadable();
         }
-        try {
-            return switch (invitations.respond(jwt, inviteId, input.path("accept").booleanValue(), key)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case STALE -> error(409, "conflict", "Invitation is no longer available.");
-                case UNAUTHORIZED -> unauthorized();
-                case NOT_FOUND -> error(404, "not_found", "Invitation not found.");
-                case TABLE_LIMIT -> error(409, "table_limit", MembershipLimits.TABLE_LIMIT_MESSAGE);
-                case TABLE_FULL -> error(409, "table_full", MembershipLimits.TABLE_FULL_MESSAGE);
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        return invitations.respond(jwt, inviteId, input.path("accept").booleanValue(), key)
+                .noContent("That invitation isn't available anymore.");
     }
 }

@@ -1,5 +1,7 @@
 package com.p2picks.app.moderation;
 
+import com.p2picks.app.common.Refusal;
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
@@ -29,7 +31,6 @@ public class ReportService {
         this.authentication = authentication;
     }
 
-    public enum Outcome { CREATED, REPLAYED, CONFLICT, UNAUTHORIZED, INVALID, RATE_LIMITED }
 
     public record Submission(UUID targetId, String reason, String note, UUID tableId, UUID messageId) {
         String canonical() {
@@ -37,14 +38,18 @@ public class ReportService {
         }
     }
 
+    private static Refusal invalid() {
+        return new Refusal(400, "bad_request", "That report can't be sent. Refresh and try again.");
+    }
+
     @Transactional
-    public Outcome submit(Jwt jwt, String key, Submission report) {
+    public WriteOutcome submit(Jwt jwt, String key, Submission report) {
         UUID reporter = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        if (report.targetId().equals(reporter)) return Outcome.INVALID;
+        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        if (report.targetId().equals(reporter)) throw invalid();
         Integer target = jdbc.queryForObject(
                 "SELECT count(*) FROM users WHERE id = ? AND role = 'PLAYER'", Integer.class, report.targetId());
-        if (target == null || target == 0) return Outcome.INVALID;
+        if (target == null || target == 0) throw invalid();
         String snapshot = null;
         if (report.tableId() != null) {
             // You can only attach a table you're at, and only a message the reported person wrote there.
@@ -52,7 +57,7 @@ public class ReportService {
                     SELECT count(*) FROM table_members m JOIN tables t ON t.id = m.table_id
                     WHERE m.table_id = ? AND m.user_id = ? AND t.archived_at IS NULL
                     """, Integer.class, report.tableId(), reporter);
-            if (member == null || member == 0) return Outcome.INVALID;
+            if (member == null || member == 0) throw invalid();
         }
         if (report.messageId() != null) {
             List<String> content = jdbc.query("""
@@ -63,21 +68,26 @@ public class ReportService {
                     WHERE id = ? AND table_id = ? AND author_id = ? AND kind IN ('text', 'gif', 'poll')
                     """, (rs, row) -> rs.getString("content"), report.messageId(), report.tableId(),
                     report.targetId());
-            if (content.isEmpty()) return Outcome.INVALID;
+            if (content.isEmpty()) throw invalid();
             snapshot = content.getFirst();
         }
         boolean updating = Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM reports WHERE reporter_id = ? AND target_id = ? AND status = 'OPEN')
                 """, Boolean.class, reporter, report.targetId()));
-        Integer recent = jdbc.queryForObject("""
-                SELECT count(*) FROM reports WHERE reporter_id = ? AND created_at > now() - interval '1 day'
-                """, Integer.class, reporter);
-        if (!updating && recent != null && recent >= DAILY_LIMIT) return Outcome.RATE_LIMITED;
+        // This reporter's reports in the last day, oldest first: at the limit, the oldest one's day ending is when
+        // the next report goes through.
+        List<Long> recent = jdbc.query("""
+                SELECT ceil(extract(epoch FROM created_at + interval '1 day' - now()))::bigint AS frees_in
+                FROM reports WHERE reporter_id = ? AND created_at > now() - interval '1 day' ORDER BY created_at
+                """, (rs, row) -> rs.getLong("frees_in"), reporter);
+        if (!updating && recent.size() >= DAILY_LIMIT) {
+            throw Refusal.tooMany("rate_limited", "You've sent " + DAILY_LIMIT + " reports today.",
+                    recent.get(recent.size() - DAILY_LIMIT));
+        }
         IdempotencyGuard.Claim claim = idempotency.claim(reporter, key, "report.submit.v1", report.canonical(),
                 IdempotencyGuard.SuccessStatus.CREATED);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         jdbc.update("""
                 INSERT INTO reports (id, reporter_id, target_id, reason, note, table_id, message_id, message_snapshot)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -91,7 +101,6 @@ public class ReportService {
                         ELSE EXCLUDED.message_snapshot END
                 """, UUID.randomUUID(), reporter, report.targetId(), report.reason(), report.note(), report.tableId(),
                 report.messageId(), snapshot);
-        authentication.requireUnexpired(jwt);
-        return Outcome.CREATED;
+        return WriteOutcome.DONE;
     }
 }

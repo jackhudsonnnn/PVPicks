@@ -2,6 +2,7 @@ package com.p2picks.app.admin;
 
 import static com.p2picks.app.common.ApiErrors.error;
 
+import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.common.PageCursor;
 import java.sql.Timestamp;
@@ -68,7 +69,7 @@ class UserAuditController {
         try {
             page = audits.activity(userId, kind, q, cursor);
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
         // Every page read is recorded: a search with its words, otherwise the filter (if any).
         if (q != null && !q.isBlank()) auditLog.record(jwt, AdminAuditLog.Action.SEARCH_ACTIVITY, userId, q.trim());
@@ -88,7 +89,7 @@ class UserAuditController {
                 beforeId = UUID.fromString(parts.get(1));
             }
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
         List<LogEntry> items = new ArrayList<>(jdbc.query("""
                 SELECT l.id, l.admin_id, a.username::text AS admin_name, a.hue AS admin_hue, l.action, l.subject_id,

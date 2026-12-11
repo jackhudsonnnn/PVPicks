@@ -38,8 +38,11 @@ Work through these phases in order. Don't write code until phase 1 is settled.
   - custom: `U2Pick*`
   - card game: `<Mode>Game/Rules/Service/Controller`, `CardGames`,
     `CardShuffle` (commit-reveal), `CardGameWorker`
-- The server computes everything, including permissions (`viewerCanCall`…),
-  worst case, deltas and visibility. The client only renders.
+- The server computes everything, including permissions (`viewerCanCall`,
+  `viewerCanJoin`, `viewerCanRematch`…), worst case, deltas and visibility.
+  A card game's setup ranges, defaults and worst case are served by
+  `GET /modes` (`CardGameMode.settings()`) and `GET /modes/{mode}/quote`
+  (`worstCase`). The client only renders.
 - New write endpoints: add them to `backend/api/openapi.yaml`, and give each a
   `RateLimits` rule or a `RateLimits.EXEMPT` entry with a reason.
   `EndpointCoverageTest` enforces both.

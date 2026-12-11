@@ -31,3 +31,9 @@ paths:
   `IntegrationTestSupport` (one shared context, so don't change its
   configuration in a subclass). Run them with the `backend-tests` skill.
 - **Copy.** Error messages that reach clients follow the points language.
+  Errors are `{code, message}`: `message` is one sentence saying what to do
+  next, shown by clients as is (they have no wording of their own). Throw
+  `Refusal` and return `WriteOutcome`, with no per-service outcome enums; a
+  429 is `Refusal.tooMany` (message ends "Try again in N …", sets
+  Retry-After). After changing `openapi.yaml`, run `npm --prefix client run
+  gen:api` (the client's types come from it).

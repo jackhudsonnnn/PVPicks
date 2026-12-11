@@ -1,5 +1,6 @@
 package com.p2picks.app.social;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
@@ -24,24 +25,22 @@ class InvitePreferencesService {
         this.relationships = relationships;
     }
 
-    enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED }
 
     record Preferences(String friends, String following) {}
 
     @Transactional
-    public Outcome replace(Jwt jwt, String key, Preferences preferences) {
+    public WriteOutcome replace(Jwt jwt, String key, Preferences preferences) {
         UUID userId = UUID.fromString(jwt.getSubject());
         if (!authentication.lockActive(jwt)) {
-            return Outcome.UNAUTHORIZED;
+            return WriteOutcome.UNAUTHORIZED;
         }
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "invite-preferences.replace.v1",
                 preferences.friends() + "|" + preferences.following());
-        authentication.requireUnexpired(jwt);
         if (claim == IdempotencyGuard.Claim.CONFLICT) {
-            return Outcome.CONFLICT;
+            return WriteOutcome.CONFLICT;
         }
         if (claim == IdempotencyGuard.Claim.REPLAY) {
-            return Outcome.REPLAYED;
+            return WriteOutcome.REPLAYED;
         }
         jdbc.update("""
                 INSERT INTO invite_preferences (user_id, friends, following)
@@ -50,7 +49,6 @@ class InvitePreferencesService {
                     following = EXCLUDED.following, updated_at = clock_timestamp()
                 """, userId, preferences.friends(), preferences.following());
         relationships.cancelIneligibleForRecipient(userId);
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 }

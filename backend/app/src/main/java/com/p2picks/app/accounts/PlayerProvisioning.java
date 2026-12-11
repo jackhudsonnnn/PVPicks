@@ -117,7 +117,6 @@ class PlayerProvisioning {
         // In the same transaction, so the player and the audit entry commit together or not at all.
         auditLog.record(jwt, AdminAuditLog.Action.CREATE_PLAYER, id);
         events.publishEvent(new PlayerCreated(id, username));
-        authentication.requireUnexpired(jwt);
         return new Result.Done(new Created(id, username, code));
     }
 
@@ -128,7 +127,6 @@ class PlayerProvisioning {
         if (!lockPlayer(playerId)) return new Result.NotFound();
         String code = codes.rotate(playerId, admin(jwt));
         auditLog.record(jwt, AdminAuditLog.Action.ROTATE_CODE, playerId);
-        authentication.requireUnexpired(jwt);
         return new Result.Code(code);
     }
 

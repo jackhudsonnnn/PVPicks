@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
@@ -177,7 +178,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", host);
         assertThat(tablePermissions.set(validated, table, member, TablePermissionService.Permission.TEXT, false, "text-off"))
-                .isEqualTo(TablePermissionService.Outcome.UNAUTHORIZED);
+                .isEqualTo(WriteOutcome.UNAUTHORIZED);
     }
 
     @Test
@@ -209,15 +210,15 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 return chatSend.send(memberJwt, table, "race-send", new ChatSendService.Submission("text", "Hello"));
             });
             start.countDown();
-            assertThat(change.get(10, TimeUnit.SECONDS)).isEqualTo(TablePermissionService.Outcome.UPDATED);
-            ChatSendService.Outcome result = send.get(10, TimeUnit.SECONDS).outcome();
-            assertThat(result).isIn(ChatSendService.Outcome.CREATED, ChatSendService.Outcome.FORBIDDEN);
+            assertThat(change.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
+            WriteOutcome result = send.get(10, TimeUnit.SECONDS).outcome();
+            assertThat(result).isIn(WriteOutcome.DONE, WriteOutcome.FORBIDDEN);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
-                    .isEqualTo(result == ChatSendService.Outcome.CREATED ? 1 : 0);
+                    .isEqualTo(result == WriteOutcome.DONE ? 1 : 0);
             assertThat(jdbc.queryForObject("SELECT can_text FROM table_members WHERE table_id = ? AND user_id = ?",
                     Boolean.class, table, member)).isFalse();
             assertThat(chatSend.send(memberJwt, table, "after-race", new ChatSendService.Submission("text", "Later"))
-                    .outcome()).isEqualTo(ChatSendService.Outcome.FORBIDDEN);
+                    .outcome()).isEqualTo(WriteOutcome.FORBIDDEN);
         } finally {
             start.countDown();
             executor.shutdownNow();
@@ -403,8 +404,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 return tableProfile.update(secondJwt, table, new TableProfileService.Changes(null, "🎲"), "two");
             });
             start.countDown();
-            assertThat(one.get(10, TimeUnit.SECONDS)).isEqualTo(TableProfileService.Outcome.UPDATED);
-            assertThat(two.get(10, TimeUnit.SECONDS)).isEqualTo(TableProfileService.Outcome.UPDATED);
+            assertThat(one.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
+            assertThat(two.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("SELECT name = 'New' AND emoji = '🎲' FROM tables WHERE id = ?",
                     Boolean.class, table)).isTrue();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
@@ -479,14 +480,12 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void quickPickControlsRespectAccessRetriesAndPreserveCopies() throws Exception {
+    void quickPickControlsRespectAccessAndRetries() throws Exception {
         UUID host = UUID.randomUUID();
         UUID member = UUID.randomUUID();
         UUID outsider = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID other = UUID.randomUUID();
-        UUID original = UUID.randomUUID();
-        UUID copy = UUID.randomUUID();
         String hash = passwords.encode("a secure test password");
         jdbc.update("""
                 INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
@@ -500,15 +499,6 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 """, table, other);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
-        jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, false, now())
-                """, original, table, host);
-        jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun,
-                                  locks_at, source_bet_id, source_table_id)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, false, now(), ?, ?)
-                """, copy, other, host, original, table);
         Cookie hostSession = loginAs("qphost");
         Cookie memberSession = loginAs("qpmember");
         Cookie outsiderSession = loginAs("qpoutsider");
@@ -574,7 +564,6 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM quickpick_subscriptions WHERE subscriber_table_id = ? OR source_table_id = ?
                 """, Integer.class, table, table)).isZero();
-        assertThat(jdbc.queryForObject("SELECT source_bet_id FROM bets WHERE id = ?", UUID.class, copy)).isEqualTo(original);
         int notices = jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table);
         mvc.perform(quickPickRequest(HttpMethod.PUT, path, hostSession, csrf, "noop", "{\"enabled\":false}"))
                 .andExpect(status().isNoContent());
@@ -623,8 +612,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 return tableQuickPicks.change(secondJwt, secondTable, TableQuickPickService.Action.DISABLE, "two");
             });
             start.countDown();
-            assertThat(one.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(TableQuickPickService.Outcome.UPDATED);
-            assertThat(two.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(TableQuickPickService.Outcome.UPDATED);
+            assertThat(one.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
+            assertThat(two.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("""
                     SELECT count(*) FROM quickpick_subscriptions WHERE subscriber_table_id IN (?, ?)
                         OR source_table_id IN (?, ?)
@@ -831,8 +820,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 return tableSettings.update(secondJwt, table, new TableSettingsService.Changes(null, false, null), "two");
             });
             start.countDown();
-            assertThat(one.get(10, TimeUnit.SECONDS)).isEqualTo(TableSettingsService.Outcome.UPDATED);
-            assertThat(two.get(10, TimeUnit.SECONDS)).isEqualTo(TableSettingsService.Outcome.UPDATED);
+            assertThat(one.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
+            assertThat(two.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("SELECT hosts_only_bets AND NOT u2pick_enabled FROM tables WHERE id = ?",
                     Boolean.class, table)).isTrue();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))

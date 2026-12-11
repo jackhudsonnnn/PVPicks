@@ -127,9 +127,9 @@ class BetContractTest {
         proposal.putArray("choices").add("Pass").add("Run");
         proposal.put("wagerCents", 100);
         proposal.put("forFun", false);
-        for (String mode : new String[] {"u2pick", "predict_drive"}) {
+        for (String mode : new String[] {"u2pick", "totals"}) {
             proposal.put("modeId", mode);
-            if (mode.equals("predict_drive")) proposal.put("gameId", "game-1");
+            if (mode.equals("totals")) proposal.put("gameId", "game-1");
             for (int seconds : new int[] {30, 45, 600}) {
                 proposal.put("durationSec", seconds);
                 assertThat(proposalSchema.validate(proposal)).as("%s: %s", mode, seconds).isEmpty();
@@ -152,6 +152,8 @@ class BetContractTest {
         bet.putArray("choices").add("Home").add("Away");
         bet.put("viewerCanCall", false);
         bet.put("viewerCanOverride", false);
+        bet.put("viewerCanJoin", false);
+        bet.put("viewerCanRematch", false);
         bet.put("wagerCents", 100);
         bet.put("forFun", false);
         bet.put("status", status);
@@ -161,6 +163,7 @@ class BetContractTest {
         bet.putArray("participantIds");
         if (!status.equals("ACTIVE")) bet.putArray("picks");
         bet.put("locksAt", "2026-11-11T12:00:00Z");
+        bet.put("createdAt", "2026-11-11T11:59:00Z");
         bet.putNull("myPick");
         return bet;
     }

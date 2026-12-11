@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -72,7 +73,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                                   wager_cents, is_4fun, locks_at, winning_choice, called_by)
                 VALUES (?, ?, ?, 'u2pick', NULL, '{}'::jsonb, 'Custom?', '["Yes","No"]'::jsonb,
                         100, false, now() + interval '1 minute', 'Yes', ?),
-                       (?, ?, ?, 'predict_drive', 'game-1', '{}'::jsonb, 'Sports?', '["Pass","Run"]'::jsonb,
+                       (?, ?, ?, 'totals', 'game-1', '{}'::jsonb, 'Sports?', '["Pass","Run"]'::jsonb,
                         100, false, now() + interval '1 minute', NULL, NULL)
                 """, customBet, table, host, host, sportsBet, table, host);
         jdbc.update("""
@@ -188,8 +189,8 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 json.createObjectNode(), 125, 30, false, U2PickSettler.Rule.HOSTS);
         UUID bet = u2PickProposals.create(hostJwt, table, proposal, "flow-propose").betId();
         assertThat(bet).isNotNull();
-        assertThat(betPicks.change(hostJwt, bet, "Yes", "flow-host-pick")).isEqualTo(BetPickService.Outcome.UPDATED);
-        assertThat(betPicks.change(playerJwt, bet, "No", "flow-player-pick")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(hostJwt, bet, "Yes", "flow-host-pick")).isEqualTo(WriteOutcome.DONE);
+        assertThat(betPicks.change(playerJwt, bet, "No", "flow-player-pick")).isEqualTo(WriteOutcome.DONE);
         assertThatThrownBy(() -> u2PickResolution.resolve(hostJwt, bet, "Yes", "flow-too-early"))
                 .isInstanceOf(U2PickResolutionService.Closed.class);
         JsonNode active = json.readTree(mvc.perform(get("/bets/" + bet).cookie(hostCookie))
@@ -204,7 +205,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(pending.path("status").asText()).isEqualTo("PENDING");
         assertThat(pending.path("picks").size()).isEqualTo(2);
         assertThat(u2PickResolution.resolve(hostJwt, bet, "Yes", "flow-result"))
-                .isEqualTo(U2PickResolutionService.Outcome.RESOLVED);
+                .isEqualTo(WriteOutcome.DONE);
         JsonNode result = json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(result.path("status").asText()).isEqualTo("SETTLED");
@@ -215,7 +216,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(debt.path("debtCents").asLong()).isEqualTo(125);
         var settlement = pointsSettlement.settle(hostJwt, table, "flow-points");
-        assertThat(settlement.outcome()).isEqualTo(TablePointsSettlementService.Outcome.CREATED);
+        assertThat(settlement.outcome()).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("""
                 SELECT amount_cents FROM settlement_lines WHERE settlement_id = ? AND payer_id = ? AND payee_id = ?
                 """, Long.class, settlement.settlementId(), player, host)).isEqualTo(125);

@@ -116,7 +116,7 @@ final class CardGameBots extends BotPlanner {
                             var current = holdem.turn(betId, botId);
                             if (current.isEmpty()) return "SKIPPED";
                             HoldemBot.Move move = HoldemBot.move(current.get(), random());
-                            return act(botId, jwt -> holdem.act(jwt, betId, move.action(), move.amount(), key())
+                            return act(botId, jwt -> holdem.act(jwt, betId, HoldemService.Play.of(move.action()), move.amount(), key())
                                     .name());
                         });
                     });

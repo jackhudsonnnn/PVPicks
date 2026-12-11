@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
@@ -178,7 +179,7 @@ class DebtIntegrationTest extends IntegrationTestSupport {
                 .isZero();
         Jwt validated = decoder.decode(session.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
-        assertThat(debtCaps.replace(validated, "cap-first", 2147483600)).isEqualTo(DebtCapService.Outcome.UNAUTHORIZED);
+        assertThat(debtCaps.replace(validated, "cap-first", 2147483600)).isEqualTo(WriteOutcome.UNAUTHORIZED);
     }
 
     @Test
@@ -294,7 +295,7 @@ class DebtIntegrationTest extends IntegrationTestSupport {
             assertThat(finished.await(500, TimeUnit.MILLISECONDS)).isFalse();
             release.countDown();
             blocker.get(10, TimeUnit.SECONDS);
-            assertThat(accept.get(10, TimeUnit.SECONDS)).isEqualTo(InvitationResponseService.Outcome.UPDATED);
+            assertThat(accept.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThatThrownBy(() -> cap.get(10, TimeUnit.SECONDS)).hasCauseInstanceOf(DebtCapService.OutstandingDebt.class);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM debt_caps WHERE user_id = ?", Integer.class, user)).isZero();
         } finally {

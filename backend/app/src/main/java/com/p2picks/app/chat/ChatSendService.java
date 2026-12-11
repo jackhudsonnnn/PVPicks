@@ -1,5 +1,6 @@
 package com.p2picks.app.chat;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
@@ -17,9 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ChatSendService {
     private static final String OPERATION = "chat.message.send.v1";
 
-    public enum Outcome { CREATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
     public record Submission(String kind, String content) {}
-    public record Result(Outcome outcome, ChatWindowService.Message message) {}
+    public record Result(WriteOutcome outcome, ChatWindowService.Message message) {}
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -37,34 +37,23 @@ public class ChatSendService {
     @Transactional
     public Result send(Jwt jwt, UUID tableId, String key, Submission submission) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return new Result(Outcome.UNAUTHORIZED, null);
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return new Result(WriteOutcome.UNAUTHORIZED, null);
         List<UUID> tables = jdbc.query("""
                 SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> rs.getObject("id", UUID.class), tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.NOT_FOUND, null);
-        }
+        if (tables.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
         List<Boolean> permissions = jdbc.query("""
                 SELECT CASE WHEN ? = 'text' THEN can_text ELSE can_send_gifs END AS allowed
                 FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getBoolean("allowed"), submission.kind(), tableId, userId);
-        if (permissions.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.NOT_FOUND, null);
-        }
-        if (!permissions.getFirst()) {
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.FORBIDDEN, null);
-        }
+        if (permissions.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
+        if (!permissions.getFirst()) return new Result(WriteOutcome.FORBIDDEN, null);
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, OPERATION,
                 tableId + "|" + submission.kind() + "|" + submission.content(), IdempotencyGuard.SuccessStatus.CREATED);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(Outcome.CONFLICT, null);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         UUID messageId;
         OffsetDateTime createdAt;
-        Outcome outcome;
+        WriteOutcome outcome;
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             messageId = idempotency.responseReference(userId, key, OPERATION);
             List<OffsetDateTime> times = jdbc.query("""
@@ -73,12 +62,9 @@ public class ChatSendService {
                       AND (text = ? OR gif_id = ?) FOR SHARE
                     """, (rs, row) -> rs.getObject("created_at", OffsetDateTime.class),
                     messageId, tableId, userId, submission.kind(), submission.content(), submission.content());
-            if (times.isEmpty()) {
-                authentication.requireUnexpired(jwt);
-                return new Result(Outcome.NOT_FOUND, null);
-            }
+            if (times.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
             createdAt = times.getFirst();
-            outcome = Outcome.REPLAYED;
+            outcome = WriteOutcome.REPLAYED;
         } else {
             messageId = UUID.randomUUID();
             createdAt = jdbc.queryForObject("""
@@ -91,9 +77,8 @@ public class ChatSendService {
             idempotency.saveResponseReference(userId, key, OPERATION, messageId);
             outbox.append(OutboxEvent.CHAT_MESSAGE_CREATED, tableId,
                     Map.of("tableId", tableId, "messageId", messageId, "kind", submission.kind()));
-            outcome = Outcome.CREATED;
+            outcome = WriteOutcome.DONE;
         }
-        authentication.requireUnexpired(jwt);
         return new Result(outcome, new ChatWindowService.Message(messageId, tableId, submission.kind(), createdAt,
                 userId, submission.kind().equals("text") ? submission.content() : null,
                 submission.kind().equals("gif") ? submission.content() : null, null, null, null, null, null, List.of()));

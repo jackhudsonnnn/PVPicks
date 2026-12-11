@@ -82,14 +82,33 @@ for example `tables` may use `chat`, `settlement`, `common` and `security`.
   [architecture guide](/architecture#modules-and-data-ownership)
   maps which module owns each table.
 
-Controllers map service outcomes to HTTP statuses and use `ApiErrors.error` for
-`{code, message}` error bodies. Spring's own request errors (an unreadable
+Every error body is `{code, message}` (`ApiErrors.error`). The server owns the
+wording: `message` is one points-language sentence that says what to do next,
+and clients show it as is, so no error is worded twice. A 429 is
+`Refusal.tooMany(code, reason, seconds)`, whose message ends "Try again in N
+seconds/minutes/hours" and which sets `Retry-After`. A request the server
+can't read is `ApiErrors.unreadable()`; a card game setting out of range is
+400 `invalid_settings` with the range (`RuleInput.BadSetting`). Spring's own request errors (an unreadable
 body, an id that isn't a UUID, a missing parameter, an unknown path, the wrong
 method) get the same body with their real status from `common.FrameworkErrors`,
 and the security chain lets the servlet's error dispatch through, so a
 signed-in player's error is never reported as a 401 (which the client reads as
 a signed-out session). Mutations that support retries call
 `MutationAuthentication` and `IdempotencyGuard` inside their transaction.
+`MutationAuthentication.lockActive` checks the session once, holding its row
+(`FOR SHARE`, so a revoke waits for the write), and checks the session's and
+the token's expiry again just before commit; a lapsed session anywhere in the
+write is a 401 from `security.SessionErrors`, so no write checks it again
+step by step.
+
+Write services answer with `common.WriteOutcome` (done, replayed, conflict,
+unauthorized, forbidden, not found), which the controller turns into its
+status in one call; there are no per-service outcome enums. A refusal with its own code and message (a closed bet,
+the points limit, a card game's "isn't your turn") is a `common.Refusal`
+thrown from the service, rolling the write back, and `common.ApiErrorHandlers`
+answers it, so controllers have no per-refusal catches. Request bodies are
+records read with `common.JsonBodies` (no unknown fields, required fields
+present and non-null, no type coercion); anything else is a 400.
 
 ## Local setup
 

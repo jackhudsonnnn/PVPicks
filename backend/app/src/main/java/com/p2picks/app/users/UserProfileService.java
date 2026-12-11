@@ -1,5 +1,7 @@
 package com.p2picks.app.users;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
@@ -17,11 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class UserProfileService {
-    enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED }
     record Changes(String username, Integer hue) {}
     record Profile(UUID id, String username, int hue) {}
-    record Result(Outcome outcome, Profile profile) {}
-    static class UsernameTaken extends RuntimeException {}
+    record Result(WriteOutcome outcome, Profile profile) {}
+    static class UsernameTaken extends Refusal {
+        UsernameTaken() {
+            super(409, "username_taken", "Someone already has that username.");
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -39,8 +44,7 @@ class UserProfileService {
     @Transactional
     public Result update(Jwt jwt, Changes changes, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return new Result(Outcome.UNAUTHORIZED, null);
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return new Result(WriteOutcome.UNAUTHORIZED, null);
         List<Profile> users = jdbc.query("""
                 SELECT id, username::text, hue FROM users WHERE id = ? AND status = 'ACTIVE'
                 """, (rs, row) -> new Profile(rs.getObject("id", UUID.class),
@@ -50,17 +54,15 @@ class UserProfileService {
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "user.profile.update.v1",
                 (changes.username() == null ? "-" : changes.username()) + "|" + changes.hue(),
                 IdempotencyGuard.SuccessStatus.OK);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(Outcome.CONFLICT, null);
-        if (claim == IdempotencyGuard.Claim.REPLAY) return new Result(Outcome.REPLAYED, current);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
+        if (claim == IdempotencyGuard.Claim.REPLAY) return new Result(WriteOutcome.REPLAYED, current);
         String username = changes.username() == null ? current.username() : changes.username();
         int hue = changes.hue() == null ? current.hue() : changes.hue();
         if (!username.equals(current.username()) || hue != current.hue()) {
             if (!writeProfile(userId, username, hue)) throw new UsernameTaken();
             outbox.append(OutboxEvent.USER_PROFILE_CHANGED, userId, Map.of("userId", userId));
         }
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.UPDATED, new Profile(userId, username, hue));
+        return new Result(WriteOutcome.DONE, new Profile(userId, username, hue));
     }
 
     private boolean writeProfile(UUID userId, String username, int hue) {

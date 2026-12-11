@@ -43,7 +43,7 @@ final class PayoutCalculator {
         Objects.requireNonNull(participants, "participants");
         Objects.requireNonNull(wager, "wager");
         Objects.requireNonNull(choices, "choices");
-        if (wager.cents() < 0 || (!forFun && (wager.cents() < 10 || wager.cents() > 1000))) {
+        if (wager.cents() < 0 || (!forFun && !ProposalLimits.wagerAllowed(wager.cents()))) {
             throw new IllegalArgumentException("Invalid wager");
         }
         Set<String> available = new HashSet<>();

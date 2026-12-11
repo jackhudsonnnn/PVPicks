@@ -1,5 +1,7 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
@@ -16,8 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class TableHostService {
-    enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
-    static class LastActiveHost extends RuntimeException {}
+    static class LastActiveHost extends Refusal {
+        LastActiveHost() {
+            super(409, "last_host", "A table needs at least one active host.");
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -36,36 +41,30 @@ class TableHostService {
     }
 
     @Transactional
-    public Outcome set(Jwt jwt, UUID tableId, UUID targetId, boolean host, String key) {
+    public WriteOutcome set(Jwt jwt, UUID tableId, UUID targetId, boolean host, String key) {
         UUID actorId = UUID.fromString(jwt.getSubject());
         MutationAuthentication.PairStatus pair = authentication.lockActivePair(jwt, targetId);
-        if (pair == MutationAuthentication.PairStatus.UNAUTHORIZED) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
-        if (pair == MutationAuthentication.PairStatus.TARGET_UNAVAILABLE) return Outcome.NOT_FOUND;
+        if (pair == MutationAuthentication.PairStatus.UNAUTHORIZED) return WriteOutcome.UNAUTHORIZED;
+        if (pair == MutationAuthentication.PairStatus.TARGET_UNAVAILABLE) return WriteOutcome.NOT_FOUND;
         List<UUID> tables = jdbc.query("""
                 SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> rs.getObject("id", UUID.class), tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
         List<Member> members = jdbc.query("""
                 SELECT user_id, role FROM table_members
                 WHERE table_id = ? AND user_id IN (?, ?) ORDER BY user_id FOR UPDATE
                 """, (rs, row) -> new Member(rs.getObject("user_id", UUID.class), rs.getString("role")),
                 tableId, actorId, targetId);
         Member actor = members.stream().filter(member -> member.userId().equals(actorId)).findFirst().orElse(null);
-        authentication.requireUnexpired(jwt);
-        if (actor == null) return Outcome.NOT_FOUND;
-        if (!actor.role().equals("HOST")) return Outcome.FORBIDDEN;
+        if (actor == null) return WriteOutcome.NOT_FOUND;
+        if (!actor.role().equals("HOST")) return WriteOutcome.FORBIDDEN;
         Member target = members.stream().filter(member -> member.userId().equals(targetId)).findFirst().orElse(null);
-        if (target == null) return Outcome.NOT_FOUND;
+        if (target == null) return WriteOutcome.NOT_FOUND;
 
         IdempotencyGuard.Claim claim = idempotency.claim(actorId, key, "table.host.set.v1",
                 tableId + "|" + targetId + "|" + host);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (target.role().equals("HOST") != host) {
             if (!host) {
                 boolean remaining = Objects.requireNonNull(jdbc.queryForObject("""
@@ -74,7 +73,6 @@ class TableHostService {
                             WHERE m.table_id = ? AND m.role = 'HOST' AND m.user_id <> ? AND u.status = 'ACTIVE'
                         )
                         """, Boolean.class, tableId, targetId), "Active host check returned null");
-                authentication.requireUnexpired(jwt);
                 if (!remaining) throw new LastActiveHost();
             }
             jdbc.update("""
@@ -91,8 +89,7 @@ class TableHostService {
             chatMessages.attributedSystem(tableId, host ? "A member is now a host" : "A member is no longer a host",
                     host ? "host_promoted" : "host_demoted", targetId);
         }
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 
     private record Member(UUID userId, String role) {}

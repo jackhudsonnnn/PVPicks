@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
@@ -254,8 +255,8 @@ class SocialIntegrationTest extends IntegrationTestSupport {
             });
             start.countDown();
             assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(InvitePreferencesService.Outcome.UPDATED,
-                            InvitePreferencesService.Outcome.REPLAYED);
+                    .containsExactlyInAnyOrder(WriteOutcome.DONE,
+                            WriteOutcome.REPLAYED);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                     .isEqualTo(1);
             Jwt expired = Jwt.withTokenValue("expired").header("alg", "HS256")
@@ -366,7 +367,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", user);
         assertThat(invitePreferences.replace(validated, "invite-first",
                 new InvitePreferencesService.Preferences("closed", "open")))
-                .isEqualTo(InvitePreferencesService.Outcome.UNAUTHORIZED);
+                .isEqualTo(WriteOutcome.UNAUTHORIZED);
         assertThat(invitePreferencesController.invitePreferences(validated).getStatusCode().value()).isEqualTo(401);
         mvc.perform(get("/me/invite-preferences").cookie(session)).andExpect(status().isUnauthorized());
     }
@@ -392,7 +393,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
             });
             start.countDown();
             assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(InvitePreferencesService.Outcome.UPDATED, InvitePreferencesService.Outcome.CONFLICT);
+                    .containsExactlyInAnyOrder(WriteOutcome.DONE, WriteOutcome.CONFLICT);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                     .isEqualTo(1);
         } finally {
@@ -511,7 +512,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         Jwt validated = decoder.decode(session.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
         assertThat(socialMutations.mutate(validated, third, "anything", SocialMutationService.Operation.FOLLOW))
-                .isEqualTo(SocialMutationService.Outcome.UNAUTHORIZED);
+                .isEqualTo(WriteOutcome.UNAUTHORIZED);
     }
 
     @Test
@@ -543,9 +544,9 @@ class SocialIntegrationTest extends IntegrationTestSupport {
             });
             start.countDown();
             assertThat(follow.get(10, TimeUnit.SECONDS)).isIn(
-                    SocialMutationService.Outcome.UPDATED, SocialMutationService.Outcome.NOT_FOUND);
-            assertThat(firstBlock.get(10, TimeUnit.SECONDS)).isEqualTo(SocialMutationService.Outcome.UPDATED);
-            assertThat(secondBlock.get(10, TimeUnit.SECONDS)).isEqualTo(SocialMutationService.Outcome.UPDATED);
+                    WriteOutcome.DONE, WriteOutcome.NOT_FOUND);
+            assertThat(firstBlock.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
+            assertThat(secondBlock.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("""
                     SELECT count(*) FROM follows WHERE (follower_id = ? AND followee_id = ?)
                         OR (follower_id = ? AND followee_id = ?)
@@ -778,13 +779,13 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 return socialMutations.mutate(hostJwt, recipient, "race-block", SocialMutationService.Operation.BLOCK);
             });
             start.countDown();
-            InvitationResponseService.Outcome outcome = response.get(10, TimeUnit.SECONDS);
-            assertThat(outcome).isIn(InvitationResponseService.Outcome.UPDATED, InvitationResponseService.Outcome.NOT_FOUND);
-            assertThat(block.get(10, TimeUnit.SECONDS)).isEqualTo(SocialMutationService.Outcome.UPDATED);
+            WriteOutcome outcome = response.get(10, TimeUnit.SECONDS);
+            assertThat(outcome).isIn(WriteOutcome.DONE, WriteOutcome.NOT_FOUND);
+            assertThat(block.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, invite))
-                    .isEqualTo(outcome == InvitationResponseService.Outcome.UPDATED ? "ACCEPTED" : "CANCELLED");
+                    .isEqualTo(outcome == WriteOutcome.DONE ? "ACCEPTED" : "CANCELLED");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
-                    Integer.class, table, recipient)).isEqualTo(outcome == InvitationResponseService.Outcome.UPDATED ? 1 : 0);
+                    Integer.class, table, recipient)).isEqualTo(outcome == WriteOutcome.DONE ? 1 : 0);
         } finally {
             start.countDown();
             executor.shutdownNow();

@@ -74,29 +74,25 @@ class GifFavoritesController {
     private ResponseEntity<?> change(Jwt jwt, String gifId, boolean favorite) {
         UUID userId = UUID.fromString(jwt.getSubject());
         Outcome outcome;
-        try {
-            outcome = transactions.execute(status -> {
-                // Locks the account, so two favorites at once can't pass the cap together.
-                if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-                authentication.requireUnexpired(jwt);
-                if (!favorite) {
-                    jdbc.update("DELETE FROM gif_favorites WHERE user_id = ? AND gif_id = ?", userId, gifId);
-                    return Outcome.DONE;
-                }
-                Integer count = jdbc.queryForObject("SELECT count(*) FROM gif_favorites WHERE user_id = ?",
-                        Integer.class, userId);
-                boolean already = Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS (SELECT 1 FROM gif_favorites WHERE user_id = ? AND gif_id = ?)
-                        """, Boolean.class, userId, gifId));
-                if (!already && count != null && count >= MAX) return Outcome.FULL;
-                jdbc.update("""
-                        INSERT INTO gif_favorites (user_id, gif_id) VALUES (?, ?) ON CONFLICT DO NOTHING
-                        """, userId, gifId);
+        outcome = transactions.execute(status -> {
+            // Locks the account, so two favorites at once can't pass the cap together.
+            if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
+            if (!favorite) {
+                jdbc.update("DELETE FROM gif_favorites WHERE user_id = ? AND gif_id = ?", userId, gifId);
                 return Outcome.DONE;
-            });
-        } catch (MutationAuthentication.ExpiredSession expired) {
-            return unauthorized();
-        }
+            }
+            Integer count = jdbc.queryForObject("SELECT count(*) FROM gif_favorites WHERE user_id = ?",
+                    Integer.class, userId);
+            boolean already = Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM gif_favorites WHERE user_id = ? AND gif_id = ?)
+                    """, Boolean.class, userId, gifId));
+            if (!already && count != null && count >= MAX) return Outcome.FULL;
+            jdbc.update("""
+                    INSERT INTO gif_favorites (user_id, gif_id) VALUES (?, ?) ON CONFLICT DO NOTHING
+                    """, userId, gifId);
+            return Outcome.DONE;
+        });
+        
         if (outcome == Outcome.DONE) return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
         if (outcome == Outcome.FULL) {
             return error(409, "favorites_full", "You can have up to " + MAX + " favorite GIFs. Remove one to make room.");

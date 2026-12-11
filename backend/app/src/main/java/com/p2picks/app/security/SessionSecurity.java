@@ -115,7 +115,7 @@ class SessionSecurity {
         AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
             response.setStatus(401);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"code\":\"unauthorized\",\"message\":\"Authentication required or credentials invalid.\"}");
+            response.getWriter().write("{\"code\":\"unauthorized\",\"message\":\"" + com.p2picks.app.common.ApiErrors.SIGNED_OUT + "\"}");
         };
         // A browser opening the handbook without an admin session goes to the admin sign-in.
         AuthenticationEntryPoint entry = (request, response, exception) -> {
@@ -185,7 +185,7 @@ class SessionSecurity {
                             }
                             response.setStatus(403);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.getWriter().write("{\"code\":\"forbidden\",\"message\":\"Request forbidden.\"}");
+                            response.getWriter().write("{\"code\":\"forbidden\",\"message\":\"That request was blocked. Refresh the page and try again.\"}");
                         }));
         return http.build();
     }

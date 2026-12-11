@@ -1,5 +1,7 @@
 package com.p2picks.app.chat;
 
+import com.p2picks.app.common.Refusal;
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
@@ -20,9 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class PollService {
-    public enum Outcome { CREATED, REPLAYED, UPDATED, CONFLICT, UNAUTHORIZED, FORBIDDEN, POLLS_OFF, NOT_FOUND,
-        BAD_OPTION }
-    public record Created(Outcome outcome, ChatWindowService.Message message) {}
+    public record Created(WriteOutcome outcome, ChatWindowService.Message message) {}
 
     private static final String CREATE = "chat.poll.create.v1";
 
@@ -44,36 +44,32 @@ public class PollService {
     @Transactional
     public Created create(Jwt jwt, UUID tableId, String key, String question, List<String> options) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return new Created(Outcome.UNAUTHORIZED, null);
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return new Created(WriteOutcome.UNAUTHORIZED, null);
         List<Access> access = jdbc.query("""
                 SELECT member.can_poll, t.polls_enabled FROM tables t
                 JOIN table_members member ON member.table_id = t.id AND member.user_id = ?
                 WHERE t.id = ? AND t.archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new Access(rs.getBoolean("can_poll"), rs.getBoolean("polls_enabled")),
                 userId, tableId);
-        authentication.requireUnexpired(jwt);
-        if (access.isEmpty()) return new Created(Outcome.NOT_FOUND, null);
-        if (!access.getFirst().pollsEnabled()) return new Created(Outcome.POLLS_OFF, null);
-        if (!access.getFirst().canPoll()) return new Created(Outcome.FORBIDDEN, null);
+        if (access.isEmpty()) return new Created(WriteOutcome.NOT_FOUND, null);
+        if (!access.getFirst().pollsEnabled()) throw new Refusal(403, "polls_off", "Polls are turned off at this table.");
+        if (!access.getFirst().canPoll()) return new Created(WriteOutcome.FORBIDDEN, null);
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, CREATE,
                 tableId + "|" + question + "|" + String.join("\u001f", options),
                 IdempotencyGuard.SuccessStatus.CREATED);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Created(Outcome.CONFLICT, null);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Created(WriteOutcome.CONFLICT, null);
         UUID messageId;
         OffsetDateTime createdAt;
-        Outcome outcome;
+        WriteOutcome outcome;
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             messageId = idempotency.responseReference(userId, key, CREATE);
             List<OffsetDateTime> times = jdbc.query("""
                     SELECT created_at FROM chat_messages
                     WHERE id = ? AND table_id = ? AND author_id = ? AND kind = 'poll' FOR SHARE
                     """, (rs, row) -> rs.getObject("created_at", OffsetDateTime.class), messageId, tableId, userId);
-            authentication.requireUnexpired(jwt);
-            if (times.isEmpty()) return new Created(Outcome.NOT_FOUND, null);
+            if (times.isEmpty()) return new Created(WriteOutcome.NOT_FOUND, null);
             createdAt = times.getFirst();
-            outcome = Outcome.REPLAYED;
+            outcome = WriteOutcome.REPLAYED;
         } else {
             messageId = UUID.randomUUID();
             createdAt = jdbc.queryForObject("""
@@ -85,9 +81,8 @@ public class PollService {
             idempotency.saveResponseReference(userId, key, CREATE, messageId);
             outbox.append(OutboxEvent.CHAT_MESSAGE_CREATED, tableId,
                     Map.of("tableId", tableId, "messageId", messageId, "kind", "poll"));
-            outcome = Outcome.CREATED;
+            outcome = WriteOutcome.DONE;
         }
-        authentication.requireUnexpired(jwt);
         return new Created(outcome, new ChatWindowService.Message(messageId, tableId, "poll", createdAt, userId,
                 question, null, null, null, null, null,
                 new ChatWindowService.Poll(List.copyOf(options), List.of()), List.of()));
@@ -95,13 +90,12 @@ public class PollService {
 
     /** Sets (option 0–5) or removes (null) the viewer's vote on a poll at one of their tables. */
     @Transactional
-    public Outcome vote(Jwt jwt, UUID messageId, Integer option, String key) {
+    public WriteOutcome vote(Jwt jwt, UUID messageId, Integer option, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
         List<UUID> hints = jdbc.query("SELECT table_id FROM chat_messages WHERE id = ? AND kind = 'poll'",
                 (rs, row) -> rs.getObject("table_id", UUID.class), messageId);
-        if (hints.isEmpty()) return Outcome.NOT_FOUND;
+        if (hints.isEmpty()) return WriteOutcome.NOT_FOUND;
         UUID tableId = hints.getFirst();
         List<UUID> tables = jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId);
@@ -112,15 +106,13 @@ public class PollService {
                 LEFT JOIN users author ON author.id = m.author_id
                 WHERE m.id = ? AND m.table_id = ? AND %s FOR SHARE OF m
                 """).formatted(ChatVisibility.VISIBLE), (rs, row) -> rs.getInt(1), userId, messageId, tableId);
-        authentication.requireUnexpired(jwt);
-        if (optionCounts.isEmpty()) return Outcome.NOT_FOUND;
-        if (option != null && option >= optionCounts.getFirst()) return Outcome.BAD_OPTION;
+        if (optionCounts.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (option != null && option >= optionCounts.getFirst()) throw new Refusal(400, "bad_request", "Vote for one of the poll's options.");
         String operation = option == null ? "chat.poll.unvote.v1" : "chat.poll.vote.v1";
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation,
                 option == null ? messageId.toString() : messageId + "|" + option);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.UPDATED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.DONE;
         int changed = option == null
                 ? jdbc.update("DELETE FROM poll_votes WHERE message_id = ? AND user_id = ?", messageId, userId)
                 : jdbc.update("""
@@ -132,7 +124,6 @@ public class PollService {
         if (changed != 0) {
             outbox.append(OutboxEvent.CHAT_POLL_VOTED, tableId, Map.of("tableId", tableId, "messageId", messageId));
         }
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 }

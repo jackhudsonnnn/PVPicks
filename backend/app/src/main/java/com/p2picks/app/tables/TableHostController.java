@@ -1,12 +1,9 @@
 package com.p2picks.app.tables;
 
-import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -40,20 +37,8 @@ class TableHostController {
     }
 
     private ResponseEntity<?> set(Jwt jwt, UUID tableId, UUID target, String key, byte[] body, boolean host) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
-        if (body != null && body.length != 0) return error(400, "bad_request", "This operation does not accept a request body.");
-        try {
-            return switch (hosts.set(jwt, tableId, target, host, key)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "Only a host can change hosts.");
-                case NOT_FOUND -> error(404, "not_found", "Table or member not found.");
-            };
-        } catch (TableHostService.LastActiveHost exception) {
-            return error(409, "conflict", "A table must retain an active host.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+        if (body != null && body.length != 0) return ApiErrors.unreadable();
+        return hosts.set(jwt, tableId, target, host, key).noContent("Table or member not found.", "Only a host can change hosts.");
     }
 }

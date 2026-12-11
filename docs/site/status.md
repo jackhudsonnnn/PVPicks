@@ -131,6 +131,11 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   days, and a sports data explorer (see [Admin dashboard](/admin)).
 - Actions whose outcome is unknown keep their retry key in the browser, so
   they can be retried safely.
+- The server words every error (`{code, message}`, shown as is), says who can
+  join or start a rematch (`viewerCanJoin`, `viewerCanRematch`), and serves
+  every proposal limit, default and card-game worst case (`GET /modes`,
+  `GET /modes/{mode}/quote`). The client's API types are generated from the
+  OpenAPI file and checked against its response schemas.
 
 ## Not yet available
 

@@ -1,10 +1,12 @@
 package com.p2picks.app.demo;
 
+import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.bets.BetLockService;
 import com.p2picks.app.bets.BetPickService;
 import com.p2picks.app.bets.SportsProposalService;
 import com.p2picks.app.bets.SportsResolutionService;
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.bets.U2PickDefinition;
 import com.p2picks.app.bets.U2PickProposalService;
 import com.p2picks.app.bets.U2PickResolutionService;
@@ -300,7 +302,7 @@ public class DemoHistory {
                 String choice = BotMind.pick(random, bot == null ? DemoProfile.PickStyle.RANDOM
                         : bot.profile().pickStyle(), mode, line, choices, counts);
                 try {
-                    if (picks.change(as(picker), bet, choice, key()) == BetPickService.Outcome.UPDATED) {
+                    if (picks.change(as(picker), bet, choice, key()) == WriteOutcome.DONE) {
                         counts.merge(choice, 1, Integer::sum);
                     }
                 } catch (RuntimeException refused) {
@@ -492,9 +494,13 @@ public class DemoHistory {
                 UUID[] pair = from.get(random.nextInt(from.size()));
                 if (!reporters.add(pair[0])) continue;
                 String[] note = notes[filed];
-                var outcome = reports.submit(as(pair[0]), key(),
-                        new ReportService.Submission(pair[1], note[0], note[1], pair[2], null));
-                if (outcome == ReportService.Outcome.CREATED) filed++;
+                try {
+                    reports.submit(as(pair[0]), key(),
+                            new ReportService.Submission(pair[1], note[0], note[1], pair[2], null));
+                    filed++;
+                } catch (Refusal refused) {
+                    // Not a report this pair can file; try another.
+                }
             }
             return filed;
         }

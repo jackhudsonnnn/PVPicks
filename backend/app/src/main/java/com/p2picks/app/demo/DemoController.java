@@ -1,5 +1,6 @@
 package com.p2picks.app.demo;
 
+import com.p2picks.app.common.ApiErrors;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -74,12 +75,12 @@ class DemoController {
         try {
             userId = UUID.fromString(input.path("userId").asText(""));
         } catch (IllegalArgumentException invalid) {
-            return error(400, "bad_request", "userId is required.");
+            return ApiErrors.unreadable();
         }
         return switch (signIn.signIn(userId, request, response)) {
             case SIGNED_IN -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-            case FROZEN -> error(403, "account_frozen", "This account is frozen.");
-            case NO_SUCH_ACCOUNT -> error(404, "not_found", "No such account.");
+            case FROZEN -> error(403, "account_frozen", "This account is frozen. Talk to the admin.");
+            case NO_SUCH_ACCOUNT -> error(404, "not_found", "That demo player isn't here anymore. Pick another.");
         };
     }
 

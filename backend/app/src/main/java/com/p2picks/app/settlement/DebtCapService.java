@@ -1,5 +1,7 @@
 package com.p2picks.app.settlement;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
 import java.math.BigInteger;
@@ -11,8 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class DebtCapService {
-    public enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED }
-    static class OutstandingDebt extends RuntimeException {}
+    static class OutstandingDebt extends Refusal {
+        OutstandingDebt() {
+            super(409, "points_down", "Settle everything you're down before changing your points limit.");
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -28,25 +33,22 @@ public class DebtCapService {
     }
 
     @Transactional
-    public Outcome replace(Jwt jwt, String key, Integer capCents) {
+    public WriteOutcome replace(Jwt jwt, String key, Integer capCents) {
         UUID userId = UUID.fromString(jwt.getSubject());
         if (!authentication.lockActive(jwt)) {
-            return Outcome.UNAUTHORIZED;
+            return WriteOutcome.UNAUTHORIZED;
         }
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "debt-cap.replace.v1",
                 capCents == null ? "off" : capCents.toString());
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         BigInteger currentDebt = debt.read(jwt).orElseThrow(MutationAuthentication.ExpiredSession::new);
-        authentication.requireUnexpired(jwt);
         if (currentDebt.signum() != 0) throw new OutstandingDebt();
         jdbc.update("""
                 INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, ?)
                 ON CONFLICT (user_id) DO UPDATE SET cap_cents = EXCLUDED.cap_cents,
                     updated_at = clock_timestamp()
                 """, userId, capCents);
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 }

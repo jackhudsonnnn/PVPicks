@@ -160,7 +160,7 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         JsonNode blocked = json.readTree(mvc.perform(mutate(post("/me/delete"), hostSession, csrf)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"DLHOST\"}"))
                 .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
-        assertThat(blocked.path("blockers").toString()).contains("open_bets");
+        assertThat(blocked.path("message").textValue()).isEqualTo("Settle your points first: you're in an Active or Pending bet.");
 
         jdbc.update("UPDATE bets SET status = 'WASHED', closed_at = now() WHERE id = ?", bet);
         mvc.perform(mutate(post("/me/delete"), hostSession, csrf).contentType(MediaType.APPLICATION_JSON)

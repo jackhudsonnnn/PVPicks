@@ -3,9 +3,9 @@ package com.p2picks.app.social;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -55,25 +55,17 @@ class InvitePreferencesController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody JsonNode input) {
         if (!IdempotencyGuard.validKey(key)) {
-            return error(400, "bad_request", "A valid Idempotency-Key is required.");
+            return ApiErrors.badKey();
         }
         if (!input.isObject() || input.size() != 2 || !input.path("friends").isTextual()
                 || !input.path("following").isTextual()
                 || !MODES.contains(input.path("friends").textValue())
                 || !MODES.contains(input.path("following").textValue())) {
-            return error(400, "bad_request", "Invalid invitation preferences.");
+            return ApiErrors.unreadable();
         }
         var preferences = new InvitePreferencesService.Preferences(
                 input.path("friends").textValue(), input.path("following").textValue());
-        try {
-            return switch (settings.replace(jwt, key, preferences)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        return settings.replace(jwt, key, preferences).noContent("Your account isn't here anymore.");
     }
 
     private record InvitePreferences(String friends, String following) {}

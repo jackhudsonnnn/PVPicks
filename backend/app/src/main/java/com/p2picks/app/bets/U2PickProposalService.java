@@ -19,17 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class U2PickProposalService {
     private static final String OPERATION = "bet.u2pick.propose.v1";
 
-    public enum Outcome { CREATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
-    public record Result(Outcome outcome, UUID betId) {}
     public record Proposal(U2PickDefinition definition, ObjectNode config, long wagerCents, int durationSec,
                     boolean forFun, U2PickSettler.Rule settlerRule) {
         public Proposal {
             Objects.requireNonNull(definition, "definition");
             Objects.requireNonNull(config, "config");
-            if (wagerCents < 0 || (!forFun && (wagerCents < 10 || wagerCents > 1000))) {
+            if (wagerCents < 0 || (!forFun && !ProposalLimits.wagerAllowed(wagerCents))) {
                 throw new IllegalArgumentException("Invalid wager");
             }
-            if (durationSec < 30 || durationSec > 600) throw new IllegalArgumentException("Invalid pick window");
+            if (!ProposalLimits.windowAllowed(durationSec)) throw new IllegalArgumentException("Invalid pick window");
             config = config.deepCopy();
             settlerRule = settlerRule == null ? U2PickSettler.Rule.HOSTS : settlerRule;
         }
@@ -49,7 +47,7 @@ public class U2PickProposalService {
     }
 
     @Transactional
-    public Result create(Jwt jwt, UUID tableId, Proposal proposal, String key) {
+    public BetProposalWriter.Result create(Jwt jwt, UUID tableId, Proposal proposal, String key) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         Objects.requireNonNull(tableId, "tableId");
         Objects.requireNonNull(proposal, "proposal");
@@ -66,11 +64,10 @@ public class U2PickProposalService {
         fingerprint.put("forFun", proposal.forFun());
         fingerprint.put("settledBy", proposal.settlerRule().name());
 
-        BetProposalWriter.Result result = writer.create(jwt, tableId, key, OPERATION, write(fingerprint), BetProposalWriter.Gate.U2PICK,
+        return writer.create(jwt, tableId, key, OPERATION, write(fingerprint), BetProposalWriter.Gate.U2PICK,
                 () -> new BetProposalWriter.NewBet("u2pick", null, configJson, proposal.definition().question(),
                         choicesJson, proposal.wagerCents(), proposal.forFun(), proposal.durationSec(),
                         proposal.settlerRule().name().toLowerCase(java.util.Locale.ROOT), null, null));
-        return new Result(Outcome.valueOf(result.outcome().name()), result.betId());
     }
 
     private ObjectNode canonicalConfig(ObjectNode config, U2PickDefinition definition) {

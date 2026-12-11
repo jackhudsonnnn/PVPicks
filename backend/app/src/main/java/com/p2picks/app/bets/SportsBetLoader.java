@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -23,9 +24,10 @@ class SportsBetLoader {
     record Loaded(BetResolutionWriter.LockedBet bet, String mode, String gameId, String status, boolean pointsSettled,
                   SportsOutcome.Terms terms, UUID proposerId) {}
 
-    static class UsersChanged extends RuntimeException {
+    /** Players changed while the users were being locked; the caller (or the worker's next run) retries. */
+    static class UsersChanged extends Refusal {
         UsersChanged() {
-            super("Affected users changed while acquiring locks; retry the transaction");
+            super(409, "bet_affected_users_changed", "Players changed while the result was being saved. Try again.");
         }
     }
 

@@ -1,10 +1,9 @@
 package com.p2picks.app.tables;
 
-import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -36,24 +35,8 @@ class TableArchiveController {
     ResponseEntity<?> archive(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody(required = false) byte[] body) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
-        if (body != null && body.length != 0) return error(400, "bad_request", "This operation does not accept a request body.");
-        try {
-            return switch (archives.archive(jwt, tableId, key)) {
-                case ARCHIVED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "Only a host can delete a table.");
-                case NOT_FOUND -> error(404, "not_found", "Table not found.");
-            };
-        } catch (TableArchiveService.UnsettledBets exception) {
-            return error(409, "table_archive_unsettled", "The table has unsettled bets.");
-        } catch (TableArchiveService.MembershipChanged exception) {
-            return error(409, "table_archive_membership_changed", "Membership changed; retry the request.");
-        } catch (TableArchiveService.AlreadyArchived exception) {
-            return error(404, "not_found", "Table not found.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+        if (body != null && body.length != 0) return ApiErrors.unreadable();
+        return archives.archive(jwt, tableId, key).noContent("Table not found.", "Only a host can delete a table.");
     }
 }

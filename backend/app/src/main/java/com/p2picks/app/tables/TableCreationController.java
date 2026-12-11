@@ -1,14 +1,12 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.common.MembershipLimits;
 import com.p2picks.app.common.PostgresText;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -38,46 +36,38 @@ class TableCreationController {
     @PostMapping("/tables")
     ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         if (!input.isObject() || !onlyFields(input, Set.of("name", "emoji", "memberIds"))
                 || !input.path("name").isTextual() || !input.path("emoji").isTextual()) {
-            return error(400, "bad_request", "Invalid table creation request.");
+            return ApiErrors.unreadable();
         }
         String name = PostgresText.trim(input.path("name").textValue());
         String emoji = input.path("emoji").textValue();
         List<UUID> members = input.has("memberIds") ? parseIds(input.get("memberIds"), false) : List.of();
         if (!TableProfileValidation.validName(name) || !TableProfileValidation.validEmoji(emoji) || members == null) {
-            return error(400, "bad_request", "Invalid table creation request.");
+            return ApiErrors.unreadable();
         }
         if (AbusiveLanguage.contains(name)) return error(400, "abusive_language", AbusiveLanguage.MESSAGE);
-        try {
-            TableCreationService.Result result = tables.create(jwt, key, name, emoji, members);
-            if (result.outcome() != TableCreationService.Outcome.SUCCESS) return failure(result.outcome());
-            ResponseEntity<?> table = tableReads.get(jwt, result.tableId());
-            if (!table.getStatusCode().is2xxSuccessful()) return table;
-            return ResponseEntity.status(201).cacheControl(CacheControl.noStore())
-                    .body(new CreatedTable(table.getBody(), result.members()));
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        TableCreationService.Result result = tables.create(jwt, key, name, emoji, members);
+        if (!result.outcome().succeeded()) return result.outcome().error("Table not found.", "Only a host can add members.");
+        ResponseEntity<?> table = tableReads.get(jwt, result.tableId());
+        if (!table.getStatusCode().is2xxSuccessful()) return table;
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore())
+                .body(new CreatedTable(table.getBody(), result.members()));
     }
 
     @PostMapping("/tables/{tableId}/members")
     ResponseEntity<?> add(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         if (!input.isObject() || input.size() != 1 || !input.has("userIds")) {
-            return error(400, "bad_request", "Invalid member request.");
+            return ApiErrors.unreadable();
         }
         List<UUID> members = parseIds(input.get("userIds"), true);
-        if (members == null) return error(400, "bad_request", "Invalid member request.");
-        try {
-            TableCreationService.Result result = tables.add(jwt, tableId, key, members);
-            if (result.outcome() != TableCreationService.Outcome.SUCCESS) return failure(result.outcome());
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.members());
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        if (members == null) return ApiErrors.unreadable();
+        TableCreationService.Result result = tables.add(jwt, tableId, key, members);
+        if (!result.outcome().succeeded()) return result.outcome().error("Table not found.", "Only a host can add members.");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.members());
     }
 
     private static boolean onlyFields(JsonNode input, Set<String> allowed) {
@@ -102,17 +92,6 @@ class TableCreationController {
             ids.add(id);
         }
         return List.copyOf(ids);
-    }
-
-    private static ResponseEntity<?> failure(TableCreationService.Outcome outcome) {
-        return switch (outcome) {
-            case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-            case UNAUTHORIZED -> unauthorized();
-            case FORBIDDEN -> error(403, "forbidden", "Only a host can add members.");
-            case NOT_FOUND -> error(404, "not_found", "Table not found.");
-            case TABLE_LIMIT -> error(409, "table_limit", MembershipLimits.TABLE_LIMIT_MESSAGE);
-            case SUCCESS -> throw new IllegalArgumentException("Expected a failed table operation");
-        };
     }
 
     private record CreatedTable(Object table, List<TableCreationService.MemberOutcome> outcomes) {}

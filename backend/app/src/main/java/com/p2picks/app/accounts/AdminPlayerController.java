@@ -3,9 +3,9 @@ package com.p2picks.app.accounts;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AdminAuditLog;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -49,7 +49,7 @@ class AdminPlayerController {
             body.put("nextCursor", page.nextCursor());
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
     }
 
@@ -78,17 +78,9 @@ class AdminPlayerController {
      */
     @DeleteMapping("/admin/players/{playerId}")
     ResponseEntity<?> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID playerId) {
-        try {
-            AccountDeletionService.AdminResult result = deletion.deleteByAdmin(jwt, playerId);
-            return switch (result.outcome()) {
-                case DELETED -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                        .body(Map.of("washedBets", result.washedBets()));
-                case WRONG_USERNAME -> error(404, "not_found", "Not found.");
-                default -> unauthorized();
-            };
-        } catch (MutationAuthentication.ExpiredSession expired) {
-            return unauthorized();
-        }
+        AccountDeletionService.AdminResult result = deletion.deleteByAdmin(jwt, playerId);
+        if (!result.outcome().succeeded()) return result.outcome().error("That player isn't here anymore.");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("washedBets", result.washedBets()));
     }
 
     /**
@@ -97,31 +89,27 @@ class AdminPlayerController {
      */
     private ResponseEntity<?> respond(Jwt jwt, AdminAuditLog.Action audited, UUID playerId,
             java.util.function.Supplier<PlayerProvisioning.Result> action) {
-        try {
-            PlayerProvisioning.Result result = action.get();
-            if (audited != null && result instanceof PlayerProvisioning.Result.Code) {
-                auditLog.record(jwt, audited, playerId);
-            }
-            if (result instanceof PlayerProvisioning.Result.Done done) {
-                Map<String, Object> body = new LinkedHashMap<>();
-                body.put("id", done.created().id());
-                body.put("username", done.created().username());
-                body.put("code", done.created().code());
-                return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(body);
-            }
-            if (result instanceof PlayerProvisioning.Result.Code issued) {
-                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("code", issued.code()));
-            }
-            if (result instanceof PlayerProvisioning.Result.Invalid invalid) {
-                return error(400, "bad_request", invalid.message());
-            }
-            if (result instanceof PlayerProvisioning.Result.Taken) {
-                return error(409, "username_taken", "That username is taken.");
-            }
-            if (result instanceof PlayerProvisioning.Result.NotFound) return error(404, "not_found", "Not found.");
-            return unauthorized();
-        } catch (MutationAuthentication.ExpiredSession expired) {
-            return unauthorized();
+        PlayerProvisioning.Result result = action.get();
+        if (audited != null && result instanceof PlayerProvisioning.Result.Code) {
+            auditLog.record(jwt, audited, playerId);
         }
+        if (result instanceof PlayerProvisioning.Result.Done done) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("id", done.created().id());
+            body.put("username", done.created().username());
+            body.put("code", done.created().code());
+            return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(body);
+        }
+        if (result instanceof PlayerProvisioning.Result.Code issued) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("code", issued.code()));
+        }
+        if (result instanceof PlayerProvisioning.Result.Invalid invalid) {
+            return error(400, "bad_request", invalid.message());
+        }
+        if (result instanceof PlayerProvisioning.Result.Taken) {
+            return error(409, "username_taken", "Someone already has that username.");
+        }
+        if (result instanceof PlayerProvisioning.Result.NotFound) return error(404, "not_found", "That player isn't here anymore.");
+        return unauthorized();
     }
 }

@@ -1,13 +1,11 @@
 package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -29,24 +27,14 @@ class TablePermissionController {
     ResponseEntity<?> set(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId, @PathVariable UUID userId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         if (!input.isObject() || input.size() != 2 || !input.path("permission").isTextual()
                 || !input.path("enabled").isBoolean()) {
-            return error(400, "bad_request", "Invalid member permission.");
+            return ApiErrors.unreadable();
         }
         TablePermissionService.Permission permission = TablePermissionService.Permission.parse(input.path("permission").textValue());
-        if (permission == null) return error(400, "bad_request", "Invalid member permission.");
-        try {
-            return switch (permissions.set(jwt, tableId, userId, permission, input.path("enabled").booleanValue(), key)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case HOST_TARGET -> error(409, "conflict", "A host's permissions cannot be limited.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "Only a host can change member permissions.");
-                case NOT_FOUND -> error(404, "not_found", "Table or member not found.");
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        if (permission == null) return ApiErrors.unreadable();
+        return permissions.set(jwt, tableId, userId, permission, input.path("enabled").booleanValue(), key)
+                .noContent("Table or member not found.", "Only a host can change member permissions.");
     }
 }

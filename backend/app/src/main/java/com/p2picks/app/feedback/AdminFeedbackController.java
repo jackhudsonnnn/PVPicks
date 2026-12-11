@@ -3,6 +3,7 @@ package com.p2picks.app.feedback;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.PageCursor;
 import com.p2picks.app.common.PostgresText;
@@ -69,7 +70,7 @@ class AdminFeedbackController {
                 beforeId = UUID.fromString(parts.get(1));
             }
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
         String wanted = status.equals("all") ? null : status.toUpperCase();
         List<Item> items = new ArrayList<>(jdbc.query("""
@@ -115,26 +116,21 @@ class AdminFeedbackController {
             return error(400, "bad_request", "Notes are up to " + NOTE_LIMIT + " characters.");
         }
         String status = input.path("status").textValue();
-        try {
-            Integer updated = transactions.execute(tx -> {
-                if (!authentication.lockActive(jwt)) return null;
-                int rows = jdbc.update("""
-                        UPDATE feedback SET status = ?, admin_note = ?,
-                            handled_by = CASE WHEN ? = 'DONE' THEN ?::uuid END,
-                            handled_at = CASE WHEN ? = 'DONE' THEN COALESCE(
-                                CASE WHEN status = 'DONE' THEN handled_at END, now()) END
-                        WHERE id = ?
-                        """, status, note.isEmpty() ? null : note, status, UUID.fromString(jwt.getSubject()), status,
-                        feedbackId);
-                authentication.requireUnexpired(jwt);
-                return rows;
-            });
-            if (updated == null) return unauthorized();
-            if (updated == 0) return error(404, "not_found", "Not found.");
-            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-        } catch (MutationAuthentication.ExpiredSession expired) {
-            return unauthorized();
-        }
+        Integer updated = transactions.execute(tx -> {
+            if (!authentication.lockActive(jwt)) return null;
+            int rows = jdbc.update("""
+                    UPDATE feedback SET status = ?, admin_note = ?,
+                        handled_by = CASE WHEN ? = 'DONE' THEN ?::uuid END,
+                        handled_at = CASE WHEN ? = 'DONE' THEN COALESCE(
+                            CASE WHEN status = 'DONE' THEN handled_at END, now()) END
+                    WHERE id = ?
+                    """, status, note.isEmpty() ? null : note, status, UUID.fromString(jwt.getSubject()), status,
+                    feedbackId);
+            return rows;
+        });
+        if (updated == null) return unauthorized();
+        if (updated == 0) return error(404, "not_found", "That feedback isn't here anymore.");
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     private static Instant instant(Timestamp timestamp) {

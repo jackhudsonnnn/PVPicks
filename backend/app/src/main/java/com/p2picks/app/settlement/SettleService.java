@@ -1,5 +1,7 @@
 package com.p2picks.app.settlement;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
@@ -27,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SettleService {
-    public enum Outcome { CREATED, REJECTED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, BAD_REQUEST }
 
     /** One receipt a settle closed, as History shows it. */
     public record SettleLine(UUID id, UUID tableId, UUID payerId, UUID payeeId, long amountCents,
@@ -38,22 +39,28 @@ public class SettleService {
             long amountCents, OffsetDateTime createdAt, OffsetDateTime rejectBy, OffsetDateTime rejectedAt,
             boolean canReject, List<SettleLine> lines) {}
 
-    public record Result(Outcome outcome, SettleView settle) {}
+    public record Result(WriteOutcome outcome, SettleView settle) {}
     record Page(boolean authenticated, boolean player, boolean accessible, List<SettleView> items,
             String nextCursor) {}
 
     /** The selection isn't all open receipts between the two of you any more; refresh and choose again. */
-    static class StaleSelection extends RuntimeException {}
-    /** The selection can't be settled this way (see {@link SettleRules#problem}). */
-    static class InvalidSettle extends RuntimeException {
-        InvalidSettle(String message) {
-            super(message);
+    static class StaleSelection extends Refusal {
+        StaleSelection() {
+            super(409, "stale_selection", "Some of those receipts changed. Check the refreshed ledger and choose again.");
         }
     }
-    /** Three sends between the pair in the last 24 hours. */
-    static class SendLimit extends RuntimeException {}
+    /** The selection can't be settled this way (see {@link SettleRules#problem}). */
+    static class InvalidSettle extends Refusal {
+        InvalidSettle(String message) {
+            super(409, "invalid_settle", message);
+        }
+    }
     /** Not a sent settle to you that's still inside its window. */
-    static class NotRejectable extends RuntimeException {}
+    static class NotRejectable extends Refusal {
+        NotRejectable() {
+            super(409, "not_rejectable", "This settle can't be rejected anymore.");
+        }
+    }
 
     static final int PAGE = 20;
     private static final String CREATE = "settlement.settle.v1";
@@ -83,21 +90,19 @@ public class SettleService {
         }
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> users = authentication.lockActiveWithTargets(jwt, List.of(other));
-        if (users == null) return new Result(Outcome.UNAUTHORIZED, null);
-        authentication.requireUnexpired(jwt);
+        if (users == null) return new Result(WriteOutcome.UNAUTHORIZED, null);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return new Result(Outcome.FORBIDDEN, null);
+            return new Result(WriteOutcome.FORBIDDEN, null);
         }
-        if (actor.equals(other)) return new Result(Outcome.BAD_REQUEST, null);
-        if (!users.containsKey(other) || !hasReceipts(actor, other)) return new Result(Outcome.NOT_FOUND, null);
+        if (actor.equals(other)) throw new Refusal(400, "bad_request", "A settle needs two different people.");
+        if (!users.containsKey(other) || !hasReceipts(actor, other)) return new Result(WriteOutcome.NOT_FOUND, null);
         List<String> sorted = lineIds.stream().map(UUID::toString).sorted().toList();
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, CREATE,
                 other + "|" + kind.value() + "|" + String.join(",", sorted), IdempotencyGuard.SuccessStatus.CREATED);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(Outcome.CONFLICT, null);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             UUID settle = idempotency.responseReference(actor, key, CREATE);
-            return new Result(Outcome.REPLAYED, views(List.of(settle), actor, now()).getFirst());
+            return new Result(WriteOutcome.REPLAYED, views(List.of(settle), actor, now()).getFirst());
         }
 
         List<Line> selection = jdbc.query("""
@@ -113,13 +118,20 @@ public class SettleService {
         if (problem != null) throw new InvalidSettle(problem);
         OffsetDateTime now = now();
         if (kind == SettleRules.Kind.SENT) {
-            Integer sends = jdbc.queryForObject("""
-                    SELECT count(*) FROM settles
+            // The pair's sends in the last 24 hours, oldest first: at the limit, the oldest one's 24 hours ending
+            // is when the next send goes through.
+            List<OffsetDateTime> sends = jdbc.query("""
+                    SELECT created_at FROM settles
                     WHERE least(sender_id, other_id) = least(?::uuid, ?::uuid)
                       AND greatest(sender_id, other_id) = greatest(?::uuid, ?::uuid)
                       AND kind = 'sent' AND created_at > ?::timestamptz - interval '24 hours'
-                    """, Integer.class, actor, other, actor, other, now);
-            if (sends != null && sends >= SettleRules.SENDS_PER_DAY) throw new SendLimit();
+                    ORDER BY created_at
+                    """, (rs, row) -> rs.getObject("created_at", OffsetDateTime.class), actor, other, actor, other, now);
+            if (sends.size() >= SettleRules.SENDS_PER_DAY) {
+                OffsetDateTime frees = sends.get(sends.size() - SettleRules.SENDS_PER_DAY).plusHours(24);
+                throw Refusal.tooMany("settle_limit", "You two have settled " + SettleRules.SENDS_PER_DAY
+                        + " times in the last 24 hours.", java.time.Duration.between(now, frees).toSeconds() + 1);
+            }
         }
 
         BigInteger net = SettleRules.net(selection, actor);
@@ -142,8 +154,7 @@ public class SettleService {
         if (closed != selection.size()) throw new IllegalStateException("Locked receipts changed");
         idempotency.saveResponseReference(actor, key, CREATE, id);
         changed(actor, other);
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.CREATED, views(List.of(id), actor, now).getFirst());
+        return new Result(WriteOutcome.DONE, views(List.of(id), actor, now).getFirst());
     }
 
     @Transactional
@@ -153,19 +164,17 @@ public class SettleService {
         List<UUID> senders = jdbc.queryForList("SELECT sender_id FROM settles WHERE id = ? AND other_id = ?",
                 UUID.class, settleId, actor);
         Map<UUID, String> users = authentication.lockActiveWithTargets(jwt, senders);
-        if (users == null) return new Result(Outcome.UNAUTHORIZED, null);
-        authentication.requireUnexpired(jwt);
+        if (users == null) return new Result(WriteOutcome.UNAUTHORIZED, null);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return new Result(Outcome.FORBIDDEN, null);
+            return new Result(WriteOutcome.FORBIDDEN, null);
         }
-        if (senders.isEmpty()) return new Result(Outcome.NOT_FOUND, null);
+        if (senders.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
         UUID sender = senders.getFirst();
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, REJECT, settleId.toString(),
                 IdempotencyGuard.SuccessStatus.OK);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(Outcome.CONFLICT, null);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
-            return new Result(Outcome.REPLAYED, views(List.of(settleId), actor, now()).getFirst());
+            return new Result(WriteOutcome.REPLAYED, views(List.of(settleId), actor, now()).getFirst());
         }
         record Locked(String kind, OffsetDateTime rejectBy, OffsetDateTime rejectedAt) {}
         Locked settle = jdbc.queryForObject("SELECT kind, reject_by, rejected_at FROM settles WHERE id = ? FOR UPDATE",
@@ -182,8 +191,7 @@ public class SettleService {
                 WHERE settle_id = ?
                 """, now, settleId);
         changed(actor, sender);
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.REJECTED, views(List.of(settleId), actor, now).getFirst());
+        return new Result(WriteOutcome.DONE, views(List.of(settleId), actor, now).getFirst());
     }
 
     /** A pair's settles, newest first, {@link #PAGE} at a time. */

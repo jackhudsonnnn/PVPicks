@@ -55,7 +55,7 @@ nothing the viewer sees had changed:
 |---|---|---|
 | `/me/bets` | 50 | 43 |
 | `/me/chat/latest` | 31 | 8 |
-| `/bets/{id}/jackblack` | 11 | 4 |
+| `/bets/{id}/game` | 11 | 4 |
 
 **Bet list query at the cap** (`EXPLAIN ANALYZE` in Postgres, warm cache):
 

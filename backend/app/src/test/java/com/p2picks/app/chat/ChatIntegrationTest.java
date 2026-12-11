@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
@@ -310,7 +311,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
         assertThat(chatRead.read(validated, table).authenticated()).isFalse();
-        assertThat(chatRead.advance(validated, table, after, "after")).isEqualTo(ChatReadService.Outcome.UNAUTHORIZED);
+        assertThat(chatRead.advance(validated, table, after, "after")).isEqualTo(WriteOutcome.UNAUTHORIZED);
     }
 
     @Test
@@ -651,7 +652,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
         assertThat(chatSend.send(validated, table, "first", new ChatSendService.Submission("text", "Hello")).outcome())
-                .isEqualTo(ChatSendService.Outcome.UNAUTHORIZED);
+                .isEqualTo(WriteOutcome.UNAUTHORIZED);
     }
 
     @Test
@@ -682,7 +683,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
             ChatSendService.Result one = first.get(10, TimeUnit.SECONDS);
             ChatSendService.Result two = second.get(10, TimeUnit.SECONDS);
             assertThat(List.of(one.outcome(), two.outcome()))
-                    .containsExactlyInAnyOrder(ChatSendService.Outcome.CREATED, ChatSendService.Outcome.REPLAYED);
+                    .containsExactlyInAnyOrder(WriteOutcome.DONE, WriteOutcome.REPLAYED);
             assertThat(one.message()).isEqualTo(two.message());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                     .isEqualTo(1);

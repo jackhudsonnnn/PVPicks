@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
@@ -266,12 +267,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?), (?, ?)",
                 table, other, other, table);
         UUID bet = insertDebtBet(table, member, host, "ACTIVE", false, false, false, 100, 0);
-        UUID copy = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun,
-                                  locks_at, source_bet_id, source_table_id)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Copy?', '["Yes","No"]'::jsonb, 100, false, now(), ?, ?)
-                """, copy, other, host, bet, table);
         UUID receipt = insertDebtReceipt(table, host, member, host, 100, "unpaid");
         Cookie hostSession = loginAs("archhost");
         Cookie memberSession = loginAs("archmember");
@@ -329,7 +324,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(json.readTree(mvc.perform(get("/me/debt").cookie(memberSession)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).path("debtCents").asLong()).isEqualTo(100);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bets WHERE id = ?", Integer.class, bet)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT source_bet_id FROM bets WHERE id = ?", UUID.class, copy)).isEqualTo(bet);
         jdbc.update("UPDATE tables SET archived_at = clock_timestamp() - interval '2159 hours' WHERE id = ?", table);
         mvc.perform(get("/chat/" + table + "/messages").cookie(memberSession)).andExpect(status().isOk());
         jdbc.update("UPDATE tables SET archived_at = clock_timestamp() - interval '2160 hours' WHERE id = ?", table);
@@ -639,7 +633,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", actor);
         assertThat(tableHosts.set(validated, table, actor, true, "already-host"))
-                .isEqualTo(TableHostService.Outcome.UNAUTHORIZED);
+                .isEqualTo(WriteOutcome.UNAUTHORIZED);
     }
 
     @Test
@@ -666,7 +660,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 try {
                     return tableHosts.set(firstJwt, table, first, false, "step-down");
                 } catch (TableHostService.LastActiveHost exception) {
-                    return TableHostService.Outcome.CONFLICT;
+                    return WriteOutcome.CONFLICT;
                 }
             });
             var two = executor.submit(() -> {
@@ -674,12 +668,12 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 try {
                     return tableHosts.set(secondJwt, table, second, false, "step-down");
                 } catch (TableHostService.LastActiveHost exception) {
-                    return TableHostService.Outcome.CONFLICT;
+                    return WriteOutcome.CONFLICT;
                 }
             });
             start.countDown();
             assertThat(List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(TableHostService.Outcome.UPDATED, TableHostService.Outcome.CONFLICT);
+                    .containsExactlyInAnyOrder(WriteOutcome.DONE, WriteOutcome.CONFLICT);
             assertThat(jdbc.queryForObject("""
                     SELECT count(*) FROM table_members m JOIN users u ON u.id = m.user_id
                     WHERE m.table_id = ? AND m.role = 'HOST' AND u.status = 'ACTIVE'
@@ -724,14 +718,17 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
             });
             var accept = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return invitationResponses.respond(recipientJwt, invite, true, "accept-race");
+                try {
+                    return invitationResponses.respond(recipientJwt, invite, true, "accept-race");
+                } catch (InvitationResponseService.Stale stale) {
+                    return null; // the demotion won: the invitation was cancelled
+                }
             });
             start.countDown();
-            assertThat(demote.get(10, TimeUnit.SECONDS)).isEqualTo(TableHostService.Outcome.UPDATED);
-            InvitationResponseService.Outcome outcome = accept.get(10, TimeUnit.SECONDS);
-            assertThat(outcome).isIn(InvitationResponseService.Outcome.UPDATED, InvitationResponseService.Outcome.NOT_FOUND,
-                    InvitationResponseService.Outcome.STALE);
-            boolean accepted = outcome == InvitationResponseService.Outcome.UPDATED;
+            assertThat(demote.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
+            WriteOutcome outcome = accept.get(10, TimeUnit.SECONDS);
+            assertThat(outcome).isIn(WriteOutcome.DONE, WriteOutcome.NOT_FOUND, null);
+            boolean accepted = outcome == WriteOutcome.DONE;
             assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, invite))
                     .isEqualTo(accepted ? "ACCEPTED" : "CANCELLED");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
@@ -998,8 +995,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
             start.countDown();
             var one = first.get(10, TimeUnit.SECONDS);
             var two = second.get(10, TimeUnit.SECONDS);
-            assertThat(one.outcome()).isEqualTo(TableCreationService.Outcome.SUCCESS);
-            assertThat(two.outcome()).isEqualTo(TableCreationService.Outcome.SUCCESS);
+            assertThat(one.outcome()).isEqualTo(WriteOutcome.DONE);
+            assertThat(two.outcome()).isEqualTo(WriteOutcome.DONE);
             assertThat(one.tableId()).isEqualTo(two.tableId());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE user_id = ?",
                     Integer.class, user)).isEqualTo(1);
@@ -1040,8 +1037,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 return socialMutations.mutate(recipientJwt, host, "race-block", SocialMutationService.Operation.BLOCK);
             });
             start.countDown();
-            assertThat(add.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(TableCreationService.Outcome.SUCCESS);
-            assertThat(block.get(10, TimeUnit.SECONDS)).isEqualTo(SocialMutationService.Outcome.UPDATED);
+            assertThat(add.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
+            assertThat(block.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("""
                     SELECT count(*) FROM table_invites WHERE table_id = ? AND user_id = ? AND status = 'PENDING'
                     """, Integer.class, table, recipient)).isZero();

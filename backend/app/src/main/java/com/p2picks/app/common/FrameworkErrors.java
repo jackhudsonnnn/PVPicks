@@ -27,14 +27,12 @@ class FrameworkErrors extends ResponseEntityExceptionHandler {
             case 415 -> "unsupported_media_type";
             default -> status.is5xxServerError() ? "server_error" : "bad_request";
         };
+        // A player sees these only when the app and server disagree (an old page after a deploy): say to refresh.
         String message = switch (code) {
-            case "not_found" -> "Not found.";
-            case "method_not_allowed" -> "This method isn't supported here.";
-            case "not_acceptable" -> "This endpoint answers in JSON.";
-            case "payload_too_large" -> "The request is too large.";
-            case "unsupported_media_type" -> "Send JSON.";
-            case "server_error" -> "Something went wrong. Try again.";
-            default -> "Invalid request.";
+            case "not_found" -> "That page or item isn't here anymore. Refresh and try again.";
+            case "payload_too_large" -> "That's too much to send at once. Shorten it and try again.";
+            case "server_error" -> "Something went wrong on our side. Try again in a moment.";
+            default -> "That request couldn't be read. Refresh the page and try again.";
         };
         ResponseEntity<java.util.Map<String, String>> error = ApiErrors.error(status.value(), code, message);
         HttpHeaders merged = new HttpHeaders();

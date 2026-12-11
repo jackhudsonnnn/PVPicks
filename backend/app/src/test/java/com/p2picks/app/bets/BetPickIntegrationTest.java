@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -38,21 +39,21 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);
         jdbc.update("UPDATE bets SET locks_at = now() + interval '10 minutes' WHERE id = ?", bet);
         Jwt jwt = decoder.decode(loginAs("pickplayer").getValue());
-        assertThat(betPicks.change(jwt, bet, null, "pick-clear-before")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(jwt, bet, null, "pick-clear-before")).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?", Integer.class, bet)).isZero();
         assertThatThrownBy(() -> betPicks.change(jwt, bet, "Other", "pick-invalid"))
                 .isInstanceOf(BetPickService.InvalidChoice.class);
-        assertThat(betPicks.change(jwt, bet, "Yes", "pick-invalid")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(jwt, bet, "Yes", "pick-invalid")).isEqualTo(WriteOutcome.DONE);
         Long order = jdbc.queryForObject("SELECT participation_order FROM bet_participants WHERE bet_id = ? AND user_id = ?",
                 Long.class, bet, player);
-        assertThat(betPicks.change(jwt, bet, "No", "pick-change")).isEqualTo(BetPickService.Outcome.UPDATED);
-        assertThat(betPicks.change(jwt, bet, "Yes", "pick-invalid")).isEqualTo(BetPickService.Outcome.REPLAYED);
+        assertThat(betPicks.change(jwt, bet, "No", "pick-change")).isEqualTo(WriteOutcome.DONE);
+        assertThat(betPicks.change(jwt, bet, "Yes", "pick-invalid")).isEqualTo(WriteOutcome.REPLAYED);
         assertThat(jdbc.queryForObject("SELECT choice FROM picks WHERE bet_id = ? AND user_id = ?",
                 String.class, bet, player)).isEqualTo("No");
-        assertThat(betPicks.change(jwt, bet, "No", "pick-invalid")).isEqualTo(BetPickService.Outcome.CONFLICT);
-        assertThat(betPicks.change(jwt, bet, null, "pick-clear")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(jwt, bet, "No", "pick-invalid")).isEqualTo(WriteOutcome.CONFLICT);
+        assertThat(betPicks.change(jwt, bet, null, "pick-clear")).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, bet)).isZero();
-        assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("SELECT participation_order FROM bet_participants WHERE bet_id = ? AND user_id = ?",
                 Long.class, bet, player)).isEqualTo(order);
         List<String> payloads = jdbc.queryForList("""
@@ -67,13 +68,13 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         }
         jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", bet);
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
-        assertThat(betPicks.change(jwt, bet, "No", "pick-change")).isEqualTo(BetPickService.Outcome.REPLAYED);
+        assertThat(betPicks.change(jwt, bet, "No", "pick-change")).isEqualTo(WriteOutcome.REPLAYED);
         assertThatThrownBy(() -> betPicks.change(jwt, bet, "No", "pick-after-lock"))
                 .isInstanceOf(BetPickService.Closed.class);
         jdbc.update("UPDATE table_members SET can_bet = false WHERE table_id = ? AND user_id = ?", table, player);
-        assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(BetPickService.Outcome.FORBIDDEN);
+        assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(WriteOutcome.FORBIDDEN);
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", player);
-        assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(BetPickService.Outcome.UNAUTHORIZED);
+        assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(WriteOutcome.UNAUTHORIZED);
     }
 
     @Test
@@ -97,13 +98,13 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE bets SET locks_at = now() + interval '10 minutes' WHERE id = ?", bet);
         Jwt earlyJwt = decoder.decode(loginAs("lateearly").getValue());
         Jwt lateJwt = decoder.decode(loginAs("latelate").getValue());
-        assertThat(betPicks.change(earlyJwt, bet, "Yes", "late-1")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(earlyJwt, bet, "Yes", "late-1")).isEqualTo(WriteOutcome.DONE);
 
         jdbc.update("UPDATE bets SET locks_at = clock_timestamp() + interval '5 seconds' WHERE id = ?", bet);
         // No late-entry cutoff: a first pick seconds before lock counts (owner decision, 2026-11-24).
-        assertThat(betPicks.change(lateJwt, bet, "Yes", "late-2")).isEqualTo(BetPickService.Outcome.UPDATED);
-        assertThat(betPicks.change(earlyJwt, bet, "No", "late-3")).isEqualTo(BetPickService.Outcome.UPDATED);
-        assertThat(betPicks.change(earlyJwt, bet, null, "late-4")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(lateJwt, bet, "Yes", "late-2")).isEqualTo(WriteOutcome.DONE);
+        assertThat(betPicks.change(earlyJwt, bet, "No", "late-3")).isEqualTo(WriteOutcome.DONE);
+        assertThat(betPicks.change(earlyJwt, bet, null, "late-4")).isEqualTo(WriteOutcome.DONE);
     }
 
     @Test
@@ -126,15 +127,15 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         UUID fun = insertDebtBet(table, player, host, "ACTIVE", true, false, false, 50, 0);
         jdbc.update("""
                 UPDATE bets SET locks_at = now() + interval '10 minutes',
-                    mode = 'predict_drive', game_id = 'game-1' WHERE id IN (?, ?)
+                    mode = 'totals', game_id = 'game-1' WHERE id IN (?, ?)
                 """, bet, fun);
         Jwt jwt = decoder.decode(loginAs("pickcapuser").getValue());
         assertThatThrownBy(() -> betPicks.change(jwt, bet, "Yes", "pick-cap"))
                 .isInstanceOf(BetPickService.DebtCapExceeded.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?", Integer.class, bet)).isZero();
-        assertThat(betPicks.change(jwt, fun, "Yes", "pick-fun")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(jwt, fun, "Yes", "pick-fun")).isEqualTo(WriteOutcome.DONE);
         jdbc.update("UPDATE debt_caps SET cap_cents = 100 WHERE user_id = ?", player);
-        assertThat(betPicks.change(jwt, bet, "Yes", "pick-cap")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(jwt, bet, "Yes", "pick-cap")).isEqualTo(WriteOutcome.DONE);
     }
 
     @Test
@@ -198,7 +199,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
             assertThat(jdbc.queryForObject("SELECT choice FROM picks WHERE bet_id = ? AND user_id = ?",
                     String.class, bet, player)).isEqualTo("No");
             jdbc.update("UPDATE bets SET locks_at = clock_timestamp() + interval '1 minute' WHERE id = ?", bet);
-            assertThat(betPicks.change(jwt, bet, "Yes", "pick-wait")).isEqualTo(BetPickService.Outcome.UPDATED);
+            assertThat(betPicks.change(jwt, bet, "Yes", "pick-wait")).isEqualTo(WriteOutcome.DONE);
         } finally {
             release.countDown();
             executor.shutdownNow();

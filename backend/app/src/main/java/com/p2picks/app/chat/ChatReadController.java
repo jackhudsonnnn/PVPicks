@@ -3,9 +3,9 @@ package com.p2picks.app.chat;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -38,29 +38,20 @@ class ChatReadController {
     ResponseEntity<?> advance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         if (!input.isObject() || input.size() != 1 || !input.path("messageId").isTextual()) {
-            return error(400, "bad_request", "A valid messageId is required.");
+            return ApiErrors.unreadable();
         }
         UUID messageId;
         try {
             String value = input.path("messageId").textValue();
             messageId = UUID.fromString(value);
             if (!messageId.toString().equalsIgnoreCase(value)) {
-                return error(400, "bad_request", "A valid messageId is required.");
+                return ApiErrors.unreadable();
             }
         } catch (IllegalArgumentException exception) {
-            return error(400, "bad_request", "A valid messageId is required.");
+            return ApiErrors.unreadable();
         }
-        try {
-            return switch (chat.advance(jwt, tableId, messageId, key)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case NOT_FOUND -> error(404, "not_found", "Table or message not found.");
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        return chat.advance(jwt, tableId, messageId, key).noContent("Table or message not found.");
     }
 }

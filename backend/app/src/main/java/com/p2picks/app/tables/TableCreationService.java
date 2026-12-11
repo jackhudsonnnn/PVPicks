@@ -1,5 +1,7 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.Refusal;
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.chat.ChatMessageWriter;
@@ -23,9 +25,8 @@ class TableCreationService {
     private static final String CREATE = "table.create.v1";
     private static final String ADD = "table.members.add.v1";
 
-    enum Outcome { SUCCESS, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, TABLE_LIMIT }
     record MemberOutcome(UUID userId, String outcome) {}
-    record Result(Outcome outcome, UUID tableId, List<MemberOutcome> members) {}
+    record Result(WriteOutcome outcome, UUID tableId, List<MemberOutcome> members) {}
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -48,28 +49,22 @@ class TableCreationService {
     public Result create(Jwt jwt, String key, String name, String emoji, List<UUID> requested) {
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, requested);
-        if (statuses == null) return failure(Outcome.UNAUTHORIZED);
-        authentication.requireUnexpired(jwt);
+        if (statuses == null) return failure(WriteOutcome.UNAUTHORIZED);
         String canonical = name.length() + ":" + name + emoji.length() + ":" + emoji + requested;
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, CREATE, canonical,
                 IdempotencyGuard.SuccessStatus.CREATED);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return failure(Outcome.CONFLICT);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return failure(WriteOutcome.CONFLICT);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             UUID tableId = idempotency.responseReference(actor, key, CREATE);
             String role = lockTableAndRole(tableId, actor);
-            authentication.requireUnexpired(jwt);
-            if (role == null) return failure(Outcome.NOT_FOUND);
+            if (role == null) return failure(WriteOutcome.NOT_FOUND);
             List<MemberOutcome> outcomes = readOutcomes(actor, key, CREATE);
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.SUCCESS, tableId, outcomes);
+            return new Result(WriteOutcome.DONE, tableId, outcomes);
         }
 
         // A new table counts toward the creator's limit; a replay above didn't create one.
         if (MembershipLimits.tables(jdbc, actor) >= MembershipLimits.TABLES_PER_USER) {
-            idempotency.discardNewClaim(actor, key);
-            authentication.requireUnexpired(jwt);
-            return failure(Outcome.TABLE_LIMIT);
+            throw new Refusal(409, "table_limit", MembershipLimits.TABLE_LIMIT_MESSAGE);
         }
         UUID tableId = UUID.randomUUID();
         TableProvisioning.insertTable(jdbc, tableId, name, emoji);
@@ -79,33 +74,27 @@ class TableCreationService {
         List<MemberOutcome> outcomes = addRequested(tableId, actor, requested, statuses);
         idempotency.saveResponseReference(actor, key, CREATE, tableId);
         idempotency.saveResponseData(actor, key, CREATE, writeOutcomes(outcomes));
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.SUCCESS, tableId, outcomes);
+        return new Result(WriteOutcome.DONE, tableId, outcomes);
     }
 
     @Transactional
     public Result add(Jwt jwt, UUID tableId, String key, List<UUID> requested) {
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, requested);
-        if (statuses == null) return failure(Outcome.UNAUTHORIZED);
-        authentication.requireUnexpired(jwt);
+        if (statuses == null) return failure(WriteOutcome.UNAUTHORIZED);
         String role = lockTableAndRole(tableId, actor);
-        authentication.requireUnexpired(jwt);
-        if (role == null) return failure(Outcome.NOT_FOUND);
-        if (!role.equals("HOST")) return failure(Outcome.FORBIDDEN);
+        if (role == null) return failure(WriteOutcome.NOT_FOUND);
+        if (!role.equals("HOST")) return failure(WriteOutcome.FORBIDDEN);
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, ADD, tableId + "|" + requested,
                 IdempotencyGuard.SuccessStatus.OK);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return failure(Outcome.CONFLICT);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return failure(WriteOutcome.CONFLICT);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             List<MemberOutcome> outcomes = readOutcomes(actor, key, ADD);
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.SUCCESS, tableId, outcomes);
+            return new Result(WriteOutcome.DONE, tableId, outcomes);
         }
         List<MemberOutcome> outcomes = addRequested(tableId, actor, requested, statuses);
         idempotency.saveResponseData(actor, key, ADD, writeOutcomes(outcomes));
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.SUCCESS, tableId, outcomes);
+        return new Result(WriteOutcome.DONE, tableId, outcomes);
     }
 
     private String lockTableAndRole(UUID tableId, UUID actor) {
@@ -195,7 +184,7 @@ class TableCreationService {
         }
     }
 
-    private static Result failure(Outcome outcome) {
+    private static Result failure(WriteOutcome outcome) {
         return new Result(outcome, null, List.of());
     }
 }

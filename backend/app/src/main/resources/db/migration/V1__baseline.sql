@@ -307,9 +307,6 @@ CREATE TABLE bets (
     called_by uuid,
     winning_choice text,
     wash_reason text,
-    source_bet_id uuid,
-    source_table_id uuid,
-    overridden boolean DEFAULT false NOT NULL,
     version bigint DEFAULT 0 NOT NULL,
     overridden_by uuid,
     overridden_at timestamp with time zone,
@@ -319,12 +316,10 @@ CREATE TABLE bets (
     CONSTRAINT bets_config_check CHECK ((jsonb_typeof(config) = 'object'::text)),
     CONSTRAINT bets_game_required CHECK (((mode = ANY (ARRAY['u2pick'::text, 'jackblack'::text, 'holdem'::text])) OR (game_id IS NOT NULL))),
     CONSTRAINT bets_locked CHECK ((((status = 'ACTIVE'::text) AND (locked_at IS NULL)) OR ((status <> 'ACTIVE'::text) AND (locked_at IS NOT NULL)))),
-    CONSTRAINT bets_mode_check CHECK ((mode = ANY (ARRAY['u2pick'::text, 'spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'predict_drive'::text, 'next_score'::text, 'jackblack'::text, 'holdem'::text]))),
+    CONSTRAINT bets_mode_check CHECK ((mode = ANY (ARRAY['u2pick'::text, 'spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text, 'jackblack'::text, 'holdem'::text]))),
     CONSTRAINT bets_override_audit CHECK (((overridden_by IS NULL) = (overridden_at IS NULL))),
-    CONSTRAINT bets_override_copy CHECK (((NOT overridden) OR ((source_bet_id IS NOT NULL) AND (status = 'WASHED'::text)))),
     CONSTRAINT bets_question_check CHECK ((btrim(question) <> ''::text)),
     CONSTRAINT bets_settler_rule_check CHECK ((settler_rule = ANY (ARRAY['anyone'::text, 'non_participants'::text, 'hosts'::text, 'me'::text]))),
-    CONSTRAINT bets_source_is_other_table CHECK (((source_table_id IS NULL) OR (source_table_id <> table_id))),
     CONSTRAINT bets_status_check CHECK ((status = ANY (ARRAY['ACTIVE'::text, 'PENDING'::text, 'SETTLED'::text, 'WASHED'::text]))),
     CONSTRAINT bets_unresolved_points CHECK (((points_settled_at IS NULL) OR (status = ANY (ARRAY['SETTLED'::text, 'WASHED'::text])))),
     CONSTRAINT bets_version_check CHECK ((version >= 0)),
@@ -336,20 +331,17 @@ CREATE TABLE bets (
     CONSTRAINT bets_called_by_fkey FOREIGN KEY (called_by) REFERENCES users(id),
     CONSTRAINT bets_overridden_by_fkey FOREIGN KEY (overridden_by) REFERENCES users(id),
     CONSTRAINT bets_proposer_id_fkey FOREIGN KEY (proposer_id) REFERENCES users(id),
-    CONSTRAINT bets_source_fk FOREIGN KEY (source_bet_id, source_table_id) REFERENCES bets(id, table_id) MATCH FULL,
     CONSTRAINT bets_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id),
     CONSTRAINT bets_rematch_of_fkey FOREIGN KEY (rematch_of) REFERENCES bets(id)
 );
 CREATE INDEX bets_due_to_lock_idx ON bets USING btree (locks_at, id) WHERE (status = 'ACTIVE'::text);
-CREATE UNIQUE INDEX bets_one_copy_per_source_and_table ON bets USING btree (table_id, source_bet_id) WHERE (source_bet_id IS NOT NULL);
 CREATE INDEX bets_proposer_idx ON bets USING btree (proposer_id, created_at DESC, id DESC);
 -- Bet lists page per table, newest first (BetReadController, docs/site/adr/0007-home-feed-reads.md): each table's
 -- page is one index range, with or without a status.
 CREATE INDEX bets_table_created_idx ON bets USING btree (table_id, created_at DESC, id DESC);
 CREATE INDEX bets_table_status_created_idx ON bets USING btree (table_id, status, created_at DESC, id DESC);
--- Sports resolution and the U2Pick time limit look only at Pending originals, a small slice of all bets.
-CREATE INDEX bets_pending_idx ON bets USING btree (mode, locked_at, id)
-    WHERE ((status = 'PENDING'::text) AND (source_bet_id IS NULL));
+-- Sports resolution and the U2Pick time limit look only at Pending bets, a small slice of all bets.
+CREATE INDEX bets_pending_idx ON bets USING btree (mode, locked_at, id) WHERE (status = 'PENDING'::text);
 -- Resolved bets whose points a host hasn't settled yet: the live list's newest few and the Settle panel's count.
 CREATE INDEX bets_awaiting_points_idx ON bets USING btree (table_id, closed_at DESC, id DESC)
     WHERE ((status = 'SETTLED'::text) AND (NOT is_4fun) AND (points_settled_at IS NULL));

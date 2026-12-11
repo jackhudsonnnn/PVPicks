@@ -1,14 +1,12 @@
 package com.p2picks.app.chat;
 
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.PostgresText;
-import com.p2picks.app.security.MutationAuthentication;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -34,24 +32,17 @@ class ChatSendController {
     ResponseEntity<?> send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
+        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
         ChatSendService.Submission submission = parse(input);
-        if (submission == null) return error(400, "bad_request", "Invalid chat message.");
+        if (submission == null) return ApiErrors.unreadable();
         if (submission.kind().equals("text") && AbusiveLanguage.contains(submission.content())) {
             return error(400, "abusive_language", AbusiveLanguage.MESSAGE);
         }
-        try {
-            ChatSendService.Result result = chat.send(jwt, tableId, key, submission);
-            return switch (result.outcome()) {
-                case CREATED, REPLAYED -> ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(result.message());
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> error(403, "forbidden", "Chat permission is disabled.");
-                case NOT_FOUND -> error(404, "not_found", "Table or message not found.");
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
+        ChatSendService.Result result = chat.send(jwt, tableId, key, submission);
+        if (!result.outcome().succeeded()) {
+            return result.outcome().error("Table or message not found.", "The host has turned off chat for you at this table.");
         }
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(result.message());
     }
 
     private ChatSendService.Submission parse(JsonNode input) {

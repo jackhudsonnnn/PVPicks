@@ -43,12 +43,10 @@ public class RateLimits implements WebMvcConfigurer {
             new Rule("chat.gif-favorite", Set.of("PUT", "DELETE"), "/me/gif-favorites/*", 60, MINUTE),
             new Rule("bets.propose", Set.of("POST"), "/tables/*/bets", 10, MINUTE),
             new Rule("bets.pick", Set.of("PUT", "DELETE"), "/bets/*/pick", 30, MINUTE),
-            new Rule("bets.jackblack.seat", Set.of("PUT", "DELETE"), "/bets/*/jackblack/seat", 30, MINUTE),
-            // A hand can take many hits and splits; a decision timer runs out first.
-            new Rule("bets.jackblack.act", Set.of("POST"), "/bets/*/jackblack/actions", 60, MINUTE),
-            new Rule("bets.holdem.seat", Set.of("PUT", "DELETE"), "/bets/*/holdem/seat", 30, MINUTE),
+            new Rule("bets.game.seat", Set.of("PUT", "DELETE"), "/bets/*/game/seat", 30, MINUTE),
+            // A Jackblack hand can take many hits and splits, a Hold'em hand many raises; turn timers run out first.
+            new Rule("bets.game.act", Set.of("POST"), "/bets/*/game/actions", 120, MINUTE),
             new Rule("bets.rematch", Set.of("POST"), "/bets/*/rematch", 10, MINUTE),
-            new Rule("bets.holdem.act", Set.of("POST"), "/bets/*/holdem/actions", 120, MINUTE),
             new Rule("users.search", Set.of("GET"), "/users", 30, MINUTE),
             // Each call resolves up to 50 people; a page of people is one or two calls.
             new Rule("users.profiles", Set.of("GET"), "/profiles", 120, MINUTE),
@@ -220,8 +218,8 @@ public class RateLimits implements WebMvcConfigurer {
             response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
             response.setHeader("Cache-Control", "no-store");
             response.setContentType("application/json");
-            response.getWriter().write("{\"code\":\"rate_limited\",\"message\":\"You're doing that too often. "
-                    + "Wait a moment and try again.\"}");
+            response.getWriter().write("{\"code\":\"rate_limited\",\"message\":\"You're doing that too often. Try again "
+                    + ApiErrors.in(Math.max(1, decision.retryAfterSeconds())) + ".\"}");
             return false;
         }
 

@@ -1,5 +1,7 @@
 package com.p2picks.app.settlement;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
@@ -13,10 +15,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SettlementReviewService {
-    public enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, BAD_REQUEST }
     record Review(boolean authenticated, boolean player, boolean accessible, UUID pendingReviewRevision) {}
-    public static class StaleReview extends RuntimeException {}
-    public static class ReviewRequired extends RuntimeException {}
+    public static class StaleReview extends Refusal {
+        StaleReview() {
+            super(409, "stale_review", "Something changed. Check the refreshed ledger before trying again.");
+        }
+    }
+    public static class ReviewRequired extends Refusal {
+        ReviewRequired() {
+            super(409, "settlement_review_required", "Review the balance change before settling.");
+        }
+    }
 
     private static final String OPERATION = "settlement.review.acknowledge.v1";
     private final JdbcTemplate jdbc;
@@ -78,33 +87,30 @@ public class SettlementReviewService {
     }
 
     @Transactional
-    public Outcome acknowledge(Jwt jwt, UUID other, UUID revision, String key) {
+    public WriteOutcome acknowledge(Jwt jwt, UUID other, UUID revision, String key) {
         if (!IdempotencyGuard.validKey(key) || other == null || revision == null) {
             throw new IllegalArgumentException("Invalid settlement review");
         }
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> users = authentication.lockActiveWithTargets(jwt, List.of(other));
-        if (users == null) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (users == null) return WriteOutcome.UNAUTHORIZED;
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return Outcome.FORBIDDEN;
+            return WriteOutcome.FORBIDDEN;
         }
-        if (actor.equals(other)) return Outcome.BAD_REQUEST;
+        if (actor.equals(other)) throw new Refusal(400, "bad_request", "A settlement review needs two different people.");
         List<UUID> current = jdbc.query("""
                 SELECT revision FROM settlement_pair_reviews
                 WHERE user_id = ? AND other_user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getObject("revision", UUID.class), actor, other);
-        if (current.isEmpty()) return Outcome.NOT_FOUND;
+        if (current.isEmpty()) return WriteOutcome.NOT_FOUND;
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, OPERATION, other + "|" + revision);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (!current.getFirst().equals(revision)) throw new StaleReview();
         jdbc.update("""
                 UPDATE settlement_pair_reviews SET reviewed_at = COALESCE(reviewed_at, clock_timestamp())
                 WHERE user_id = ? AND other_user_id = ?
                 """, actor, other);
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 }

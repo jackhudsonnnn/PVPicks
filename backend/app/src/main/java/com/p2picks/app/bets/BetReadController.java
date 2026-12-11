@@ -3,6 +3,7 @@ package com.p2picks.app.bets;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,11 +37,13 @@ class BetReadController {
     private final BetLiveStats liveStats;
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final ViewerCapabilities capabilities;
 
-    BetReadController(JdbcTemplate jdbc, ObjectMapper json, BetLiveStats liveStats) {
+    BetReadController(JdbcTemplate jdbc, ObjectMapper json, BetLiveStats liveStats, ViewerCapabilities capabilities) {
         this.jdbc = jdbc;
         this.json = json;
         this.liveStats = liveStats;
+        this.capabilities = capabilities;
     }
 
     /**
@@ -78,7 +81,7 @@ class BetReadController {
         try {
             after = cursor == null ? null : Cursor.decode(cursor);
         } catch (IllegalArgumentException invalid) {
-            return badRequest("Invalid cursor.");
+            return ApiErrors.badCursor();
         }
         ReadResult result = read(jwt, new Filter(tableId, null, null, false, userId,
                 after == null ? null : after.createdAt(), after == null ? null : after.id(), size + 1));
@@ -168,7 +171,7 @@ class BetReadController {
         try {
             after = cursor == null ? null : Cursor.decode(cursor);
         } catch (IllegalArgumentException invalid) {
-            return badRequest("Invalid cursor.");
+            return ApiErrors.badCursor();
         }
         ReadResult result = read(jwt, new Filter(tableId, null, status, false, null,
                 after == null ? null : after.createdAt(), after == null ? null : after.id(), size + 1));
@@ -260,9 +263,7 @@ class BetReadController {
                             FROM bets r WHERE r.rematch_of = b.id),
                         'gameId', b.game_id, 'baseline', b.baseline,
                         'includesOvertime', b.includes_overtime, 'settledBy', b.settler_rule,
-                        'sourceBetId', b.source_bet_id, 'sourceTableId', b.source_table_id,
-                        'overriddenBy', b.overridden_by, 'overriddenAt', b.overridden_at,
-                        'overridden', CASE WHEN b.source_bet_id IS NOT NULL THEN b.overridden END
+                        'overriddenBy', b.overridden_by, 'overriddenAt', b.overridden_at
                     )) ||
                     CASE WHEN b.status = 'ACTIVE' THEN '{}'::jsonb ELSE
                         jsonb_build_object(
@@ -325,7 +326,7 @@ class BetReadController {
                         String value = rs.getString("bet");
                         if (value != null) bets.add(parseBet(value));
                     } while (rs.next());
-                    return new ReadResult(true, accessible, withCapabilities(userId, bets));
+                    return new ReadResult(true, accessible, capabilities.add(userId, bets));
                 }, Stream.of(Stream.of(sessionId, userId, filter.tableId(), filter.betId(), filter.betId()),
                         Stream.ofNullable(filter.status()),
                         Stream.of(filter.live(), filter.involving(), filter.involving(), filter.involving(),
@@ -361,109 +362,4 @@ class BetReadController {
 
     private record Filter(UUID tableId, UUID betId, String status, boolean live, UUID involving,
                           OffsetDateTime afterCreatedAt, UUID afterId, Integer limit) {}
-
-    private record Member(UUID userId, boolean host, boolean eligible) {}
-
-    /**
-     * Adds what the viewer may do with each bet, using the same rules the mutations enforce: `viewerCanCall` (call
-     * a Pending U2Pick's result, per its settler rule) and `viewerCanOverride` (a host on a sports bet before points
-     * are settled). The client only renders these.
-     */
-    private List<JsonNode> withCapabilities(UUID viewer, List<JsonNode> bets) {
-        if (bets.isEmpty()) return List.of();
-        // Most rules only ask about the viewer, so the page needs their own membership at each table. Only "anyone
-        // not in the pot" also asks whether every eligible member is in, so only those tables load everyone (a
-        // page of 30 tables of 500 would otherwise read 15,000 rows for two flags).
-        Set<String> tableIds = new HashSet<>();
-        Set<String> everyone = new HashSet<>();
-        for (JsonNode bet : bets) {
-            tableIds.add(bet.path("tableId").asText());
-            if (callable(bet) && bet.path("settledBy").asText().equalsIgnoreCase("NON_PARTICIPANTS")) {
-                everyone.add(bet.path("tableId").asText());
-            }
-        }
-        Map<String, List<Member>> members = new HashMap<>();
-        jdbc.query("""
-                SELECT m.table_id, m.user_id, m.role, u.status, u.role AS account_role
-                FROM table_members m JOIN users u ON u.id = m.user_id
-                WHERE m.table_id = ANY (?::uuid[]) AND (m.user_id = ? OR m.table_id = ANY (?::uuid[]))
-                """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> members
-                .computeIfAbsent(rs.getString("table_id"), ignored -> new ArrayList<>())
-                .add(new Member(rs.getObject("user_id", UUID.class), rs.getString("role").equals("HOST"),
-                        rs.getString("status").equals("ACTIVE") && rs.getString("account_role").equals("PLAYER"))),
-                (Object) tableIds.toArray(String[]::new), viewer, (Object) everyone.toArray(String[]::new));
-        List<JsonNode> result = new ArrayList<>();
-        for (JsonNode bet : bets) {
-            ObjectNode withFlags = ((ObjectNode) bet).deepCopy();
-            List<Member> atTable = members.getOrDefault(bet.path("tableId").asText(), List.of());
-            boolean host = atTable.stream().anyMatch(member -> member.userId().equals(viewer) && member.host());
-            withFlags.put("viewerCanCall", canCall(bet, viewer, atTable));
-            withFlags.put("viewerCanOverride", host
-                    && SportsProposalService.MODES.contains(bet.path("modeId").asText())
-                    && !bet.path("pointsSettled").asBoolean());
-            ObjectNode ifWin = ifWin(bet, viewer);
-            if (ifWin != null) withFlags.set("viewerIfWin", ifWin);
-            // A Quick Pick copy's source bet and table belong to another table: used above, never sent.
-            withFlags.remove("sourceBetId");
-            withFlags.remove("sourceTableId");
-            result.add(withFlags);
-        }
-        return List.copyOf(result);
-    }
-
-    /**
-     * What the viewer's side winning would do for them on a locked bet they picked in (owner decision, 2026-12-09):
-     * `upCents`, exactly what settling would pay them (the same calculator, leftover cents included), or `washes` when
-     * it would wash (everyone on one side). Null for 4fun bets, card games, before lock and without a pick.
-     */
-    private ObjectNode ifWin(JsonNode bet, UUID viewer) {
-        JsonNode mine = bet.path("myPick");
-        if (!bet.path("status").asText().equals("PENDING") || !mine.isTextual() || bet.path("forFun").asBoolean()
-                || !bet.path("picks").isArray()) {
-            return null;
-        }
-        List<String> choices = new ArrayList<>();
-        bet.path("choices").forEach(choice -> choices.add(choice.asText()));
-        List<PayoutCalculator.Participant> players = new ArrayList<>();
-        bet.path("picks").forEach(pick -> players.add(new PayoutCalculator.Participant(
-                UUID.fromString(pick.path("userId").asText()), pick.path("choice").asText())));
-        PayoutCalculator.Result result;
-        try {
-            result = PayoutCalculator.settle(UUID.fromString(bet.path("id").asText()), players,
-                    new Money(bet.path("wagerCents").asLong()), false, choices, mine.asText());
-        } catch (IllegalArgumentException notAPickBet) {
-            return null;
-        }
-        ObjectNode ifWin = json.createObjectNode();
-        if (result instanceof PayoutCalculator.Result.Resolved resolved) {
-            Money up = resolved.deltas().get(viewer);
-            ifWin.put("upCents", up == null ? 0 : up.cents());
-        } else {
-            ifWin.put("washes", true);
-        }
-        return ifWin;
-    }
-
-    /** A Pending U2Pick original with a settler rule: the only bets someone can call. */
-    private static boolean callable(JsonNode bet) {
-        return bet.path("modeId").asText().equals("u2pick") && !bet.has("sourceBetId")
-                && bet.path("status").asText().equals("PENDING") && bet.path("settledBy").isTextual();
-    }
-
-    /** `atTable` holds at least the viewer's own membership, and every member for the non-participants rule. */
-    private static boolean canCall(JsonNode bet, UUID viewer, List<Member> atTable) {
-        if (!callable(bet)) return false;
-        Set<UUID> eligible = new HashSet<>();
-        Set<UUID> hosts = new HashSet<>();
-        for (Member member : atTable) {
-            if (!member.eligible()) continue;
-            eligible.add(member.userId());
-            if (member.host()) hosts.add(member.userId());
-        }
-        Set<UUID> inPot = new HashSet<>();
-        bet.path("picks").forEach(pick -> inPot.add(UUID.fromString(pick.path("userId").asText())));
-        U2PickSettler.Rule rule = U2PickSettler.Rule.valueOf(bet.path("settledBy").asText().toUpperCase(Locale.ROOT));
-        return U2PickSettler.canSettle(rule, viewer, UUID.fromString(bet.path("proposerId").asText()), eligible,
-                hosts, inPot);
-    }
 }

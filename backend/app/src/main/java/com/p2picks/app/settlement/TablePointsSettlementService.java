@@ -1,5 +1,7 @@
 package com.p2picks.app.settlement;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
@@ -23,16 +25,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TablePointsSettlementService {
-    public enum Outcome { CREATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
-    public record Result(Outcome outcome, UUID settlementId) {}
+    public record Result(WriteOutcome outcome, UUID settlementId) {}
     record Settlement(UUID id, UUID tableId, UUID hostId, OffsetDateTime createdAt,
                       List<SettlementReceiptService.Line> lines) {}
     record ReadResult(boolean authenticated, Settlement settlement) {}
 
-    static class NoEligibleBets extends RuntimeException {}
-    static class AffectedUsersChanged extends RuntimeException {
+    static class NoEligibleBets extends Refusal {
+        NoEligibleBets() {
+            super(409, "no_eligible_bets", "There are no resolved bets to settle at this table.");
+        }
+    }
+    static class AffectedUsersChanged extends Refusal {
         AffectedUsersChanged() {
-            super("Affected users changed while acquiring locks; retry the transaction");
+            super(409, "settlement_affected_users_changed", "Players changed while points were being settled. Try again.");
         }
     }
 
@@ -65,27 +70,23 @@ public class TablePointsSettlementService {
                   AND NOT b.is_4fun AND b.points_settled_at IS NULL
                 """, (rs, row) -> rs.getObject("user_id", UUID.class), tableId);
         Map<UUID, String> lockedUsers = authentication.lockActiveWithTargets(jwt, hints);
-        if (lockedUsers == null) return new Result(Outcome.UNAUTHORIZED, null);
-        authentication.requireUnexpired(jwt);
+        if (lockedUsers == null) return new Result(WriteOutcome.UNAUTHORIZED, null);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return new Result(Outcome.FORBIDDEN, null);
+            return new Result(WriteOutcome.FORBIDDEN, null);
         }
         if (jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId).isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.NOT_FOUND, null);
+            return new Result(WriteOutcome.NOT_FOUND, null);
         }
         List<String> roles = jdbc.query("SELECT role FROM table_members WHERE table_id = ? AND user_id = ?",
                 (rs, row) -> rs.getString("role"), tableId, actor);
-        authentication.requireUnexpired(jwt);
-        if (roles.isEmpty()) return new Result(Outcome.NOT_FOUND, null);
-        if (!roles.getFirst().equals("HOST")) return new Result(Outcome.FORBIDDEN, null);
+        if (roles.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
+        if (!roles.getFirst().equals("HOST")) return new Result(WriteOutcome.FORBIDDEN, null);
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, OPERATION, tableId.toString(),
                 IdempotencyGuard.SuccessStatus.CREATED);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(Outcome.CONFLICT, null);
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
-            return new Result(Outcome.REPLAYED, idempotency.responseReference(actor, key, OPERATION));
+            return new Result(WriteOutcome.REPLAYED, idempotency.responseReference(actor, key, OPERATION));
         }
 
         List<UUID> betIds = jdbc.query("""
@@ -140,8 +141,7 @@ public class TablePointsSettlementService {
                 Map.of("tableId", tableId, "settlementId", settlementId));
         chatMessages.settlementCard(tableId, settlementId);
         idempotency.saveResponseReference(actor, key, OPERATION, settlementId);
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.CREATED, settlementId);
+        return new Result(WriteOutcome.DONE, settlementId);
     }
 
     ReadResult readForHost(Jwt jwt, UUID settlementId) {

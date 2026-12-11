@@ -1,12 +1,9 @@
 package com.p2picks.app.social;
 
-import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -56,21 +53,11 @@ class SocialMutationController {
     private ResponseEntity<?> mutate(
             Jwt jwt, UUID target, String key, byte[] body, SocialMutationService.Operation operation) {
         if (!IdempotencyGuard.validKey(key)) {
-            return error(400, "bad_request", "A valid Idempotency-Key is required.");
+            return ApiErrors.badKey();
         }
         if (body != null && body.length != 0) {
-            return error(400, "bad_request", "This operation does not accept a request body.");
+            return ApiErrors.unreadable();
         }
-        try {
-            return switch (social.mutate(jwt, target, key, operation)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case NOT_FOUND -> error(404, "not_found", "User not found.");
-                case BAD_REQUEST -> error(400, "bad_request", "Cannot change a relationship with yourself.");
-            };
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        return social.mutate(jwt, target, key, operation).noContent("That person isn't here anymore.");
     }
 }

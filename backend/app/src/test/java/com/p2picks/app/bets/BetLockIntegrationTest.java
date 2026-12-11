@@ -129,7 +129,7 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 100)", player);
         UUID first = insertDebtBet(firstTable, player, host, "ACTIVE", false, true, false, 100, 0);
         UUID second = insertDebtBet(secondTable, player, host, "ACTIVE", false, true, false, 100, 0);
-        jdbc.update("UPDATE bets SET mode = 'predict_drive', game_id = 'game-1' WHERE id = ?", second);
+        jdbc.update("UPDATE bets SET mode = 'totals', game_id = 'game-1' WHERE id = ?", second);
         // The host takes the other side of both, so neither washes at lock and both stay Pending exposure.
         for (UUID bet : List.of(first, second)) {
             jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", bet, host);

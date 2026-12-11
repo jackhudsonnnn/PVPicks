@@ -447,8 +447,7 @@ paths:
       operationId: proposeBet
       summary: Propose a bet at a table
       description: >-
-        Proposes a U2Pick, a sports bet (every sports mode except
-        predict_drive) or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime
+        Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime
         (default true; ignored by next_score) and a config: score modes
         config.line in half points (the home team's spread for spreads, the
         total for totals); player modes config.players (player ids from that
@@ -732,39 +731,53 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /bets/{betId}/jackblack:
+  /bets/{betId}/game:
     parameters:
       - $ref: '#/components/parameters/BetId'
     get:
-      operationId: getJackblackGame
-      summary: A Jackblack game as table members see it
+      operationId: getCardGame
+      summary: A card game (Jackblack or Hold'em) as table members see it
       description: >-
-        Who's in while the join window is open, then the cards: every seat's
-        hands, to every member (players, the dealer and members not playing
-        alike), and whose turn it is. The dealer's second card is "??" until
-        it's turned over; the shoe is never sent.
+        Who's in while the join window is open, then the game, shaped by the
+        bet's mode. Jackblack: every seat's hands, to every member (players,
+        the dealer and members not playing alike), and whose turn it is; the
+        dealer's second card is "??" until it's turned over and the shoe is
+        never sent. Hold'em: stacks, bets, the board and whose turn it is are
+        public; hole cards are only your own (me.hole) until a showdown,
+        where everyone still in shows; the deck is never sent. Once a Hold'em
+        game is over every hand's hole cards and every shuffle secret are
+        revealed (the audit). 404 for a bet that isn't a card game.
       responses:
         '200':
           description: The game.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JackblackGame'
+                oneOf:
+                  - $ref: '#/components/schemas/JackblackGame'
+                  - $ref: '#/components/schemas/HoldemGame'
+                discriminator:
+                  propertyName: mode
+                  mapping:
+                    jackblack: '#/components/schemas/JackblackGame'
+                    holdem: '#/components/schemas/HoldemGame'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /bets/{betId}/jackblack/seat:
+  /bets/{betId}/game/seat:
     parameters:
       - $ref: '#/components/parameters/BetId'
     put:
-      operationId: joinJackblack
-      summary: Join a Jackblack game
+      operationId: joinCardGame
+      summary: Join a card game
       description: >-
-        While the join window is open, within the proposer's players range. Your worst case over
-        the whole game (every hand split and doubled and lost, every round)
-        must fit your points limit; it's checked again at the deal, where
-        anyone who can't cover it is dropped, latest joiner first.
+        While the join window is open, within the proposer's players range.
+        Your worst case over the whole game must fit your points limit
+        (Jackblack: every hand split and doubled and lost, every round;
+        Hold'em: losing your 10-big-blind stack in every hand, one hand per
+        player counting you). It's checked again at the deal, where anyone
+        who can't cover it is dropped, latest joiner first.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -781,8 +794,8 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
     delete:
-      operationId: leaveJackblack
-      summary: Leave a Jackblack game before the deal
+      operationId: leaveCardGame
+      summary: Leave a card game before the deal
       description: >-
         Anyone in may leave before the deal, the proposer included; leaving
         takes you out of the bet entirely.
@@ -801,20 +814,28 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /bets/{betId}/jackblack/actions:
+  /bets/{betId}/game/actions:
     parameters:
       - $ref: '#/components/parameters/BetId'
     post:
-      operationId: playJackblack
-      summary: Make a decision in a Jackblack game
+      operationId: playCardGame
+      summary: Make a move in a card game
       description: >-
-        hit, stand, double or split is your choice for your current hand this
-        step; the cards come out only once everyone still playing has chosen
-        or the decision timer runs out (no choice stands). deal is the round's
-        dealer's one button on their turn (the game's dealerMove: flip, hit
-        or stand). A tap after the timer ran out is ignored (the timeout
-        applies instead). Not allowed right now: 409 jackblack_refused with
-        the reason.
+        The body is the bet's mode's move. Jackblack: on your turn, hit,
+        stand, double or split for your current hand, dealt at once (players
+        act one at a time from the dealer's left; a lapsed decision timer
+        stands the hand). deal is the round's dealer's one button on their
+        turn (flip, then hit or stand as the rules say; its wording is
+        moves.options[].as). Hold'em, on
+        your turn: fold, check, call, all_in, or raise with amount (the
+        raise-to total for this street, at least the current bet plus the
+        last full raise, unless it's all in); while you're in the hand and it
+        isn't your turn, a pre-move: check_fold (check if you can, otherwise
+        fold) or call_any (check or call whatever the bet is), played the
+        moment the action reaches you, or no_pre_move to clear it; it lasts
+        one decision. A tap after a timer ran out is ignored (the timeout
+        applies instead). A move the mode doesn't know: 400. Not allowed
+        right now: 409 jackblack_refused or holdem_refused with the reason.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -822,87 +843,31 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [action]
-              properties:
-                action:
-                  type: string
-                  enum: [hit, stand, double, split, deal]
+              oneOf:
+                - title: JackblackMove
+                  type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action:
+                      type: string
+                      enum: [hit, stand, double, split, deal]
+                - title: HoldemMove
+                  type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action:
+                      type: string
+                      enum: [fold, check, call, raise, all_in, check_fold, call_any, no_pre_move]
+                    amount:
+                      type: integer
+                      format: int64
+                      minimum: 1
+                      description: Required with raise, and only with raise.
       responses:
         '204':
           description: Done.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /bets/{betId}/holdem:
-    parameters:
-      - $ref: '#/components/parameters/BetId'
-    get:
-      operationId: getHoldemGame
-      summary: A Hold'em game as table members see it
-      description: >-
-        Who's in while the join window is open, then the game. Stacks, bets,
-        the board and whose turn it is are public; hole cards are only your
-        own (me.hole) until a showdown, where everyone still in shows (no
-        mucking: the audit reveals every hand after the game anyway). The deck is never sent.
-        Once the game is over every hand's hole cards and every shuffle
-        secret are revealed (the audit).
-      responses:
-        '200':
-          description: The game.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HoldemGame'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /bets/{betId}/holdem/seat:
-    parameters:
-      - $ref: '#/components/parameters/BetId'
-    put:
-      operationId: joinHoldem
-      summary: Join a Hold'em game
-      description: >-
-        While the join window is open, within the proposer's players
-        range. Losing your 10-big-blind stack in every hand (one hand per
-        player, counting you) must fit your points limit; it's checked again
-        at the deal for the final count.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '204':
-          description: Joined (or already in).
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-    delete:
-      operationId: leaveHoldem
-      summary: Leave a Hold'em game before the deal
-      description: >-
-        Anyone in may leave before the deal, the proposer included; leaving
-        takes you out of the bet entirely.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '204':
-          description: Left (or wasn't in).
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -943,55 +908,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Bet'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /bets/{betId}/holdem/actions:
-    parameters:
-      - $ref: '#/components/parameters/BetId'
-    post:
-      operationId: playHoldem
-      summary: Make a move in a Hold'em game
-      description: >-
-        On your turn: fold, check, call, all_in, or raise with amount (the
-        raise-to total for this street, at least the current bet plus the
-        last full raise, unless it's all in). While you're
-        in the hand and it isn't your turn: a pre-move, check_fold (check if
-        you can, otherwise fold) or call_any (check or call whatever the bet
-        is), played the moment the action reaches you, or no_pre_move to
-        clear it; it lasts one decision. A tap after the turn
-        timer ran out is ignored (the timeout applies instead: check if you
-        can, otherwise fold). Not allowed right now: 409 holdem_refused with
-        the reason.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [action]
-              properties:
-                action:
-                  type: string
-                  enum: [fold, check, call, raise, all_in, check_fold, call_any, no_pre_move]
-                amount:
-                  type: integer
-                  format: int64
-                  minimum: 1
-                  description: Only with raise.
-      responses:
-        '204':
-          description: Done.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2574,22 +2490,66 @@ paths:
   /modes:
     get:
       operationId: listModes
-      summary: Which bet modes accept proposals
+      summary: What the proposal sheet offers
       description: >-
-        Every mode the product knows, and whether it can be proposed now. The
-        client describes modes; the server decides availability (later per
-        league data plan, ADR 0005). A table can still turn U2Pick off.
+        The proposal limits every mode shares (the wager for a bet with
+        points at stake, the pick window choices), every mode the product
+        knows and whether it can be proposed now, and each card game's setup
+        ranges and starting rules. The client keeps no copy of these rules.
+        The server decides availability (later per league data plan, ADR
+        0005). A table can still turn U2Pick off.
       responses:
         '200':
-          description: The modes.
+          description: The proposal options.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ModeAvailability'
+                $ref: '#/components/schemas/ProposalOptions'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /modes/{mode}/quote:
+    get:
+      operationId: quoteCardGame
+      summary: What a card game's settings put at risk
+      description: >-
+        The most one player could lose in a card game with these settings,
+        the number the server holds against their points limit. `wagerCents`
+        is the ante or big blind (0 for 4fun); the game's rules are further
+        query parameters in the proposal's `rules` names (`doubling=true`,
+        `minPlayers=3`), missing ones at their defaults; `players` asks for a
+        game already dealt. Without it the answer is the fewest and most
+        players the rules allow. A refused setting is 400 `invalid_settings`
+        with what's allowed.
+      parameters:
+        - name: mode
+          in: path
+          required: true
+          schema: {type: string, enum: [jackblack, holdem]}
+        - name: wagerCents
+          in: query
+          required: true
+          schema: {type: integer, minimum: 0, maximum: 1000}
+        - name: players
+          in: query
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: The worst case.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [fewestCents, mostCents]
+                properties:
+                  fewestCents: {type: integer}
+                  mostCents: {type: integer}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /gifs:
     get:
       operationId: listGifs
@@ -3115,8 +3075,8 @@ paths:
       summary: Delete your own account
       description: >-
         Confirm by typing your own username (case and surrounding spaces
-        don't matter). Blocked (409 account_not_square, with
-        `blockers`) while you're in an Active or Pending bet, have unsettled
+        don't matter). Blocked (409 account_not_square, its
+        message listing what's left) while you're in an Active or Pending bet, have unsettled
         table points, or have open receipts. Deletion removes personal data
         (profile, relationships, invite preferences, chat text and GIFs,
         reactions, read positions, feedback, debt cap, memberships and
@@ -3152,21 +3112,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Not square yet (code `account_not_square`).
+          description: >-
+            Not square yet (code `account_not_square`); the message lists
+            what's left, e.g. "Settle up first: you're in an Active or
+            Pending bet."
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [code, message, blockers]
-                properties:
-                  code: {type: string, const: account_not_square}
-                  message: {type: string}
-                  blockers:
-                    type: array
-                    items:
-                      type: string
-                      enum: [open_bets, unsettled_points, open_receipts]
+                $ref: '#/components/schemas/Error'
   /admin/reports:
     get:
       operationId: listReports
@@ -4985,6 +4938,42 @@ components:
         won: {type: integer, minimum: 0}
         lost: {type: integer, minimum: 0}
         netCents: {type: integer}
+    ProposalOptions:
+      type: object
+      additionalProperties: false
+      required: [wagerCents, pickWindowSec, modes]
+      properties:
+        wagerCents:
+          description: A wager with points at stake (4fun bets stake 0).
+          $ref: '#/components/schemas/Limit'
+        pickWindowSec:
+          type: object
+          additionalProperties: false
+          required: [choices, start]
+          properties:
+            choices:
+              type: array
+              items: {type: integer}
+            start: {type: integer}
+        modes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModeAvailability'
+    Limit:
+      type: object
+      additionalProperties: false
+      required: [min, max, start]
+      properties:
+        min: {type: integer}
+        max: {type: integer}
+        start: {type: integer}
+    Range:
+      type: object
+      additionalProperties: false
+      required: [min, max]
+      properties:
+        min: {type: integer}
+        max: {type: integer}
     ModeAvailability:
       type: object
       additionalProperties: false
@@ -4994,6 +4983,27 @@ components:
           $ref: '#/components/schemas/BetMode'
         available:
           type: boolean
+        settings:
+          description: Card games only.
+          $ref: '#/components/schemas/CardGameSettings'
+    CardGameSettings:
+      type: object
+      additionalProperties: false
+      required: [decisionSec, players, defaults]
+      properties:
+        decisionSec:
+          $ref: '#/components/schemas/Range'
+        players:
+          description: Players at one game (Jackblack counts the dealer).
+          $ref: '#/components/schemas/Range'
+        stackBigBlinds:
+          type: integer
+          description: Hold'em only, everyone's stack each hand in big blinds.
+        defaults:
+          type: object
+          description: The rules a new game starts with, in the proposal's `rules` shape.
+          additionalProperties:
+            type: [boolean, integer, string]
     GifCatalog:
       type: object
       additionalProperties: false
@@ -5526,14 +5536,14 @@ components:
         - if:
             properties:
               modeId:
-                enum: [u2pick, predict_drive]
+                const: u2pick
             required: [modeId]
           then:
             properties:
               includesOvertime: false
     BetMode:
       type: string
-      enum: [u2pick, spreads, totals, player_props, king_of_the_hill, predict_drive, next_score, jackblack, holdem]
+      enum: [u2pick, spreads, totals, player_props, king_of_the_hill, next_score, jackblack, holdem]
     JackblackAccess:
       type: string
       enum: [hosts, everyone, off]
@@ -5621,8 +5631,10 @@ components:
           additionalProperties: {type: array, items: {type: string}}
     HoldemGame:
       type: object
-      required: [phase]
+      required: [mode, phase]
       properties:
+        mode: {type: string, const: holdem}
+        moves: {$ref: '#/components/schemas/CardGameMoves'}
         phase:
           type: string
           enum: [waiting, play, results, done]
@@ -5662,20 +5674,13 @@ components:
               allIn: {type: boolean}
         me:
           type: object
-          description: Your own hole cards, and on your turn what you may do.
+          description: Your own hole cards (what you may do is in moves).
+          required: [hole]
           properties:
             hole: {type: array, items: {type: string}}
             handName:
               type: string
               description: Your best hand with the board so far, once the flop is out.
-            preMove:
-              type: string
-              enum: [check_fold, call_any]
-              description: The pre-move you've armed (only you see it).
-            toCall: {type: integer, format: int64}
-            canRaise: {type: boolean}
-            minRaiseTo: {type: integer, format: int64}
-            maxRaiseTo: {type: integer, format: int64}
         totals:
           type: object
           description: Each player's result so far, over the finished hands.
@@ -5763,6 +5768,43 @@ components:
           enum: [win, blackjack, push, lose, bust]
         deltaCents:
           type: integer
+    CardGameMoves:
+      type: object
+      description: >-
+        Your in-game buttons, so the client never works out whose turn it is
+        or what's allowed; absent when you've nothing to do in the game.
+        Jackblack: the round's dealer's one button on their turn (deal, worded
+        by as: flip, hit or stand); for a seat with a hand still to play, hit,
+        stand, double and split, shown while it waits and allowed only on its
+        turn (double and split only where the rules and the hand allow).
+        Hold'em: on your turn fold, check or call (amount: its cost), and
+        raise (min and max bound the raise-to total; as: bet when nobody has
+        bet this street) or all_in when a raise isn't open; while you're still
+        in and it isn't your turn, the pre-moves check_fold and call_any, the
+        one you've set armed (only you see it; sending no_pre_move clears it).
+      additionalProperties: false
+      required: [yourMove, options]
+      properties:
+        yourMove:
+          type: boolean
+          description: It's your move (your turn, or the dealer's button).
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [action, enabled]
+            properties:
+              action:
+                type: string
+                enum: [hit, stand, double, split, deal, fold, check, call, raise, all_in, check_fold, call_any]
+                description: The move the button sends to /bets/{betId}/game/actions.
+              enabled: {type: boolean}
+              amount: {type: integer, format: int64}
+              min: {type: integer, format: int64}
+              max: {type: integer, format: int64}
+              armed: {type: boolean}
+              as: {type: string, enum: [flip, hit, stand, bet]}
     JackblackSeat:
       type: object
       description: >-
@@ -5777,19 +5819,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JackblackHand'
-        canDouble:
-          type: boolean
-          description: On your own turn, whether your current hand can double.
-        canSplit:
-          type: boolean
-          description: On your own turn, whether your current hand can split.
         deltaCents:
           type: integer
           description: In a finished round, the seat's result.
     JackblackGame:
       type: object
-      required: [phase]
+      required: [mode, phase]
       properties:
+        mode: {type: string, const: jackblack}
+        moves: {$ref: '#/components/schemas/CardGameMoves'}
         phase:
           type: string
           enum: [waiting, play, dealer, results, done]
@@ -5825,10 +5863,6 @@ components:
           description: >-
             While players act, whose turn it is: one seat at a time, in order
             from the dealer, each playing every hand before the next.
-        dealerMove:
-          type: string
-          enum: [flip, hit, stand]
-          description: On the dealer's turn, what their one button does next.
         deadline:
           type: string
           format: date-time
@@ -5931,7 +5965,7 @@ components:
     Bet:
       type: object
       additionalProperties: false
-      required: [id, tableId, proposerId, modeId, config, question, choices, wagerCents, forFun, status, locksAt, myPick, myParticipation, participantIds, pickCount, pointsSettled, viewerCanCall, viewerCanOverride]
+      required: [id, tableId, proposerId, modeId, config, question, choices, wagerCents, forFun, status, locksAt, createdAt, myPick, myParticipation, participantIds, pickCount, pointsSettled, viewerCanCall, viewerCanOverride, viewerCanJoin, viewerCanRematch]
       properties:
         viewerCanCall:
           type: boolean
@@ -5943,17 +5977,36 @@ components:
           description: >-
             The caller is a host and this sports bet's points aren't settled, so
             they may wash it or set its result.
+        viewerCanJoin:
+          type: boolean
+          description: >-
+            The caller can get into this bet now: it's Active and before
+            locksAt, they may bet at the table, and they haven't picked yet
+            (pick bets) or aren't seated and a seat is free (card games). The
+            client hides Join once locksAt passes; the write rechecks all of it.
+        viewerCanRematch:
+          type: boolean
+          description: >-
+            A finished card game the caller may run back: no rematch yet, or
+            one still taking players that they aren't in, and they may bet at
+            the table.
         viewerIfWin:
-          type: object
-          additionalProperties: false
           description: >-
             On a locked bet the caller picked in (not 4fun, not a card game):
             what their side winning would do for them, computed like the
             settle (leftover cents included). `upCents` is how many points
             they'd be up; `washes` means it would wash (everyone on one side).
-          properties:
-            upCents: {type: integer, minimum: 0}
-            washes: {type: boolean, const: true}
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [upCents]
+              properties:
+                upCents: {type: integer, minimum: 0}
+            - type: object
+              additionalProperties: false
+              required: [washes]
+              properties:
+                washes: {type: boolean, const: true}
         id:
           type: string
           format: uuid
@@ -6025,8 +6078,6 @@ components:
           type: string
         washReason:
           type: string
-        overridden:
-          type: boolean
         deltasCents:
           type: object
           description: Resolved per-user deltas in cents.
@@ -6267,6 +6318,13 @@ components:
       type: object
       additionalProperties: false
       required: [code, message]
+      description: >-
+        Every error body. `message` is one plain sentence a player can read
+        (points language), saying what to do next; clients show it as is
+        and never reword it. `code` is for programs: a client may branch on
+        it for behaviour (401 ends the session, 429 waits), not for wording.
+        A 429 message ends with when to try again, which the Retry-After
+        header repeats in seconds.
       properties:
         code:
           type: string
@@ -6679,7 +6737,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unauthorized:
-      description: Authentication required or credentials invalid.
+      description: Signed out (no session, or it expired or was revoked).
       content:
         application/json:
           schema:

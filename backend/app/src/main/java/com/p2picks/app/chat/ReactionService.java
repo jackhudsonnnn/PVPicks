@@ -1,5 +1,6 @@
 package com.p2picks.app.chat;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
@@ -14,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ReactionService {
-    public enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -30,27 +30,20 @@ public class ReactionService {
     }
 
     @Transactional
-    public Outcome change(Jwt jwt, UUID messageId, String emoji, String key) {
+    public WriteOutcome change(Jwt jwt, UUID messageId, String emoji, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
         List<UUID> hints = jdbc.query("SELECT table_id FROM chat_messages WHERE id = ?",
                 (rs, row) -> rs.getObject("table_id", UUID.class), messageId);
-        if (hints.isEmpty()) return Outcome.NOT_FOUND;
+        if (hints.isEmpty()) return WriteOutcome.NOT_FOUND;
         UUID tableId = hints.getFirst();
         List<UUID> tables = jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
         List<Boolean> permissions = jdbc.query("""
                 SELECT can_react FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getBoolean("can_react"), tableId, userId);
-        if (permissions.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (permissions.isEmpty()) return WriteOutcome.NOT_FOUND;
         List<UUID> messages = jdbc.query(("""
                 SELECT m.id FROM chat_messages m
                 JOIN users viewer ON viewer.id = ?
@@ -59,20 +52,13 @@ public class ReactionService {
                   AND %s FOR SHARE OF m
                 """).formatted(ChatVisibility.VISIBLE),
                 (rs, row) -> rs.getObject("id", UUID.class), userId, messageId, tableId);
-        if (messages.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
-        if (!permissions.getFirst()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.FORBIDDEN;
-        }
+        if (messages.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (!permissions.getFirst()) return WriteOutcome.FORBIDDEN;
         String operation = emoji == null ? "reaction.remove.v1" : "reaction.put.v1";
         String request = emoji == null ? messageId.toString() : messageId + "|" + emoji;
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation, request);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         int changed;
         if (emoji == null) {
             changed = jdbc.update("DELETE FROM reactions WHERE message_id = ? AND user_id = ?", messageId, userId);
@@ -86,8 +72,7 @@ public class ReactionService {
         if (changed != 0) {
             outbox.append(OutboxEvent.CHAT_REACTION_CHANGED, tableId, Map.of("tableId", tableId));
         }
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 
 }

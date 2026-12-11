@@ -46,7 +46,10 @@ class PasswordController {
         // From a known device of this admin, its own budget, so strangers' wrong sign-ins can't block the change.
         LoginThrottle.Attempt attempt = devices.device(request, java.util.UUID.fromString(jwt.getSubject()))
                 .map(throttle::attemptFromDevice).orElseGet(() -> throttle.attempt(account, address));
-        if (attempt.refused()) return rateLimited();
+        if (attempt.refused()) {
+            throw com.p2picks.app.common.Refusal.tooMany("rate_limited", "Too many wrong passwords.",
+                    throttle.window().toSeconds());
+        }
         Optional<String> problem = passwords.problem(jwt, input.path("newPassword").textValue());
         if (problem.isPresent()) {
             throttle.notAGuess(attempt);
@@ -76,11 +79,5 @@ class PasswordController {
             throttle.notAGuess(attempt);
             return unauthorized();
         }
-    }
-
-    private ResponseEntity<Map<String, String>> rateLimited() {
-        return ResponseEntity.status(429).header(HttpHeaders.RETRY_AFTER, Long.toString(throttle.window().toSeconds()))
-                .cacheControl(CacheControl.noStore())
-                .body(Map.of("code", "rate_limited", "message", "Too many failed attempts. Try again later."));
     }
 }

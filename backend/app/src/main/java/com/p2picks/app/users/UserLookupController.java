@@ -1,5 +1,6 @@
 package com.p2picks.app.users;
 
+import com.p2picks.app.common.ApiErrors;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
@@ -48,12 +49,12 @@ class UserLookupController {
      */
     @GetMapping("/profiles")
     ResponseEntity<?> getMany(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String ids) {
-        if (ids == null || ids.isBlank()) return error(400, "bad_request", "ids is required.");
+        if (ids == null || ids.isBlank()) return ApiErrors.unreadable();
         Set<UUID> wanted = new LinkedHashSet<>();
         try {
             for (String id : ids.split(",", -1)) wanted.add(UUID.fromString(id.strip()));
         } catch (IllegalArgumentException invalid) {
-            return error(400, "bad_request", "ids must be user ids separated by commas.");
+            return ApiErrors.unreadable();
         }
         if (wanted.size() > MAX_IDS) return error(400, "bad_request", "At most " + MAX_IDS + " ids at a time.");
         List<Object> found = lookup(jwt, List.copyOf(wanted));

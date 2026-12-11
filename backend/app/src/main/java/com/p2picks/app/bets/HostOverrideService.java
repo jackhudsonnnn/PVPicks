@@ -1,5 +1,7 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.PostgresText;
@@ -21,11 +23,17 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 class HostOverrideService {
-    enum Outcome { OVERRIDDEN, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
+    static class PointsSettled extends Refusal {
+        PointsSettled() {
+            super(409, "points_settled", "This table's points are settled, so the result is final.");
+        }
+    }
 
-    static class PointsSettled extends RuntimeException {}
-
-    static class InvalidChoice extends RuntimeException {}
+    static class InvalidChoice extends Refusal {
+        InvalidChoice() {
+            super(400, "invalid_choice", "That result isn't one of the bet's choices.");
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -47,31 +55,28 @@ class HostOverrideService {
     }
 
     @Transactional
-    public Outcome override(Jwt jwt, UUID betId, String winningChoice, String key) {
+    public WriteOutcome override(Jwt jwt, UUID betId, String winningChoice, String key) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         if (winningChoice != null && !PostgresText.valid(winningChoice)) throw new InvalidChoice();
         UUID actor = UUID.fromString(jwt.getSubject());
         List<UUID> affected = loader.affectedUsers(betId);
         Map<UUID, String> locked = authentication.lockActiveWithTargets(jwt, affected == null ? List.of() : affected);
-        if (locked == null) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        if (locked == null) return WriteOutcome.UNAUTHORIZED;
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return Outcome.FORBIDDEN;
+            return WriteOutcome.FORBIDDEN;
         }
-        if (affected == null) return Outcome.NOT_FOUND;
+        if (affected == null) return WriteOutcome.NOT_FOUND;
         SportsBetLoader.Loaded bet = loader.load(betId, new HashSet<>(locked.keySet()));
-        authentication.requireUnexpired(jwt);
-        if (bet == null) return Outcome.NOT_FOUND;
+        if (bet == null) return WriteOutcome.NOT_FOUND;
         String role = jdbc.query("SELECT role FROM table_members WHERE table_id = ? AND user_id = ?",
                 (rs, row) -> rs.getString("role"), bet.bet().tableId(), actor).stream().findFirst().orElse(null);
-        if (role == null) return Outcome.NOT_FOUND;
-        if (!role.equals("HOST") || !SportsProposalService.MODES.contains(bet.mode())) return Outcome.FORBIDDEN;
+        if (role == null) return WriteOutcome.NOT_FOUND;
+        if (!role.equals("HOST") || !SportsProposalService.MODES.contains(bet.mode())) return WriteOutcome.FORBIDDEN;
 
         String request = betId + "|" + (winningChoice == null ? "wash" : "choice:" + winningChoice);
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, "bet.override.v1", request);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (bet.pointsSettled()) throw new PointsSettled();
         if (winningChoice != null && !bet.terms().choices().contains(winningChoice)) throw new InvalidChoice();
         if (bet.status().equals("ACTIVE")) {
@@ -84,7 +89,6 @@ class HostOverrideService {
         String question = jdbc.queryForObject("SELECT question FROM bets WHERE id = ?", String.class, betId);
         chat.attributedSystem(bet.bet().tableId(), "A host " + (winningChoice == null
                 ? "washed “" + question + "”" : "set “" + question + "” to " + winningChoice), "bet_override", actor);
-        authentication.requireUnexpired(jwt);
-        return Outcome.OVERRIDDEN;
+        return WriteOutcome.DONE;
     }
 }
