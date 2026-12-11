@@ -44,7 +44,7 @@ class JsonBodiesTest {
         assertThat(JsonBodies.read(tree("{\"value\":null}"), Nullable.class).value().isNull()).isTrue();
         assertThat(JsonBodies.read(tree("{\"value\":\"x\"}"), Nullable.class).value().asText()).isEqualTo("x");
         assertThatThrownBy(() -> JsonBodies.read(tree("{}"), Nullable.class))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(JsonBodies.Unreadable.class);
     }
 
     @Test
@@ -68,7 +68,7 @@ class JsonBodiesTest {
             try {
                 JsonBodies.read(tree(bad), Body.class);
                 accepted.add(bad);
-            } catch (IllegalArgumentException expected) {
+            } catch (JsonBodies.Unreadable expected) {
                 // refused, as it should be
             }
         }

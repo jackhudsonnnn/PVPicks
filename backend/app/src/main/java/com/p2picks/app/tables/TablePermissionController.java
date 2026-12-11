@@ -1,9 +1,9 @@
 package com.p2picks.app.tables;
 
-import static com.p2picks.app.common.ApiErrors.error;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -26,13 +26,13 @@ class TablePermissionController {
     ResponseEntity<?> set(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId, @PathVariable UUID userId,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 2 || !input.path("permission").isTextual()
-                || !input.path("enabled").isBoolean()) {
-            return ApiErrors.unreadable();
-        }
-        TablePermissionService.Permission permission = TablePermissionService.Permission.parse(input.path("permission").textValue());
-        if (permission == null) return ApiErrors.unreadable();
-        permissions.set(jwt, tableId, userId, permission, input.path("enabled").booleanValue(), key);
+        var body = JsonBodies.read(input, PermissionBody.class);
+        TablePermissionService.Permission permission = TablePermissionService.Permission.parse(body.permission());
+        if (permission == null) throw new JsonBodies.Unreadable();
+        permissions.set(jwt, tableId, userId, permission, body.enabled(), key);
         return ResponseEntity.noContent().build();
     }
+
+    record PermissionBody(@JsonProperty(required = true) String permission,
+            @JsonProperty(required = true) boolean enabled) {}
 }

@@ -1,17 +1,14 @@
 package com.p2picks.app.chat;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.PostgresText;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,18 +35,11 @@ class PollController {
     ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 2 || !input.path("question").isTextual()
-                || !input.path("options").isArray()) {
-            return error(400, "bad_request", "A poll needs a question and its options.");
-        }
-        String question = PostgresText.trim(input.path("question").textValue());
-        List<String> options = new ArrayList<>();
-        for (JsonNode option : input.path("options")) {
-            if (!option.isTextual()) return error(400, "bad_request", "A poll needs a question and its options.");
-            options.add(PostgresText.trim(option.textValue()));
-        }
+        var body = JsonBodies.read(input, PollBody.class);
+        String question = PostgresText.trim(body.question());
+        List<String> options = body.options().stream().map(PostgresText::trim).toList();
         if (!PostgresText.valid(question) || !options.stream().allMatch(PostgresText::valid)) {
-            return ApiErrors.unreadable();
+            throw new JsonBodies.Unreadable();
         }
         var problem = ChatForms.POLL_QUESTION.problem(question).or(() -> ChatForms.POLL_OPTIONS.problem(options));
         if (problem.isPresent()) return error(400, "bad_request", problem.get());
@@ -64,12 +54,11 @@ class PollController {
     ResponseEntity<?> vote(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID messageId,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.path("option").isInt()
-                || input.path("option").intValue() < 0
-                || input.path("option").intValue() >= ChatForms.POLL_OPTIONS.count().max()) {
+        int option = JsonBodies.read(input, VoteBody.class).option();
+        if (option < 0 || option >= ChatForms.POLL_OPTIONS.count().max()) {
             return error(400, "bad_request", "Vote for one of the poll's options.");
         }
-        return change(jwt, messageId, input.path("option").intValue(), key);
+        return change(jwt, messageId, option, key);
     }
 
     @DeleteMapping("/messages/{messageId}/vote")
@@ -83,4 +72,9 @@ class PollController {
         return ResponseEntity.noContent().build();
     }
 
+
+    record PollBody(@JsonProperty(required = true) String question,
+            @JsonProperty(required = true) List<String> options) {}
+
+    record VoteBody(@JsonProperty(required = true) int option) {}
 }

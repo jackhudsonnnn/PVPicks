@@ -18,9 +18,10 @@ import java.lang.reflect.RecordComponent;
 /**
  * Reads a request body into a record, strictly: no unknown fields, every {@code required} field present and not null
  * (a {@link JsonNode} field holds a JSON null as {@code NullNode}, so it may opt into one), other fields absent or null
- * alike, no nulls inside lists, and no type coercion ({@code "5"} or {@code 5.0} isn't a count, {@code 1} isn't a flag or a text). Anything else is an
- * {@link IllegalArgumentException}, which callers answer as a 400. Rules the types can't say stay in the record's
- * own constructor.
+ * alike, no nulls inside lists, and no type coercion ({@code "5"} or {@code 5.0} isn't a count, {@code 1} isn't a
+ * flag or a text). Anything else throws {@link Unreadable}, a 400 the handlers answer, so callers don't catch it.
+ * Rules the types can't say stay in the record's own constructor: one that throws {@link IllegalArgumentException}
+ * is unreadable too, and one that throws a {@link Refusal} (a player's mistake, with its message) is passed on.
  */
 public final class JsonBodies {
     private static final ObjectMapper STRICT = JsonMapper.builder()
@@ -50,14 +51,36 @@ public final class JsonBodies {
 
     private JsonBodies() {}
 
+    /** A body only a broken or stale client sends: 400 {@code bad_request}, "That request couldn't be read". */
+    public static final class Unreadable extends Refusal {
+        public Unreadable() {
+            super(400, "bad_request", ApiErrors.UNREADABLE);
+        }
+    }
+
+    /** A UUID written the canonical way (any case), as ids in bodies are; anything else is unreadable. */
+    public static java.util.UUID uuid(String value) {
+        try {
+            java.util.UUID parsed = java.util.UUID.fromString(value);
+            if (parsed.toString().equalsIgnoreCase(value)) return parsed;
+        } catch (IllegalArgumentException | NullPointerException invalid) {
+            // unreadable, below
+        }
+        throw new Unreadable();
+    }
+
     public static <T> T read(JsonNode body, Class<T> type) {
-        if (body == null || !body.isObject()) throw new IllegalArgumentException("A JSON object is required");
+        if (body == null || !body.isObject()) throw new Unreadable();
         T value;
         try {
             value = STRICT.treeToValue(body, type);
         } catch (JsonProcessingException | IllegalArgumentException invalid) {
-            // Jackson's message names classes and fields: it stays in the cause, never in a response.
-            throw new IllegalArgumentException("Invalid request body", invalid);
+            // A record constructor's own refusal says what the player can fix; anything else (Jackson's message names
+            // classes and fields) never reaches a response.
+            for (Throwable cause = invalid; cause != null; cause = cause.getCause()) {
+                if (cause instanceof Refusal refusal) throw refusal;
+            }
+            throw new Unreadable();
         }
         if (type.isRecord()) {
             for (RecordComponent field : type.getRecordComponents()) {
@@ -67,9 +90,7 @@ public final class JsonBodies {
                 try {
                     Method accessor = field.getAccessor();
                     accessor.setAccessible(true); // body records are package-private, as Jackson reads them
-                    if (!body.has(name) || accessor.invoke(value) == null) {
-                        throw new IllegalArgumentException(name + " is required");
-                    }
+                    if (!body.has(name) || accessor.invoke(value) == null) throw new Unreadable();
                 } catch (ReflectiveOperationException unreadable) {
                     throw new IllegalStateException(unreadable);
                 }

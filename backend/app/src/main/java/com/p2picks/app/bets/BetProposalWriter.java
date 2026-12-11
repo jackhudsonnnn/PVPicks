@@ -1,5 +1,7 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.ProposeRules;
+import com.p2picks.app.common.BetTypes;
 import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
@@ -31,29 +33,26 @@ public class BetProposalWriter {
     public record Result(WriteOutcome outcome, UUID betId) {}
 
     /**
-     * Which table switch, if any, the mode answers to beyond "hosts only bets": U2Pick, a card game's access, or for a
-     * sports bet its mode and league (the Bet types setting).
+     * The mode being proposed and, for a sports bet, its game's league: what {@link ProposeRules} checks beyond "hosts
+     * only bets" (U2Pick, a card game's access, the Bet types setting).
      */
-    record Gate(Kind kind, String mode, String league) {
-        enum Kind { NONE, U2PICK, JACKBLACK, HOLDEM, SPORTS }
-
+    record Gate(String mode, String league) {
         /** What the proposer is told when their points limit can't cover what the bet holds against it. */
         String debtCapMessage() {
-            return switch (kind) {
-                case JACKBLACK -> "Your points limit can't cover this game's worst case. Lower the ante or choose safer rules.";
-                case HOLDEM -> "Your points limit can't cover losing your 10-big-blind stack every hand. Lower the big blind.";
+            return switch (mode) {
+                case BetTypes.JACKBLACK -> "Your points limit can't cover this game's worst case. Lower the ante or choose safer rules.";
+                case BetTypes.HOLDEM -> "Your points limit can't cover losing your 10-big-blind stack every hand. Lower the big blind.";
                 default -> "This proposal would put you past your points limit.";
             };
         }
 
-        static final Gate NONE = new Gate(Kind.NONE, null, null);
-        static final Gate U2PICK = new Gate(Kind.U2PICK, null, null);
-        static final Gate JACKBLACK = new Gate(Kind.JACKBLACK, null, null);
-        static final Gate HOLDEM = new Gate(Kind.HOLDEM, null, null);
+        static final Gate U2PICK = new Gate(BetTypes.U2PICK, null);
+        static final Gate JACKBLACK = new Gate(BetTypes.JACKBLACK, null);
+        static final Gate HOLDEM = new Gate(BetTypes.HOLDEM, null);
 
         /** A sports bet in {@code mode} on a game in {@code league} (NBA, NFL). */
         static Gate sports(String mode, String league) {
-            return new Gate(Kind.SPORTS, mode, league);
+            return new Gate(mode, league);
         }
     }
 
@@ -119,10 +118,10 @@ public class BetProposalWriter {
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
             throw BetRefusals.forbidden();
         }
-        List<Settings> tables = jdbc.query("""
+        List<ProposeRules.Settings> tables = jdbc.query("""
                 SELECT hosts_only_bets, u2pick_enabled, jackblack_access, holdem_access, sports_modes_off, leagues_off
                 FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
-                """, (rs, row) -> new Settings(rs.getBoolean("hosts_only_bets"),
+                """, (rs, row) -> new ProposeRules.Settings(rs.getBoolean("hosts_only_bets"),
                         rs.getBoolean("u2pick_enabled"), rs.getString("jackblack_access"),
                         rs.getString("holdem_access"), List.of((String[]) rs.getArray("sports_modes_off").getArray()),
                         List.of((String[]) rs.getArray("leagues_off").getArray())), tableId);
@@ -132,7 +131,10 @@ public class BetProposalWriter {
                 """, (rs, row) -> new Member(rs.getString("role"), rs.getBoolean("can_bet")), tableId, actor);
         if (members.isEmpty()) throw BetRefusals.notFound();
         Member member = members.getFirst();
-        if (!member.canBet()) throw BetRefusals.forbidden();
+        ProposeRules.Viewer viewer = new ProposeRules.Viewer(member.role().equals("HOST"), member.canBet());
+        ProposeRules.pickBlock(viewer).ifPresent(reason -> {
+            throw Refusal.forbidden(reason);
+        });
 
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, operation, fingerprint,
                 IdempotencyGuard.SuccessStatus.CREATED);
@@ -140,22 +142,15 @@ public class BetProposalWriter {
             UUID betId = idempotency.responseReference(actor, key, operation);
             return new Result(WriteOutcome.REPLAYED, betId);
         }
-        Settings settings = tables.getFirst();
-        boolean host = member.role().equals("HOST");
-        boolean gated = switch (gate.kind()) {
-            case NONE -> false;
-            case SPORTS -> settings.sportsModesOff().contains(gate.mode())
-                    || settings.leaguesOff().contains(gate.league());
-            case U2PICK -> !settings.u2pickEnabled();
-            case JACKBLACK -> settings.jackblackAccess().equals("off")
-                    || (settings.jackblackAccess().equals("hosts") && !host);
-            case HOLDEM -> settings.holdemAccess().equals("off")
-                    || (settings.holdemAccess().equals("hosts") && !host);
-        };
-        if (gated || (settings.hostsOnlyBets() && !host)) {
-            idempotency.discardNewClaim(actor, key);
-            throw BetRefusals.forbidden();
-        }
+        // After the replay check, so a retry of a bet that went through still answers with it after a host turns its
+        // mode off.
+        ProposeRules.Settings settings = tables.getFirst();
+        ProposeRules.modeBlock(gate.mode(), settings, viewer)
+                .or(() -> gate.league() == null ? java.util.Optional.empty()
+                        : ProposeRules.leagueBlock(gate.league(), settings))
+                .ifPresent(reason -> {
+                    throw Refusal.forbidden(reason);
+                });
         NewBet row = bet.get();
         if (!debt.canRiskForLockedUser(actor, row.riskCents(), row.forFun())) throw new DebtCapExceeded(gate.debtCapMessage());
         UUID betId = UUID.randomUUID();
@@ -191,8 +186,6 @@ public class BetProposalWriter {
         return new Result(outcome, null);
     }
 
-    private record Settings(boolean hostsOnlyBets, boolean u2pickEnabled, String jackblackAccess,
-            String holdemAccess, List<String> sportsModesOff, List<String> leaguesOff) {}
 
     private record Member(String role, boolean canBet) {}
 }

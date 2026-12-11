@@ -3,7 +3,6 @@ package com.p2picks.app.bets;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;

@@ -1,10 +1,9 @@
 package com.p2picks.app.tables;
 
-import static com.p2picks.app.common.ApiErrors.error;
+import com.p2picks.app.common.BetTypes;
+import com.p2picks.app.common.JsonBodies;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.WriteOutcome;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -25,25 +24,33 @@ class TableSettingsController {
         this.tableReads = tableReads;
     }
 
-    private static final java.util.List<String> SETTINGS = java.util.List.of("hostsOnlyBets", "u2pickEnabled",
-            "pollsEnabled", "jackblackAccess", "holdemAccess", "sportsModesOff", "leaguesOff");
-    /** The Bet types lists: the sports modes and leagues turned off, each replaced whole. */
-    private static final java.util.Map<String, java.util.Collection<String>> LIST_SETTINGS = java.util.Map.of(
-            "sportsModesOff", BetTypes.SPORTS_MODES.keySet(), "leaguesOff", BetTypes.LEAGUES);
     /** Who may propose a card game (Jackblack, Hold'em). */
     private static final java.util.Set<String> ACCESS = java.util.Set.of("hosts", "everyone", "off");
-    private static final java.util.Set<String> ACCESS_SETTINGS = java.util.Set.of("jackblackAccess", "holdemAccess");
 
-    private static Boolean flag(JsonNode input, String name) {
-        return input.has(name) ? input.get(name).booleanValue() : null;
+    /**
+     * The settings to change; each one left out stays as it is. The Bet types lists (sports modes and leagues turned
+     * off) are each replaced whole.
+     */
+    record SettingsBody(Boolean hostsOnlyBets, Boolean u2pickEnabled, Boolean pollsEnabled, String jackblackAccess,
+            String holdemAccess, java.util.List<String> sportsModesOff, java.util.List<String> leaguesOff) {
+        boolean empty() {
+            return hostsOnlyBets == null && u2pickEnabled == null && pollsEnabled == null && jackblackAccess == null
+                    && holdemAccess == null && sportsModesOff == null && leaguesOff == null;
+        }
     }
 
-    /** A list of distinct ids from {@code allowed}, in their canonical order; null when it isn't one. */
-    private static java.util.List<String> list(JsonNode node, java.util.Collection<String> allowed) {
-        if (!node.isArray() || node.size() > allowed.size()) return null;
-        java.util.Set<String> ids = new java.util.HashSet<>();
-        for (JsonNode id : node) {
-            if (!id.isTextual() || !allowed.contains(id.textValue()) || !ids.add(id.textValue())) return null;
+    /** An access setting as given, or unreadable when it isn't one. */
+    private static String access(String value) {
+        if (value != null && !ACCESS.contains(value)) throw new JsonBodies.Unreadable();
+        return value;
+    }
+
+    /** Distinct ids from {@code allowed}, in their canonical order; unreadable when they aren't. */
+    private static java.util.List<String> list(java.util.List<String> values, java.util.Collection<String> allowed) {
+        if (values == null) return null;
+        java.util.Set<String> ids = new java.util.HashSet<>(values);
+        if (values.size() > allowed.size() || ids.size() != values.size() || !allowed.containsAll(ids)) {
+            throw new JsonBodies.Unreadable();
         }
         return BetTypes.ordered(ids, allowed);
     }
@@ -51,22 +58,11 @@ class TableSettingsController {
     @PatchMapping("/tables/{tableId}/settings")
     ResponseEntity<?> update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RetryKey String key, @RequestBody JsonNode input) {
-        if (!input.isObject() || input.isEmpty()
-                || input.size() != SETTINGS.stream().filter(input::has).count()
-                || SETTINGS.stream().anyMatch(name -> !ACCESS_SETTINGS.contains(name)
-                        && !LIST_SETTINGS.containsKey(name) && input.has(name) && !input.get(name).isBoolean())
-                || LIST_SETTINGS.entrySet().stream().anyMatch(list -> input.has(list.getKey())
-                        && list(input.get(list.getKey()), list.getValue()) == null)
-                || ACCESS_SETTINGS.stream().anyMatch(name -> input.has(name)
-                        && !ACCESS.contains(input.get(name).asText("")))) {
-            return ApiErrors.unreadable();
-        }
-        var changes = new TableSettingsService.Changes(flag(input, "hostsOnlyBets"), flag(input, "u2pickEnabled"),
-                flag(input, "pollsEnabled"),
-                input.has("jackblackAccess") ? input.get("jackblackAccess").textValue() : null,
-                input.has("holdemAccess") ? input.get("holdemAccess").textValue() : null,
-                input.has("sportsModesOff") ? list(input.get("sportsModesOff"), BetTypes.SPORTS_MODES.keySet()) : null,
-                input.has("leaguesOff") ? list(input.get("leaguesOff"), BetTypes.LEAGUES) : null);
+        var body = JsonBodies.read(input, SettingsBody.class);
+        if (body.empty()) throw new JsonBodies.Unreadable();
+        var changes = new TableSettingsService.Changes(body.hostsOnlyBets(), body.u2pickEnabled(), body.pollsEnabled(),
+                access(body.jackblackAccess()), access(body.holdemAccess()),
+                list(body.sportsModesOff(), BetTypes.SPORTS_MODES.keySet()), list(body.leaguesOff(), BetTypes.LEAGUES));
         settings.update(jwt, tableId, changes, key);
         return tableReads.get(jwt, tableId);
     }

@@ -245,6 +245,10 @@ class BetReadController {
                     )) ||
                     CASE WHEN b.status = 'ACTIVE' THEN '{}'::jsonb ELSE
                         jsonb_build_object(
+                            -- One wager per person with a pick, none in a 4fun bet: known from lock, like the picks.
+                            'potCents', CASE WHEN b.is_4fun THEN 0 ELSE b.wager_cents * (
+                                SELECT count(*) FROM bet_participants bp JOIN picks p
+                                  ON p.bet_id = bp.bet_id AND p.user_id = bp.user_id WHERE bp.bet_id = b.id) END,
                             'picks', (SELECT COALESCE(jsonb_agg(
                                 jsonb_build_object('userId', bp.user_id, 'choice', p.choice)
                                 ORDER BY bp.participation_order), '[]'::jsonb)

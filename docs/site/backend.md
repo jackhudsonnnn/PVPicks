@@ -124,7 +124,11 @@ catches and no outcome mapping. A write's `Idempotency-Key` header is read by
 `@RetryKey` (`common.RetryKeyResolver`), which answers 400
 `bad_idempotency_key` before the controller runs. Request bodies are
 records read with `common.JsonBodies` (no unknown fields, required fields
-present and non-null, no type coercion); anything else is a 400.
+present and non-null, an optional field's null the same as leaving it out, no
+type coercion): every controller reads its body this way, never field by
+field. Anything else throws `JsonBodies.Unreadable`, a 400 the handlers answer,
+so controllers don't catch it; a record constructor's own `Refusal` (a mistake
+the player can fix) passes through with its message.
 
 ## Local setup
 

@@ -127,8 +127,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 java.sql.Timestamp.class, table).toInstant());
         JsonNode limitedSummary = json.readTree(mvc.perform(get("/tables").cookie(loginAs("tablelimited")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get(0);
-        assertThat(limitedSummary.path("myDisabledPermissions").toString()).as("only your own")
-                .isEqualTo("[\"bets\"]");
+        assertThat(limitedSummary.path("betting").path("pickReason").asText()).as("your own betting switch")
+                .isEqualTo("A host turned off betting for you at this table.");
         assertThat(limitedSummary.path("host").asBoolean()).isFalse();
 
         JsonNode hostTable = json.readTree(mvc.perform(get("/tables/" + table).cookie(hostSession))

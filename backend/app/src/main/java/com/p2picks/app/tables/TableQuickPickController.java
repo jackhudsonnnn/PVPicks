@@ -1,9 +1,9 @@
 package com.p2picks.app.tables;
 
-import static com.p2picks.app.common.ApiErrors.error;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
 import java.util.UUID;
@@ -28,10 +28,7 @@ class TableQuickPickController {
     @PutMapping("/tables/{tableId}/quick-picks")
     ResponseEntity<?> enabled(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RetryKey String key, @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.path("enabled").isBoolean()) {
-            return ApiErrors.unreadable();
-        }
-        return change(jwt, tableId, key, input.path("enabled").booleanValue()
+        return change(jwt, tableId, key, JsonBodies.read(input, EnabledBody.class).enabled()
                 ? TableQuickPickService.Action.ENABLE : TableQuickPickService.Action.DISABLE);
     }
 
@@ -64,4 +61,6 @@ class TableQuickPickController {
                 ? ResponseEntity.ok().body(Map.of("code", result.code()))
                 : ResponseEntity.noContent().build();
     }
+
+    record EnabledBody(@JsonProperty(required = true) boolean enabled) {}
 }

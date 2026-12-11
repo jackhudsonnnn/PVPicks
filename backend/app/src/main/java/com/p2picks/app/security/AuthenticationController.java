@@ -1,11 +1,12 @@
 package com.p2picks.app.security;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import com.p2picks.app.common.Refusal;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.AppMode;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,7 +16,6 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -59,15 +59,12 @@ class AuthenticationController {
 
     @PostMapping("/auth/login")
     ResponseEntity<?> login(@RequestBody JsonNode input, HttpServletRequest request, HttpServletResponse response) {
-        if (!input.isObject() || input.size() != 2
-                || !input.path("username").isTextual() || !input.path("password").isTextual()) {
-            return error(400, "bad_request", "Username and password are required.");
-        }
+        var body = JsonBodies.read(input, LoginBody.class);
         Cookie[] cookies = request.getCookies();
         String previousToken = cookies == null ? null : Arrays.stream(cookies)
                 .filter(cookie -> cookie.getName().equals("session"))
                 .map(Cookie::getValue).findFirst().orElse(null);
-        String username = input.path("username").textValue();
+        String username = body.username();
         String address = request.getRemoteAddr();
         // Counted before the password is checked, so simultaneous guesses can't all slip past; taken back below if right.
         // A device this admin has signed in on before counts on its own budget, so strangers can't lock it out.
@@ -80,7 +77,7 @@ class AuthenticationController {
         }
         String token;
         try {
-            token = sessions.login(username, input.path("password").textValue(), previousToken);
+            token = sessions.login(username, body.password(), previousToken);
         } catch (Sessions.Frozen frozen) {
             // The password was right; a frozen account is not a guessing attempt.
             throttle.notAGuess(attempt);
@@ -107,15 +104,12 @@ class AuthenticationController {
         // Also refused by the security rules; checked here too, so production can never sign in with a code.
         if (!codeSignIn) return error(404, "not_found", "Sign-in codes aren't available here.");
         // Typed: {username, code}. A QR link: {player, code}, the player's id, so a rename doesn't break the photo.
-        boolean typed = input.path("username").isTextual();
-        boolean scanned = input.path("player").isTextual();
-        if (!input.isObject() || input.size() != 2 || !input.path("code").isTextual() || typed == scanned) {
-            return error(400, "bad_request", "A username (or player) and a sign-in code are required.");
-        }
-        UUID player = typed ? codes.playerNamed(input.path("username").textValue()).orElse(null)
-                : parseId(input.path("player").textValue());
+        var body = JsonBodies.read(input, CodeBody.class);
+        boolean typed = body.username() != null;
+        if (typed == (body.player() != null)) throw new JsonBodies.Unreadable();
+        UUID player = typed ? codes.playerNamed(body.username()).orElse(null) : parseId(body.player());
         LoginThrottle.CodeSubject subject = player != null ? LoginThrottle.CodeSubject.of(player)
-                : LoginThrottle.CodeSubject.named(typed ? input.path("username").textValue() : "");
+                : LoginThrottle.CodeSubject.named(typed ? body.username() : "");
         String address = request.getRemoteAddr();
         // Counted before the code is checked, so simultaneous guesses can't all slip past; taken back below if right.
         LoginThrottle.Attempt attempt = devices.device(request, player)
@@ -129,7 +123,7 @@ class AuthenticationController {
         // An unknown username and a wrong code get the same answer, so sign-in doesn't reveal who exists.
         String wrongCode = typed ? "That username and code don't match. Check them with the admin."
                 : "This QR code no longer works. Ask the admin for your current one.";
-        if (player == null || !codes.matches(player, input.path("code").textValue())) {
+        if (player == null || !codes.matches(player, body.code())) {
             return error(401, "invalid_code", wrongCode);
         }
         Cookie[] cookies = request.getCookies();
@@ -194,4 +188,9 @@ class AuthenticationController {
     private String sessionCookie(String value, Duration maxAge) {
         return cookies.session(value, maxAge);
     }
+
+    record LoginBody(@JsonProperty(required = true) String username, @JsonProperty(required = true) String password) {}
+
+    /** Typed: {@code username} and code. A QR link: {@code player} (the id, so a rename doesn't break it) and code. */
+    record CodeBody(String username, String player, @JsonProperty(required = true) String code) {}
 }

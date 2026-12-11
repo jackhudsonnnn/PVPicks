@@ -1,7 +1,8 @@
 package com.p2picks.app.feedback;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -105,16 +106,15 @@ class AdminFeedbackController {
     @PutMapping("/admin/feedback/{feedbackId}")
     ResponseEntity<?> update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID feedbackId,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || !input.path("status").isTextual()
-                || !Set.of("NEW", "DONE").contains(input.path("status").textValue())
-                || input.has("note") && !input.path("note").isNull() && !input.path("note").isTextual()) {
+        var body = JsonBodies.read(input, UpdateBody.class);
+        if (!Set.of("NEW", "DONE").contains(body.status())) {
             return error(400, "bad_request", "Send a status of NEW or DONE and an optional note.");
         }
-        String note = input.path("note").isTextual() ? PostgresText.trim(input.path("note").textValue()) : "";
+        String note = body.note() == null ? "" : PostgresText.trim(body.note());
         if (note.length() > NOTE_LIMIT || !PostgresText.valid(note)) {
             return error(400, "bad_request", "Notes are up to " + NOTE_LIMIT + " characters.");
         }
-        String status = input.path("status").textValue();
+        String status = body.status();
         Integer updated = transactions.execute(tx -> {
             authentication.lockActive(jwt);
             return jdbc.update("""
@@ -133,4 +133,6 @@ class AdminFeedbackController {
     private static Instant instant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
     }
+
+    record UpdateBody(@JsonProperty(required = true) String status, String note) {}
 }

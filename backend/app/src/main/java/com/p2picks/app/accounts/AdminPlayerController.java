@@ -1,5 +1,7 @@
 package com.p2picks.app.accounts;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
@@ -54,10 +56,8 @@ class AdminPlayerController {
 
     @PostMapping("/admin/players")
     ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt, @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.path("username").isTextual()) {
-            return error(400, "bad_request", "A username is required.");
-        }
-        return respond(jwt, null, null, () -> players.create(jwt, input.path("username").textValue()));
+        String username = JsonBodies.read(input, CreateBody.class).username();
+        return respond(jwt, null, null, () -> players.create(jwt, username));
     }
 
     /** Shows a player's live code, which is enough to sign in as them: every look is in the audit log. */
@@ -110,4 +110,6 @@ class AdminPlayerController {
         if (result instanceof PlayerProvisioning.Result.NotFound) return error(404, "not_found", "That player isn't here anymore.");
         return unauthorized();
     }
+
+    record CreateBody(@JsonProperty(required = true) String username) {}
 }

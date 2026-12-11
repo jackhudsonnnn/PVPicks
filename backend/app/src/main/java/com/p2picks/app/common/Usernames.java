@@ -12,7 +12,8 @@ public final class Usernames {
     private Usernames() {}
 
     public static final TextRule RULE = new TextRule(3, 15, "Use at least 3 characters.", "Use 15 characters or fewer.",
-            "[a-z0-9_]+", "Use only letters, numbers and underscores.");
+            "[a-z0-9_]+", "Use only letters, numbers and underscores.",
+            "3–15 lowercase letters, numbers or underscores.");
 
     /** A search term or page cursor: part of a username, 1 to 15 of the same characters. */
     private static final Pattern SEARCH = Pattern.compile("[a-z0-9_]{1,15}");

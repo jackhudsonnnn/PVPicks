@@ -1,9 +1,9 @@
 package com.p2picks.app.social;
 
-import static com.p2picks.app.common.ApiErrors.error;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +26,9 @@ class InvitationResponseController {
     ResponseEntity<?> respond(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID inviteId,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.path("accept").isBoolean()) {
-            return ApiErrors.unreadable();
-        }
-        invitations.respond(jwt, inviteId, input.path("accept").booleanValue(), key);
+        invitations.respond(jwt, inviteId, JsonBodies.read(input, RespondBody.class).accept(), key);
         return ResponseEntity.noContent().build();
     }
+
+    record RespondBody(@JsonProperty(required = true) boolean accept) {}
 }

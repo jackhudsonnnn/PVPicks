@@ -1,9 +1,10 @@
 package com.p2picks.app.chat;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -34,20 +35,14 @@ class ChatReadController {
     ResponseEntity<?> advance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.path("messageId").isTextual()) {
-            return ApiErrors.unreadable();
-        }
-        UUID messageId;
-        try {
-            String value = input.path("messageId").textValue();
-            messageId = UUID.fromString(value);
-            if (!messageId.toString().equalsIgnoreCase(value)) {
-                return ApiErrors.unreadable();
-            }
-        } catch (IllegalArgumentException exception) {
-            return ApiErrors.unreadable();
-        }
-        chat.advance(jwt, tableId, messageId, key);
+        chat.advance(jwt, tableId, JsonBodies.read(input, ReadBody.class).messageId(), key);
         return ResponseEntity.noContent().build();
+    }
+
+    /** The newest message read, as a canonical UUID. */
+    record ReadBody(@JsonProperty(value = "messageId", required = true) String id) {
+        UUID messageId() {
+            return JsonBodies.uuid(id);
+        }
     }
 }

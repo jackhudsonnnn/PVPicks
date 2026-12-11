@@ -1,12 +1,13 @@
 package com.p2picks.app.security;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import com.p2picks.app.common.Refusal;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -34,10 +35,7 @@ class PasswordController {
     @PostMapping("/auth/password")
     ResponseEntity<?> change(@AuthenticationPrincipal Jwt jwt, @RequestBody JsonNode input,
             HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response) {
-        if (!input.isObject() || input.size() != 2 || !input.path("currentPassword").isTextual()
-                || !input.path("newPassword").isTextual()) {
-            return error(400, "bad_request", "The current and new passwords are required.");
-        }
+        var body = JsonBodies.read(input, ChangeBody.class);
         // The username, as /auth/login counts it, so a stolen admin session doesn't get a second guess budget here.
         String username = passwords.username(jwt);
         String account = username == null ? jwt.getSubject() : username;
@@ -50,14 +48,13 @@ class PasswordController {
             throw com.p2picks.app.common.Refusal.tooMany("rate_limited", "Too many wrong passwords.",
                     throttle.window().toSeconds());
         }
-        Optional<String> problem = passwords.problem(jwt, input.path("newPassword").textValue());
+        Optional<String> problem = passwords.problem(jwt, body.newPassword());
         if (problem.isPresent()) {
             throttle.notAGuess(attempt);
             return error(400, "weak_password", problem.get());
         }
         try {
-            return switch (passwords.change(jwt, input.path("currentPassword").textValue(),
-                    input.path("newPassword").textValue())) {
+            return switch (passwords.change(jwt, body.currentPassword(), body.newPassword())) {
                 case CHANGED -> {
                     throttle.succeeded(attempt);
                     // The new password voids this browser's known-device cookie (it fingerprints the password): renew it.
@@ -76,4 +73,7 @@ class PasswordController {
             return unauthorized();
         }
     }
+
+    record ChangeBody(@JsonProperty(required = true) String currentPassword,
+            @JsonProperty(required = true) String newPassword) {}
 }

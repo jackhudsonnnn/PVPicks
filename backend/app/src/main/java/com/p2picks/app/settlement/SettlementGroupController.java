@@ -1,5 +1,7 @@
 package com.p2picks.app.settlement;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.RetryKey;
@@ -60,23 +62,16 @@ class SettlementGroupController {
     @PostMapping("/people/{userId}/settles")
     ResponseEntity<?> settle(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
             @RetryKey String key, @RequestBody JsonNode input) {
-        SettleRules.Kind kind = input.isObject() && input.size() == 2 && input.path("kind").isTextual()
-                ? SettleRules.Kind.of(input.path("kind").textValue()) : null;
+        var body = JsonBodies.read(input, SettleBody.class);
+        SettleRules.Kind kind = SettleRules.Kind.of(body.kind());
         List<UUID> lineIds = new ArrayList<>();
-        JsonNode ids = input.path("lineIds");
-        if (kind == null || !ids.isArray() || ids.isEmpty() || ids.size() > SettleRules.MAX_LINES) {
+        if (kind == null || body.lineIds().isEmpty() || body.lineIds().size() > SettleRules.MAX_LINES) {
             return error(400, "bad_request", "A settle kind and 1 to 500 receipt IDs are required.");
         }
-        for (JsonNode id : ids) {
-            try {
-                UUID parsed = UUID.fromString(id.textValue());
-                if (!id.isTextual() || !parsed.toString().equalsIgnoreCase(id.textValue()) || lineIds.contains(parsed)) {
-                    throw new IllegalArgumentException("Invalid receipt ID");
-                }
-                lineIds.add(parsed);
-            } catch (RuntimeException exception) {
-                return error(400, "bad_request", "A settle kind and 1 to 500 receipt IDs are required.");
-            }
+        for (String id : body.lineIds()) {
+            UUID parsed = JsonBodies.uuid(id);
+            if (lineIds.contains(parsed)) throw new JsonBodies.Unreadable();
+            lineIds.add(parsed);
         }
         var result = settles.create(jwt, userId, kind, lineIds, key);
         return ResponseEntity.status(201).body(result.settle());
@@ -119,16 +114,13 @@ class SettlementGroupController {
     @PostMapping("/users/{userId}/settlement-review/acknowledge")
     ResponseEntity<?> acknowledge(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
             @RetryKey String key, @RequestBody JsonNode input) {
-        UUID revision;
-        if (!input.isObject() || input.size() != 1 || !input.path("revision").isTextual()) {
-            throw new IllegalArgumentException("Invalid revision");
-        }
-        String value = input.path("revision").textValue();
-        revision = UUID.fromString(value);
-        if (!revision.toString().equalsIgnoreCase(value)) throw new IllegalArgumentException("Invalid revision");
-    
+        UUID revision = JsonBodies.uuid(JsonBodies.read(input, AcknowledgeBody.class).revision());
         reviews.acknowledge(jwt, userId, revision, key);
         return ResponseEntity.noContent().build();
     }
 
+
+    record SettleBody(@JsonProperty(required = true) String kind, @JsonProperty(required = true) List<String> lineIds) {}
+
+    record AcknowledgeBody(@JsonProperty(required = true) String revision) {}
 }

@@ -1,8 +1,9 @@
 package com.p2picks.app.social;
 
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Set;
@@ -42,17 +43,15 @@ class InvitePreferencesController {
             @AuthenticationPrincipal Jwt jwt,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 2 || !input.path("friends").isTextual()
-                || !input.path("following").isTextual()
-                || !MODES.contains(input.path("friends").textValue())
-                || !MODES.contains(input.path("following").textValue())) {
-            return ApiErrors.unreadable();
-        }
-        var preferences = new InvitePreferencesService.Preferences(
-                input.path("friends").textValue(), input.path("following").textValue());
+        var body = JsonBodies.read(input, PreferencesBody.class);
+        if (!MODES.contains(body.friends()) || !MODES.contains(body.following())) throw new JsonBodies.Unreadable();
+        var preferences = new InvitePreferencesService.Preferences(body.friends(), body.following());
         settings.replace(jwt, key, preferences);
         return ResponseEntity.noContent().build();
     }
 
     private record InvitePreferences(String friends, String following) {}
+
+    record PreferencesBody(@JsonProperty(required = true) String friends,
+            @JsonProperty(required = true) String following) {}
 }

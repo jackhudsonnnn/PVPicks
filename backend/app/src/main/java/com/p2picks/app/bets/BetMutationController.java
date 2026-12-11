@@ -9,7 +9,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.JsonBodies;
-import com.p2picks.app.common.WriteOutcome;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -59,7 +58,7 @@ class BetMutationController {
     record ResultBody(@JsonProperty(required = true) JsonNode winningChoice) {
         String choice() {
             if (winningChoice.isNull()) return null;
-            if (!winningChoice.isTextual()) throw new IllegalArgumentException("winningChoice");
+            if (!winningChoice.isTextual()) throw new JsonBodies.Unreadable();
             return winningChoice.textValue();
         }
     }
@@ -99,11 +98,13 @@ class BetMutationController {
             return proposeCardGame(jwt, input, "big blind", HoldemRules::parse,
                     (rules, blind, window, forFun) -> holdem.propose(jwt, tableId, rules, blind, window, forFun, key));
         }
+        U2PickBody body = JsonBodies.read(input, U2PickBody.class);
         U2PickProposalService.Proposal proposal;
         try {
-            proposal = u2pick(JsonBodies.read(input, U2PickBody.class));
-        } catch (IllegalArgumentException exception) {
-            return ApiErrors.unreadable();
+            proposal = u2pick(body);
+        } catch (IllegalArgumentException outOfRange) {
+            // The proposal's own checks (a wager or pick window the app never offers): only a stale client sends one.
+            throw new JsonBodies.Unreadable();
         }
         if (AbusiveLanguage.contains(proposal.definition().question())
                 || AbusiveLanguage.containsAny(proposal.definition().choices())) {
@@ -139,12 +140,7 @@ class BetMutationController {
      */
     private <R> ResponseEntity<?> proposeCardGame(Jwt jwt, JsonNode input, String wagerName,
             Function<JsonNode, R> parseRules, CardProposer<R> proposer) {
-        CardGameBody body;
-        try {
-            body = JsonBodies.read(input, CardGameBody.class);
-        } catch (IllegalArgumentException exception) {
-            return ApiErrors.unreadable();
-        }
+        CardGameBody body = JsonBodies.read(input, CardGameBody.class);
         R rules;
         try {
             long wager = body.wagerCents();
@@ -180,12 +176,7 @@ class BetMutationController {
     @PutMapping("/bets/{betId}/pick")
     ResponseEntity<?> putPick(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId,
             @RetryKey String key, @RequestBody JsonNode input) {
-        String choice;
-        try {
-            choice = JsonBodies.read(input, PickBody.class).choice();
-        } catch (IllegalArgumentException exception) {
-            return ApiErrors.unreadable();
-        }
+        String choice = JsonBodies.read(input, PickBody.class).choice();
         picks.change(jwt, betId, choice, key);
         return ResponseEntity.noContent().build();
     }
@@ -200,12 +191,7 @@ class BetMutationController {
     @PostMapping("/bets/{betId}/settle")
     ResponseEntity<?> resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId,
             @RetryKey String key, @RequestBody JsonNode input) {
-        String choice;
-        try {
-            choice = JsonBodies.read(input, ResultBody.class).choice();
-        } catch (IllegalArgumentException exception) {
-            return ApiErrors.unreadable();
-        }
+        String choice = JsonBodies.read(input, ResultBody.class).choice();
         resolutions.resolve(jwt, betId, choice, key);
         return ResponseEntity.noContent().build();
     }
@@ -214,24 +200,19 @@ class BetMutationController {
     @PostMapping("/bets/{betId}/override")
     ResponseEntity<?> override(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId,
             @RetryKey String key, @RequestBody JsonNode input) {
-        String choice;
-        try {
-            choice = JsonBodies.read(input, ResultBody.class).choice();
-        } catch (IllegalArgumentException exception) {
-            return ApiErrors.unreadable();
-        }
+        String choice = JsonBodies.read(input, ResultBody.class).choice();
         overrides.override(jwt, betId, choice, key);
         return ResponseEntity.noContent().build();
     }
 
     private static U2PickProposalService.Proposal u2pick(U2PickBody body) {
-        if (!body.modeId().equals("u2pick")) throw new IllegalArgumentException("modeId");
+        if (!body.modeId().equals("u2pick")) throw new JsonBodies.Unreadable();
         U2PickSettler.Rule settler = body.settledBy() == null ? null : switch (body.settledBy()) {
             case "anyone" -> U2PickSettler.Rule.ANYONE;
             case "non_participants" -> U2PickSettler.Rule.NON_PARTICIPANTS;
             case "hosts" -> U2PickSettler.Rule.HOSTS;
             case "me" -> U2PickSettler.Rule.ME;
-            default -> throw new IllegalArgumentException("Invalid settler");
+            default -> throw new JsonBodies.Unreadable();
         };
         return new U2PickProposalService.Proposal(new U2PickDefinition(body.question(), body.choices()),
                 body.config(), body.wagerCents(), body.durationSec(), body.forFun(), settler);

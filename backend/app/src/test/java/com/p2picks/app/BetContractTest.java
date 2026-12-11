@@ -161,7 +161,10 @@ class BetContractTest {
         bet.put("pickCount", 0);
         bet.put("myParticipation", "not_joined");
         bet.putArray("participantIds");
-        if (!status.equals("ACTIVE")) bet.putArray("picks");
+        if (!status.equals("ACTIVE")) {
+            bet.putArray("picks");
+            bet.put("potCents", 0);
+        }
         bet.put("locksAt", "2026-11-11T12:00:00Z");
         bet.put("createdAt", "2026-11-11T11:59:00Z");
         bet.putNull("myPick");

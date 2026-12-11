@@ -1,8 +1,8 @@
 package com.p2picks.app.accounts;
 
-import static com.p2picks.app.common.ApiErrors.error;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 
-import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.security.SessionCookies;
 import org.springframework.http.HttpHeaders;
@@ -28,10 +28,10 @@ class AccountController {
      */
     @PostMapping("/me/delete")
     ResponseEntity<?> delete(@AuthenticationPrincipal Jwt jwt, @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.path("username").isTextual()) {
-            return error(400, "bad_request", "Type your username to confirm.");
-        }
-        deletion.delete(jwt, input.path("username").textValue());
+        deletion.delete(jwt, JsonBodies.read(input, DeleteBody.class).username());
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookies.cleared()).build();
     }
+
+    /** The account's username, typed to confirm. */
+    record DeleteBody(@JsonProperty(required = true) String username) {}
 }

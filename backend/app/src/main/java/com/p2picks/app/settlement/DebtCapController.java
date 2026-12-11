@@ -1,9 +1,10 @@
 package com.p2picks.app.settlement;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
@@ -45,10 +46,7 @@ class DebtCapController {
     ResponseEntity<?> replace(@AuthenticationPrincipal Jwt jwt,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.has("capCents")) {
-            return ApiErrors.unreadable();
-        }
-        JsonNode value = input.path("capCents");
+        JsonNode value = JsonBodies.read(input, CapBody.class).capCents();
         if (!value.isNull() && (!value.isIntegralNumber() || !value.canConvertToInt()
                 || value.intValue() < 0 || value.intValue() % 100 != 0)) {
             return error(400, "bad_request", "The points limit must be a nonnegative whole number of points.");
@@ -61,4 +59,7 @@ class DebtCapController {
     private record DebtCap(@JsonInclude(JsonInclude.Include.ALWAYS) Integer capCents) {}
 
     private record Debt(long debtCents) {}
+
+    /** capCents is required but may be JSON null (a JsonNode field holds it as NullNode): the limit turns off. */
+    record CapBody(@JsonProperty(required = true) JsonNode capCents) {}
 }

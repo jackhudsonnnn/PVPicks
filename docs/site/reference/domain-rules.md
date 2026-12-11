@@ -409,7 +409,10 @@ and membership in that order. Only hosts can set `hostsOnlyBets`, `pollsEnabled`
 and the bet types: `u2pickEnabled`, `jackblackAccess`, `holdemAccess`,
 `sportsModesOff` (sports modes turned off) and `leaguesOff` (NBA and/or NFL
 games turned off for sports bets). A sports proposal in a mode or on a league
-that's off answers 403. A matching retry rechecks host access and returns the
+that's off answers 403. `common.ProposeRules` decides who may pick and propose
+which mode or league and words why not ("A host turned off Spreads at this
+table.", "Only hosts can propose Hold'em at this table."); the proposal writer
+refuses with those sentences and every table read sends them as `betting`. A matching retry rechecks host access and returns the
 current table without reapplying old values. An unchanged value is a no-op;
 each actual change posts a neutral system chat notice ("Player Props turned off",
 "NBA bets turned off"); a change that turns every bet type on (card games for

@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.BetTypes;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -22,8 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class ModeController {
     /** Every mode the product knows; the client describes them, the server says which accept proposals. */
-    static final List<String> ALL = List.of("u2pick", "spreads", "totals", "player_props",
-            "king_of_the_hill", "next_score", "jackblack", "holdem");
+    static final List<String> ALL = List.copyOf(BetTypes.MODES.keySet());
 
     record Limit(long min, long max, long start) {}
     record Windows(List<Integer> choices, int start) {}

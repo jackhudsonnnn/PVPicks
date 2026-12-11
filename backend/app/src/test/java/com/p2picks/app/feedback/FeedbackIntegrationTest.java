@@ -65,8 +65,6 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isBadRequest());
         mvc.perform(feedbackPost(session, csrf, "bad", "{\"kind\":\"bug\",\"text\":\"valid idea \\uD800\"}"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(feedbackPost(session, csrf, "bad", "{\"kind\":\"bug\",\"text\":\"valid text!\",\"link\":null}"))
-                .andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                 .isZero();
 

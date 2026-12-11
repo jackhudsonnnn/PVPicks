@@ -1,14 +1,13 @@
 package com.p2picks.app.tables;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.PostgresText;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -34,14 +33,11 @@ class TableCreationController {
     @PostMapping("/tables")
     ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt,
             @RetryKey String key, @RequestBody JsonNode input) {
-        if (!input.isObject() || !onlyFields(input, Set.of("name", "emoji", "memberIds"))
-                || !input.path("name").isTextual() || !input.path("emoji").isTextual()) {
-            return ApiErrors.unreadable();
-        }
-        String name = PostgresText.trim(input.path("name").textValue());
-        String emoji = input.path("emoji").textValue();
-        List<UUID> members = input.has("memberIds") ? parseIds(input.get("memberIds"), false) : List.of();
-        if (!TableProfileValidation.validEmoji(emoji) || members == null) return ApiErrors.unreadable();
+        var body = JsonBodies.read(input, CreateBody.class);
+        String name = PostgresText.trim(body.name());
+        String emoji = body.emoji();
+        List<UUID> members = body.memberIds() == null ? List.of() : ids(body.memberIds(), false);
+        if (!TableProfileValidation.validEmoji(emoji)) throw new JsonBodies.Unreadable();
         var problem = TableProfileValidation.nameProblem(name);
         if (problem.isPresent()) return error(400, "bad_request", problem.get());
         if (AbusiveLanguage.contains(name)) return error(400, "abusive_language", AbusiveLanguage.MESSAGE);
@@ -55,35 +51,22 @@ class TableCreationController {
     @PostMapping("/tables/{tableId}/members")
     ResponseEntity<?> add(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RetryKey String key, @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.has("userIds")) {
-            return ApiErrors.unreadable();
-        }
-        List<UUID> members = parseIds(input.get("userIds"), true);
-        if (members == null) return ApiErrors.unreadable();
+        List<UUID> members = ids(JsonBodies.read(input, AddBody.class).userIds(), true);
         TableCreationService.Result result = tables.add(jwt, tableId, key, members);
         return ResponseEntity.ok().body(result.members());
     }
 
-    private static boolean onlyFields(JsonNode input, Set<String> allowed) {
-        var fields = input.fieldNames();
-        while (fields.hasNext()) if (!allowed.contains(fields.next())) return false;
-        return true;
-    }
+    record CreateBody(@JsonProperty(required = true) String name, @JsonProperty(required = true) String emoji,
+            List<String> memberIds) {}
 
-    private static List<UUID> parseIds(JsonNode input, boolean required) {
-        if (!input.isArray() || input.size() > MAX_MEMBERS || required && input.isEmpty()) return null;
-        List<UUID> ids = new ArrayList<>();
-        Set<UUID> seen = new HashSet<>();
-        for (JsonNode value : input) {
-            if (!value.isTextual()) return null;
-            UUID id;
-            try {
-                id = UUID.fromString(value.textValue());
-            } catch (IllegalArgumentException exception) {
-                return null;
-            }
-            if (!id.toString().equalsIgnoreCase(value.textValue()) || !seen.add(id)) return null;
-            ids.add(id);
+    record AddBody(@JsonProperty(required = true) List<String> userIds) {}
+
+    /** Up to {@link #MAX_MEMBERS} different people (at least one when {@code required}); anything else is unreadable. */
+    private static List<UUID> ids(List<String> values, boolean required) {
+        if (values.size() > MAX_MEMBERS || required && values.isEmpty()) throw new JsonBodies.Unreadable();
+        Set<UUID> ids = new java.util.LinkedHashSet<>();
+        for (String value : values) {
+            if (!ids.add(JsonBodies.uuid(value))) throw new JsonBodies.Unreadable();
         }
         return List.copyOf(ids);
     }

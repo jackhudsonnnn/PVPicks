@@ -1,9 +1,10 @@
 package com.p2picks.app.chat;
 
-import static com.p2picks.app.common.ApiErrors.error;
+import com.p2picks.app.common.Refusal;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ibm.icu.lang.UCharacter;
 import com.ibm.icu.lang.UProperty;
@@ -29,11 +30,7 @@ class ReactionController {
     ResponseEntity<?> put(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID messageId,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.path("emoji").isTextual()
-                || !UCharacter.hasBinaryProperty(input.path("emoji").textValue(), UProperty.RGI_EMOJI)) {
-            return error(400, "bad_request", "Reaction must be one supported emoji.");
-        }
-        return change(jwt, messageId, input.path("emoji").textValue(), key);
+        return change(jwt, messageId, JsonBodies.read(input, ReactionBody.class).emoji(), key);
     }
 
     @DeleteMapping("/messages/{messageId}/reaction")
@@ -45,5 +42,13 @@ class ReactionController {
     private ResponseEntity<?> change(Jwt jwt, UUID messageId, String emoji, String key) {
         reactions.change(jwt, messageId, emoji, key);
         return ResponseEntity.noContent().build();
+    }
+
+    record ReactionBody(@JsonProperty(required = true) String emoji) {
+        ReactionBody {
+            if (emoji != null && !UCharacter.hasBinaryProperty(emoji, UProperty.RGI_EMOJI)) {
+                throw new Refusal(400, "bad_request", "Reaction must be one supported emoji.");
+            }
+        }
     }
 }

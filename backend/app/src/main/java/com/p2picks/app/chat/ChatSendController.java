@@ -1,9 +1,10 @@
 package com.p2picks.app.chat;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.PostgresText;
@@ -31,7 +32,6 @@ class ChatSendController {
             @RetryKey String key,
             @RequestBody JsonNode input) {
         ChatSendService.Submission submission = parse(input);
-        if (submission == null) return ApiErrors.unreadable();
         if (submission.kind().equals("text")) {
             var problem = ChatForms.MESSAGE.problem(submission.content());
             if (problem.isPresent()) return error(400, "bad_request", problem.get());
@@ -43,16 +43,18 @@ class ChatSendController {
         return ResponseEntity.status(201).body(result.message());
     }
 
+    /** A text message ({@code text}) or a GIF from the library ({@code gifId}): exactly the one its kind names. */
+    record SendBody(@JsonProperty(required = true) String kind, String text, String gifId) {}
+
     private ChatSendService.Submission parse(JsonNode input) {
-        if (!input.isObject() || input.size() != 2 || !input.path("kind").isTextual()) return null;
-        String kind = input.path("kind").textValue();
-        if (kind.equals("text") && input.path("text").isTextual()) {
-            String text = PostgresText.trim(input.path("text").textValue());
-            if (PostgresText.valid(text)) return new ChatSendService.Submission(kind, text);
-        } else if (kind.equals("gif") && input.path("gifId").isTextual()
-                && gifs.contains(input.path("gifId").textValue())) {
-            return new ChatSendService.Submission(kind, input.path("gifId").textValue());
+        var body = JsonBodies.read(input, SendBody.class);
+        if (body.kind().equals("text") && body.text() != null && body.gifId() == null) {
+            String text = PostgresText.trim(body.text());
+            if (PostgresText.valid(text)) return new ChatSendService.Submission("text", text);
+        } else if (body.kind().equals("gif") && body.gifId() != null && body.text() == null
+                && gifs.contains(body.gifId())) {
+            return new ChatSendService.Submission("gif", body.gifId());
         }
-        return null;
+        throw new JsonBodies.Unreadable();
     }
 }

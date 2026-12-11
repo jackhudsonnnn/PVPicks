@@ -1,11 +1,10 @@
 package com.p2picks.app.feedback;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import com.p2picks.app.common.Refusal;
-import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.RetryKey;
-import com.p2picks.app.common.WriteOutcome;
-import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.PostgresText;
 import java.util.Set;
@@ -20,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class FeedbackController {
     private static final Set<String> KINDS = Set.of("mode", "perk", "gif", "bug", "other");
-    private static final Set<String> FIELDS = Set.of("kind", "text", "link");
     private static final Pattern LINK_PREFIX = Pattern.compile("^https?://", Pattern.CASE_INSENSITIVE);
     private final FeedbackService feedback;
 
@@ -33,37 +31,29 @@ class FeedbackController {
             @AuthenticationPrincipal Jwt jwt,
             @RetryKey String key,
             @RequestBody JsonNode input) {
-        FeedbackService.Submission submission = parse(input);
-        if (submission == null) {
-            return ApiErrors.unreadable();
-        }
-        feedback.submit(jwt, key, submission);
+        feedback.submit(jwt, key, parse(input));
         return ResponseEntity.status(201).build();
     }
 
+    record FeedbackBody(@JsonProperty(required = true) String kind, @JsonProperty(required = true) String text,
+            String link) {}
+
     private static FeedbackService.Submission parse(JsonNode input) {
-        if (!input.isObject() || !input.path("kind").isTextual() || !input.path("text").isTextual()
-                || !KINDS.contains(input.path("kind").textValue())
-                || input.has("link") && !input.path("link").isTextual()) {
-            return null;
-        }
-        var names = input.fieldNames();
-        while (names.hasNext()) {
-            if (!FIELDS.contains(names.next())) return null;
-        }
-        String text = PostgresText.trim(input.path("text").textValue());
-        if (!PostgresText.valid(text)) return null;
+        var body = JsonBodies.read(input, FeedbackBody.class);
+        if (!KINDS.contains(body.kind())) throw new JsonBodies.Unreadable();
+        String text = PostgresText.trim(body.text());
+        if (!PostgresText.valid(text)) throw new JsonBodies.Unreadable();
         FeedbackForms.TEXT.problem(text).ifPresent(problem -> {
             throw new Refusal(400, "bad_request", problem);
         });
-        String link = input.has("link") ? PostgresText.trim(input.path("link").textValue()) : "";
+        String link = body.link() == null ? "" : PostgresText.trim(body.link());
         if (!link.isEmpty()) {
             var prefix = LINK_PREFIX.matcher(link);
             if (!PostgresText.valid(link) || !prefix.find() || prefix.end() == link.length()
                     || link.codePoints().anyMatch(PostgresText::jsWhitespace)) {
-                return null;
+                throw new Refusal(400, "bad_request", FeedbackForms.LINK.badPattern());
             }
         }
-        return new FeedbackService.Submission(input.path("kind").textValue(), text, link.isEmpty() ? null : link);
+        return new FeedbackService.Submission(body.kind(), text, link.isEmpty() ? null : link);
     }
 }

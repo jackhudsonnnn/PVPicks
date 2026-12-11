@@ -4419,7 +4419,7 @@ components:
         when pattern is set, non-empty text that matches it whole. Each
         message is what the player sees for that problem.
       additionalProperties: false
-      required: [min, max, tooShort, tooLong, pattern, badPattern]
+      required: [min, max, tooShort, tooLong, pattern, badPattern, hint]
       properties:
         min: {type: integer, minimum: 0}
         max: {type: integer, minimum: 1}
@@ -4427,6 +4427,9 @@ components:
         tooLong: {type: string}
         pattern: {type: [string, 'null']}
         badPattern: {type: [string, 'null']}
+        hint:
+          type: [string, 'null']
+          description: The line a form shows under the field, when it has one.
     OptionsRule:
       type: object
       description: >-
@@ -5402,7 +5405,7 @@ components:
       type: object
       additionalProperties: false
       description: One of the caller's tables in a list. Never the whole member list.
-      required: [id, name, emoji, host, hostsOnlyBets, sportsModesOff, leaguesOff, memberCount, memberPreview, myDisabledPermissions, joinedAt]
+      required: [id, name, emoji, host, memberCount, memberPreview, joinedAt, betting]
       properties:
         id:
           type: string
@@ -5414,13 +5417,6 @@ components:
         host:
           type: boolean
           description: Whether the caller hosts this table.
-        hostsOnlyBets:
-          type: boolean
-          description: Whether only hosts can start bets here (the game page greys the table for other members).
-        sportsModesOff:
-          $ref: '#/components/schemas/SportsModesOff'
-        leaguesOff:
-          $ref: '#/components/schemas/LeaguesOff'
         memberCount:
           type: integer
           minimum: 1
@@ -5432,12 +5428,6 @@ components:
           items:
             type: string
             format: uuid
-        myDisabledPermissions:
-          type: array
-          description: The caller's own permissions a host turned off here.
-          items:
-            type: string
-            enum: [bets, text, react, gifs, polls]
         lastBetAt:
           type: string
           format: date-time
@@ -5446,10 +5436,45 @@ components:
           type: string
           format: date-time
           description: When the caller joined. The list orders by the later of this and lastBetAt.
+        betting:
+          $ref: '#/components/schemas/Betting'
+    Betting:
+      type: object
+      additionalProperties: false
+      description: >-
+        What the caller may do at the table, with the server's sentence for
+        why not: pick in bets (pickReason null), start any bet (proposeReason
+        null), and each mode and league. The same rules refuse a proposal.
+      required: [pickReason, proposeReason, modes, leagues]
+      properties:
+        pickReason: {type: [string, 'null']}
+        proposeReason: {type: [string, 'null']}
+        modes:
+          type: array
+          description: Every mode, in the app's order.
+          items:
+            $ref: '#/components/schemas/BettingChoice'
+        leagues:
+          type: array
+          description: Every league (for the game page).
+          items:
+            $ref: '#/components/schemas/BettingChoice'
+    BettingChoice:
+      type: object
+      additionalProperties: false
+      required: [id, available, reason]
+      properties:
+        id:
+          type: string
+          description: A mode id (u2pick, spreads, …, jackblack, holdem) or a league (NBA, NFL).
+        available: {type: boolean}
+        reason:
+          type: [string, 'null']
+          description: Why not; null when available.
     Table:
       type: object
       additionalProperties: false
-      required: [id, name, emoji, memberIds, hostIds, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, sportsModesOff, leaguesOff, quickPicksEnabled, quickPickSharing, disabledPermissions]
+      required: [id, name, emoji, memberIds, hostIds, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, sportsModesOff, leaguesOff, quickPicksEnabled, quickPickSharing, disabledPermissions, betting]
       properties:
         id:
           type: string
@@ -5508,6 +5533,8 @@ components:
             items:
               type: string
               enum: [bets, text, react, gifs, polls]
+        betting:
+          $ref: '#/components/schemas/Betting'
     DebtCap:
       type: object
       additionalProperties: false
@@ -6162,6 +6189,12 @@ components:
           type: string
           enum: [not_joined, no_guess, picked]
           description: The caller's own participation state, including while ACTIVE.
+        potCents:
+          type: integer
+          minimum: 0
+          description: >-
+            Points in the pot: one wager per person with a pick (0 in a 4fun
+            bet). Omitted while ACTIVE, like the picks.
         picks:
           type: array
           description: Omitted while ACTIVE.
@@ -6219,8 +6252,9 @@ components:
           then:
             properties:
               picks: false
+              potCents: false
           else:
-            required: [picks]
+            required: [picks, potCents]
             properties:
               picks: true
         - if:
