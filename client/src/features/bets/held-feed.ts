@@ -1,3 +1,4 @@
+import { useLatest } from "@/lib/use-latest";
 import { useEffect, useRef, useState } from "react";
 
 /** Within this many pixels of the top of the page counts as at the top. */
@@ -59,12 +60,12 @@ export function useHeldFeed<T extends { id: string }>(items: T[], resetKey: stri
   const { shown, held } = holdFeed(items, frozen, known.current);
   // Freeze what's shown when you leave the top; go live when you're back.
   const shownIds = shown.map((item) => item.id).join(",");
+  // Only when you cross the top: the frozen list itself shouldn't follow every change.
+  const shownNow = useLatest(shownIds);
   useEffect(() => {
     if (atTop) setFrozen(null);
-    else setFrozen((current) => current ?? (shownIds ? shownIds.split(",") : []));
-    // Only when you cross the top: the frozen list itself shouldn't follow every change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atTop]);
+    else setFrozen((current) => current ?? (shownNow.current ? shownNow.current.split(",") : []));
+  }, [atTop, shownNow]);
   useEffect(() => {
     setFrozen(null);
     known.current = new Map();

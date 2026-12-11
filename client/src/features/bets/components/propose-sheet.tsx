@@ -1,3 +1,4 @@
+import { useLatest } from "@/lib/use-latest";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Eye, Info, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -125,9 +126,13 @@ export function ProposeBetSheet({
   // Resend: the bet whose filled-in terms still need checking before the preview opens.
   const [checking, setChecking] = useState<string | null>(null);
 
-  // Resend: fill the form with a finished bet's terms once the sheet opens with it.
+  // Resend: fill the form with a finished bet's terms once the sheet opens with it (only when a new bet is handed
+  // over, not as it changes).
+  const handed = useLatest(from);
+  const handedId = from?.id;
   useEffect(() => {
-    if (!open || !from) return;
+    const from = handed.current;
+    if (!open || !handedId || !from) return;
     const def = MODES.find((m) => m.id === from.modeId);
     if (!def) return;
     setMode(def);
@@ -143,9 +148,7 @@ export function ProposeBetSheet({
     if (def.cardGame === "jackblack") setRules(rulesFromConfig(from.config));
     if (def.cardGame === "holdem") setHoldemRules(holdemRulesFromConfig(from.config));
     setChecking(def.cardGame ? null : from.id);
-    // Only when a new bet is handed over.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, from?.id]);
+  }, [open, handedId, handed]);
   // The server's reason this mode (or, before one is chosen, any bet) can't be proposed here.
   const block = mode ? modeReason(table, mode.id) : table.betting.proposeReason;
   const askedGame = forGame ? sports.ticker.data?.find((g) => g.id === forGame) : undefined;
@@ -177,7 +180,10 @@ export function ProposeBetSheet({
   const termsProblem = mode?.custom ? customProblem : sports.problem;
   const checkLoading =
     !offer || timer === null || sports.ticker.isLoading || sports.roster.isLoading;
+  // Only once the check can be made; everything else is read as it is then.
+  const check = useLatest({ mode, termsProblem, lostGame: sports.lostGame, reset, pickMode });
   useEffect(() => {
+    const { mode, termsProblem, lostGame, reset, pickMode } = check.current;
     if (!checking || !mode || checkLoading) return;
     setChecking(null);
     if (!termsProblem) {
@@ -185,19 +191,22 @@ export function ProposeBetSheet({
       return;
     }
     toast.error(
-      sports.lostGame
+      lostGame
         ? "That game isn't taking bets anymore. Set the bet up again."
         : "That bet's setup isn't available anymore. Set it up again.",
     );
-    const def = mode;
     reset();
-    pickMode(def);
-    // Only once the check can be made.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checking, checkLoading]);
+    pickMode(mode);
+  }, [checking, checkLoading, check]);
+
+  // When the preview opened: its clock starts fresh each time.
+  const [previewedAt, setPreviewedAt] = useState(0);
+  useEffect(() => {
+    if (previewing) setPreviewedAt(Date.now());
+  }, [previewing]);
 
   const previewBet: Bet = useMemo(() => {
-    const now = Date.now();
+    const now = previewedAt;
     return {
       id: "00000000-0000-4000-8000-000000000000",
       tableId: table.id,
@@ -224,9 +233,7 @@ export function ProposeBetSheet({
       viewerCanRematch: false,
       settledBy,
     };
-    // Rebuilt whenever the preview opens, so its clock starts fresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewing, table.id, user.id, question, options, forFun, wager, timer, settledBy, sports]);
+  }, [previewedAt, table.id, user.id, question, options, forFun, wager, timer, settledBy, sports]);
 
   function reset() {
     setMode(null);

@@ -40,7 +40,5 @@ export function writeJson(key: string, value: unknown): boolean {
     return false;
   }
 }
-
-export const isArray = (v: unknown): v is unknown[] => Array.isArray(v);
 /** Any saved object, for values whose fields are checked one by one. */
 export const recordSchema = z.record(z.string(), z.unknown());

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { backendErrorMessage, forgetCsrf, forgetReads, read, request, write } from "./api-client";
 
-vi.mock("./perf", () => ({ recordApiCall: vi.fn() }));
+vi.mock("./perf-samples", () => ({ recordApiCall: vi.fn() }));
 
 const fetchMock = vi.fn<typeof fetch>();
 const sentTag = (call: number) =>

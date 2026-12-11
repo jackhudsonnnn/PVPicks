@@ -41,14 +41,3 @@ export const FEEDBACK_KINDS: {
     hint: "Anything else you want the team to hear.",
   },
 ];
-
-export interface Feedback {
-  id: string;
-  kind: FeedbackKind;
-  text: string;
-  /** Which demo account sent it. */
-  account?: string | undefined;
-  /** Optional link (e.g. a GIF URL). */
-  link?: string | undefined;
-  createdAt: number;
-}

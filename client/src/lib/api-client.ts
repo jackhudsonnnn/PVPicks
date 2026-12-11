@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { recordApiCall } from "./perf";
+import { recordApiCall } from "./perf-samples";
 
 /** Every API id is a UUID; checking first turns a malformed route parameter into a 404 without a request. */
 export const idSchema = z.guid();

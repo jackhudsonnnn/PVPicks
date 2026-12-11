@@ -1,3 +1,4 @@
+import { useLatest } from "@/lib/use-latest";
 import { useEffect, useState } from "react";
 import type { Bet, BetLiveStats } from "@/features/bets/api";
 import type { ModeDef } from "@/features/bets/modes";
@@ -73,9 +74,13 @@ export function useSportsDraft(
   const secondTarget = ownSecond ?? Math.max(line, secondFloor);
   const secondFollows = ownSecond === null;
 
-  // Resend: a finished sports bet's game, players, stat, line and overtime, once the sheet opens with it.
+  // Resend: a finished sports bet's game, players, stat, line and overtime, once the sheet opens with it (only when a
+  // new bet is handed over, not as it changes).
+  const handed = useLatest(from);
+  const handedId = from?.id;
   useEffect(() => {
-    if (!open || !from?.gameId || !isSportsMode(from.modeId)) return;
+    const from = handed.current;
+    if (!open || !handedId || !from?.gameId || !isSportsMode(from.modeId)) return;
     setGameId(from.gameId);
     setOvertime(from.includesOvertime ?? true);
     const config = from.config;
@@ -92,9 +97,7 @@ export function useSportsDraft(
       // Different targets come back as set; the same one keeps following.
       setOwnSecond(targets[0] === targets[1] ? null : targets[1]!);
     }
-    // Only when a new bet is handed over.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, from?.id]);
+  }, [open, handedId, handed]);
   useEffect(() => {
     if (from?.gameId && game && game.id === from.gameId) setLeague(game.league);
   }, [from?.gameId, game]);

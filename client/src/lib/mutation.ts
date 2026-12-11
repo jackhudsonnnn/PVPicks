@@ -1,3 +1,4 @@
+import { useLatest } from "./use-latest";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -45,15 +46,14 @@ export function useRetryableMutation<Intent>({
     }
   }
   const [saved, setSaved] = useState(load);
+  const reload = useLatest(load);
   useEffect(() => {
     function sync(event: StorageEvent) {
-      if (event.key === storageKey || event.key === null) setSaved(load());
+      if (event.key === storageKey || event.key === null) setSaved(reload.current());
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-    // load only reads storageKey and the schema, which are fixed per key.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey]);
+  }, [storageKey, reload]);
   const [message, setMessage] = useState<string | null>(null);
   const [succeeded, setSucceeded] = useState(false);
   const [busy, setBusy] = useState(false);
