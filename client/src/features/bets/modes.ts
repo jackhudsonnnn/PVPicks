@@ -7,16 +7,16 @@ import {
   Spade,
   Split,
   Target,
-  Wand2,
   type LucideIcon,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { listModes } from "./api";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useDebounced } from "@/lib/use-debounced";
+import { getProposalOptions, quoteCardGame, type ProposalOptions } from "./api";
 import type { ModeId } from "./types";
 
 /**
  * A bet mode as the guide and proposal sheet describe it. The server owns each mode's fields, questions,
- * resolution and whether it can be proposed (`useModeAvailability`).
+ * resolution, limits and whether it can be proposed (`useProposalOptions`).
  */
 export interface ModeDef {
   id: ModeId;
@@ -67,14 +67,6 @@ export const MODES: ModeDef[] = [
     icon: Crown,
   },
   {
-    id: "predict_drive",
-    name: "Predict Drive",
-    tagline: "How does this one end?",
-    description:
-      "Predict how the current drive (NFL) or possession (NBA) ends, from touchdowns to empty trips.",
-    icon: Wand2,
-  },
-  {
     id: "next_score",
     name: "Next Score",
     tagline: "Call the next score",
@@ -115,14 +107,50 @@ export const MODES: ModeDef[] = [
 export const isCardGame = (modeId: ModeId) => !!MODES.find((m) => m.id === modeId)?.cardGame;
 
 /**
- * Which modes can be proposed, from `GET /modes`. Undefined while loading, so the sheet shows modes as unavailable
- * until the server says otherwise.
+ * What the proposal sheet offers, from `GET /modes`: the wager and pick window limits, which modes can be proposed and
+ * each card game's setup. Undefined while loading, so the sheet shows modes as unavailable until the server says.
  */
-export function useModeAvailability() {
+export function useProposalOptions(enabled = true) {
   return useQuery({
     queryKey: ["modes"],
-    queryFn: ({ signal }) => listModes(signal),
+    queryFn: ({ signal }) => getProposalOptions(signal),
+    enabled,
     staleTime: 5 * 60_000,
     retry: false,
   }).data;
+}
+
+/** Which modes the server accepts proposals for. */
+export const availabilityOf = (options: ProposalOptions | undefined) =>
+  options && new Map(options.modes.map((m) => [m.id, m.available]));
+
+/** A card game's setup ranges and starting rules. */
+export const cardSettingsOf = (
+  options: ProposalOptions | undefined,
+  mode: "jackblack" | "holdem",
+) => options?.modes.find((m) => m.id === mode)?.settings;
+
+/**
+ * What a card game puts at risk with these settings, as the server works it out. Settings settle for 200 ms before
+ * the request (a slider drag sends one), and the last answer stays up meanwhile. A refusal's message says what's
+ * wrong with the settings.
+ */
+export function useCardGameQuote(
+  mode: "jackblack" | "holdem",
+  settings: Record<string, string | number | boolean>,
+  enabled = true,
+) {
+  // Debounced as a string: a fresh object each render would restart the timer for ever.
+  const current = JSON.stringify(settings);
+  const settled = useDebounced(current, 200);
+  return useQuery({
+    queryKey: ["modes", mode, "quote", settled],
+    queryFn: ({ signal }) =>
+      quoteCardGame(mode, JSON.parse(settled) as Record<string, string | number | boolean>, signal),
+    // Only once the settings have settled, never for a stale set.
+    enabled: enabled && settled === current,
+    staleTime: Infinity,
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
 }

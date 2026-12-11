@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Label } from "@/components/ui/label";
 import { LoadingList, Spinner } from "@/components/loading";
 import { ConfirmAction } from "@/components/confirm-action";
-import { BackendError, backendErrorMessage } from "@/lib/api-client";
+import { backendErrorMessage } from "@/lib/api-client";
 import type { User } from "@/features/people";
 import { userKey } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
@@ -101,13 +101,7 @@ export function PlayerList({
       await queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: userKey(user.id, "admin-party") });
     } catch (failure) {
-      setError(
-        failure instanceof BackendError && failure.code === "username_taken"
-          ? "That username is taken."
-          : failure instanceof BackendError && failure.status === 400 && failure.detail
-            ? failure.detail
-            : backendErrorMessage(failure),
-      );
+      setError(backendErrorMessage(failure));
     } finally {
       setBusy(false);
     }

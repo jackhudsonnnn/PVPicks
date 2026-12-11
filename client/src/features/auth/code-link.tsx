@@ -3,8 +3,7 @@ import { Logo } from "@/components/logo";
 import { Spinner } from "@/components/loading";
 import { Button } from "@/components/ui/button";
 import { signInWithCode } from "./api";
-import { isUnauthorized } from "@/lib/api-client";
-import { codeProblem } from "./code-rules";
+import { backendErrorMessage } from "@/lib/api-client";
 
 type CurrentUser = Awaited<ReturnType<typeof signInWithCode>>;
 
@@ -39,13 +38,7 @@ export function CodeLinkSignIn({ onDone }: { onDone: (user: CurrentUser) => Prom
         window.history.replaceState(null, "", "/");
         await onDone(user);
       })
-      .catch((failure: unknown) =>
-        setError(
-          isUnauthorized(failure)
-            ? "This QR code no longer works. Ask the admin for your current one."
-            : codeProblem(failure),
-        ),
-      );
+      .catch((failure: unknown) => setError(backendErrorMessage(failure)));
   }, [link, onDone]);
 
   return (

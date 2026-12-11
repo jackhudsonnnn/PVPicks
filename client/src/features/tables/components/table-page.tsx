@@ -241,7 +241,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   }, [requestedGame]);
   // You sit at the focused bet with Join while you can still join it: a card game takes your seat right there, a pick
   // bet opens its ticket to pick a side (owner decision, 2026-12-08).
-  const joining = useCanJoin(focused, user, table);
+  const joining = useCanJoin(focused);
   // A side tapped on the felt asks to confirm it right there, without the ticket (owner decisions, 2026-12-09).
   // Offered while you can join, or switch the side you're on while picks are open.
   const [feltPick, setFeltPick] = useState<string | null>(null);

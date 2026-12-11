@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AllParse, ParsesSpec, Spec, SpecResponse } from "@/lib/api-spec";
 import { BackendError, idSchema, read, request } from "@/lib/api-client";
 
 const uuid = idSchema;
@@ -13,7 +14,6 @@ const betSchema = z
       "totals",
       "player_props",
       "king_of_the_hill",
-      "predict_drive",
       "next_score",
       "jackblack",
       "holdem",
@@ -39,6 +39,10 @@ const betSchema = z
     /** The server's verdict on what the viewer may do; the client never re-derives these rules. */
     viewerCanCall: z.boolean(),
     viewerCanOverride: z.boolean(),
+    /** You can get in now (pick, or take a free seat); Join hides once `locksAt` passes. */
+    viewerCanJoin: z.boolean(),
+    /** A finished card game you can run back, or whose running rematch you can join. */
+    viewerCanRematch: z.boolean(),
     /**
      * On a locked bet you picked in: what your side winning would do for you (the server's settle math): how many
      * points you'd be up, or that it would wash (everyone on one side).
@@ -199,12 +203,57 @@ export async function getMemberRecord(
   );
 }
 
-const modesSchema = z.array(z.object({ id: betSchema.shape.modeId, available: z.boolean() }));
+const rangeSchema = z.object({ min: z.number().int(), max: z.number().int() });
+const proposalOptionsSchema = z.object({
+  wagerCents: rangeSchema.extend({ start: z.number().int() }),
+  pickWindowSec: z.object({ choices: z.array(z.number().int()).min(1), start: z.number().int() }),
+  modes: z.array(
+    z.object({
+      id: betSchema.shape.modeId,
+      available: z.boolean(),
+      /** A card game's setup ranges and starting rules. */
+      settings: z
+        .object({
+          decisionSec: rangeSchema,
+          players: rangeSchema,
+          /** Hold'em's stack, in big blinds. */
+          stackBigBlinds: z.number().int().optional(),
+          defaults: z.record(z.string(), z.unknown()),
+        })
+        .optional(),
+    }),
+  ),
+});
+export type ProposalOptions = z.infer<typeof proposalOptionsSchema>;
+export type CardGameSettings = NonNullable<ProposalOptions["modes"][number]["settings"]>;
 
-/** Which modes the server accepts proposals for now. */
-export async function listModes(signal?: AbortSignal): Promise<Map<Bet["modeId"], boolean>> {
-  const modes = await read(await request("/modes", signal ? { signal } : undefined), modesSchema);
-  return new Map(modes.map((mode) => [mode.id, mode.available]));
+/** What the proposal sheet offers: the wager and pick window limits, and each mode's availability and setup. */
+export async function getProposalOptions(signal?: AbortSignal) {
+  return read(await request("/modes", signal ? { signal } : undefined), proposalOptionsSchema);
+}
+
+const quoteSchema = z.object({ fewestCents: z.number().int(), mostCents: z.number().int() });
+export type Quote = z.infer<typeof quoteSchema>;
+
+/**
+ * The most one player could lose in a card game with these settings, as the server holds it: for the fewest and
+ * most players the rules allow, or for `players` once dealt.
+ */
+export async function quoteCardGame(
+  mode: "jackblack" | "holdem",
+  settings: Record<string, string | number | boolean>,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams(
+    Object.entries(settings).map(([key, value]) => [key, String(value)]),
+  );
+  return read(
+    await request(
+      `/modes/${encodeURIComponent(mode)}/quote?${query.toString()}`,
+      signal ? { signal } : undefined,
+    ),
+    quoteSchema,
+  );
 }
 
 const liveTeamSchema = z.object({ abbreviation: z.string(), score: z.number().int().nullable() });
@@ -244,3 +293,13 @@ export async function getBetLiveStats(betId: string, signal?: AbortSignal): Prom
     liveStatsSchema,
   );
 }
+
+/** `tsc` fails here when the spec and these schemas drift apart (`npm run gen:api` after a spec change). */
+export type BetsParseSpec = AllParse<
+  [
+    ParsesSpec<Spec["Bet"], typeof betSchema>,
+    ParsesSpec<Spec["BetPage"], typeof betPageSchema>,
+    ParsesSpec<Spec["ProposalOptions"], typeof proposalOptionsSchema>,
+    ParsesSpec<SpecResponse<"quoteCardGame">, typeof quoteSchema>,
+  ]
+>;

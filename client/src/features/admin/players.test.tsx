@@ -166,13 +166,18 @@ describe("admin players", () => {
     expect(getPlayerCode).not.toHaveBeenCalled();
 
     vi.mocked(createPlayer).mockRejectedValue(
-      new BackendError("Backend request failed.", 409, "username_taken"),
+      new BackendError(
+        "Backend request failed.",
+        409,
+        "username_taken",
+        "Someone already has that username.",
+      ),
     );
     fireEvent.click(screen.getByRole("button", { name: /New player/ }));
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: "dana" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("That username is taken."),
+      expect(screen.getByRole("alert")).toHaveTextContent("Someone already has that username."),
     );
   });
 

@@ -9,7 +9,7 @@ describe("Run it back", () => {
 
   it("starts a rematch from a finished game", () => {
     const onRun = vi.fn();
-    render(<RunItBack rematch={undefined} canBet disabled={false} onRun={onRun} />);
+    render(<RunItBack rematch={undefined} canRun disabled={false} onRun={onRun} />);
     fireEvent.click(screen.getByRole("button", { name: "Run it back" }));
     expect(onRun).toHaveBeenCalled();
   });
@@ -19,7 +19,7 @@ describe("Run it back", () => {
     const { rerender } = render(
       <RunItBack
         rematch={{ status: "ACTIVE", locksAt: soon, joined: false }}
-        canBet
+        canRun
         disabled={false}
         onRun={onRun}
       />,
@@ -29,7 +29,7 @@ describe("Run it back", () => {
     rerender(
       <RunItBack
         rematch={{ status: "ACTIVE", locksAt: soon, joined: true }}
-        canBet
+        canRun={false}
         disabled={false}
         onRun={onRun}
       />,
@@ -37,17 +37,17 @@ describe("Run it back", () => {
     expect(screen.getByRole("button", { name: /You're in the rematch/ })).toBeDisabled();
   });
 
-  it("is gone once the rematch is dealt, or if you can't bet here", () => {
+  it("is gone once the rematch is dealt, or if the server says you can't run it back", () => {
     const { container, rerender } = render(
       <RunItBack
         rematch={{ status: "PENDING", locksAt: soon, joined: true }}
-        canBet
+        canRun={false}
         disabled={false}
         onRun={() => {}}
       />,
     );
     expect(container).toBeEmptyDOMElement();
-    rerender(<RunItBack rematch={undefined} canBet={false} disabled={false} onRun={() => {}} />);
+    rerender(<RunItBack rematch={undefined} canRun={false} disabled={false} onRun={() => {}} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

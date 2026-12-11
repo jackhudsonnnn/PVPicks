@@ -1,9 +1,11 @@
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { type User, usePerson } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
-import { handLabel, jackblackTable, useJackblackGame } from "@/features/bets/jackblack-game";
+import { handLabel, jackblackTable } from "@/features/bets/jackblack-game";
+import { gameOf, gamePlayers } from "@/features/bets/card-game";
+import { useCardGame } from "@/features/bets/use-card-game";
 import { cn } from "@/lib/utils";
-import { playersOf, type JackblackSeat } from "@/features/bets/jackblack";
+import { type JackblackSeat } from "@/features/bets/jackblack";
 import type { StageProps } from "@/features/bets/components/mode-views";
 import { CardRow } from "@/features/bets/components/widgets/playing-cards";
 import { BetWindow } from "@/features/bets/components/bet-window";
@@ -20,7 +22,10 @@ export function JackblackStage({ bet, user, expire, peopleKey, roomy }: StagePro
   const size = roomy ? "fluid" : "md";
   const reduced = !!useReducedMotionConfig();
   const status = ticketStatus(bet);
-  const data = useJackblackGame(bet, user, status === "active" || status === "pending").data;
+  const data = gameOf(
+    useCardGame(bet, user, status === "active" || status === "pending").data,
+    "jackblack",
+  );
   const table = jackblackTable(data);
   // Who's in matters only while seats are filling; once the game starts the seats say it (owner decision, 2026-12-09).
   if (!data || data.phase === "waiting")
@@ -28,7 +33,7 @@ export function JackblackStage({ bet, user, expire, peopleKey, roomy }: StagePro
       <BetWindow
         bet={bet}
         label="Time left to join"
-        note={`${data ? playersOf(data).length : 1} in`}
+        note={`${data ? gamePlayers(data).length : 1} in`}
       />
     );
   if (!table || table.dealer.length === 0) return null;

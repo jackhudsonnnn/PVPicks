@@ -224,12 +224,15 @@ earlier prototype (git tag `prototype-ui`).
   / Check or Call / Raise on your turn and its pre-moves while you wait;
   Raise slides the amount up above the row (quick sizes, slider, confirm, X).
   They're the ticket's own buttons from the same decision
-  (`bets/components/card-game/game-controls.tsx`: `useJackblackControls` and
-  `useHoldemControls` serve the ticket, `useFeltGameControls` picks the
-  in-game ones for the felt), on the same game cache and the same intents. While you
+  (`bets/components/card-game/game-controls.tsx`: `useGameControls` serves the
+  ticket, `useFeltGameControls` keeps the in-game row for the felt when one of
+  its buttons is yours to tap now), on the same game cache and the same intents.
+  The buttons are exactly the server's `moves` (`card-game/game-moves.tsx`,
+  `GameMoves`): the client never works out whose turn it is or what a hand
+  allows. While you
   can still join the focused bet it reads Join bet instead (`bets/join.ts`,
-  `useCanJoin`: picks open and betting not off for you; for a card game its
-  join window open and the game not full): a card game takes your seat right
+  `useCanJoin`: the bet's `viewerCanJoin` from the server, while its window's
+  countdown still runs): a card game takes your seat right
   away, a pick bet opens its ticket to pick a side (you're in once you pick).
   A pick bet's sides also sit on the felt, between the scoreboard and the
   ring, while you can join it or switch the side you're on (owner decision,
@@ -340,8 +343,7 @@ earlier prototype (git tag `prototype-ui`).
   Guide's Game modes cards open the same info in a dialog (`ModeInfoButton`).
 - **Betting:** "+ New Bet" opens the proposal sheet (`propose-sheet.tsx`; a
   sports bet's state lives in `use-sports-draft.ts` and its form in
-  `sports-setup.tsx`): pick a mode (every mode but
-  Predict Drive, which shows as coming soon), set up a U2Pick, set up a
+  `sports-setup.tsx`): pick a mode, set up a U2Pick, set up a
   Jackblack game (its rules, each held to its minimum and maximum; no preview
   step), or pick one
   of today's games and set the terms: the line
@@ -390,7 +392,11 @@ earlier prototype (git tag `prototype-ui`).
   game that's over or a line that's been passed is refused with the reason. Jackblack's form uses the same
   layout: its Game and Setup sections (`jackblack-setup.tsx`), then the same
   wager slider as the ante (with each player's worst case under it) and the
-  same window tabs as the join window. On a
+  same window tabs as the join window. The ranges, starting values, wager
+  limits and pick windows all come from `GET /modes` (`useProposalOptions`),
+  and the worst case from `GET /modes/{mode}/quote` (`useCardGameQuote`,
+  asked 200 ms after the settings stop changing); a quote the server refuses
+  shows its message under the form. On a
   ticket, tap a choice to pick (you confirm first), tap it again to clear it,
   and use "Call it" on a locked ticket if its settler rule allows you. Sports
   tickets show the game's score and settle from the feed; hosts can override
@@ -425,7 +431,7 @@ earlier prototype (git tag `prototype-ui`).
   running has a ring round their avatar that drains (red in the last quarter;
   `TimerRing`). Hold'em names your best hand under your cards once the flop is
   out (`me.handName` from the server), offers pre-moves while it isn't your
-  turn (Check/Fold, Call any; kept on the server, `me.preMove`, and played
+  turn (Check/Fold, Call any; kept on the server, marked `armed` in `moves`, and played
   there the moment your turn arrives, ticket open or not), and Raise takes over the play area below the board (seats,
   status and moves, at their exact height, so the card never changes size):
   quick sizes (Min, ½ Pot, Pot, All in) with an X to cancel, the slider, and
@@ -433,7 +439,11 @@ earlier prototype (git tag `prototype-ui`).
   round or hand are in Details, not on the card. Its footer is every ticket's
   (`ticket-footer.tsx`): the table link, then Ante or Blinds and Participants
   (who's in the game).
-  The games read `GET /bets/{id}/jackblack` and `/holdem`, refreshing when the
+  Both games are one ticket on a small per-mode contract
+  (`card-game/card-game-ticket.tsx`, `CardGameTicket` with each mode's
+  `CardGameParts`: its table region, seat row, results row and in-play status
+  line). They read `GET /bets/{id}/game` through one hook (`useCardGame`, one
+  cache entry per bet whatever its mode), refreshing when the
   personal feed reports a change to that bet, and every 4 seconds while
   they're live only if realtime is down (`bets/bet-feed.ts`). On the table's
   felt a focused card game shows its join window while its seats fill, the
@@ -594,7 +604,9 @@ What you're told about an action is a toast, not text on the page. Wherever
 the tab bar shows, toasts sit just above it, never over it (`--toast-bottom` in
 `styles.css`). Each toast stays 7 seconds and has an x in its top-right
 corner to close it sooner (`components/ui/sonner.tsx`). Errors show
-as toasts; successes are silent (the screen updating is the confirmation)
+as toasts, worded by the server: the toast is the error's `message` as is
+(`backendErrorMessage`), and the client keeps no error wording of its own
+beyond "couldn't reach the server"; successes are silent (the screen updating is the confirmation)
 unless there's something worth saying, like "Unblocked. Follows are not
 restored." Loading never shows text either: lists, pages, chat, the ticker and
 names show grey placeholders shaped like what's coming
@@ -729,8 +741,16 @@ password is `demo`, for the admin form.
 Starting the backend applies pending migrations automatically. Do not expose
 the dev backend or proxy to a network.
 
-Run `npm test`, `npm run lint` and `npx tsc --noEmit` for client checks. npm is
+Run `npm test`, `npm run lint` and `npx tsc --noEmit` for client checks (tests
+time out after 15 s, since the suite runs files in parallel). npm is
 the package manager (`package-lock.json` is the only lockfile).
+
+The API's types are generated from `backend/api/openapi.yaml` with `npm run
+gen:api` into `src/lib/api-schema.gen.ts` (never edited by hand;
+`src/lib/api-spec.test.ts` fails when it's out of date). The zod schemas that
+read responses are held to it with `ParsesSpec` (see `features/bets/api.ts`),
+so `tsc` fails when a schema and the spec drift apart; the backend's contract
+tests hold the server to the same spec.
 The lint toolchain temporarily overrides its transitive minimatch dependency
 to a patched major version; recheck the override when upgrading typescript-eslint.
 The opt-in frontend/backend integration tests require installed client

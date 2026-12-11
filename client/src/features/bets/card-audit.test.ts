@@ -28,6 +28,7 @@ describe("card shuffle audit", () => {
       current: false,
     });
     const game = (dealer: string[], seat: string[], decks = 2): JackblackGame => ({
+      mode: "jackblack",
       phase: "done",
       shuffles: [{ round: 1, commitment, decks, seed: SEED }],
       history: [
@@ -52,7 +53,7 @@ describe("card shuffle audit", () => {
       { round: 1, decks: 3, committed: false, dealt: false },
     ]);
     await expect(
-      auditGame({ phase: "play", shuffles: [{ round: 1, commitment }] }),
+      auditGame({ mode: "jackblack", phase: "play", shuffles: [{ round: 1, commitment }] }),
     ).resolves.toBeNull();
   });
 

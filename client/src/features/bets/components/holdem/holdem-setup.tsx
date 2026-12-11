@@ -1,10 +1,6 @@
 import { formatCents } from "@/lib/money";
-import {
-  HOLDEM_LIMITS,
-  STACK_BIG_BLINDS,
-  holdemWorstCase,
-  type HoldemRules,
-} from "@/features/bets/holdem";
+import type { HoldemRules } from "@/features/bets/holdem";
+import type { CardGameSettings, Quote } from "@/features/bets/api";
 import { Field, RangeSlider, Section, Stepper } from "@/features/bets/components/form-parts";
 
 /**
@@ -14,20 +10,22 @@ import { Field, RangeSlider, Section, Stepper } from "@/features/bets/components
  */
 export function HoldemSetup({
   rules,
+  settings,
   onChange,
 }: {
   rules: HoldemRules;
+  settings: CardGameSettings;
   onChange: (rules: HoldemRules) => void;
 }) {
   return (
     <>
       <Section label="Setup">
-        <Field label="Players" hint={`${HOLDEM_LIMITS.players.min}–${HOLDEM_LIMITS.players.max}`}>
+        <Field label="Players" hint={`${settings.players.min}–${settings.players.max}`}>
           <RangeSlider
             low={rules.minPlayers}
             high={rules.maxPlayers}
-            min={HOLDEM_LIMITS.players.min}
-            max={HOLDEM_LIMITS.players.max}
+            min={settings.players.min}
+            max={settings.players.max}
             label="Players"
             unit="players"
             onChange={(minPlayers, maxPlayers) => onChange({ ...rules, minPlayers, maxPlayers })}
@@ -35,13 +33,13 @@ export function HoldemSetup({
         </Field>
         <Field
           label="Decision timer"
-          hint={`${HOLDEM_LIMITS.decisionSec.min}–${HOLDEM_LIMITS.decisionSec.max}s`}
+          hint={`${settings.decisionSec.min}–${settings.decisionSec.max}s`}
         >
           <Stepper
             value={rules.decisionSec}
             step={5}
-            min={HOLDEM_LIMITS.decisionSec.min}
-            max={HOLDEM_LIMITS.decisionSec.max}
+            min={settings.decisionSec.min}
+            max={settings.decisionSec.max}
             label="Decision timer"
             format={(v) => `${v}s`}
             onChange={(v) => onChange({ ...rules, decisionSec: v })}
@@ -55,33 +53,42 @@ export function HoldemSetup({
 /** Under the big blind slider: everyone's stack, and what a game holds against each player's points limit. */
 export function HoldemWorstCase({
   rules,
+  settings,
   bigBlindCents,
+  quote,
 }: {
   rules: HoldemRules;
+  settings: CardGameSettings;
   bigBlindCents: number;
+  quote: Quote | undefined;
 }) {
+  const stack = settings.stackBigBlinds;
   return (
     <p className="text-xs text-muted-foreground">
-      Everyone starts every hand on{" "}
-      <span className="font-semibold text-foreground">
-        {formatCents(bigBlindCents * STACK_BIG_BLINDS)}
-      </span>{" "}
-      ({STACK_BIG_BLINDS} big blinds; small blind {formatCents(Math.floor(bigBlindCents / 2))}).
-      Losing it every hand is the worst case:{" "}
-      <span className="font-semibold text-foreground">
-        {formatCents(holdemWorstCase(bigBlindCents, rules.minPlayers))}
-      </span>{" "}
-      with {rules.minPlayers} players
-      {rules.maxPlayers > rules.minPlayers && (
+      {stack !== undefined && (
         <>
-          , up to{" "}
+          Everyone starts every hand on{" "}
           <span className="font-semibold text-foreground">
-            {formatCents(holdemWorstCase(bigBlindCents, rules.maxPlayers))}
+            {formatCents(bigBlindCents * stack)}
           </span>{" "}
-          with {rules.maxPlayers}
+          ({stack} big blinds; small blind {formatCents(Math.floor(bigBlindCents / 2))}).{" "}
         </>
       )}
-      . It's held against each player's points limit while the game is on.
+      {quote && (
+        <>
+          Losing it every hand is the worst case:{" "}
+          <span className="font-semibold text-foreground">{formatCents(quote.fewestCents)}</span>{" "}
+          with {rules.minPlayers} players
+          {rules.maxPlayers > rules.minPlayers && (
+            <>
+              , up to{" "}
+              <span className="font-semibold text-foreground">{formatCents(quote.mostCents)}</span>{" "}
+              with {rules.maxPlayers}
+            </>
+          )}
+          . It's held against each player's points limit while the game is on.
+        </>
+      )}
     </p>
   );
 }

@@ -3,17 +3,14 @@ import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { bet as baseBet, table, user } from "@/test/api-fixtures";
 import type { Bet } from "./api";
-import { getHoldemGame, type HoldemGame } from "./holdem";
-import { getJackblackGame, type JackblackGame } from "./jackblack";
+import type { HoldemGame } from "./holdem";
+import type { JackblackGame } from "./jackblack";
+import { getCardGame } from "./card-game";
 import { useFeltGameControls } from "./components/card-game/game-controls";
 
-vi.mock("./holdem", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./holdem")>()),
-  getHoldemGame: vi.fn(),
-}));
-vi.mock("./jackblack", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./jackblack")>()),
-  getJackblackGame: vi.fn(),
+vi.mock("./card-game", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./card-game")>()),
+  getCardGame: vi.fn(),
 }));
 vi.mock("@/lib/realtime", () => ({ useRealtimeFeed: () => {}, useRealtimeStatus: () => "live" }));
 
@@ -27,6 +24,7 @@ const live = (modeId: "holdem" | "jackblack"): Bet => ({
 });
 
 const hand: HoldemGame = {
+  mode: "holdem",
   phase: "play",
   hand: 1,
   hands: 2,
@@ -42,11 +40,36 @@ const hand: HoldemGame = {
     { userId: other, committed: 100, contributed: 100, folded: false, allIn: false },
     { userId: user.id, committed: 50, contributed: 50, folded: false, allIn: false },
   ],
-  me: { hole: ["AS", "KD"], toCall: 50, canRaise: true, minRaiseTo: 200, maxRaiseTo: 1_000 },
+  me: { hole: ["AS", "KD"] },
+  moves: {
+    yourMove: true,
+    options: [
+      { action: "fold", enabled: true },
+      { action: "call", enabled: true, amount: 50 },
+      { action: "raise", enabled: true, min: 200, max: 1_000 },
+    ],
+  },
+};
+const preMoves: HoldemGame["moves"] = {
+  yourMove: false,
+  options: [
+    { action: "check_fold", enabled: true, armed: false },
+    { action: "call_any", enabled: true, armed: false },
+  ],
 };
 
 const seatHand = { total: 15, soft: false, stakeCents: 100, doubled: false, current: true };
+const jackblackMoves = (yourMove: boolean): JackblackGame["moves"] => ({
+  yourMove,
+  options: [
+    { action: "hit", enabled: yourMove },
+    { action: "stand", enabled: yourMove },
+    { action: "double", enabled: yourMove },
+    { action: "split", enabled: false },
+  ],
+});
 const round: JackblackGame = {
+  mode: "jackblack",
   phase: "play",
   round: 1,
   rounds: 2,
@@ -58,10 +81,9 @@ const round: JackblackGame = {
     {
       userId: user.id,
       hands: [{ ...seatHand, cards: ["9H", "6D"], done: false }],
-      canDouble: true,
-      canSplit: false,
     },
   ],
+  moves: jackblackMoves(true),
 };
 
 /** The felt's bottom row, as the table page fills it. */
@@ -78,12 +100,12 @@ function Row({ bet, start }: { bet: Bet; start: () => void }) {
 
 describe("the felt's game buttons", () => {
   it("are the ticket's Hold'em moves on your turn, with the raise amount opening above them", async () => {
-    vi.mocked(getHoldemGame).mockResolvedValue(hand);
+    vi.mocked(getCardGame).mockResolvedValue(hand);
     const start = vi.fn();
     renderWithQuery(<Row bet={live("holdem")} start={start} />);
     fireEvent.click(await screen.findByRole("button", { name: "Call 0.50" }));
     expect(start).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "holdem-act", action: "call" }),
+      expect.objectContaining({ kind: "play", action: "call" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Raise…" }));
     fireEvent.click(screen.getByRole("button", { name: "Raise 2.00" }));
@@ -93,42 +115,48 @@ describe("the felt's game buttons", () => {
   });
 
   it("are Hold'em pre-moves while you wait, and nothing once you've folded", async () => {
-    vi.mocked(getHoldemGame).mockResolvedValue({ ...hand, toActId: other });
+    vi.mocked(getCardGame).mockResolvedValue({ ...hand, toActId: other, moves: preMoves });
     const { client } = renderWithQuery(<Row bet={live("holdem")} start={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Check/Fold" })).toBeInTheDocument();
-    vi.mocked(getHoldemGame).mockResolvedValue({
+    // Folded, the server sends no buttons.
+    vi.mocked(getCardGame).mockResolvedValue({
       ...hand,
       toActId: other,
       seats: hand.seats!.map((s) => (s.userId === user.id ? { ...s, folded: true } : s)),
+      moves: undefined,
     });
     await client.invalidateQueries();
     expect(await screen.findByText("Bet and Open ticket")).toBeInTheDocument();
   });
 
   it("are your Jackblack moves on your turn only, and the dealer's button on theirs", async () => {
-    vi.mocked(getJackblackGame).mockResolvedValue(round);
+    vi.mocked(getCardGame).mockResolvedValue(round);
     const start = vi.fn();
     const { client } = renderWithQuery(<Row bet={live("jackblack")} start={start} />);
     fireEvent.click(await screen.findByRole("button", { name: "Stand" }));
     expect(start).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "jackblack-act", action: "stand" }),
+      expect.objectContaining({ kind: "play", action: "stand" }),
     );
     // Waiting for your turn, the felt keeps Bet and Open ticket (the ticket greys the moves out instead).
-    vi.mocked(getJackblackGame).mockResolvedValue({ ...round, turnId: other });
+    vi.mocked(getCardGame).mockResolvedValue({
+      ...round,
+      turnId: other,
+      moves: jackblackMoves(false),
+    });
     await client.invalidateQueries();
     expect(await screen.findByText("Bet and Open ticket")).toBeInTheDocument();
-    vi.mocked(getJackblackGame).mockResolvedValue({
+    vi.mocked(getCardGame).mockResolvedValue({
       ...round,
       phase: "dealer",
       turnId: undefined,
       dealerId: user.id,
-      dealerMove: "flip",
       seats: [],
+      moves: { yourMove: true, options: [{ action: "deal", enabled: true, as: "flip" }] },
     });
     await client.invalidateQueries();
     fireEvent.click(await screen.findByRole("button", { name: "Flip" }));
     expect(start).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "jackblack-act", action: "deal" }),
+      expect.objectContaining({ kind: "play", action: "deal" }),
     );
   });
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { backendErrorMessage, idSchema } from "@/lib/api-client";
+import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import { acknowledgeReview, createSettle, rejectSettle } from "./api";
 
@@ -27,12 +27,6 @@ export function useSettlementActions(
     refresh,
     expire,
     checkDescription: "the ledger",
-    errorMessage: (error) =>
-      error.code === "stale_review" || error.code === "stale_selection"
-        ? "Something changed. Check the refreshed ledger before trying again."
-        : error.code === "settlement_review_required"
-          ? "Review the balance change before settling."
-          : backendErrorMessage(error),
     execute: async (intent, key) => {
       if (intent.kind === "review") {
         await acknowledgeReview(intent.other, intent.revision, key);

@@ -177,7 +177,6 @@ export function Felt({
         bets={bets}
         focusedId={focused?.id}
         onFocus={choose}
-        table={table}
         user={user}
         expire={people.expire}
         peopleKey={people.peopleKey}
@@ -448,7 +447,6 @@ function BetRail({
   bets,
   focusedId,
   onFocus,
-  table,
   user,
   expire,
   peopleKey,
@@ -456,7 +454,6 @@ function BetRail({
   bets: Bet[];
   focusedId: string | undefined;
   onFocus: (id: string) => void;
-  table: Table;
   user: User;
   expire: () => void;
   peopleKey: readonly string[];
@@ -523,7 +520,6 @@ function BetRail({
             bet={bet}
             focused={bet.id === focusedId}
             onClick={() => onFocus(bet.id)}
-            table={table}
             user={user}
             now={now}
             people={(titles.get(chipTitle(bet)) ?? 0) > 1 ? { expire, peopleKey } : undefined}
@@ -741,7 +737,6 @@ function RailChip({
   bet,
   focused,
   onClick,
-  table,
   user,
   now,
   people,
@@ -749,7 +744,6 @@ function RailChip({
   bet: Bet;
   focused: boolean;
   onClick: () => void;
-  table: Table;
   user: User;
   now: number;
   people: { expire: () => void; peopleKey: readonly string[] } | undefined;
@@ -757,7 +751,7 @@ function RailChip({
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const Icon = mode.icon;
   const status = ticketStatus(bet);
-  const needsYou = useNeedsYou(bet, user, table);
+  const needsYou = useNeedsYou(bet, user);
   return (
     <button
       type="button"

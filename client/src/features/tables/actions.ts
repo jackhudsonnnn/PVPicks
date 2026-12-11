@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { z } from "zod";
-import { BackendError, backendErrorMessage, idSchema } from "@/lib/api-client";
+import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import {
   BET_TYPE_LEAGUES,
@@ -76,20 +76,6 @@ export function describeOutcomes(outcomes: MemberOutcome[]): string {
   return parts.join(", ");
 }
 
-const tableErrors: Record<string, string> = {
-  member_removal_self: "A host can't remove themselves.",
-  member_removal_host: "Remove their host role before removing them.",
-  member_removal_unsettled:
-    "Members can't be removed while bets are active, pending or awaiting points settlement.",
-  table_archive_unsettled:
-    "The table can't be deleted while bets are active, pending or awaiting points settlement.",
-  table_archive_membership_changed: "Membership changed while deleting. Try again.",
-};
-
-function tableErrorMessage(error: BackendError) {
-  return (error.code && tableErrors[error.code]) ?? backendErrorMessage(error);
-}
-
 /** Table creation and management, with the same retry-key safety as bets and receipts. */
 export function useTableActions(
   userId: string,
@@ -104,7 +90,6 @@ export function useTableActions(
     refresh: () => refresh(last.current),
     expire,
     checkDescription: "your tables and their members",
-    errorMessage: tableErrorMessage,
     execute: async (intent, key) => {
       last.current = intent;
       switch (intent.kind) {

@@ -294,7 +294,14 @@ describe("settling safely", () => {
   });
 
   it("refreshes after a stale review without replaying with a new key", async () => {
-    vi.mocked(acknowledgeReview).mockRejectedValue(new BackendError("stale", 409, "stale_review"));
+    vi.mocked(acknowledgeReview).mockRejectedValue(
+      new BackendError(
+        "stale",
+        409,
+        "stale_review",
+        "Something changed. Check the refreshed ledger before trying again.",
+      ),
+    );
     vi.mocked(listSettlementGroups)
       .mockResolvedValueOnce([group])
       .mockResolvedValue([{ ...group, pendingReviewRevision: owe.id }]);

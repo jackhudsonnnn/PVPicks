@@ -12,7 +12,6 @@ export function useRetryableMutation<Intent>({
   refresh,
   expire,
   checkDescription,
-  errorMessage = backendErrorMessage,
 }: {
   storageKey: string;
   intentSchema: z.ZodType<Intent>;
@@ -24,7 +23,6 @@ export function useRetryableMutation<Intent>({
   refresh: () => Promise<void>;
   expire: () => void;
   checkDescription: string;
-  errorMessage?: (error: BackendError) => string;
 }) {
   const pendingSchema = z.object({
     intent: intentSchema,
@@ -94,7 +92,11 @@ export function useRetryableMutation<Intent>({
         void refresh();
       }
     } catch (error) {
-      if (error instanceof BackendError && [400, 401, 403, 404, 409].includes(error.status ?? 0)) {
+      // A refusal (including a limit's 429) means the action didn't happen: show the server's message.
+      if (
+        error instanceof BackendError &&
+        [400, 401, 403, 404, 409, 429].includes(error.status ?? 0)
+      ) {
         if (retrying) {
           if (error.status === 401) expire();
           else {
@@ -106,7 +108,7 @@ export function useRetryableMutation<Intent>({
         } else if (persist(null)) {
           if (error.status === 401) expire();
           else {
-            toast.error(errorMessage(error));
+            toast.error(backendErrorMessage(error));
             void refresh();
           }
         } else if (error.status === 401) expire();

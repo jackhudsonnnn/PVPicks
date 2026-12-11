@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BackendError, backendErrorMessage, idSchema } from "@/lib/api-client";
+import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import { respondToInvite, setBlock, setFollow, submitReport } from "./api";
 
@@ -17,12 +17,6 @@ const intentSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-function socialErrorMessage(error: BackendError) {
-  if (error.status === 429) return "You've sent a lot of reports today. Try again tomorrow.";
-  if (error.status === 404) return "That person or invitation is no longer available.";
-  return backendErrorMessage(error);
-}
-
 /** Following, blocking and reports, with retry-key safety. Invitations have their own ({@link useInviteActions}). */
 export function useSocialActions(userId: string, refresh: () => Promise<void>, expire: () => void) {
   return useRetryableMutation({
@@ -31,7 +25,6 @@ export function useSocialActions(userId: string, refresh: () => Promise<void>, e
     refresh,
     expire,
     checkDescription: "your follows, blocks and reports",
-    errorMessage: socialErrorMessage,
     execute: async (intent, key) => {
       if (intent.kind === "follow") {
         await setFollow(intent.userId, intent.follow, key);
@@ -74,7 +67,6 @@ export function useInviteActions(
     refresh,
     expire,
     checkDescription: "your tables and requests",
-    errorMessage: socialErrorMessage,
     execute: async (intent, key) => {
       await respondToInvite(intent.inviteId, intent.accept, key);
       if (intent.accept) onJoined?.(intent.tableId);

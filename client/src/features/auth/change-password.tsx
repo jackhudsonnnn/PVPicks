@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SettingsSection } from "@/components/settings";
-import { BackendError, backendErrorMessage } from "@/lib/api-client";
+import { backendErrorMessage } from "@/lib/api-client";
 import { changePassword } from "./api";
 import { passwordProblem } from "./password-rules";
 
@@ -32,14 +32,7 @@ export function ChangePasswordSection({ username }: { username: string }) {
     } catch (failure) {
       setMessage({
         ok: false,
-        text:
-          failure instanceof BackendError && failure.code === "wrong_password"
-            ? "Your current password isn't right."
-            : failure instanceof BackendError && failure.code === "weak_password" && failure.detail
-              ? failure.detail
-              : failure instanceof BackendError && failure.status === 429
-                ? "Too many tries. Wait a few minutes and try again."
-                : backendErrorMessage(failure),
+        text: backendErrorMessage(failure),
       });
     } finally {
       setBusy(false);

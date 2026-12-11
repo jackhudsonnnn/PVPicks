@@ -50,8 +50,8 @@ export async function updateProfile(
 
 /**
  * Deletes your account (`POST /me/delete`). Not retried with a saved key: once it succeeds the session is gone.
- * You confirm by typing your own username (players have no password). Throws a BackendError: 403
- * `wrong_username`, or 409 `account_not_square` with the blockers in its body.
+ * You confirm by typing your own username (players have no password). Throws a BackendError whose message says
+ * why: 403 `wrong_username`, or 409 `account_not_square` listing what's left to settle.
  */
 export async function deleteAccount(username: string): Promise<void> {
   await mutationRequest("/me/delete", "POST", crypto.randomUUID(), { username });

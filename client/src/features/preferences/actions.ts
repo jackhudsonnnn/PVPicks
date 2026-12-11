@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { BackendError, backendErrorMessage } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import { putDebtCap, putInvitePreferences, updateProfile } from "./api";
 
@@ -17,11 +16,6 @@ const intentSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-function preferencesErrorMessage(error: BackendError) {
-  if (error.code === "username_taken") return "Someone already has that username.";
-  return backendErrorMessage(error);
-}
-
 /** Invite preferences, points limit and profile changes, with retry-key safety. */
 export function usePreferencesActions(
   userId: string,
@@ -34,7 +28,6 @@ export function usePreferencesActions(
     refresh,
     expire,
     checkDescription: "your preferences",
-    errorMessage: preferencesErrorMessage,
     execute: async (intent, key) => {
       switch (intent.kind) {
         case "invites":

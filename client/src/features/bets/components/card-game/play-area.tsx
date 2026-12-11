@@ -210,18 +210,15 @@ export function Standings({
  */
 export function JoinControls({
   joined,
-  full,
   disabled,
   onJoin,
   onLeave,
 }: {
   joined: boolean;
-  full: boolean;
   disabled: boolean;
   onJoin: () => void;
   onLeave: () => void;
 }) {
-  if (full && !joined) return null;
   return (
     <Button
       size="sm"
@@ -237,21 +234,23 @@ export function JoinControls({
 
 /**
  * "Run it back" in a finished card game's controls bar (owner decision, 2026-11-24): the first tap starts the same game
- * again with a 30-second join window; once it's running, others tap to join it. Gone once the rematch is dealt.
+ * again with a 30-second join window; once it's running, others tap to join it. Gone once the rematch is dealt. Shown
+ * when the server says you can run it back (`viewerCanRematch`), or to say you're in the running rematch.
  */
 export function RunItBack({
   rematch,
-  canBet,
+  canRun,
   disabled,
   onRun,
 }: {
   rematch: { status: string; locksAt: string; joined: boolean } | undefined;
-  canBet: boolean;
+  canRun: boolean;
   disabled: boolean;
   onRun: () => void;
 }) {
   const now = useNow(rematch?.status === "ACTIVE");
-  if (!canBet || (rematch && rematch.status !== "ACTIVE")) return null;
+  const inRematch = rematch?.status === "ACTIVE" && rematch.joined;
+  if (!canRun && !inRematch) return null;
   const left = rematch ? Math.max(0, Math.ceil((Date.parse(rematch.locksAt) - now) / 1000)) : 0;
   const label = !rematch
     ? "Run it back"
@@ -272,12 +271,12 @@ export function RunItBack({
 }
 
 /** The status line while the join window is open, from where you stand. */
-export function joinLine(join: { left: number; joined: boolean; full: boolean; canBet: boolean }) {
+export function joinLine(join: { left: number; joined: boolean; full: boolean; canJoin: boolean }) {
   const clock = formatClock(Math.max(0, join.left));
   if (join.joined)
     return join.left > 0 ? `You're in. Deal in ${clock}.` : "You're in. Dealing now.";
-  if (!join.canBet) return "You can't bet at this table.";
   if (join.full) return "The game is full.";
+  if (!join.canJoin) return "You can't bet at this table.";
   return `Not in. Join within ${clock}.`;
 }
 

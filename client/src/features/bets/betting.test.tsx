@@ -15,10 +15,16 @@ import {
 } from "@/features/tables/api";
 import { getGamePlayers, getTicker, type TickerGame } from "@/features/sports/api";
 import { currentUser } from "@/features/auth/api";
-import { getBetLiveStats, listModes, listMyBets, listTableBets, type Bet } from "./api";
-import { modeAvailability, summaryOf } from "@/test/api-fixtures";
-import { mutationRequest } from "@/lib/api-client";
-import { PICK_WINDOW_DEFAULT } from "./wager";
+import {
+  getBetLiveStats,
+  getProposalOptions,
+  listMyBets,
+  listTableBets,
+  quoteCardGame,
+  type Bet,
+} from "./api";
+import { proposalOptions, summaryOf } from "@/test/api-fixtures";
+import { BackendError, mutationRequest } from "@/lib/api-client";
 
 const route = vi.hoisted(() => ({ pathname: "/", search: {} as Record<string, string> }));
 vi.mock("@tanstack/react-router", () => ({
@@ -66,7 +72,8 @@ vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   listTableBets: vi.fn(),
   listMyBets: vi.fn(),
-  listModes: vi.fn(),
+  getProposalOptions: vi.fn(),
+  quoteCardGame: vi.fn(),
   getBetLiveStats: vi.fn(),
 }));
 vi.mock("@/lib/api-client", async (importOriginal) => ({
@@ -135,6 +142,9 @@ const bet: Bet = {
   myParticipation: "not_joined",
   viewerCanCall: false,
   viewerCanOverride: false,
+  // Open and not picked: the server says you can join.
+  viewerCanJoin: true,
+  viewerCanRematch: false,
   participantIds: [],
 };
 
@@ -192,7 +202,7 @@ beforeEach(() => {
   vi.mocked(getTicker).mockResolvedValue([liveGame]);
   vi.mocked(listLatestMessages).mockResolvedValue([{ tableId: table.id, message: null }]);
   vi.mocked(listInvites).mockResolvedValue([]);
-  vi.mocked(listModes).mockResolvedValue(modeAvailability as Map<Bet["modeId"], boolean>);
+  vi.mocked(getProposalOptions).mockResolvedValue(proposalOptions);
 });
 
 const liveGame: TickerGame = {
@@ -257,13 +267,11 @@ describe("U2Pick betting", () => {
     expect(screen.getByLabelText("Bet question")).toBeInTheDocument();
   });
 
-  it("shows play-by-play modes as coming soon and sends a U2Pick from the preview", async () => {
+  it("sends a U2Pick from the preview", async () => {
     vi.mocked(mutationRequest).mockResolvedValue(new Response(JSON.stringify(bet)));
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
-    // Only Predict Drive needs GOAT play-by-play; every other mode is live.
-    expect(screen.getByRole("button", { name: /Predict Drive/ })).toBeDisabled();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(1);
+    expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Player Props/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Totals/ })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: /U2Pick/ }));
@@ -662,11 +670,48 @@ describe("U2Pick betting", () => {
           config: { line: 225.5 },
           includesOvertime: false,
           wagerCents: 100,
-          durationSec: PICK_WINDOW_DEFAULT,
+          durationSec: proposalOptions.pickWindowSec.start,
           forFun: false,
         },
       ),
     );
+  });
+
+  it("sets Jackblack up from the server's setup and worst case; a refused quote says why", async () => {
+    vi.mocked(quoteCardGame).mockResolvedValue({ fewestCents: 800, mostCents: 4_800 });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    const jackblack = screen.getByRole("button", { name: /Jackblack/ });
+    await waitFor(() => expect(jackblack).toBeEnabled());
+    fireEvent.click(jackblack);
+    // The server's starting rules and its worst case for them (fewest and most players).
+    expect(await screen.findByText("48.00")).toBeInTheDocument();
+    expect(screen.getByText("8.00")).toBeInTheDocument();
+    expect(quoteCardGame).toHaveBeenCalledWith(
+      "jackblack",
+      {
+        wagerCents: 100,
+        doubling: true,
+        splitting: true,
+        blackjackPays: "3:2",
+        decisionSec: 30,
+        minPlayers: 2,
+        maxPlayers: 7,
+      },
+      expect.anything(),
+    );
+    vi.mocked(quoteCardGame).mockRejectedValue(
+      new BackendError(
+        "Bad settings",
+        400,
+        "invalid_settings",
+        "The decision timer is 10 to 60 seconds.",
+      ),
+    );
+    const timer = screen.getByLabelText("Decision timer").parentElement!;
+    fireEvent.click(within(timer).getByRole("button", { name: "Increase" }));
+    expect(await screen.findByText("The decision timer is 10 to 60 seconds.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open the table/ })).toBeDisabled();
   });
 
   it("shows a player bet's live stats in Details: when proposed, at lock and now", async () => {
@@ -809,6 +854,8 @@ describe("U2Pick betting", () => {
         choices: ["Over", "Under"],
         picks: [{ userId: user.id, choice: "Over" }],
         viewerCanOverride: true,
+        viewerCanJoin: false,
+        viewerCanRematch: false,
       },
     ]);
     renderApp();
@@ -905,6 +952,8 @@ describe("U2Pick betting", () => {
       ...table,
       disabledPermissions: { [user.id]: ["bets"] },
     });
+    // The server says so: no join for you here.
+    vi.mocked(listTableBets).mockResolvedValue([{ ...bet, viewerCanJoin: false }]);
     renderApp();
     expect(await screen.findByRole("button", { name: "New Bet" })).toBeDisabled();
     const ticket = await openTicket();
@@ -1019,6 +1068,8 @@ describe("U2Pick betting", () => {
       ...table,
       disabledPermissions: { [user.id]: ["bets"] },
     });
+    // The server says so: no join for you here.
+    vi.mocked(listTableBets).mockResolvedValue([{ ...bet, viewerCanJoin: false }]);
     renderApp();
     const felt = within(await screen.findByRole("region", { name: "Table" }));
     await felt.findByRole("heading", { name: "Who wins?" });

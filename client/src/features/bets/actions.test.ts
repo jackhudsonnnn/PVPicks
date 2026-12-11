@@ -24,6 +24,8 @@ const bet = {
   participantIds: [],
   viewerCanCall: false,
   viewerCanOverride: false,
+  viewerCanJoin: true,
+  viewerCanRematch: false,
 };
 const json = (value: unknown) => new Response(JSON.stringify(value));
 

@@ -535,7 +535,14 @@ describe("table members", () => {
   it("changes settings and deletes the table, explaining blocked deletions", async () => {
     vi.mocked(updateTableSettings).mockResolvedValue();
     const { BackendError } = await import("@/lib/api-client");
-    vi.mocked(deleteTable).mockRejectedValue(new BackendError("x", 409, "table_archive_unsettled"));
+    vi.mocked(deleteTable).mockRejectedValue(
+      new BackendError(
+        "x",
+        409,
+        "table_archive_unsettled",
+        "The table can't be deleted while bets are active, pending or awaiting points settlement.",
+      ),
+    );
     wrap(<Members value={table} />);
     fireEvent.click(screen.getByLabelText(/^Only hosts start bets/));
     await waitFor(() =>

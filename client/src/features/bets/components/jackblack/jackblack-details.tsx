@@ -1,29 +1,28 @@
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { formatCents } from "@/lib/money";
 import {
   Delta,
   FactRow,
   FactSection,
-  PlayerAvatar,
   ShuffleAudit,
 } from "@/features/bets/components/details-parts";
-import type { Bet } from "@/features/bets/api";
-import type { TableRef } from "@/features/tables";
-import { type User, PersonName } from "@/features/people";
+import { PersonName } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
-import { playersOf, rulesFromConfig, worstCase } from "@/features/bets/jackblack";
-import { RESULT, useJackblackGame } from "@/features/bets/jackblack-game";
+import { rulesFromConfig, type JackblackGame } from "@/features/bets/jackblack";
+import { useCardGameQuote } from "@/features/bets/modes";
+import { RESULT } from "@/features/bets/jackblack-game";
+import { gameOf, gamePlayers } from "@/features/bets/card-game";
+import { useCardGame } from "@/features/bets/use-card-game";
+import {
+  CardGamePlayers,
+  type CardGameDetailsProps,
+} from "@/features/bets/components/card-game/card-game-details";
 import { auditGame } from "@/features/bets/card-audit";
 
 /** Jackblack's sections in the Details dialog, in place of the pick-mode facts and the picks list. */
 
-interface Props {
-  bet: Bet;
-  table: TableRef;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}
+type Props = CardGameDetailsProps;
 
 /** The game at a glance and its rules. */
 export function JackblackFacts({
@@ -36,8 +35,17 @@ export function JackblackFacts({
 }: Props & { onNavigate?: (() => void) | undefined }) {
   const rules = rulesFromConfig(bet.config);
   const status = ticketStatus(bet);
-  const game = useJackblackGame(bet, user, status === "active" || status === "pending").data;
-  const players = game ? playersOf(game).length : null;
+  const game = gameOf(
+    useCardGame(bet, user, status === "active" || status === "pending").data,
+    "jackblack",
+  );
+  const players = game ? gamePlayers(game).length : null;
+  const dealt = players !== null && players >= 2;
+  const quote = useCardGameQuote(
+    "jackblack",
+    { wagerCents: bet.wagerCents, ...rules, ...(dealt ? { players } : {}) },
+    !bet.forFun && dealt,
+  ).data;
   return (
     <>
       <FactSection title="Game">
@@ -70,10 +78,8 @@ export function JackblackFacts({
             : `${players} of ${rules.maxPlayers} (at least ${rules.minPlayers})`}
         </FactRow>
         {game?.rounds !== undefined && <FactRow label="Rounds">{game.rounds}</FactRow>}
-        {!bet.forFun && players !== null && players >= 2 && (
-          <FactRow label="Worst case each">
-            {formatCents(worstCase(rules, bet.wagerCents, players))} pts
-          </FactRow>
+        {!bet.forFun && dealt && quote && (
+          <FactRow label="Worst case each">{formatCents(quote.mostCents)} pts</FactRow>
         )}
       </FactSection>
 
@@ -109,36 +115,11 @@ export function JackblackFacts({
 }
 
 /** Each round: who dealt, their hand, and every seat's result; then each player's total. */
-export function JackblackPlayers({ bet, table, user, expire, peopleKey }: Props) {
-  const status = ticketStatus(bet);
-  const game = useJackblackGame(bet, user, status === "active" || status === "pending").data;
-  const players = game ? playersOf(game) : [];
-  const totals = game?.totals ?? {};
-  const name = (id: string) => (
-    <PersonName id={id} user={user} expire={expire} queryKey={peopleKey} />
-  );
+/** Every round played, in Details. */
+function Rounds({ game, name }: { game: JackblackGame; name: (id: string) => ReactNode }) {
   return (
     <>
-      <FactSection title={`${players.length} Joined`}>
-        {players.length === 0 ? (
-          <p className="py-1.5 text-sm text-muted-foreground">Nobody has joined yet.</p>
-        ) : (
-          players.map((id) => (
-            <div key={id} className="flex items-center gap-2 py-1.5 text-sm">
-              <PlayerAvatar
-                id={id}
-                table={table}
-                user={user}
-                expire={expire}
-                peopleKey={peopleKey}
-              />
-              <span className="min-w-0 flex-1 break-words">{name(id)}</span>
-              {totals[id] !== undefined && <Delta cents={totals[id]} />}
-            </div>
-          ))
-        )}
-      </FactSection>
-      {(game?.history ?? []).map((round) => (
+      {(game.history ?? []).map((round) => (
         <FactSection key={round.number} title={`Round ${round.number}`}>
           <div className="flex items-center gap-2 py-1.5 text-sm">
             <span className="min-w-0 flex-1 break-words">
@@ -168,4 +149,8 @@ export function JackblackPlayers({ bet, table, user, expire, peopleKey }: Props)
       ))}
     </>
   );
+}
+
+export function JackblackPlayers(props: CardGameDetailsProps) {
+  return <CardGamePlayers {...props} mode="jackblack" History={Rounds} />;
 }

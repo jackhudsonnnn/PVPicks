@@ -55,7 +55,6 @@ export const MODE_VIEWS: Record<ModeId, ModeView> = {
   totals: PICK,
   player_props: PICK,
   king_of_the_hill: PICK,
-  predict_drive: PICK,
   next_score: PICK,
   jackblack: { Ticket: JackblackTicket, Stage: JackblackStage },
   holdem: { Ticket: HoldemTicket, Stage: HoldemStage },

@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { idSchema, read, request } from "@/lib/api-client";
+import { idSchema } from "@/lib/api-client";
+import { movesSchema } from "./card-moves";
 
 /**
  * Hold'em (domain rules, "Hold'em"): no-limit Texas hold'em over one full cycle, a hand each with the button moving
  * round. The wager is the big blind (the small blind is half), and every hand starts everyone on the same stack of 10
- * big blinds, so nobody busts out (owner decision, 2026-11-26). The server owns the deck and every rule; this module
- * mirrors the limits for the
- * setup form and reads the game.
+ * big blinds, so nobody busts out (owner decision, 2026-11-26). The server owns the deck and every rule, limit and worst
+ * case; this module reads the rules and the game.
  */
 
 export interface HoldemRules {
@@ -16,39 +16,18 @@ export interface HoldemRules {
   maxPlayers: number;
 }
 
-export const HOLDEM_LIMITS = {
-  decisionSec: { min: 10, max: 60 },
-  players: { min: 2, max: 9 },
-} as const;
-
-export const DEFAULT_HOLDEM_RULES: HoldemRules = {
-  decisionSec: 30,
-  minPlayers: 2,
-  maxPlayers: 9,
-};
-
-/** Everyone's stack at the start of every hand, in big blinds. */
-export const STACK_BIG_BLINDS = 10;
-
-export function holdemRulesProblem(rules: HoldemRules): string | null {
-  const within = (v: number, { min, max }: { min: number; max: number }) => v >= min && v <= max;
-  if (!within(rules.decisionSec, HOLDEM_LIMITS.decisionSec))
-    return "The decision timer is 10 to 60 seconds.";
-  const { min, max } = HOLDEM_LIMITS.players;
-  if (rules.minPlayers < min || rules.maxPlayers > max || rules.minPlayers > rules.maxPlayers)
-    return "Players are 2 to 9.";
-  return null;
-}
-
-/** The most a player can lose: their whole stack in every hand, one hand per player. */
-export const holdemWorstCase = (bigBlindCents: number, players: number) =>
-  bigBlindCents * STACK_BIG_BLINDS * players;
+/** The rules a proposal sends; the server holds their limits and defaults (`GET /modes`). */
+export const holdemRulesSchema = z.object({
+  decisionSec: z.number().int(),
+  minPlayers: z.number().int(),
+  maxPlayers: z.number().int(),
+}) satisfies z.ZodType<HoldemRules>;
 
 export function holdemRulesFromConfig(config: Record<string, unknown>): HoldemRules {
   return {
-    decisionSec: Number(config["decisionSec"] ?? DEFAULT_HOLDEM_RULES.decisionSec),
-    minPlayers: Number(config["minPlayers"] ?? DEFAULT_HOLDEM_RULES.minPlayers),
-    maxPlayers: Number(config["maxPlayers"] ?? DEFAULT_HOLDEM_RULES.maxPlayers),
+    decisionSec: Number(config["decisionSec"]),
+    minPlayers: Number(config["minPlayers"]),
+    maxPlayers: Number(config["maxPlayers"]),
   };
 }
 
@@ -75,7 +54,10 @@ const handSchema = z.object({
   holes: byUser(z.array(card)).optional(),
 });
 
-const gameSchema = z.object({
+export const holdemGameSchema = z.object({
+  mode: z.literal("holdem"),
+  /** Your buttons in the game: your moves on your turn, the pre-moves while you wait. */
+  moves: movesSchema.optional(),
   phase: z.enum(["waiting", "play", "results", "done"]),
   players: z.array(idSchema).optional(),
   hand: z.number().int().optional(),
@@ -108,18 +90,12 @@ const gameSchema = z.object({
       }),
     )
     .optional(),
-  /** Your own hole cards, and on your turn what you may do. */
+  /** Your own hole cards. */
   me: z
     .object({
       hole: z.array(card),
       /** Your best hand with the board so far, once the flop is out. */
       handName: z.string().optional(),
-      /** The pre-move you've armed; the server plays it when your turn arrives. */
-      preMove: z.enum(["check_fold", "call_any"]).optional(),
-      toCall: cents.optional(),
-      canRaise: z.boolean().optional(),
-      minRaiseTo: cents.optional(),
-      maxRaiseTo: cents.optional(),
     })
     .optional(),
   /** Each player's result so far, over the finished hands. */
@@ -140,22 +116,7 @@ const gameSchema = z.object({
     .optional(),
 });
 
-export type HoldemGame = z.infer<typeof gameSchema>;
-export type HoldemMove =
-  "fold" | "check" | "call" | "raise" | "all_in" | "check_fold" | "call_any" | "no_pre_move";
-export type HoldemPreMove = NonNullable<NonNullable<HoldemGame["me"]>["preMove"]>;
-
-export async function getHoldemGame(betId: string, signal?: AbortSignal) {
-  return read(
-    await request(`/bets/${encodeURIComponent(betId)}/holdem`, signal ? { signal } : undefined),
-    gameSchema,
-  );
-}
-
-/** Everyone in the game: the joined players while waiting, then the seating order. */
-export function holdemPlayers(game: HoldemGame) {
-  return game.order ?? game.players ?? [];
-}
+export type HoldemGame = z.infer<typeof holdemGameSchema>;
 
 /** "BTN", "SB" or "BB" for whoever holds a position this hand. */
 export function positionOf(game: HoldemGame, userId: string): string | null {

@@ -94,7 +94,9 @@ describe("preferences page", () => {
   });
 
   it("reports a taken username", async () => {
-    vi.mocked(updateProfile).mockRejectedValue(new BackendError("x", 409, "username_taken"));
+    vi.mocked(updateProfile).mockRejectedValue(
+      new BackendError("x", 409, "username_taken", "Someone already has that username."),
+    );
     renderPage();
     fireEvent.click(screen.getByRole("tab", { name: "Account" }));
     fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "pro" } });
@@ -134,9 +136,12 @@ describe("preferences page", () => {
   it("deletes the account once you're square, after typing your username", async () => {
     vi.mocked(deleteAccount)
       .mockRejectedValueOnce(
-        new BackendError("x", 409, "account_not_square", "Settle up", {
-          blockers: ["open_receipts"],
-        }),
+        new BackendError(
+          "x",
+          409,
+          "account_not_square",
+          "Settle up first: you have receipts that aren't settled.",
+        ),
       )
       .mockResolvedValueOnce();
     renderPage();

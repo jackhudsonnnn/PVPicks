@@ -1,7 +1,9 @@
 import type { Bet } from "./api";
 import type { User } from "@/features/people";
-import { useHoldemSeatMarks } from "./holdem-game";
-import { useJackblackSeatMarks } from "./jackblack-game";
+import { cardRules, gameOf } from "./card-game";
+import { useCardGame } from "./use-card-game";
+import { holdemSeatMarks } from "./holdem-game";
+import { jackblackSeatMarks } from "./jackblack-game";
 
 /**
  * What a seat on the table's felt shows about the focused bet, as data (owner decisions, 2026-12-08 and 2026-12-09).
@@ -52,16 +54,17 @@ export type SeatMarksOf = (userId: string) => SeatMarks;
 const NONE: SeatMarks = {};
 
 /**
- * Each player's marks for the focused bet. Every mode's hook is called on every render (hooks can't be picked by
- * mode), each one idle unless the bet is its mode, and the bet's own mode answers. A new card game adds its hook
- * here; a new pick mode needs nothing.
+ * Each player's marks for the focused bet: a card game's from its game (the same cache as its ticket; idle for a
+ * pick bet), a pick bet's from the bet. A new card game adds its marks here; a new pick mode needs nothing.
  */
 export function useSeatMarks(bet: Bet | undefined, user: User): SeatMarksOf {
-  const jackblack = useJackblackSeatMarks(bet?.modeId === "jackblack" ? bet : undefined, user);
-  const holdem = useHoldemSeatMarks(bet?.modeId === "holdem" ? bet : undefined, user);
+  const live = !!bet && (bet.status === "ACTIVE" || bet.status === "PENDING");
+  const game = useCardGame(bet, user, live).data;
   if (!bet) return () => NONE;
-  if (bet.modeId === "jackblack") return jackblack;
-  if (bet.modeId === "holdem") return holdem;
+  const seconds = cardRules(bet).decisionSec;
+  if (bet.modeId === "jackblack")
+    return jackblackSeatMarks(gameOf(game, "jackblack"), seconds, user.id);
+  if (bet.modeId === "holdem") return holdemSeatMarks(gameOf(game, "holdem"), seconds, user.id);
   return (userId) => pickSeatMarks(bet, userId);
 }
 

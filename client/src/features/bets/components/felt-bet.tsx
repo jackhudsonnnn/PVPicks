@@ -7,8 +7,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { formatCents } from "@/lib/money";
 import type { Bet } from "@/features/bets/api";
-import { MODES, isCardGame } from "@/features/bets/modes";
-import { STACK_BIG_BLINDS } from "@/features/bets/holdem";
+import { MODES, cardSettingsOf, isCardGame, useProposalOptions } from "@/features/bets/modes";
 import { rulesFromConfig } from "@/features/bets/jackblack";
 import { useBetGame } from "@/features/bets/live-stats";
 import { tickerStatus } from "@/features/sports";
@@ -50,6 +49,8 @@ export function FeltCenter({
   const { Stage } = MODE_VIEWS[bet.modeId];
   const game = useBetGame(bet, user);
   const { ref, shown } = useLeanerOnOverflow(tier, `${bet.id}:${bet.status}`);
+  const holdem = bet.modeId === "holdem";
+  const stackBigBlinds = cardSettingsOf(useProposalOptions(holdem), "holdem")?.stackBigBlinds;
   return (
     <div
       ref={ref}
@@ -61,7 +62,7 @@ export function FeltCenter({
         key={shown}
         icon={mode.icon}
         mode={mode.name}
-        wager={wagerLine(bet)}
+        wager={wagerLine(bet, stackBigBlinds)}
         // A card game's question is its name; its stage says the rest. Jackblack's line is its doubling rule.
         question={heroLine(bet)}
         large={roomy && shown === "full"}
@@ -129,13 +130,16 @@ function useLeanerOnOverflow(tier: FeltTier, resetKey: string) {
  * The hero's second line (owner decisions, 2026-12-09): a pick bet's wager; Jackblack's ante; Hold'em's stack and
  * blinds (the wager is the big blind, the little blind half of it).
  */
-function wagerLine(bet: Bet) {
+function wagerLine(bet: Bet, stackBigBlinds: number | undefined) {
   if (bet.modeId === "jackblack")
     return bet.forFun ? "4fun" : `${formatCents(bet.wagerCents)} point ante`;
   if (bet.modeId === "holdem") {
     if (bet.forFun) return "4fun";
     const big = bet.wagerCents;
-    return `${formatCents(big * STACK_BIG_BLINDS)} point stack, ${formatCents(big)}/${formatCents(Math.floor(big / 2))} point BB/LB`;
+    const blinds = `${formatCents(big)}/${formatCents(Math.floor(big / 2))} point BB/LB`;
+    return stackBigBlinds === undefined
+      ? blinds
+      : `${formatCents(big * stackBigBlinds)} point stack, ${blinds}`;
   }
   return bet.forFun ? "4fun" : `${formatCents(bet.wagerCents)} pts`;
 }

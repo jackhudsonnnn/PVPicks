@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { forgetReads, read, request } from "./api-client";
+import { backendErrorMessage, forgetReads, read, request } from "./api-client";
 
 vi.mock("./perf", () => ({ recordApiCall: vi.fn() }));
 
@@ -63,5 +63,24 @@ describe("request revalidation", () => {
     await request("/me/bets", { headers: { "X-Test": "1" } });
     expect(new Headers(fetchMock.mock.calls[1]![1]?.headers).get("X-Test")).toBe("1");
     expect(sentTag(1)).toBe('"a"');
+  });
+});
+
+describe("error messages", () => {
+  const failure = async (status: number, body: string) => {
+    fetchMock.mockResolvedValueOnce(new Response(body, { status }));
+    return request("/tables/x").catch((error: unknown) => error);
+  };
+
+  it("shows the server's message for every status, never its own wording", async () => {
+    for (const status of [400, 403, 404, 409, 429, 500]) {
+      const error = await failure(status, `{"code":"c","message":"Server says ${status}."}`);
+      expect(backendErrorMessage(error)).toBe(`Server says ${status}.`);
+    }
+  });
+
+  it("falls back to plain words only when no message came back", async () => {
+    expect(backendErrorMessage(await failure(502, "<html>Bad gateway</html>"))).toMatch(/our side/);
+    expect(backendErrorMessage(new TypeError("Failed to fetch"))).toMatch(/reach the server/);
   });
 });

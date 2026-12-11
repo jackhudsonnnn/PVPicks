@@ -9,10 +9,8 @@ export class BackendError extends Error {
     message: string,
     readonly status?: number,
     readonly code?: string,
-    /** The server's explanation of a 403 or 409, for example "A table must retain an active host." */
+    /** The server's message: one plain sentence for the player, shown as is (never reworded here). */
     readonly detail?: string,
-    /** The whole 403/409 body, for errors that carry more than a code (like deletion blockers). */
-    readonly body?: unknown,
   ) {
     super(message);
     this.name = "BackendError";
@@ -43,6 +41,8 @@ const REMEMBER_BYTES = 512 * 1024;
 export function forgetReads() {
   remembered.clear();
 }
+
+const errorBody = z.object({ code: z.string(), message: z.string() });
 
 export async function request(path: string, init?: RequestInit): Promise<Response> {
   const started = performance.now();
@@ -78,25 +78,16 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
     });
   }
   if (!response.ok) {
+    // Every error body is {code, message}: the code is for behaviour, the message is for the player.
     let code: string | undefined;
     let detail: string | undefined;
-    let body: unknown;
-    // 400, 403, 409 and 429 carry a code saying why (a weak password, a frozen account, conflicts, limits).
-    if ([400, 403, 409, 429].includes(response.status)) {
-      try {
-        body = await response.json();
-        const parsed = z
-          .object({ code: z.string(), message: z.string().optional() })
-          .safeParse(body);
-        if (parsed.success) {
-          code = parsed.data.code;
-          detail = parsed.data.message;
-        }
-      } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error;
-      }
+    try {
+      const parsed = errorBody.safeParse(await response.json());
+      if (parsed.success) ({ code, message: detail } = parsed.data);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
     }
-    throw new BackendError("Backend request failed.", response.status, code, detail, body);
+    throw new BackendError("Backend request failed.", response.status, code, detail);
   }
   const etag = response.headers.get("ETag");
   if (method === "GET" && etag) {
@@ -148,18 +139,18 @@ export async function mutationRequest(
   });
 }
 
+/**
+ * What to tell the player about a failed request: the server's own message whenever it sent one (the server owns
+ * every error's wording), else a plain fallback for when no answer came back (a proxy page, a dropped connection).
+ */
 export function backendErrorMessage(error: unknown): string {
   if (error instanceof BackendError) {
-    // Slurs are refused anywhere you write (chat, polls, bets, names): say so plainly.
-    if (error.code === "abusive_language" && error.detail) return error.detail;
-    if (error.status === 403)
-      return "This account cannot access that action, or the request was rejected.";
-    if (error.status === 404) return "This item is unavailable or you no longer have access.";
-    if (error.status === 409 && error.detail) return error.detail;
-    if (error.status !== undefined) return `The backend returned an error (${error.status}).`;
-    return error.message;
+    if (error.detail) return error.detail;
+    if (error.status === undefined) return error.message;
+    if (error.status === 404) return "That isn't here anymore. Refresh and try again.";
+    return "Something went wrong on our side. Try again in a moment.";
   }
   if (error instanceof TypeError)
-    return "Could not reach the backend. Check that the dev server is running.";
-  return "An unexpected error occurred. Please try again.";
+    return "Couldn't reach the server. Check your connection and try again.";
+  return "Something went wrong. Try again.";
 }

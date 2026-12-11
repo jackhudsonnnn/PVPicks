@@ -1,25 +1,23 @@
 import { Switch } from "@/components/ui/switch";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { formatCents } from "@/lib/money";
-import {
-  PLAYER_LIMITS,
-  RULE_LIMITS,
-  worstCase,
-  type JackblackRules,
-} from "@/features/bets/jackblack";
+import type { JackblackRules } from "@/features/bets/jackblack";
+import type { CardGameSettings, Quote } from "@/features/bets/api";
 import { Field, RangeSlider, Section, Stepper } from "@/features/bets/components/form-parts";
 
 /**
  * Jackblack's own rules, laid out like every proposal's Game and Setup sections; how the mode works is in its
  * info view (`ModeInfo`), not here. The ante and the join window are
- * the sheet's shared wager slider and window tabs, under these. Every number is held inside its minimum and
- * maximum.
+ * the sheet's shared wager slider and window tabs, under these. Every number is held inside the server's range
+ * (`settings`).
  */
 export function JackblackSetup({
   rules,
+  settings,
   onChange,
 }: {
   rules: JackblackRules;
+  settings: CardGameSettings;
   onChange: (rules: JackblackRules) => void;
 }) {
   const set = <K extends keyof JackblackRules>(key: K, value: JackblackRules[K]) =>
@@ -72,13 +70,13 @@ export function JackblackSetup({
       <Section label="Setup">
         <Field
           label="Players"
-          hint={`${PLAYER_LIMITS.min}–${PLAYER_LIMITS.max}, the dealer included`}
+          hint={`${settings.players.min}–${settings.players.max}, the dealer included`}
         >
           <RangeSlider
             low={rules.minPlayers}
             high={rules.maxPlayers}
-            min={PLAYER_LIMITS.min}
-            max={PLAYER_LIMITS.max}
+            min={settings.players.min}
+            max={settings.players.max}
             label="Players"
             unit="players"
             onChange={(minPlayers, maxPlayers) => onChange({ ...rules, minPlayers, maxPlayers })}
@@ -86,13 +84,13 @@ export function JackblackSetup({
         </Field>
         <Field
           label="Decision timer"
-          hint={`${RULE_LIMITS.decisionSec.min}–${RULE_LIMITS.decisionSec.max}s`}
+          hint={`${settings.decisionSec.min}–${settings.decisionSec.max}s`}
         >
           <Stepper
             value={rules.decisionSec}
             step={5}
-            min={RULE_LIMITS.decisionSec.min}
-            max={RULE_LIMITS.decisionSec.max}
+            min={settings.decisionSec.min}
+            max={settings.decisionSec.max}
             label="Decision timer"
             format={(v) => `${v}s`}
             onChange={(v) => set("decisionSec", v)}
@@ -103,28 +101,25 @@ export function JackblackSetup({
   );
 }
 
-/** Under the wager slider: what a game can hold against your points limit. */
+/** Under the wager slider: what a game can hold against your points limit, as the server works it out. */
 export function JackblackWorstCase({
   rules,
-  anteCents,
+  quote,
 }: {
   rules: JackblackRules;
-  anteCents: number;
+  quote: Quote | undefined;
 }) {
+  if (!quote) return null;
   return (
     <p className="text-xs text-muted-foreground">
       Worst case per player:{" "}
-      <span className="font-semibold text-foreground">
-        {formatCents(worstCase(rules, anteCents, rules.minPlayers))}
-      </span>{" "}
-      with {rules.minPlayers} players
+      <span className="font-semibold text-foreground">{formatCents(quote.fewestCents)}</span> with{" "}
+      {rules.minPlayers} players
       {rules.maxPlayers > rules.minPlayers && (
         <>
           , up to{" "}
-          <span className="font-semibold text-foreground">
-            {formatCents(worstCase(rules, anteCents, rules.maxPlayers))}
-          </span>{" "}
-          with {rules.maxPlayers}
+          <span className="font-semibold text-foreground">{formatCents(quote.mostCents)}</span> with{" "}
+          {rules.maxPlayers}
         </>
       )}{" "}
       (every hand split, doubled and lost). It's held against each player's points limit while the

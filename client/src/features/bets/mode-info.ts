@@ -26,8 +26,6 @@ export interface ModeInfo {
   /** Short rules worth knowing before proposing. */
   notes: string[];
   examples: ModeExample[];
-  /** Shown above everything while the mode can't be proposed yet. */
-  comingSoon?: string;
 }
 
 const PICK_NOTES = [
@@ -80,28 +78,6 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
         story: "One of the players breaks a 45-yard run and passes 60 before picks lock.",
         result: "It washes at lock: nobody's points move.",
         wash: true,
-      },
-    ],
-  },
-  predict_drive: {
-    comingSoon:
-      "Coming soon: this mode is designed but can't be proposed yet. The examples show how it's planned to work.",
-    how: [
-      "Pick a game while it's live and predict how the current drive (NFL) or possession (NBA) ends: a touchdown, a field goal, a punt, a turnover, and so on.",
-    ],
-    notes: [...SPORTS_NOTES],
-    examples: [
-      {
-        title: "Red-zone call",
-        setup: ["NFL", "1st & goal at the 8", "Wager 1.00"],
-        story: "Ann and Ben pick Touchdown, Cal picks Field goal. The drive ends in a field goal.",
-        result: "Cal takes both stakes: +2.00. Ann and Ben −1.00 each.",
-      },
-      {
-        title: "Empty trip",
-        setup: ["NBA", "Possession after a timeout", "Wager 0.50"],
-        story: "Dee picks a 3, Eli picks No score. The possession ends on a shot-clock violation.",
-        result: "No score wins: Eli +0.50, Dee −0.50.",
       },
     ],
   },

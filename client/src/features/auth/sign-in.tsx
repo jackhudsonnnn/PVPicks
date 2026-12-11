@@ -5,16 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/logo";
-import { BackendError, backendErrorMessage } from "@/lib/api-client";
+import { backendErrorMessage } from "@/lib/api-client";
 import { demoAccounts, type DemoAccount } from "./api";
-import { codeProblem } from "./code-rules";
 import { LoadingScreen, Spinner } from "@/components/loading";
 import { useAppMode } from "@/lib/app-mode";
 
 // Dev only: the demo's account picker loads only when the backend has a demo, never on the LAN or in production.
 const DemoPicker = lazy(() => import("./demo-picker").then((m) => ({ default: m.DemoPicker })));
-
-const frozenMessage = "This account is frozen. Contact an admin if you think that's a mistake.";
 
 /**
  * Sign-in, by the backend's mode: in dev, the demo's account picker. Otherwise (the LAN party) players type their
@@ -56,7 +53,7 @@ export function SignIn({
       await loginWithCode(playerName, code);
       setCode("");
     } catch (failure) {
-      setError(codeProblem(failure));
+      setError(backendErrorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -68,11 +65,7 @@ export function SignIn({
     try {
       await loginAs(account.id);
     } catch (failure) {
-      setError(
-        failure instanceof BackendError && failure.code === "account_frozen"
-          ? frozenMessage
-          : backendErrorMessage(failure),
-      );
+      setError(backendErrorMessage(failure));
       void demo.refetch();
     } finally {
       setBusy(false);

@@ -158,6 +158,8 @@ const bet: Bet = {
   myParticipation: "picked",
   viewerCanCall: false,
   viewerCanOverride: false,
+  viewerCanJoin: false,
+  viewerCanRematch: false,
   participantIds: [user.id],
 };
 
@@ -374,14 +376,16 @@ describe("backend app", () => {
         <App />
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("isn't here anymore");
   });
 
   it("surfaces table failures and returns to sign-in when a session expires", async () => {
     vi.mocked(currentUser).mockResolvedValue(user);
-    vi.mocked(listTables).mockRejectedValue(new BackendError("forbidden", 403));
+    vi.mocked(listTables).mockRejectedValue(
+      new BackendError("forbidden", 403, "forbidden", "You can't open this table."),
+    );
     const first = renderApp();
-    expect(await screen.findByRole("alert")).toHaveTextContent("cannot access");
+    expect(await screen.findByRole("alert")).toHaveTextContent("You can't open this table.");
     first.unmount();
     vi.mocked(listTables).mockRejectedValue(new BackendError("expired", 401));
     renderApp();
@@ -474,7 +478,7 @@ describe("backend app", () => {
     const alerts = await screen.findAllByRole("alert");
     for (const alert of alerts) {
       expect(alert).toHaveTextContent(`Profile ${memberId}:`);
-      expect(alert).toHaveTextContent("unavailable");
+      expect(alert).toHaveTextContent("isn't here anymore");
     }
     expect(screen.getByText("Who wins?", { selector: "h3" })).toBeInTheDocument();
     available = true;
@@ -546,7 +550,7 @@ describe("backend app", () => {
       .mockRejectedValueOnce(new BackendError("failed", 503))
       .mockResolvedValueOnce([bet]);
     renderApp();
-    expect(await screen.findByRole("alert")).toHaveTextContent("503");
+    expect(await screen.findByRole("alert")).toHaveTextContent("our side");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
       await screen.findByRole("button", { name: /^(Open ticket|Join bet): Who wins\?$/ }),

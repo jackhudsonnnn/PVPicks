@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { z } from "zod";
-import { backendErrorMessage, idSchema } from "@/lib/api-client";
+import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import { createPoll, sendChatMessage, setReaction, setVote } from "./api";
 
@@ -50,12 +50,6 @@ export function useChatActions(
     refresh: () => refresh(last.current),
     expire,
     checkDescription: "the chat",
-    errorMessage: (error) =>
-      error.status === 403
-        ? "You don't have permission to do that at this table."
-        : error.status === 404
-          ? "That message or table is no longer available."
-          : backendErrorMessage(error),
     execute: async (intent, key) => {
       last.current = intent;
       if (intent.kind === "send") await sendChatMessage(intent.tableId, intent.message, key);

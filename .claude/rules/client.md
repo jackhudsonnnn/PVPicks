@@ -16,8 +16,12 @@ paths:
   surface, `.on-paper` or `.on-felt`, sets them). `routes/` are stubs. `routeTree.gen.ts` is
   generated, so don't edit it. Details: `docs/site/frontend.md`.
 - **Render, don't decide.** Permissions and outcomes come from the API
-  (`viewerCanCall`, `viewerCanOverride`, `actions`, `blockedByReview`,
-  `GET /modes`). Never re-derive server rules on the client. Handle 401s with
+  (`viewerCanCall`, `viewerCanOverride`, `viewerCanJoin`, `viewerCanRematch`,
+  `actions`, `blockedByReview`, `GET /modes` limits and defaults, the
+  `/quote` worst case). Never re-derive server rules on the client. Show an
+  error's `message` as is (`backendErrorMessage`); no client error maps.
+  Response types come from `openapi.yaml` (`npm run gen:api`); hold zod
+  schemas to them with `ParsesSpec`. Handle 401s with
   `useExpireOnUnauthorized` and validate ids with `idSchema`.
 - **Request budget.** Never send requests in proportion to other people's
   activity (for example, one call per incoming message). Throttle or batch

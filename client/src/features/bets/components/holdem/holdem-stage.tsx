@@ -1,7 +1,8 @@
 import { formatCents } from "@/lib/money";
 import { ticketStatus } from "@/features/bets/ticket-model";
-import { holdemPlayers } from "@/features/bets/holdem";
-import { useHoldemGame } from "@/features/bets/holdem-game";
+
+import { gameOf, gamePlayers } from "@/features/bets/card-game";
+import { useCardGame } from "@/features/bets/use-card-game";
 import type { StageProps } from "@/features/bets/components/mode-views";
 import { CardRow } from "@/features/bets/components/widgets/playing-cards";
 import { StageNote } from "@/features/bets/components/widgets/stage-note";
@@ -14,7 +15,10 @@ import { BetWindow } from "@/features/bets/components/bet-window";
  */
 export function HoldemStage({ bet, user }: StageProps) {
   const status = ticketStatus(bet);
-  const data = useHoldemGame(bet, user, status === "active" || status === "pending").data;
+  const data = gameOf(
+    useCardGame(bet, user, status === "active" || status === "pending").data,
+    "holdem",
+  );
   const board = data?.phase === "play" ? (data.board ?? []) : (data?.history?.at(-1)?.board ?? []);
   const waiting = !data || data.phase === "waiting";
   return (
@@ -24,7 +28,7 @@ export function HoldemStage({ bet, user }: StageProps) {
         <BetWindow
           bet={bet}
           label="Time left to join"
-          note={`${data ? holdemPlayers(data).length : 1} in`}
+          note={`${data ? gamePlayers(data).length : 1} in`}
         />
       ) : (
         data.phase === "play" && <StageNote>Pot {formatCents(data.pot ?? 0)}</StageNote>

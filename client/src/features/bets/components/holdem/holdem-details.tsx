@@ -1,34 +1,27 @@
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { formatCents } from "@/lib/money";
 import {
   Delta,
   FactRow,
   FactSection,
-  PlayerAvatar,
   ShuffleAudit,
 } from "@/features/bets/components/details-parts";
-import type { Bet } from "@/features/bets/api";
-import type { TableRef } from "@/features/tables";
-import { type User, PersonName } from "@/features/people";
+import { PersonName } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
+import { holdemRulesFromConfig, type HoldemGame } from "@/features/bets/holdem";
+import { cardSettingsOf, useCardGameQuote, useProposalOptions } from "@/features/bets/modes";
+import { gameOf, gamePlayers } from "@/features/bets/card-game";
+import { useCardGame } from "@/features/bets/use-card-game";
 import {
-  STACK_BIG_BLINDS,
-  holdemPlayers,
-  holdemRulesFromConfig,
-  holdemWorstCase,
-} from "@/features/bets/holdem";
-import { useHoldemGame } from "@/features/bets/holdem-game";
+  CardGamePlayers,
+  type CardGameDetailsProps,
+} from "@/features/bets/components/card-game/card-game-details";
 import { auditHoldem } from "@/features/bets/card-audit";
 
 /** Hold'em's sections in the Details dialog, in place of the pick-mode facts and the picks list. */
 
-interface Props {
-  bet: Bet;
-  table: TableRef;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}
+type Props = CardGameDetailsProps;
 
 /** The game at a glance, its fixed rules, and the shuffle audit. */
 export function HoldemFacts({
@@ -41,9 +34,24 @@ export function HoldemFacts({
 }: Props & { onNavigate?: (() => void) | undefined }) {
   const rules = holdemRulesFromConfig(bet.config);
   const status = ticketStatus(bet);
-  const game = useHoldemGame(bet, user, status === "active" || status === "pending").data;
-  const players = game ? holdemPlayers(game).length : null;
+  const game = gameOf(
+    useCardGame(bet, user, status === "active" || status === "pending").data,
+    "holdem",
+  );
+  const players = game ? gamePlayers(game).length : null;
   const big = bet.forFun ? 100 : bet.wagerCents;
+  // Before the deal the server's setup says the stack; once dealt, the game does.
+  const stackBigBlinds = cardSettingsOf(
+    useProposalOptions(!game?.stackCents),
+    "holdem",
+  )?.stackBigBlinds;
+  const stack =
+    game?.stackCents ?? (stackBigBlinds === undefined ? undefined : big * stackBigBlinds);
+  const quote = useCardGameQuote(
+    "holdem",
+    { wagerCents: bet.wagerCents, ...rules, ...(players === null ? {} : { players }) },
+    !bet.forFun,
+  ).data;
   return (
     <>
       <FactSection title="Game">
@@ -71,22 +79,22 @@ export function HoldemFacts({
           {formatCents(Math.floor(big / 2))} / {formatCents(big)}
           {bet.forFun && " (4fun play chips)"}
         </FactRow>
-        <FactRow label="Stack">
-          {formatCents(big * STACK_BIG_BLINDS)} ({STACK_BIG_BLINDS} big blinds), fresh every hand
-        </FactRow>
+        {stack !== undefined && (
+          <FactRow label="Stack">
+            {formatCents(stack)} ({Math.round(stack / big)} big blinds), fresh every hand
+          </FactRow>
+        )}
         <FactRow label="Players">
           {players === null
             ? `${rules.minPlayers}–${rules.maxPlayers}`
             : `${players} of ${rules.maxPlayers} (at least ${rules.minPlayers})`}
         </FactRow>
         {game?.hands !== undefined && <FactRow label="Hands">{game.hands}</FactRow>}
-        {!bet.forFun && (
+        {!bet.forFun && quote && (
           <FactRow label="Worst case each">
-            {players === null
-              ? `${formatCents(holdemWorstCase(bet.wagerCents, rules.minPlayers))}–${formatCents(
-                  holdemWorstCase(bet.wagerCents, rules.maxPlayers),
-                )}`
-              : formatCents(holdemWorstCase(bet.wagerCents, players))}{" "}
+            {quote.fewestCents === quote.mostCents
+              ? formatCents(quote.mostCents)
+              : `${formatCents(quote.fewestCents)}–${formatCents(quote.mostCents)}`}{" "}
             pts
           </FactRow>
         )}
@@ -124,35 +132,11 @@ export function HoldemFacts({
 }
 
 /** Each player's result, then each hand: who won the pots with what, and every hand once the game is over. */
-export function HoldemPlayers({ bet, table, user, expire, peopleKey }: Props) {
-  const status = ticketStatus(bet);
-  const game = useHoldemGame(bet, user, status === "active" || status === "pending").data;
-  const players = game ? holdemPlayers(game) : [];
-  const name = (id: string) => (
-    <PersonName id={id} user={user} expire={expire} queryKey={peopleKey} />
-  );
+/** Every hand played, in Details. */
+function Hands({ game, name }: { game: HoldemGame; name: (id: string) => ReactNode }) {
   return (
     <>
-      <FactSection title={`${players.length} Joined`}>
-        {players.length === 0 ? (
-          <p className="py-1.5 text-sm text-muted-foreground">Nobody has joined yet.</p>
-        ) : (
-          players.map((id) => (
-            <div key={id} className="flex items-center gap-2 py-1.5 text-sm">
-              <PlayerAvatar
-                id={id}
-                table={table}
-                user={user}
-                expire={expire}
-                peopleKey={peopleKey}
-              />
-              <span className="min-w-0 flex-1 break-words">{name(id)}</span>
-              {game?.totals?.[id] !== undefined && <Delta cents={game.totals[id]} />}
-            </div>
-          ))
-        )}
-      </FactSection>
-      {(game?.history ?? []).map((hand) => (
+      {(game.history ?? []).map((hand) => (
         <FactSection
           key={hand.number}
           title={`Hand ${hand.number}, ${hand.board.length ? `board ${hand.board.join(" ")}` : "no flop"}`}
@@ -186,4 +170,8 @@ export function HoldemPlayers({ bet, table, user, expire, peopleKey }: Props) {
       ))}
     </>
   );
+}
+
+export function HoldemPlayers(props: CardGameDetailsProps) {
+  return <CardGamePlayers {...props} mode="holdem" History={Hands} />;
 }

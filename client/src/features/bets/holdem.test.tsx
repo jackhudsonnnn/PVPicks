@@ -6,12 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bet as baseBet, summaryOf, table, user } from "@/test/api-fixtures";
 import { getProfile } from "@/features/people/api";
 import type { Bet } from "./api";
-import { getHoldemGame, holdemWorstCase, positionOf, type HoldemGame } from "./holdem";
+import { positionOf, type HoldemGame } from "./holdem";
+import { getCardGame } from "./card-game";
 import { HoldemTicket } from "./components/holdem/holdem-ticket";
 
-vi.mock("./holdem", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./holdem")>()),
-  getHoldemGame: vi.fn(),
+vi.mock("./card-game", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./card-game")>()),
+  getCardGame: vi.fn(),
 }));
 vi.mock("@/features/people/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/people/api")>()),
@@ -40,6 +41,7 @@ const holdem: Bet = {
 };
 
 const play: HoldemGame = {
+  mode: "holdem",
   phase: "play",
   hand: 1,
   hands: 2,
@@ -61,7 +63,15 @@ const play: HoldemGame = {
     { userId: other, committed: 100, contributed: 100, folded: false, allIn: false },
     { userId: user.id, committed: 50, contributed: 50, folded: false, allIn: false },
   ],
-  me: { hole: ["AS", "KD"], toCall: 50, canRaise: true, minRaiseTo: 200, maxRaiseTo: 1_000 },
+  me: { hole: ["AS", "KD"] },
+  moves: {
+    yourMove: true,
+    options: [
+      { action: "fold", enabled: true },
+      { action: "call", enabled: true, amount: 50 },
+      { action: "raise", enabled: true, min: 200, max: 1_000 },
+    ],
+  },
   history: [],
   shuffles: [{ round: 1, commitment: "a".repeat(64) }],
 };
@@ -94,16 +104,13 @@ beforeEach(() => {
 });
 
 describe("hold'em", () => {
-  it("knows positions and holds a whole stack a hand against the limit", () => {
+  it("knows positions", () => {
     expect(positionOf(play, user.id)).toBe("BTN/SB");
     expect(positionOf(play, other)).toBe("BB");
-    // A 10-big-blind stack lost in each of the players' hands.
-    expect(holdemWorstCase(100, 2)).toBe(2_000);
-    expect(holdemWorstCase(100, 9)).toBe(9_000);
   });
 
   it("shows your cards, the empty board and pot, and your moves on your turn", async () => {
-    vi.mocked(getHoldemGame).mockResolvedValue(play);
+    vi.mocked(getCardGame).mockResolvedValue(play);
     const start = ticket();
     // The header says where the game is; the board is face down before the flop.
     expect(await screen.findByText("Hand 1 / 2")).toBeInTheDocument();
@@ -115,7 +122,7 @@ describe("hold'em", () => {
     expect(screen.getByText("1.50")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Call 0.50" }));
     expect(start).toHaveBeenLastCalledWith({
-      kind: "holdem-act",
+      kind: "play",
       tableId: table.id,
       betId: holdem.id,
       action: "call",
@@ -133,7 +140,7 @@ describe("hold'em", () => {
   });
 
   it("names your hand once the flop is out and offers quick raise sizes", async () => {
-    vi.mocked(getHoldemGame).mockResolvedValue({
+    vi.mocked(getCardGame).mockResolvedValue({
       ...play,
       street: "flop",
       board: ["AD", "7C", "2H"],
@@ -151,14 +158,21 @@ describe("hold'em", () => {
   });
 
   it("arms a pre-move on the server and shows it armed until it's played", async () => {
-    const waiting = { ...play, toActId: other, me: { hole: ["AS", "KD"] } };
-    vi.mocked(getHoldemGame).mockResolvedValue(waiting);
+    const pre = (armed?: "call_any"): HoldemGame["moves"] => ({
+      yourMove: false,
+      options: [
+        { action: "check_fold", enabled: true, armed: false },
+        { action: "call_any", enabled: true, armed: armed === "call_any" },
+      ],
+    });
+    const waiting = { ...play, toActId: other, me: { hole: ["AS", "KD"] }, moves: pre() };
+    vi.mocked(getCardGame).mockResolvedValue(waiting);
     const start = ticket();
     fireEvent.click(await screen.findByRole("button", { name: "Call any" }));
     expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ action: "call_any" }));
-    vi.mocked(getHoldemGame).mockResolvedValue({
+    vi.mocked(getCardGame).mockResolvedValue({
       ...waiting,
-      me: { ...waiting.me, preMove: "call_any" },
+      moves: pre("call_any"),
     });
     await client.invalidateQueries();
     const armed = await screen.findByRole("button", { name: "Call any", pressed: true });
@@ -168,11 +182,12 @@ describe("hold'em", () => {
   });
 
   it("between hands shows everyone's result and hand, with nothing to decide (stacks reset)", async () => {
-    vi.mocked(getHoldemGame).mockResolvedValue({
+    vi.mocked(getCardGame).mockResolvedValue({
       ...play,
       phase: "results",
       toActId: undefined,
       me: { hole: ["AS", "KD"] },
+      moves: undefined,
       stacks: { [user.id]: 0, [other]: 2_000 },
       history: [
         {

@@ -1,4 +1,5 @@
 import type { Table } from "@/features/tables/api";
+import type { ProposalOptions } from "@/features/bets/api";
 /** Valid API payloads for client API tests: one player, their table and an active bet they picked. */
 
 export const user = {
@@ -44,6 +45,8 @@ export const bet = {
   participantIds: [user.id],
   viewerCanCall: false,
   viewerCanOverride: false,
+  viewerCanJoin: false,
+  viewerCanRematch: false,
 };
 /** A 200 JSON response. */
 export const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
@@ -72,17 +75,42 @@ export const gifCatalog = {
   ],
 };
 
-/** Mode availability like `GET /modes` returns today: every mode but Predict Drive. */
-export const modeAvailability = new Map<string, boolean>([
-  ["u2pick", true],
-  ["spreads", true],
-  ["totals", true],
-  ["player_props", true],
-  ["king_of_the_hill", true],
-  ["next_score", true],
-  ["jackblack", true],
-  ["holdem", true],
-]);
+/** What `GET /modes` returns today: the proposal limits, every mode available, and the card games' setups. */
+export const proposalOptions: ProposalOptions = {
+  wagerCents: { min: 10, max: 1000, start: 100 },
+  pickWindowSec: { choices: [30, 60, 120, 300, 600], start: 30 },
+  modes: [
+    ...(
+      ["u2pick", "spreads", "totals", "player_props", "king_of_the_hill", "next_score"] as const
+    ).map((id) => ({ id, available: true })),
+    {
+      id: "jackblack",
+      available: true,
+      settings: {
+        decisionSec: { min: 10, max: 60 },
+        players: { min: 2, max: 7 },
+        defaults: {
+          doubling: true,
+          splitting: true,
+          blackjackPays: "3:2",
+          decisionSec: 30,
+          minPlayers: 2,
+          maxPlayers: 7,
+        },
+      },
+    },
+    {
+      id: "holdem",
+      available: true,
+      settings: {
+        decisionSec: { min: 10, max: 60 },
+        players: { min: 2, max: 9 },
+        stackBigBlinds: 10,
+        defaults: { decisionSec: 30, minPlayers: 2, maxPlayers: 9 },
+      },
+    },
+  ],
+};
 
 /** A whole table as `GET /tables` lists it for `viewerId`: a summary with a member preview, never every member. */
 export function summaryOf(
