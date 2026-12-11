@@ -14,8 +14,14 @@ const intentSchema = z.discriminatedUnion("kind", [
     other: uuid,
     settle: z.enum(["sent", "received"]),
     lineIds: z.array(uuid).min(1).max(500),
+    note: z.string().max(4000).optional(),
   }),
-  z.object({ kind: z.literal("reject"), other: uuid, settleId: uuid }),
+  z.object({
+    kind: z.literal("reject"),
+    other: uuid,
+    settleId: uuid,
+    note: z.string().max(4000).optional(),
+  }),
 ]);
 
 /** Reviewing a balance change, settling chosen receipts, and rejecting a settle, with retry-key safety. */
@@ -33,12 +39,12 @@ export function useSettlementActions() {
         return;
       }
       if (intent.kind === "settle") {
-        await createSettle(intent.other, intent.settle, intent.lineIds, key);
+        await createSettle(intent.other, intent.settle, intent.lineIds, intent.note, key);
         return intent.settle === "sent"
           ? "Settled, unless they reject it within 48 hours."
           : "Marked as settled.";
       }
-      await rejectSettle(intent.settleId, key);
+      await rejectSettle(intent.settleId, intent.note, key);
       return "Rejected. Those receipts are open again.";
     },
   });

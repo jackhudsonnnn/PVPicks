@@ -43,12 +43,17 @@ export function selectionNet(lines: readonly SettlementLine[], viewerId: string)
 }
 
 /**
- * What you can do with a selection: settle it (`sent`) when you're down on its net, or mark it as settled
- * (`received`) when you're up or it's even. The server checks the same rules.
+ * What you can do with a selection: the server's `actionByNet` for its net from your side (down, up or even). The app
+ * only adds up the chosen receipts.
  */
-export function selectionActions(lines: readonly SettlementLine[], viewerId: string): SettleKind[] {
+export function selectionActions(
+  lines: readonly SettlementLine[],
+  viewerId: string,
+  actionByNet: SettlementGroup["actionByNet"],
+): SettleKind[] {
   if (lines.length === 0) return [];
-  return [selectionNet(lines, viewerId) < 0n ? "sent" : "received"];
+  const net = selectionNet(lines, viewerId);
+  return [net < 0n ? actionByNet.down : net > 0n ? actionByNet.up : actionByNet.even];
 }
 
 /** Hours left to reject, rounded up, for "Reject within 31h". */

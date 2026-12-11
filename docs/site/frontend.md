@@ -96,12 +96,18 @@ earlier prototype (git tag `prototype-ui`).
       out", or "Choose receipts to settle."). The selection's net decides
       the button: **Settle X** when you're down (they can reject it for 48
       hours), or **Mark X as settled** (or **Settle even**) when you're up or
-      even. It asks to confirm. There is no Forgive, and the copy only says
-      down, up and settled: points are only a score.
+      even (the server's `actionByNet`; the app only adds up the selection).
+      It asks to confirm, with an optional note for the other person (the
+      server's `settleNote` rule). An (i) beside Select all shows the pair's
+      latest note. There is no Forgive, and the copy only says down, up and
+      settled: points are only a score.
     - **History:** every settle, newest first, a page at a time: who settled
       or marked as settled how much, over how many receipts, and whether it
-      was rejected or can still be. The other person gets **Reject** on a settle
-      for 48 hours. It opens on History when you have one to reject.
+      was rejected or can still be, with an (i) on any settle-up that has
+      notes (the settler's, and the reason it was rejected). The other person
+      gets **Reject** on a settle for 48 hours, with an optional note saying
+      why; a back-and-forth is a settle, a rejection with a reason, and a new
+      settle. It opens on History when you have one to reject.
 - Below settle-ups, **My network** (same heading style), your people in tabs
   (`social/friends.tsx`), each newest first and without counts: **Find**
   (username search from 3 characters, sent once typing pauses for 500 ms; the tab it opens on), **Followers** (everyone who follows

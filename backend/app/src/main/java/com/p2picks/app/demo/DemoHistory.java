@@ -377,14 +377,14 @@ public class DemoHistory {
 
         void settle(UUID actor, UUID other, UUID line, SettleRules.Kind kind) {
             try {
-                settles.create(as(actor), other, kind, List.of(line), key());
+                settles.create(as(actor), other, kind, List.of(line), null, key());
             } catch (SettlementReviewService.ReviewRequired required) {
                 List<UUID> pending = jdbc.queryForList("""
                         SELECT revision FROM settlement_pair_reviews
                         WHERE user_id = ? AND other_user_id = ? AND reviewed_at IS NULL
                         """, UUID.class, actor, other);
                 if (!pending.isEmpty()) reviews.acknowledge(as(actor), other, pending.getFirst(), key());
-                settles.create(as(actor), other, kind, List.of(line), key());
+                settles.create(as(actor), other, kind, List.of(line), null, key());
             }
         }
 

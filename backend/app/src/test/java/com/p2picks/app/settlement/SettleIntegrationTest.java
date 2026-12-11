@@ -1,5 +1,6 @@
 package com.p2picks.app.settlement;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -120,6 +121,55 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         assertThat(history.path("items").size()).isEqualTo(1);
         assertThat(history.path("items").get(0).path("rejectedAt").isNull()).isFalse();
         assertThat(history.path("nextCursor").isNull()).isTrue();
+    }
+
+    @Test
+    void notesTravelWithASettleAndItsRejectionAndTheGroupKnowsTheAction() throws Exception {
+        Pair p = pair();
+        UUID line = insertDebtReceipt(p.table(), p.host(), p.player(), p.host(), 500, "unpaid");
+        JsonNode group = settleGroups(p.playerCookie()).get(0);
+        assertThat(group.path("actionByNet").path("down").asText()).isEqualTo("sent");
+        assertThat(group.path("actionByNet").path("up").asText()).isEqualTo("received");
+        assertThat(group.path("actionByNet").path("even").asText()).isEqualTo("received");
+        assertThat(group.path("latestNote").isNull()).isTrue();
+
+        // Too long, or abusive: refused with the rule's sentence, nothing written.
+        assertThat(mvc.perform(post("/people/" + p.host() + "/settles").cookie(p.playerCookie(), p.csrf().cookie())
+                        .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", p.csrf().token())
+                        .header("Idempotency-Key", "note-long").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"sent\",\"lineIds\":[\"" + line + "\"],\"note\":\"" + "x".repeat(301)
+                                + "\"}"))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString())
+                .contains("Keep notes to 300 characters.");
+
+        JsonNode settle = body(mvc.perform(post("/people/" + p.host() + "/settles")
+                        .cookie(p.playerCookie(), p.csrf().cookie()).header("Origin", "http://127.0.0.1:8080")
+                        .header("X-CSRF-TOKEN", p.csrf().token()).header("Idempotency-Key", "note-send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"sent\",\"lineIds\":[\"" + line + "\"],\"note\":\"  Sent it at the bar  \"}"))
+                .andExpect(status().isCreated()).andReturn());
+        assertThat(OpenApiSchemas.load("Settle").validate(settle)).isEmpty();
+        assertThat(settle.path("note").asText()).isEqualTo("Sent it at the bar");
+        assertThat(settle.path("rejectNote").isNull()).isTrue();
+        UUID settleId = UUID.fromString(settle.path("id").asText());
+
+        JsonNode rejected = body(mvc.perform(post("/settles/" + settleId + "/reject")
+                        .cookie(p.hostCookie(), p.csrf().cookie()).header("Origin", "http://127.0.0.1:8080")
+                        .header("X-CSRF-TOKEN", p.csrf().token()).header("Idempotency-Key", "note-reject")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"Not yet, ask me Friday\"}"))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(rejected.path("rejectNote").asText()).isEqualTo("Not yet, ask me Friday");
+
+        // Both see the pair's latest note on the group and in History.
+        JsonNode senderGroup = settleGroups(p.playerCookie()).get(0);
+        assertThat(OpenApiSchemas.load("SettlementGroup").validate(senderGroup)).isEmpty();
+        assertThat(senderGroup.path("latestNote").path("rejectNote").asText()).isEqualTo("Not yet, ask me Friday");
+        JsonNode history = body(mvc.perform(get("/people/" + p.player() + "/settles").cookie(p.hostCookie()))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(history.path("items").get(0).path("note").asText()).isEqualTo("Sent it at the bar");
+        // A settle's note never changes afterwards.
+        assertThatThrownBy(() -> jdbc.update("UPDATE settles SET note = 'edited' WHERE id = ?", settleId))
+                .hasMessageContaining("Only a settle's rejection can change");
     }
 
     @Test

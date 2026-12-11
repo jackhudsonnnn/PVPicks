@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { BookOpen, TriangleAlert } from "lucide-react";
+import { BookOpen, Info, TriangleAlert } from "lucide-react";
 import { ActionStatus } from "@/components/action-status";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
 import { ConfirmAction } from "@/components/confirm-action";
@@ -19,6 +19,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { backendErrorMessage } from "@/lib/api-client";
+import { useFormRules } from "@/lib/app-mode";
 import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { usePerson, useUser } from "@/features/people";
@@ -137,7 +138,8 @@ function SettleTab({ group, actions, name }: LedgerProps & { name: string }) {
   // Only receipts that are still open: a refresh drops any that closed meanwhile.
   const selection = group.lines.filter((line) => chosen.has(line.id));
   const net = selectionNet(selection, user.id);
-  const kinds = selectionActions(selection, user.id);
+  const kinds = selectionActions(selection, user.id, group.actionByNet);
+  const noteRule = useFormRules()?.settleNote;
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const allChosen = group.lines.length > 0 && selection.length === group.lines.length;
   const amount = formatPoints(net < 0n ? -net : net);
@@ -151,8 +153,14 @@ function SettleTab({ group, actions, name }: LedgerProps & { name: string }) {
     });
   }
 
-  function settle(kind: SettleKind) {
-    actions.start({ kind: "settle", other, settle: kind, lineIds: selection.map((l) => l.id) });
+  function settle(kind: SettleKind, note: string | undefined) {
+    actions.start({
+      kind: "settle",
+      other,
+      settle: kind,
+      lineIds: selection.map((l) => l.id),
+      ...(note ? { note } : {}),
+    });
     setChosen(new Set());
   }
 
@@ -191,6 +199,16 @@ function SettleTab({ group, actions, name }: LedgerProps & { name: string }) {
               }
             />
             Select all ({group.lines.length})
+            {group.latestNote && (
+              <span className="ml-auto">
+                <NotesButton
+                  settle={group.latestNote}
+                  viewerId={user.id}
+                  name={name}
+                  label={`Latest note with ${name}`}
+                />
+              </span>
+            )}
           </label>
           <ScrollContainer isVisible={false} className="min-h-0 divide-y divide-border">
             {group.lines.map((line) => (
@@ -228,7 +246,8 @@ function SettleTab({ group, actions, name }: LedgerProps & { name: string }) {
                   title={`${ACTION_COPY[kind].label(amount)}?`}
                   description={ACTION_COPY[kind].confirm}
                   disabled={blocked || !!review}
-                  onConfirm={() => settle(kind)}
+                  note={{ label: `A note for ${name} (optional)`, rule: noteRule }}
+                  onConfirm={(note) => settle(kind, note)}
                 />
               ))}
             </div>
@@ -302,7 +321,14 @@ function HistoryTab({ group, actions, queryKey, name }: LedgerProps & { name: st
               viewerId={user.id}
               name={name}
               blocked={blocked}
-              onReject={() => actions.start({ kind: "reject", other, settleId: settle.id })}
+              onReject={(note) =>
+                actions.start({
+                  kind: "reject",
+                  other,
+                  settleId: settle.id,
+                  ...(note ? { note } : {}),
+                })
+              }
             />
           </AnimatedItem>
         ))}
@@ -342,9 +368,10 @@ function SettleRow({
   viewerId: string;
   name: string;
   blocked: boolean;
-  onReject: () => void;
+  onReject: (note?: string) => void;
 }) {
   const receiver = settle.otherId === viewerId ? "You" : name;
+  const noteRule = useFormRules()?.settleNote;
   const count = settle.lines.length;
   return (
     <div className={cn("flex flex-wrap items-center gap-3", settle.rejectedAt && "opacity-65")}>
@@ -359,16 +386,77 @@ function SettleRow({
               : ""}
         </p>
       </div>
+      <NotesButton settle={settle} viewerId={viewerId} name={name} />
       {settle.canReject && (
         <ConfirmAction
           label="Reject"
           title="Reject this settle-up?"
           description={`Only if you don't agree these are settled. Its receipts reopen, and ${name} can settle again.`}
           disabled={blocked}
+          note={{ label: `Why, for ${name} (optional)`, rule: noteRule }}
           onConfirm={onReject}
         />
       )}
     </div>
+  );
+}
+
+/** The (i) on a settle-up with notes: the settler's, and the reason it was rejected. Nothing without notes. */
+function NotesButton({
+  settle,
+  viewerId,
+  name,
+  label = "Notes on this settle-up",
+}: {
+  settle: Settle;
+  viewerId: string;
+  name: string;
+  label?: string;
+}) {
+  const notes = [
+    settle.note && {
+      who: settle.senderId === viewerId ? "You" : name,
+      when: "with the settle-up",
+      text: settle.note,
+    },
+    settle.rejectNote && {
+      who: settle.otherId === viewerId ? "You" : name,
+      when: "when rejecting it",
+      text: settle.rejectNote,
+    },
+  ].filter((note): note is { who: string; when: string; text: string } => !!note);
+  if (notes.length === 0) return null;
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 text-muted-foreground"
+          aria-label={label}
+        >
+          <Info />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-sm">
+        <DialogHeader className="text-left">
+          <DialogTitle>Notes</DialogTitle>
+          <DialogDescription>
+            {settleSentence(settle, viewerId, name)}, {dateTimeLabel(settle.createdAt)}
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-3">
+          {notes.map((note) => (
+            <li key={note.when} className="space-y-1">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                {note.who}, {note.when}
+              </p>
+              <p className="whitespace-pre-wrap break-words text-sm">{note.text}</p>
+            </li>
+          ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
   );
 }
 

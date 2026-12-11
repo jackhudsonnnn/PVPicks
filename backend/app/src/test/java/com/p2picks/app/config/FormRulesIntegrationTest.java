@@ -23,7 +23,8 @@ class FormRulesIntegrationTest extends IntegrationTestSupport {
         assertThat(forms.path("pollOptions").path("count").path("max").intValue()).isEqualTo(6);
         assertThat(forms.path("username").path("pattern").textValue()).isEqualTo("[a-z0-9_]+");
         assertThat(forms.fieldNames()).toIterable().containsExactlyInAnyOrder("chatMessage", "feedbackLink",
-                "feedbackText", "password", "pollOptions", "pollQuestion", "reportNote", "reportNoteOther", "tableName",
+                "feedbackText", "password", "pollOptions", "pollQuestion", "reportNote", "reportNoteOther", "settleNote",
+                "tableName",
                 "u2pickOptions", "u2pickQuestion", "username");
 
         UUID user = UUID.randomUUID();

@@ -45,6 +45,10 @@ export const testFormRules: FormRules = {
   ),
   reportNote: text(0, 500, "", "Keep it to 500 characters."),
   reportNoteOther: text(1, 500, "Tell us what happened.", "Keep it to 500 characters."),
+  settleNote: {
+    ...text(0, 300, "", "Keep notes to 300 characters."),
+    hint: "Optional. Only the two of you see it, with this settle-up.",
+  },
   tableName: text(1, 14, "Give the table a name.", "Keep the name to 14 characters or fewer."),
   u2pickOptions: {
     count: {

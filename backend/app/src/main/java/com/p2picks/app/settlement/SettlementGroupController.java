@@ -24,9 +24,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class SettlementGroupController {
+    /**
+     * {@code actionByNet} is which settle a selection takes from its net, seen from the viewer (down, up or even):
+     * the app adds up the chosen receipts and reads the action here.
+     */
     private record GroupView(UUID otherUserId, long netCents, List<SettlementReceiptService.Line> lines,
                              @JsonInclude(JsonInclude.Include.ALWAYS) UUID pendingReviewRevision,
-                             List<SettleService.SettleView> pendingSettles) {}
+                             List<SettleService.SettleView> pendingSettles,
+                             @JsonInclude(JsonInclude.Include.ALWAYS) SettleService.SettleView latestNote,
+                             SettleRules.Actions actionByNet) {}
     private record ReviewView(@JsonInclude(JsonInclude.Include.ALWAYS) UUID pendingReviewRevision) {}
     private record SettlePage(List<SettleService.SettleView> items,
                               @JsonInclude(JsonInclude.Include.ALWAYS) String nextCursor) {}
@@ -53,7 +59,7 @@ class SettlementGroupController {
                 return error(409, "group_net_out_of_range", "A receipt group total exceeds the supported range.");
             }
             views.add(new GroupView(group.otherUserId(), net, group.lines(), group.pendingReviewRevision(),
-                    group.pendingSettles()));
+                    group.pendingSettles(), group.latestNote(), SettleRules.ACTIONS));
         }
         return ResponseEntity.ok().body(List.copyOf(views));
     }
@@ -73,15 +79,16 @@ class SettlementGroupController {
             if (lineIds.contains(parsed)) throw new JsonBodies.Unreadable();
             lineIds.add(parsed);
         }
-        var result = settles.create(jwt, userId, kind, lineIds, key);
+        var result = settles.create(jwt, userId, kind, lineIds, SettleForms.note(body.note()), key);
         return ResponseEntity.status(201).body(result.settle());
     }
 
     /** The receiver rejects a sent settle within its window; its receipts reopen. */
     @PostMapping("/settles/{settleId}/reject")
     ResponseEntity<?> reject(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID settleId,
-            @RetryKey String key) {
-        var result = settles.reject(jwt, settleId, key);
+            @RetryKey String key, @RequestBody(required = false) JsonNode input) {
+        String note = input == null ? null : SettleForms.note(JsonBodies.read(input, RejectBody.class).note());
+        var result = settles.reject(jwt, settleId, note, key);
         return ResponseEntity.ok().body(result.settle());
     }
 
@@ -120,7 +127,11 @@ class SettlementGroupController {
     }
 
 
-    record SettleBody(@JsonProperty(required = true) String kind, @JsonProperty(required = true) List<String> lineIds) {}
+    record SettleBody(@JsonProperty(required = true) String kind, @JsonProperty(required = true) List<String> lineIds,
+            String note) {}
+
+    /** Optional: why the receiver doesn't agree, for the sender to see. */
+    record RejectBody(String note) {}
 
     record AcknowledgeBody(@JsonProperty(required = true) String revision) {}
 }

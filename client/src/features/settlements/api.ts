@@ -59,6 +59,10 @@ const settleSchema = z.object({
       createdAt: timestamp,
     }),
   ),
+  /** The settler's optional note; only the two of you see it. */
+  note: z.string().nullable(),
+  /** The receiver's optional reason for rejecting; null unless rejected. */
+  rejectNote: z.string().nullable(),
 });
 
 const groupSchema = z.object({
@@ -70,6 +74,14 @@ const groupSchema = z.object({
   pendingReviewRevision: uuid.nullable(),
   /** Sent settles between you still inside their reject window, newest first. */
   pendingSettles: z.array(settleSchema),
+  /** Your newest settle with this person that has a note (the settler's or a rejection's), or null. */
+  latestNote: settleSchema.nullable(),
+  /** Which settle a selection takes from its net, from your side: the server's rule. */
+  actionByNet: z.object({
+    down: z.enum(["sent", "received"]),
+    up: z.enum(["sent", "received"]),
+    even: z.enum(["sent", "received"]),
+  }),
 });
 
 const settlePageSchema = z.object({
@@ -235,20 +247,29 @@ export async function createSettle(
   other: string,
   kind: SettleKind,
   lineIds: string[],
+  note: string | undefined,
   key: string,
 ): Promise<Settle> {
   validId(other);
   lineIds.forEach(validId);
   return readExact(
-    await post(`/people/${encodeURIComponent(other)}/settles`, { kind, lineIds }, key),
+    await post(
+      `/people/${encodeURIComponent(other)}/settles`,
+      { kind, lineIds, ...(note ? { note } : {}) },
+      key,
+    ),
     settleSchema,
   );
 }
 
 /** The receiver rejects a sent settle within its window; its receipts reopen. */
-export async function rejectSettle(settleId: string, key: string): Promise<void> {
+export async function rejectSettle(
+  settleId: string,
+  note: string | undefined,
+  key: string,
+): Promise<void> {
   validId(settleId);
-  await post(`/settles/${encodeURIComponent(settleId)}/reject`, undefined, key);
+  await post(`/settles/${encodeURIComponent(settleId)}/reject`, note ? { note } : undefined, key);
 }
 
 /** Formats signed cents as points, exactly (two decimals, grouped). */

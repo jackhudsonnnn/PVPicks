@@ -39,6 +39,8 @@ const settle = {
   rejectBy: "2026-11-18T12:00:00Z",
   rejectedAt: null,
   canReject: false,
+  note: null,
+  rejectNote: null,
   lines: [
     {
       id: lineId,
@@ -61,7 +63,7 @@ describe("settlement API", () => {
       '"amountCents":100',
       '"amountCents":9223372036854775807',
     );
-    const groups = `[{"otherUserId":"${other}","netCents":-9223372036854775808,"pendingReviewRevision":null,"pendingSettles":[],"lines":[${hugeLine}]}]`;
+    const groups = `[{"otherUserId":"${other}","netCents":-9223372036854775808,"pendingReviewRevision":null,"pendingSettles":[],"latestNote":null,"actionByNet":{"down":"sent","up":"received","even":"received"},"lines":[${hugeLine}]}]`;
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(new Response(groups))
@@ -114,8 +116,10 @@ describe("settlement API", () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(json({ items: [settle], nextCursor: "next" }));
     vi.stubGlobal("fetch", fetch);
-    expect((await createSettle(other, "sent", [lineId], "settle-key")).amountCents).toBe(100n);
-    await rejectSettle(settleId, "reject-key");
+    expect((await createSettle(other, "sent", [lineId], undefined, "settle-key")).amountCents).toBe(
+      100n,
+    );
+    await rejectSettle(settleId, undefined, "reject-key");
     await acknowledgeReview(other, revision, "review-key");
     const page = await listSettles(actor, other, "abc");
     expect(page.nextCursor).toBe("next");
@@ -143,11 +147,15 @@ describe("settlement API", () => {
         new Response('{"code":"settle_limit","message":"Try again later."}', { status: 429 }),
       );
     vi.stubGlobal("fetch", fetch);
-    await expect(createSettle(other, "sent", [lineId], "same-key")).rejects.toMatchObject({
+    await expect(
+      createSettle(other, "sent", [lineId], undefined, "same-key"),
+    ).rejects.toMatchObject({
       status: 429,
       code: "settle_limit",
     });
-    await expect(createSettle(other, "sent", ["../bad"], "k")).rejects.toBeInstanceOf(BackendError);
+    await expect(createSettle(other, "sent", ["../bad"], undefined, "k")).rejects.toBeInstanceOf(
+      BackendError,
+    );
     await expect(receiptHistory(actor, "../bad")).rejects.toBeInstanceOf(BackendError);
     expect(fetch).toHaveBeenCalledTimes(2);
   });

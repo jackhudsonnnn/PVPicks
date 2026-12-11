@@ -39,7 +39,7 @@ public class SettleService {
     /** A settle as the API returns it. {@code canReject} is for the viewer. */
     public record SettleView(UUID id, String kind, UUID senderId, UUID otherId, UUID payerId, UUID payeeId,
             long amountCents, OffsetDateTime createdAt, OffsetDateTime rejectBy, OffsetDateTime rejectedAt,
-            boolean canReject, List<SettleLine> lines) {}
+            boolean canReject, List<SettleLine> lines, String note, String rejectNote) {}
 
     public record Result(WriteOutcome outcome, SettleView settle) {}
     record Page(boolean accessible, List<SettleView> items, String nextCursor) {}
@@ -83,7 +83,7 @@ public class SettleService {
     }
 
     @Transactional
-    public Result create(Jwt jwt, UUID other, SettleRules.Kind kind, List<UUID> lineIds, String key) {
+    public Result create(Jwt jwt, UUID other, SettleRules.Kind kind, List<UUID> lineIds, String note, String key) {
         if (!IdempotencyGuard.validKey(key) || other == null || kind == null || lineIds == null
                 || lineIds.isEmpty() || lineIds.size() > SettleRules.MAX_LINES
                 || lineIds.stream().distinct().count() != lineIds.size()) {
@@ -98,7 +98,8 @@ public class SettleService {
         if (!users.containsKey(other) || !hasReceipts(actor, other)) throw Refusal.notFound("No receipts with this person.");
         List<String> sorted = lineIds.stream().map(UUID::toString).sorted().toList();
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, CREATE,
-                other + "|" + kind.value() + "|" + String.join(",", sorted), IdempotencyGuard.SuccessStatus.CREATED);
+                other + "|" + kind.value() + "|" + String.join(",", sorted) + "|" + (note == null ? "" : note),
+                IdempotencyGuard.SuccessStatus.CREATED);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             UUID settle = idempotency.responseReference(actor, key, CREATE);
             return new Result(WriteOutcome.REPLAYED, views(List.of(settle), actor, now()).getFirst());
@@ -139,10 +140,10 @@ public class SettleService {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO settles (id, sender_id, other_id, kind, payer_id, payee_id, amount_cents, created_at,
-                    reject_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reject_by, note)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, id, actor, other, kind.value(), payer, payee, net.abs().longValueExact(), now,
-                kind == SettleRules.Kind.SENT ? now.plus(SettleRules.REJECT_WINDOW) : null);
+                kind == SettleRules.Kind.SENT ? now.plus(SettleRules.REJECT_WINDOW) : null, note);
         jdbc.batchUpdate("INSERT INTO settle_lines (settle_id, line_id) VALUES (?, ?)",
                 selection.stream().map(line -> new Object[] {id, line.id()}).toList());
         int closed = jdbc.update("""
@@ -157,7 +158,7 @@ public class SettleService {
     }
 
     @Transactional
-    public Result reject(Jwt jwt, UUID settleId, String key) {
+    public Result reject(Jwt jwt, UUID settleId, String note, String key) {
         if (!IdempotencyGuard.validKey(key) || settleId == null) throw new IllegalArgumentException("Invalid reject");
         UUID actor = UUID.fromString(jwt.getSubject());
         List<UUID> senders = jdbc.queryForList("SELECT sender_id FROM settles WHERE id = ? AND other_id = ?",
@@ -168,7 +169,8 @@ public class SettleService {
         }
         if (senders.isEmpty()) throw Refusal.notFound("Settle not found.");
         UUID sender = senders.getFirst();
-        IdempotencyGuard.Claim claim = idempotency.claim(actor, key, REJECT, settleId.toString(),
+        IdempotencyGuard.Claim claim = idempotency.claim(actor, key, REJECT,
+                settleId + "|" + (note == null ? "" : note),
                 IdempotencyGuard.SuccessStatus.OK);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             return new Result(WriteOutcome.REPLAYED, views(List.of(settleId), actor, now()).getFirst());
@@ -181,7 +183,7 @@ public class SettleService {
         if (settle == null || !SettleRules.rejectable(settle.kind(), settle.rejectBy(), settle.rejectedAt(), now)) {
             throw new NotRejectable();
         }
-        jdbc.update("UPDATE settles SET rejected_at = ? WHERE id = ?", now, settleId);
+        jdbc.update("UPDATE settles SET rejected_at = ?, reject_note = ? WHERE id = ?", now, note, settleId);
         jdbc.update("""
                 UPDATE settlement_lines SET status = 'unpaid', settle_id = NULL, revision = revision + 1,
                     updated_at = ?
@@ -247,7 +249,8 @@ public class SettleService {
                     rs.getObject("payer_id", UUID.class), rs.getObject("payee_id", UUID.class),
                     rs.getLong("amount_cents"), rs.getObject("created_at", OffsetDateTime.class), rejectBy,
                     rejectedAt, otherId.equals(viewer) && SettleRules.rejectable(kind, rejectBy, rejectedAt, now),
-                    List.copyOf(lines.getOrDefault(id, List.of()))));
+                    List.copyOf(lines.getOrDefault(id, List.of())), rs.getString("note"),
+                    rs.getString("reject_note")));
         }, array);
         return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
     }

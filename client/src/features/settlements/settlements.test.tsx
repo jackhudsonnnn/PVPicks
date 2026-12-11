@@ -65,6 +65,8 @@ const group: SettlementGroup = {
   lines: [owe, owed],
   pendingReviewRevision: revision,
   pendingSettles: [],
+  latestNote: null,
+  actionByNet: { down: "sent" as const, up: "received" as const, even: "received" as const },
 };
 const reviewed: SettlementGroup = { ...group, pendingReviewRevision: null };
 const incoming: Settle = {
@@ -80,6 +82,8 @@ const incoming: Settle = {
   rejectedAt: null,
   canReject: true,
   lines: [],
+  note: null,
+  rejectNote: null,
 };
 const expire = vi.fn();
 // A 401 anywhere ends the session through the app-wide handler.
@@ -190,6 +194,7 @@ describe("the ledger", () => {
         other,
         "sent",
         [owe.id, owed.id],
+        undefined,
         expect.any(String),
       ),
     );
@@ -215,7 +220,9 @@ describe("the ledger", () => {
     expect(dialog.getByText(/Rejected by you/)).toBeInTheDocument();
     fireEvent.click(dialog.getByRole("button", { name: "Reject" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(rejectSettle).toHaveBeenCalledWith(incoming.id, expect.any(String)));
+    await waitFor(() =>
+      expect(rejectSettle).toHaveBeenCalledWith(incoming.id, undefined, expect.any(String)),
+    );
   });
 });
 
@@ -229,13 +236,13 @@ describe("settling safely", () => {
     const dialog = await openLedger();
     await settleAll(dialog, "Settle 1.25");
     expect(await dialog.findByText(/may not have been saved/)).toBeInTheDocument();
-    const key = vi.mocked(createSettle).mock.calls[0]?.[3];
+    const key = vi.mocked(createSettle).mock.calls[0]?.[4];
     expect(key).toBeTruthy();
     first.unmount();
     renderScreen();
     fireEvent.click(await screen.findByRole("button", { name: "Retry same action" }));
     await waitFor(() => expect(createSettle).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(createSettle).mock.calls[1]?.[3]).toBe(key);
+    expect(vi.mocked(createSettle).mock.calls[1]?.[4]).toBe(key);
     await waitFor(() => expect(localStorage.getItem(storageKey)).toBeNull());
   });
 
@@ -314,5 +321,46 @@ describe("settling safely", () => {
     await waitFor(() => expect(listSettlementGroups).toHaveBeenCalledTimes(2));
     expect(acknowledgeReview).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it("sends a note with a reject and shows a settle-up's notes behind its (i)", async () => {
+    vi.mocked(listSettlementGroups).mockResolvedValue([
+      { ...reviewed, pendingSettles: [incoming] },
+    ]);
+    const noted = {
+      ...incoming,
+      id: owe.id,
+      note: "Squared up at the bar",
+      rejectNote: "Not yet, ask me Friday",
+      rejectedAt: incoming.createdAt,
+      canReject: false,
+    };
+    vi.mocked(listSettles).mockResolvedValue({ items: [incoming, noted], nextCursor: null });
+    vi.mocked(rejectSettle).mockResolvedValue();
+    renderScreen();
+    const dialog = await openLedger();
+    await dialog.findAllByText("player settled 3.00");
+    // Only the settle-up with notes has an (i).
+    fireEvent.click(dialog.getByRole("button", { name: "Notes on this settle-up" }));
+    const notes = await screen.findByRole("dialog", { name: "Notes" });
+    expect(notes).toHaveTextContent("player, with the settle-up");
+    expect(notes).toHaveTextContent("Squared up at the bar");
+    expect(notes).toHaveTextContent("You, when rejecting it");
+    expect(notes).toHaveTextContent("Not yet, ask me Friday");
+    fireEvent.keyDown(notes, { key: "Escape" });
+
+    fireEvent.click(dialog.getByRole("button", { name: "Reject" }));
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.change(within(confirm).getByRole("textbox"), {
+      target: { value: "  Check the Hold'em hand  " },
+    });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(rejectSettle).toHaveBeenCalledWith(
+        incoming.id,
+        "Check the Hold'em hand",
+        expect.any(String),
+      ),
+    );
   });
 });

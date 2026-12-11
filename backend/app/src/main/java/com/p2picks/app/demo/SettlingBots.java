@@ -86,7 +86,7 @@ final class SettlingBots extends BotPlanner {
             if (now.isBefore(newest.plus(wait)) || !decide("settle-" + identity, bot.id(), other)) return;
             SettleRules.Kind settleKind = SettleRules.Kind.of(kind);
             plan(now, "settle-" + kind, () -> act(bot.id(), jwt -> reviewing(jwt, bot.id(), other,
-                    () -> settles.create(jwt, other, settleKind, chosen, key()).outcome().name())));
+                    () -> settles.create(jwt, other, settleKind, chosen, null, key()).outcome().name())));
         });
         // Rejections: a disputing bot sometimes rejects a settle to it, a few minutes in.
         jdbc.query("""
@@ -105,7 +105,7 @@ final class SettlingBots extends BotPlanner {
                         return;
                     }
                     plan(now, "settle-rejected",
-                            () -> act(receiver.id(), jwt -> settles.reject(jwt, settle, key()).outcome().name()));
+                            () -> act(receiver.id(), jwt -> settles.reject(jwt, settle, null, key()).outcome().name()));
                 }, array(world.botIds()));
     }
 

@@ -2080,6 +2080,10 @@ paths:
                   items:
                     type: string
                     format: uuid
+                note:
+                  type: [string, 'null']
+                  maxLength: 300
+                  description: Optional, for the other person to see with this settle (form rule `settleNote`).
       responses:
         '201':
           description: The settle.
@@ -2113,9 +2117,21 @@ paths:
       description: >-
         Only the receiver of a `sent` settle, before `rejectBy`. Its receipts
         reopen; the settle stays in History as rejected. 409 `not_rejectable`
-        once the window has passed or it was already rejected.
+        once the window has passed or it was already rejected. An optional
+        note says why, for the sender to see.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: [string, 'null']
+                  maxLength: 300
       responses:
         '200':
           description: The rejected settle.
@@ -4459,7 +4475,7 @@ components:
       type: object
       additionalProperties: false
       required: [chatMessage, feedbackLink, feedbackText, password, pollOptions, pollQuestion, reportNote,
-        reportNoteOther, tableName, u2pickOptions, u2pickQuestion, username]
+        reportNoteOther, settleNote, tableName, u2pickOptions, u2pickQuestion, username]
       properties:
         chatMessage: {$ref: '#/components/schemas/TextRule'}
         feedbackLink: {$ref: '#/components/schemas/TextRule'}
@@ -4471,6 +4487,7 @@ components:
         reportNoteOther:
           $ref: '#/components/schemas/TextRule'
           description: The note when the reason is "other", where one is required.
+        settleNote: {$ref: '#/components/schemas/TextRule'}
         tableName: {$ref: '#/components/schemas/TextRule'}
         u2pickOptions: {$ref: '#/components/schemas/OptionsRule'}
         u2pickQuestion: {$ref: '#/components/schemas/TextRule'}
@@ -4777,9 +4794,15 @@ components:
     Settle:
       type: object
       additionalProperties: false
-      required: [id, kind, senderId, otherId, payerId, payeeId, amountCents, createdAt, rejectBy, rejectedAt, canReject, lines]
+      required: [id, kind, senderId, otherId, payerId, payeeId, amountCents, createdAt, rejectBy, rejectedAt, canReject, lines, note, rejectNote]
       description: One action that closed a set of a pair's receipts.
       properties:
+        note:
+          type: [string, 'null']
+          description: The settler's optional note; only the two of them see it.
+        rejectNote:
+          type: [string, 'null']
+          description: The receiver's optional reason for rejecting; null unless rejected.
         id:
           type: string
           format: uuid
@@ -4908,8 +4931,25 @@ components:
     SettlementGroup:
       type: object
       additionalProperties: false
-      required: [otherUserId, netCents, lines, pendingReviewRevision, pendingSettles]
+      required: [otherUserId, netCents, lines, pendingReviewRevision, pendingSettles, latestNote, actionByNet]
       properties:
+        latestNote:
+          description: The pair's newest settle with a note (the settler's or a rejection's), or null.
+          oneOf:
+            - $ref: '#/components/schemas/Settle'
+            - type: 'null'
+        actionByNet:
+          type: object
+          additionalProperties: false
+          description: >-
+            Which settle a selection of receipts takes from its net, seen from
+            the caller: down, up or even. The app adds up the chosen receipts
+            and reads the action here; the server refuses any other.
+          required: [down, up, even]
+          properties:
+            down: {type: string, enum: [sent, received]}
+            up: {type: string, enum: [sent, received]}
+            even: {type: string, enum: [sent, received]}
         otherUserId:
           type: string
           format: uuid

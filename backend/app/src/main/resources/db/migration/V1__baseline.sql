@@ -60,11 +60,12 @@ BEGIN
         RAISE EXCEPTION 'Settles are immutable' USING ERRCODE = '23514';
     END IF;
     IF ROW(NEW.id, NEW.sender_id, NEW.other_id, NEW.kind, NEW.payer_id, NEW.payee_id, NEW.amount_cents,
-           NEW.created_at, NEW.reject_by)
+           NEW.created_at, NEW.reject_by, NEW.note)
        IS DISTINCT FROM
        ROW(OLD.id, OLD.sender_id, OLD.other_id, OLD.kind, OLD.payer_id, OLD.payee_id, OLD.amount_cents,
-           OLD.created_at, OLD.reject_by)
-       OR (OLD.rejected_at IS NOT NULL AND NEW.rejected_at IS DISTINCT FROM OLD.rejected_at) THEN
+           OLD.created_at, OLD.reject_by, OLD.note)
+       OR (OLD.rejected_at IS NOT NULL AND NEW.rejected_at IS DISTINCT FROM OLD.rejected_at)
+       OR (OLD.rejected_at IS NOT NULL AND NEW.reject_note IS DISTINCT FROM OLD.reject_note) THEN
         RAISE EXCEPTION 'Only a settle''s rejection can change' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
@@ -442,7 +443,12 @@ CREATE TABLE settles (
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     reject_by timestamp with time zone,
     rejected_at timestamp with time zone,
+    note text,
+    reject_note text,
     CONSTRAINT settles_amount_cents_check CHECK ((amount_cents >= 0)),
+    CONSTRAINT settles_note_length_check CHECK (((note IS NULL) OR ((char_length(note) >= 1) AND (char_length(note) <= 300)))),
+    CONSTRAINT settles_reject_note_length_check CHECK (((reject_note IS NULL) OR ((char_length(reject_note) >= 1) AND (char_length(reject_note) <= 300)))),
+    CONSTRAINT settles_reject_note_only_rejected_check CHECK (((reject_note IS NULL) OR (rejected_at IS NOT NULL))),
     CONSTRAINT settles_distinct_parties CHECK ((sender_id <> other_id)),
     CONSTRAINT settles_kind_check CHECK ((kind = ANY (ARRAY['sent'::text, 'received'::text]))),
     CONSTRAINT settles_net_parties CHECK ((((amount_cents = 0) AND (payer_id IS NULL) AND (payee_id IS NULL)) OR ((amount_cents > 0) AND (payer_id IS NOT NULL) AND (payee_id IS NOT NULL) AND (payer_id <> payee_id) AND ((payer_id = sender_id) OR (payer_id = other_id)) AND ((payee_id = sender_id) OR (payee_id = other_id))))),

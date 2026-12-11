@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 @Service
 class SettlementGroupService {
     record GroupRead(UUID otherUserId, BigInteger netCents, List<Line> lines, UUID pendingReviewRevision,
-            List<SettleService.SettleView> pendingSettles) {}
+            List<SettleService.SettleView> pendingSettles, SettleService.SettleView latestNote) {}
     record Groups(List<GroupRead> groups) {}
 
     private final JdbcTemplate jdbc;
@@ -62,6 +62,21 @@ class SettlementGroupService {
                     reviews.put(rs.getObject("other_user_id", UUID.class), rs.getObject("revision", UUID.class));
                 }, actor);
 
+        // Each pair's newest settle with a note (the settler's, or a rejection's), for the Settle tab's (i).
+        Map<UUID, UUID> noted = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT DISTINCT ON (other) id, other FROM (
+                    SELECT id, created_at, CASE WHEN sender_id = ? THEN other_id ELSE sender_id END AS other
+                    FROM settles
+                    WHERE (sender_id = ? OR other_id = ?) AND (note IS NOT NULL OR reject_note IS NOT NULL)
+                ) pair
+                ORDER BY other, created_at DESC, id DESC
+                """, rs -> {
+                    noted.put(rs.getObject("other", UUID.class), rs.getObject("id", UUID.class));
+                }, actor, actor, actor);
+        Map<UUID, SettleService.SettleView> notes = new LinkedHashMap<>();
+        settles.views(noted.values(), actor, now).forEach(view -> notes.put(view.id(), view));
+
         List<UUID> people = new ArrayList<>(open.keySet());
         windows.keySet().stream().filter(other -> !open.containsKey(other)).forEach(people::add);
         List<GroupRead> groups = new ArrayList<>();
@@ -72,8 +87,10 @@ class SettlementGroupService {
                 BigInteger amount = BigInteger.valueOf(line.amountCents());
                 net = net.add(line.payeeId().equals(actor) ? amount : amount.negate());
             }
+            UUID note = noted.get(other);
             groups.add(new GroupRead(other, net, lines, lines.isEmpty() ? null : reviews.get(other),
-                    settles.views(windows.getOrDefault(other, List.of()), actor, now)));
+                    settles.views(windows.getOrDefault(other, List.of()), actor, now),
+                    note == null ? null : notes.get(note)));
         }
         // People you're square with (0.00) go last; otherwise newest activity first, as read.
         groups.sort(Comparator.comparing(group -> group.netCents().signum() == 0));

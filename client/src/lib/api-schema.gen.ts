@@ -1020,7 +1020,7 @@ export interface paths {
         put?: never;
         /**
          * Reject a sent settle within its window
-         * @description Only the receiver of a `sent` settle, before `rejectBy`. Its receipts reopen; the settle stays in History as rejected. 409 `not_rejectable` once the window has passed or it was already rejected.
+         * @description Only the receiver of a `sent` settle, before `rejectBy`. Its receipts reopen; the settle stays in History as rejected. 409 `not_rejectable` once the window has passed or it was already rejected. An optional note says why, for the sender to see.
          */
         post: operations["rejectSettle"];
         delete?: never;
@@ -2353,6 +2353,7 @@ export interface components {
             reportNote: components["schemas"]["TextRule"];
             /** @description The note when the reason is "other", where one is required. */
             reportNoteOther: components["schemas"]["TextRule"];
+            settleNote: components["schemas"]["TextRule"];
             tableName: components["schemas"]["TextRule"];
             u2pickOptions: components["schemas"]["OptionsRule"];
             u2pickQuestion: components["schemas"]["TextRule"];
@@ -2514,6 +2515,10 @@ export interface components {
         };
         /** @description One action that closed a set of a pair's receipts. */
         Settle: {
+            /** @description The settler's optional note; only the two of them see it. */
+            note: string | null;
+            /** @description The receiver's optional reason for rejecting; null unless rejected. */
+            rejectNote: string | null;
             /** Format: uuid */
             id: string;
             /** @enum {string} */
@@ -2591,6 +2596,17 @@ export interface components {
             }[];
         };
         SettlementGroup: {
+            /** @description The pair's newest settle with a note (the settler's or a rejection's), or null. */
+            latestNote: components["schemas"]["Settle"] | null;
+            /** @description Which settle a selection of receipts takes from its net, seen from the caller: down, up or even. The app adds up the chosen receipts and reads the action here; the server refuses any other. */
+            actionByNet: {
+                /** @enum {string} */
+                down: "sent" | "received";
+                /** @enum {string} */
+                up: "sent" | "received";
+                /** @enum {string} */
+                even: "sent" | "received";
+            };
             /** Format: uuid */
             otherUserId: string;
             /**
@@ -5649,6 +5665,8 @@ export interface operations {
                     /** @enum {string} */
                     kind: "sent" | "received";
                     lineIds: string[];
+                    /** @description Optional, for the other person to see with this settle (form rule `settleNote`). */
+                    note?: string | null;
                 };
             };
         };
@@ -5682,7 +5700,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    note?: string | null;
+                };
+            };
+        };
         responses: {
             /** @description The rejected settle. */
             200: {
