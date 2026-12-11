@@ -83,7 +83,7 @@ class DebtIntegrationTest extends IntegrationTestSupport {
         mvc.perform(get("/me/debt")).andExpect(status().isUnauthorized());
         Cookie session = loginAs("debtviewer");
         MvcResult response = mvc.perform(get("/me/debt").cookie(session)).andExpect(status().isOk()).andReturn();
-        assertThat(response.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode debt = json.readTree(response.getResponse().getContentAsString());
         assertThat(debt.size()).isEqualTo(1);
         assertThat(debt.path("debtCents").asLong()).isEqualTo(660);
@@ -153,7 +153,7 @@ class DebtIntegrationTest extends IntegrationTestSupport {
         }
         MvcResult saved = mvc.perform(debtCapPut(session, csrf, "cap-first", "{\"capCents\":2147483600}"))
                 .andExpect(status().isNoContent()).andReturn();
-        assertThat(saved.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(saved.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(jdbc.queryForObject("SELECT cap_cents FROM debt_caps WHERE user_id = ?", Integer.class, user))
                 .isEqualTo(2147483600);
         UUID receipt = insertDebtReceipt(table, other, user, other, 1, "unpaid");
@@ -179,7 +179,8 @@ class DebtIntegrationTest extends IntegrationTestSupport {
                 .isZero();
         Jwt validated = decoder.decode(session.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
-        assertThat(debtCaps.replace(validated, "cap-first", 2147483600)).isEqualTo(WriteOutcome.UNAUTHORIZED);
+        assertThatThrownBy(() -> debtCaps.replace(validated, "cap-first", 2147483600))
+                .isInstanceOf(MutationAuthentication.ExpiredSession.class);
     }
 
     @Test
@@ -387,11 +388,11 @@ class DebtIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
 
         MvcResult emptyDebt = mvc.perform(get("/me/debt").cookie(session)).andExpect(status().isOk()).andReturn();
-        assertThat(emptyDebt.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(emptyDebt.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(json.readTree(emptyDebt.getResponse().getContentAsString()).path("debtCents").asLong()).isZero();
         MvcResult defaultCap = mvc.perform(get("/me/debt-cap").cookie(session))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(defaultCap.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(defaultCap.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode cap = json.readTree(defaultCap.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("DebtCap").validate(cap)).isEmpty();
         assertThat(cap.has("capCents")).isTrue();

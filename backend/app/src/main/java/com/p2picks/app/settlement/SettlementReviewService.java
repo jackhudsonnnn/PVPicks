@@ -93,18 +93,16 @@ public class SettlementReviewService {
         }
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> users = authentication.lockActiveWithTargets(jwt, List.of(other));
-        if (users == null) return WriteOutcome.UNAUTHORIZED;
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return WriteOutcome.FORBIDDEN;
+            throw Refusal.forbidden(SettleService.PLAYERS_ONLY);
         }
         if (actor.equals(other)) throw new Refusal(400, "bad_request", "A settlement review needs two different people.");
         List<UUID> current = jdbc.query("""
                 SELECT revision FROM settlement_pair_reviews
                 WHERE user_id = ? AND other_user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getObject("revision", UUID.class), actor, other);
-        if (current.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (current.isEmpty()) throw Refusal.notFound("Settlement review not found.");
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, OPERATION, other + "|" + revision);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (!current.getFirst().equals(revision)) throw new StaleReview();
         jdbc.update("""

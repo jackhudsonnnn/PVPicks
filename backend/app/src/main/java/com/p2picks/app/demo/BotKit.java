@@ -3,6 +3,7 @@ package com.p2picks.app.demo;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.demo.DemoRoster.DemoUser;
+import com.p2picks.app.security.MutationAuthentication;
 import com.p2picks.app.security.PasswordlessSignIn;
 import java.time.Clock;
 import java.time.Duration;
@@ -118,7 +119,7 @@ final class BotKit {
         }
     }
 
-    /** Runs an action as the bot with a live session; an UNAUTHORIZED outcome drops the session for next time. */
+    /** Runs an action as the bot with a live session; a signed-out refusal drops the session for next time. */
     String act(UUID bot, Function<Jwt, String> action) {
         Jwt jwt = sessions.get(bot);
         if (jwt == null || jwt.getExpiresAt() == null
@@ -127,9 +128,12 @@ final class BotKit {
             if (jwt == null) return "NO_SESSION";
             sessions.put(bot, jwt);
         }
-        String outcome = action.apply(jwt);
-        if ("UNAUTHORIZED".equals(outcome)) sessions.remove(bot);
-        return outcome;
+        try {
+            return action.apply(jwt);
+        } catch (MutationAuthentication.ExpiredSession expired) {
+            sessions.remove(bot);
+            throw expired;
+        }
     }
 
     static String key() {

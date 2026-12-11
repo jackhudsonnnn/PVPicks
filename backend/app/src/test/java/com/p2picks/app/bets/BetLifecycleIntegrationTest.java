@@ -96,7 +96,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(json.readTree(empty.getResponse().getContentAsString())).isEmpty();
         MvcResult list = mvc.perform(get("/tables/" + table + "/bets").cookie(memberSession))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(list.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(list.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode bets = json.readTree(list.getResponse().getContentAsString());
         assertThat(bets.size()).isEqualTo(2);
         for (JsonNode bet : bets) {
@@ -280,7 +280,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                         .header("Idempotency-Key", "http-proposal").contentType(MediaType.APPLICATION_JSON).content(proposal))
                 .andExpect(status().isCreated()).andReturn();
-        assertThat(created.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(created.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode betView = json.readTree(created.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Bet").validate(betView)).isEmpty();
         assertThat(betView.path("question").asText()).isEqualTo("Who wins?");

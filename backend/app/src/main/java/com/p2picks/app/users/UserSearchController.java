@@ -10,7 +10,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -86,7 +85,7 @@ class UserSearchController {
             nextCursor = Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(users.getLast().username().getBytes(StandardCharsets.US_ASCII));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Page(List.copyOf(users), nextCursor));
+        return ResponseEntity.ok().body(new Page(List.copyOf(users), nextCursor));
     }
 
     private record User(UUID id, String username, int hue) {}

@@ -43,8 +43,6 @@ class PlayerProvisioning {
         record Taken() implements Result {}
 
         record NotFound() implements Result {}
-
-        record Unauthorized() implements Result {}
     }
 
     private final JdbcTemplate jdbc;
@@ -106,7 +104,7 @@ class PlayerProvisioning {
             return new Result.Invalid("Usernames are 3 to 15 letters, numbers or underscores.");
         }
         if (AbusiveLanguage.contains(username)) return new Result.Invalid(AbusiveLanguage.MESSAGE);
-        if (!authentication.lockActive(jwt)) return new Result.Unauthorized();
+        authentication.lockActive(jwt);
         UUID id = UUID.randomUUID();
         int inserted = jdbc.update("""
                 INSERT INTO users (id, username, hue, password_hash, role, status)
@@ -123,7 +121,7 @@ class PlayerProvisioning {
     /** A new code for a player, ending all their sessions so the old code (and every device) is signed out. */
     @Transactional
     Result rotate(Jwt jwt, UUID playerId) {
-        if (!authentication.lockActive(jwt)) return new Result.Unauthorized();
+        authentication.lockActive(jwt);
         if (!lockPlayer(playerId)) return new Result.NotFound();
         String code = codes.rotate(playerId, admin(jwt));
         auditLog.record(jwt, AdminAuditLog.Action.ROTATE_CODE, playerId);

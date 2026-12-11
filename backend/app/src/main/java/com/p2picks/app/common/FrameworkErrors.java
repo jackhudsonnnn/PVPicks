@@ -30,9 +30,9 @@ class FrameworkErrors extends ResponseEntityExceptionHandler {
         // A player sees these only when the app and server disagree (an old page after a deploy): say to refresh.
         String message = switch (code) {
             case "not_found" -> "That page or item isn't here anymore. Refresh and try again.";
-            case "payload_too_large" -> "That's too much to send at once. Shorten it and try again.";
+            case "payload_too_large" -> ApiErrors.TOO_LARGE;
             case "server_error" -> "Something went wrong on our side. Try again in a moment.";
-            default -> "That request couldn't be read. Refresh the page and try again.";
+            default -> ApiErrors.UNREADABLE;
         };
         ResponseEntity<java.util.Map<String, String>> error = ApiErrors.error(status.value(), code, message);
         HttpHeaders merged = new HttpHeaders();

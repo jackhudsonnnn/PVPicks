@@ -14,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -84,7 +83,7 @@ class TableReadController {
         if (authenticated.isEmpty()) {
             return unauthorized();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(tables);
+        return ResponseEntity.ok().body(tables);
     }
 
     static final int MEMBER_SEARCH_PAGE = 50;
@@ -126,7 +125,7 @@ class TableReadController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("items", page.stream().map(Match::id).toList());
         body.put("nextCursor", more ? page.getLast().username() : null);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     /** A text[] column as a list. */
@@ -150,7 +149,7 @@ class TableReadController {
         if (result.tables().isEmpty()) {
             return error(404, "not_found", "Table not found.");
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.tables().getFirst());
+        return ResponseEntity.ok().body(result.tables().getFirst());
     }
 
     private ReadResult read(Jwt jwt, UUID tableId) {

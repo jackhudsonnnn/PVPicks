@@ -4,7 +4,6 @@ import java.time.Instant;
 import org.springframework.boot.actuate.health.HealthContributor;
 import org.springframework.boot.actuate.health.HealthContributorRegistry;
 import org.springframework.boot.actuate.health.HealthIndicator;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,7 +20,7 @@ class AdminHealthController {
     ResponseEntity<Snapshot> health() {
         CheckStatus postgres = status("db");
         CheckStatus redis = status("redis");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok()
                 .body(new Snapshot(Instant.now(), postgres, redis, KafkaStatus.NOT_CHECKED));
     }
 

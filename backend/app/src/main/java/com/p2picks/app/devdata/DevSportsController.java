@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -54,7 +53,7 @@ class DevSportsController {
         }
         body.put("scenarios", scenarios);
         body.put("chunks", chunks);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     @PostMapping("/dev/sports/{kind}/{name}/{action}")
@@ -95,7 +94,7 @@ class DevSportsController {
                 return error(404, "not_found", "Unknown action.");
             }
         }
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.noContent().build();
     }
 
     private Map<String, Object> view(DevSportsRunner.Kind kind, String name, Duration length) {

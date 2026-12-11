@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,7 +64,7 @@ class DemoController {
                   AND username::text LIKE ? || '%'
                 ORDER BY username LIMIT 20
                 """, row, DemoRoster.MAIN.toArray(String[]::new), query);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok()
                 .body(Map.of("main", main, "others", others));
     }
 
@@ -78,7 +77,7 @@ class DemoController {
             return ApiErrors.unreadable();
         }
         return switch (signIn.signIn(userId, request, response)) {
-            case SIGNED_IN -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+            case SIGNED_IN -> ResponseEntity.noContent().build();
             case FROZEN -> error(403, "account_frozen", "This account is frozen. Talk to the admin.");
             case NO_SUCH_ACCOUNT -> error(404, "not_found", "That demo player isn't here anymore. Pick another.");
         };
@@ -101,7 +100,7 @@ class DemoController {
         body.put("tables", world.tables());
         DemoBots running = bots.getIfAvailable();
         body.put("bots", running == null ? null : running.status());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     /** Wipes app data and reseeds the demo world; every session ends, the caller's included. */
@@ -109,6 +108,6 @@ class DemoController {
     ResponseEntity<?> reset(HttpServletRequest request, HttpServletResponse response) {
         DemoReset.Summary summary = reset.reset();
         signIn.signOut(request, response);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(summary);
+        return ResponseEntity.ok().body(summary);
     }
 }

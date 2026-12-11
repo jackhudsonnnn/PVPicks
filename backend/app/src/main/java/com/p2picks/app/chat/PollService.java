@@ -44,20 +44,19 @@ public class PollService {
     @Transactional
     public Created create(Jwt jwt, UUID tableId, String key, String question, List<String> options) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return new Created(WriteOutcome.UNAUTHORIZED, null);
+        authentication.lockActive(jwt);
         List<Access> access = jdbc.query("""
                 SELECT member.can_poll, t.polls_enabled FROM tables t
                 JOIN table_members member ON member.table_id = t.id AND member.user_id = ?
                 WHERE t.id = ? AND t.archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new Access(rs.getBoolean("can_poll"), rs.getBoolean("polls_enabled")),
                 userId, tableId);
-        if (access.isEmpty()) return new Created(WriteOutcome.NOT_FOUND, null);
+        if (access.isEmpty()) throw Refusal.notFound("Table or poll not found.");
         if (!access.getFirst().pollsEnabled()) throw new Refusal(403, "polls_off", "Polls are turned off at this table.");
-        if (!access.getFirst().canPoll()) return new Created(WriteOutcome.FORBIDDEN, null);
+        if (!access.getFirst().canPoll()) throw Refusal.forbidden("The host has turned off polls for you at this table.");
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, CREATE,
                 tableId + "|" + question + "|" + String.join("\u001f", options),
                 IdempotencyGuard.SuccessStatus.CREATED);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Created(WriteOutcome.CONFLICT, null);
         UUID messageId;
         OffsetDateTime createdAt;
         WriteOutcome outcome;
@@ -67,7 +66,7 @@ public class PollService {
                     SELECT created_at FROM chat_messages
                     WHERE id = ? AND table_id = ? AND author_id = ? AND kind = 'poll' FOR SHARE
                     """, (rs, row) -> rs.getObject("created_at", OffsetDateTime.class), messageId, tableId, userId);
-            if (times.isEmpty()) return new Created(WriteOutcome.NOT_FOUND, null);
+            if (times.isEmpty()) throw Refusal.notFound("Table or poll not found.");
             createdAt = times.getFirst();
             outcome = WriteOutcome.REPLAYED;
         } else {
@@ -92,10 +91,10 @@ public class PollService {
     @Transactional
     public WriteOutcome vote(Jwt jwt, UUID messageId, Integer option, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         List<UUID> hints = jdbc.query("SELECT table_id FROM chat_messages WHERE id = ? AND kind = 'poll'",
                 (rs, row) -> rs.getObject("table_id", UUID.class), messageId);
-        if (hints.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (hints.isEmpty()) throw Refusal.notFound("Table or poll not found.");
         UUID tableId = hints.getFirst();
         List<UUID> tables = jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId);
@@ -106,12 +105,11 @@ public class PollService {
                 LEFT JOIN users author ON author.id = m.author_id
                 WHERE m.id = ? AND m.table_id = ? AND %s FOR SHARE OF m
                 """).formatted(ChatVisibility.VISIBLE), (rs, row) -> rs.getInt(1), userId, messageId, tableId);
-        if (optionCounts.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (optionCounts.isEmpty()) throw Refusal.notFound("Table or poll not found.");
         if (option != null && option >= optionCounts.getFirst()) throw new Refusal(400, "bad_request", "Vote for one of the poll's options.");
         String operation = option == null ? "chat.poll.unvote.v1" : "chat.poll.vote.v1";
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation,
                 option == null ? messageId.toString() : messageId + "|" + option);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.DONE;
         int changed = option == null
                 ? jdbc.update("DELETE FROM poll_votes WHERE message_id = ? AND user_id = ?", messageId, userId)

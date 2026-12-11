@@ -7,7 +7,6 @@ import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -53,7 +52,7 @@ class GifFavoritesController {
         List<String> ids = jdbc.queryForList("""
                 SELECT gif_id FROM gif_favorites WHERE user_id = ? ORDER BY starred_at DESC, gif_id
                 """, String.class, userId);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok()
                 .body(Map.of("gifIds", ids.stream().filter(gifs::contains).toList()));
     }
 
@@ -69,14 +68,14 @@ class GifFavoritesController {
         return change(jwt, gifId, false);
     }
 
-    private enum Outcome { DONE, UNAUTHORIZED, FULL }
+    private enum Outcome { DONE, FULL }
 
     private ResponseEntity<?> change(Jwt jwt, String gifId, boolean favorite) {
         UUID userId = UUID.fromString(jwt.getSubject());
         Outcome outcome;
         outcome = transactions.execute(status -> {
             // Locks the account, so two favorites at once can't pass the cap together.
-            if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
+            authentication.lockActive(jwt);
             if (!favorite) {
                 jdbc.update("DELETE FROM gif_favorites WHERE user_id = ? AND gif_id = ?", userId, gifId);
                 return Outcome.DONE;
@@ -93,11 +92,10 @@ class GifFavoritesController {
             return Outcome.DONE;
         });
         
-        if (outcome == Outcome.DONE) return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
         if (outcome == Outcome.FULL) {
             return error(409, "favorites_full", "You can have up to " + MAX + " favorite GIFs. Remove one to make room.");
         }
-        return unauthorized();
+        return ResponseEntity.noContent().build();
     }
 
 }

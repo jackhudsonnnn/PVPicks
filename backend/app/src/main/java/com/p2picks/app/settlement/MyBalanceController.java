@@ -6,7 +6,6 @@ import static com.p2picks.app.common.ApiErrors.unauthorized;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -73,7 +72,7 @@ class MyBalanceController {
         } catch (ArithmeticException outOfRange) {
             return error(409, "balance_out_of_range", "Your balance is outside the supported range.");
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Balance(cents));
+        return ResponseEntity.ok().body(new Balance(cents));
     }
 
     private record Balance(long balanceCents) {}

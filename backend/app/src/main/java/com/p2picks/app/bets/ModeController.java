@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,7 +44,7 @@ class ModeController {
         List<Mode> modes = ALL.stream().map(id -> cardGames.isCardGame(id)
                 ? new Mode(id, true, cardGames.of(id).settings())
                 : new Mode(id, id.equals("u2pick") || SportsProposalService.MODES.contains(id), null)).toList();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Modes(
+        return ResponseEntity.ok().body(new Modes(
                 new Limit(ProposalLimits.WAGER_MIN, ProposalLimits.WAGER_MAX, ProposalLimits.WAGER_DEFAULT),
                 new Windows(ProposalLimits.WINDOW_CHOICES, ProposalLimits.WINDOW_DEFAULT), modes));
     }
@@ -86,7 +85,7 @@ class ModeController {
             }
             long fewest = game.worstCase(rules, wager, players == null ? range.min() : players);
             long most = game.worstCase(rules, wager, players == null ? range.max() : players);
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Quote(fewest, most));
+            return ResponseEntity.ok().body(new Quote(fewest, most));
         } catch (NumberFormatException notANumber) {
             return error(400, "invalid_settings", "The wager and player counts are whole numbers.");
         } catch (RuleInput.BadSetting setting) {

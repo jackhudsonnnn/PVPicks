@@ -45,7 +45,7 @@ public class ReportService {
     @Transactional
     public WriteOutcome submit(Jwt jwt, String key, Submission report) {
         UUID reporter = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         if (report.targetId().equals(reporter)) throw invalid();
         Integer target = jdbc.queryForObject(
                 "SELECT count(*) FROM users WHERE id = ? AND role = 'PLAYER'", Integer.class, report.targetId());
@@ -86,7 +86,6 @@ public class ReportService {
         }
         IdempotencyGuard.Claim claim = idempotency.claim(reporter, key, "report.submit.v1", report.canonical(),
                 IdempotencyGuard.SuccessStatus.CREATED);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         jdbc.update("""
                 INSERT INTO reports (id, reporter_id, target_id, reason, note, table_id, message_id, message_snapshot)

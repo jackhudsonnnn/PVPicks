@@ -130,20 +130,19 @@ class CardGames {
     WriteOutcome seat(String mode, Jwt jwt, UUID betId, boolean joining, String key, Risk risk) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId))) {
-            return WriteOutcome.FORBIDDEN;
+            throw BetRefusals.forbidden();
         }
         Bet bet = lockTableAndBet(mode, betId);
-        if (bet == null) return WriteOutcome.NOT_FOUND;
+        if (bet == null) throw BetRefusals.notFound();
         List<Boolean> member = jdbc.query("""
                 SELECT can_bet FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getBoolean("can_bet"), bet.tableId(), userId);
-        if (member.isEmpty()) return WriteOutcome.NOT_FOUND;
-        if (!member.getFirst()) return WriteOutcome.FORBIDDEN;
+        if (member.isEmpty()) throw BetRefusals.notFound();
+        if (!member.getFirst()) throw BetRefusals.forbidden();
         String operation = "bet." + mode + (joining ? ".join.v1" : ".leave.v1");
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation, betId.toString());
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (!bet.status().equals("ACTIVE") || !bet.open()) throw new Refused(mode, "The cards are already out.");
 
@@ -265,18 +264,17 @@ class CardGames {
         List<UUID> players = players(betId);
         if (!players.contains(userId)) {
             // Someone watching at the table isn't playing; to anyone else the game doesn't exist (a 404, like reads).
-            return Boolean.TRUE.equals(jdbc.queryForObject("""
+            throw Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM bets b JOIN tables t ON t.id = b.table_id AND t.archived_at IS NULL
                                    JOIN table_members m ON m.table_id = b.table_id AND m.user_id = ?
                                    WHERE b.id = ?)
-                    """, Boolean.class, userId, betId)) ? WriteOutcome.FORBIDDEN : WriteOutcome.NOT_FOUND;
+                    """, Boolean.class, userId, betId)) ? BetRefusals.forbidden() : BetRefusals.notFound();
         }
         Bet bet = lockGame(mode, betId, players);
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
-        if (bet == null) return WriteOutcome.NOT_FOUND;
+        authentication.lockActive(jwt);
+        if (bet == null) throw BetRefusals.notFound();
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "bet." + mode + ".act.v1",
                 betId + "|" + request);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (!bet.status().equals("PENDING")) throw new Refused(mode, "This game is over.");
         G game = load(betId, type);

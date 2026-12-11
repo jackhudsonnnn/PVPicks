@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -63,7 +62,7 @@ class BetReadController {
         ReadResult result = read(jwt, new Filter(tableId, null, null, true, null, null, null, null));
         if (!result.authenticated()) return unauthorized();
         if (!result.tableAccessible()) return notFound();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.bets());
+        return ResponseEntity.ok().body(result.bets());
     }
 
     /**
@@ -87,7 +86,7 @@ class BetReadController {
                 after == null ? null : after.createdAt(), after == null ? null : after.id(), size + 1));
         if (!result.authenticated()) return unauthorized();
         if (!result.tableAccessible()) return notFound();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page(result.bets(), size));
+        return ResponseEntity.ok().body(page(result.bets(), size));
     }
 
     /** A member's record at a table: resolved, non-4fun bets they picked in, how many they won or lost, and the net. */
@@ -125,7 +124,7 @@ class BetReadController {
         if (rows.isEmpty()) return unauthorized();
         Map<String, Object> record = rows.getFirst();
         if (!(Boolean) record.remove("accessible")) return notFound();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(record);
+        return ResponseEntity.ok().body(record);
     }
 
     @GetMapping("/bets/{betId}")
@@ -133,7 +132,7 @@ class BetReadController {
         ReadResult result = read(jwt, null, betId);
         if (!result.authenticated()) return unauthorized();
         if (result.bets().isEmpty()) return notFound();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.bets().getFirst());
+        return ResponseEntity.ok().body(result.bets().getFirst());
     }
 
     /**
@@ -146,7 +145,7 @@ class BetReadController {
         if (!result.authenticated()) return unauthorized();
         if (result.bets().isEmpty()) return notFound();
         return liveStats.read(betId)
-                .<ResponseEntity<?>>map(live -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(live))
+                .<ResponseEntity<?>>map(live -> ResponseEntity.ok().body(live))
                 .orElseGet(BetReadController::notFound);
     }
 
@@ -177,7 +176,7 @@ class BetReadController {
                 after == null ? null : after.createdAt(), after == null ? null : after.id(), size + 1));
         if (!result.authenticated()) return unauthorized();
         if (tableId != null && !result.tableAccessible()) return notFound();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page(result.bets(), size));
+        return ResponseEntity.ok().body(page(result.bets(), size));
     }
 
     /** A BetPage from `size + 1` rows: the extra row only says there's more. */

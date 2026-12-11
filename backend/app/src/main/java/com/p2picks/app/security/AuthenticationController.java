@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.Refusal;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
@@ -13,7 +14,6 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -54,7 +54,7 @@ class AuthenticationController {
 
     @GetMapping("/auth/csrf")
     ResponseEntity<Map<String, String>> csrf(CsrfToken csrf) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("token", csrf.getToken()));
+        return ResponseEntity.ok().body(Map.of("token", csrf.getToken()));
     }
 
     @PostMapping("/auth/login")
@@ -94,7 +94,7 @@ class AuthenticationController {
         UUID signedIn = adminNamed(username);
         if (signedIn != null) response.addHeader(HttpHeaders.SET_COOKIE, devices.issue(signedIn));
         csrfTokens.saveToken(null, request, response);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -148,7 +148,7 @@ class AuthenticationController {
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie(token, Duration.ofHours(8)));
         response.addHeader(HttpHeaders.SET_COOKIE, devices.issue(player));
         csrfTokens.saveToken(null, request, response);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.noContent().build();
     }
 
     /** The admin with this username (case and spaces ignored, as sign-in does), or null. */
@@ -172,7 +172,7 @@ class AuthenticationController {
         sessions.revoke(UUID.fromString(jwt.getId()));
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie("", Duration.ZERO));
         csrfTokens.saveToken(null, request, response);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")
@@ -188,7 +188,7 @@ class AuthenticationController {
         if (users.isEmpty()) {
             return unauthorized();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(users.getFirst());
+        return ResponseEntity.ok().body(users.getFirst());
     }
 
     private String sessionCookie(String value, Duration maxAge) {

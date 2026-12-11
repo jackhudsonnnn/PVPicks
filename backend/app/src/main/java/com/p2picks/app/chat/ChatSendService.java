@@ -1,5 +1,6 @@
 package com.p2picks.app.chat;
 
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
@@ -37,20 +38,19 @@ public class ChatSendService {
     @Transactional
     public Result send(Jwt jwt, UUID tableId, String key, Submission submission) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return new Result(WriteOutcome.UNAUTHORIZED, null);
+        authentication.lockActive(jwt);
         List<UUID> tables = jdbc.query("""
                 SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> rs.getObject("id", UUID.class), tableId);
-        if (tables.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
+        if (tables.isEmpty()) throw Refusal.notFound("Table or message not found.");
         List<Boolean> permissions = jdbc.query("""
                 SELECT CASE WHEN ? = 'text' THEN can_text ELSE can_send_gifs END AS allowed
                 FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getBoolean("allowed"), submission.kind(), tableId, userId);
-        if (permissions.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
-        if (!permissions.getFirst()) return new Result(WriteOutcome.FORBIDDEN, null);
+        if (permissions.isEmpty()) throw Refusal.notFound("Table or message not found.");
+        if (!permissions.getFirst()) throw Refusal.forbidden("The host has turned off chat for you at this table.");
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, OPERATION,
                 tableId + "|" + submission.kind() + "|" + submission.content(), IdempotencyGuard.SuccessStatus.CREATED);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         UUID messageId;
         OffsetDateTime createdAt;
         WriteOutcome outcome;
@@ -62,7 +62,7 @@ public class ChatSendService {
                       AND (text = ? OR gif_id = ?) FOR SHARE
                     """, (rs, row) -> rs.getObject("created_at", OffsetDateTime.class),
                     messageId, tableId, userId, submission.kind(), submission.content(), submission.content());
-            if (times.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
+            if (times.isEmpty()) throw Refusal.notFound("Table or message not found.");
             createdAt = times.getFirst();
             outcome = WriteOutcome.REPLAYED;
         } else {

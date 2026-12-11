@@ -44,24 +44,23 @@ class TableQuickPickService {
     @Transactional
     public Result change(Jwt jwt, UUID tableId, Action action, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return new Result(WriteOutcome.UNAUTHORIZED, null);
+        authentication.lockActive(jwt);
         List<Settings> tables = jdbc.query("""
                 SELECT quickpicks_enabled, quickpick_sharing, quickpick_code FROM tables
                 WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new Settings(rs.getBoolean("quickpicks_enabled"),
                         rs.getBoolean("quickpick_sharing"), rs.getString("quickpick_code")), tableId);
-        if (tables.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
+        if (tables.isEmpty()) throw Refusal.notFound("Table not found.");
         List<String> roles = jdbc.query("""
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
-        if (roles.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
-        if (!roles.getFirst().equals("HOST")) return new Result(WriteOutcome.FORBIDDEN, null);
+        if (roles.isEmpty()) throw Refusal.notFound("Table not found.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can change Quick Pick settings.");
 
         IdempotencyGuard.SuccessStatus status = action == Action.ROTATE
                 ? IdempotencyGuard.SuccessStatus.OK : IdempotencyGuard.SuccessStatus.NO_CONTENT;
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "table.quickpicks.change.v1",
                 tableId + "|" + action, status);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         Settings current = tables.getFirst();
         if (claim == IdempotencyGuard.Claim.REPLAY) return new Result(WriteOutcome.REPLAYED, current.code());
 

@@ -29,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SettleService {
+    static final String PLAYERS_ONLY = "Only players can settle points.";
+
 
     /** One receipt a settle closed, as History shows it. */
     public record SettleLine(UUID id, UUID tableId, UUID payerId, UUID payeeId, long amountCents,
@@ -90,16 +92,14 @@ public class SettleService {
         }
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> users = authentication.lockActiveWithTargets(jwt, List.of(other));
-        if (users == null) return new Result(WriteOutcome.UNAUTHORIZED, null);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return new Result(WriteOutcome.FORBIDDEN, null);
+            throw Refusal.forbidden(PLAYERS_ONLY);
         }
         if (actor.equals(other)) throw new Refusal(400, "bad_request", "A settle needs two different people.");
-        if (!users.containsKey(other) || !hasReceipts(actor, other)) return new Result(WriteOutcome.NOT_FOUND, null);
+        if (!users.containsKey(other) || !hasReceipts(actor, other)) throw Refusal.notFound("No receipts with this person.");
         List<String> sorted = lineIds.stream().map(UUID::toString).sorted().toList();
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, CREATE,
                 other + "|" + kind.value() + "|" + String.join(",", sorted), IdempotencyGuard.SuccessStatus.CREATED);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             UUID settle = idempotency.responseReference(actor, key, CREATE);
             return new Result(WriteOutcome.REPLAYED, views(List.of(settle), actor, now()).getFirst());
@@ -164,15 +164,13 @@ public class SettleService {
         List<UUID> senders = jdbc.queryForList("SELECT sender_id FROM settles WHERE id = ? AND other_id = ?",
                 UUID.class, settleId, actor);
         Map<UUID, String> users = authentication.lockActiveWithTargets(jwt, senders);
-        if (users == null) return new Result(WriteOutcome.UNAUTHORIZED, null);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return new Result(WriteOutcome.FORBIDDEN, null);
+            throw Refusal.forbidden(PLAYERS_ONLY);
         }
-        if (senders.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
+        if (senders.isEmpty()) throw Refusal.notFound("Settle not found.");
         UUID sender = senders.getFirst();
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, REJECT, settleId.toString(),
                 IdempotencyGuard.SuccessStatus.OK);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             return new Result(WriteOutcome.REPLAYED, views(List.of(settleId), actor, now()).getFirst());
         }

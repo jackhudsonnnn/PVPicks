@@ -6,7 +6,6 @@ import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -53,7 +52,7 @@ class SettlementReceiptController {
         body.put("open", result.open());
         body.put("closed", result.closed());
         body.put("nextCursor", result.nextCursor());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     private static ResponseEntity<Map<String, String>> forbidden() {

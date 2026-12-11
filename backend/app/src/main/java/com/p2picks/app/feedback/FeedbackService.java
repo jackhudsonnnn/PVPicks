@@ -33,14 +33,9 @@ public class FeedbackService {
     @Transactional
     public WriteOutcome submit(Jwt jwt, String key, Submission submission) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) {
-            return WriteOutcome.UNAUTHORIZED;
-        }
+        authentication.lockActive(jwt);
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "feedback.submit.v1",
                 submission.canonical(), IdempotencyGuard.SuccessStatus.CREATED);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) {
-            return WriteOutcome.CONFLICT;
-        }
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             return WriteOutcome.REPLAYED;
         }

@@ -8,6 +8,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.ShallowEtagHeaderFilter;
@@ -41,8 +42,14 @@ class ConditionalReads extends ShallowEtagHeaderFilter {
     protected boolean isEligibleForEtag(HttpServletRequest request, HttpServletResponse response, int status,
                                         InputStream body) {
         String type = response.getContentType();
-        return !response.isCommitted() && status == HttpServletResponse.SC_OK && type != null
+        boolean eligible = !response.isCommitted() && status == HttpServletResponse.SC_OK && type != null
                 && type.startsWith("application/json");
+        // Spring Security's no-cache headers skip a 304, so a revalidated read would go out without them: mark the
+        // read no-store here (before either is written), unless it chose its own caching.
+        if (eligible && response.getHeader(HttpHeaders.CACHE_CONTROL) == null) {
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        }
+        return eligible;
     }
 
     @Override

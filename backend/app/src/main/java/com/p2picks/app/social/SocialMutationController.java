@@ -1,8 +1,7 @@
 package com.p2picks.app.social;
 
 
-import com.p2picks.app.common.ApiErrors;
-import com.p2picks.app.common.IdempotencyGuard;
+import com.p2picks.app.common.RetryKey;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -10,8 +9,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -24,40 +21,31 @@ class SocialMutationController {
 
     @PostMapping("/follows/{userId}")
     ResponseEntity<?> follow(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key,
-            @RequestBody(required = false) byte[] body) {
-        return mutate(jwt, userId, key, body, SocialMutationService.Operation.FOLLOW);
+            @RetryKey String key) {
+        return mutate(jwt, userId, key, SocialMutationService.Operation.FOLLOW);
     }
 
     @DeleteMapping("/follows/{userId}")
     ResponseEntity<?> unfollow(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key,
-            @RequestBody(required = false) byte[] body) {
-        return mutate(jwt, userId, key, body, SocialMutationService.Operation.UNFOLLOW);
+            @RetryKey String key) {
+        return mutate(jwt, userId, key, SocialMutationService.Operation.UNFOLLOW);
     }
 
     @PostMapping("/blocks/{userId}")
     ResponseEntity<?> block(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key,
-            @RequestBody(required = false) byte[] body) {
-        return mutate(jwt, userId, key, body, SocialMutationService.Operation.BLOCK);
+            @RetryKey String key) {
+        return mutate(jwt, userId, key, SocialMutationService.Operation.BLOCK);
     }
 
     @DeleteMapping("/blocks/{userId}")
     ResponseEntity<?> unblock(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key,
-            @RequestBody(required = false) byte[] body) {
-        return mutate(jwt, userId, key, body, SocialMutationService.Operation.UNBLOCK);
+            @RetryKey String key) {
+        return mutate(jwt, userId, key, SocialMutationService.Operation.UNBLOCK);
     }
 
     private ResponseEntity<?> mutate(
-            Jwt jwt, UUID target, String key, byte[] body, SocialMutationService.Operation operation) {
-        if (!IdempotencyGuard.validKey(key)) {
-            return ApiErrors.badKey();
-        }
-        if (body != null && body.length != 0) {
-            return ApiErrors.unreadable();
-        }
-        return social.mutate(jwt, target, key, operation).noContent("That person isn't here anymore.");
+            Jwt jwt, UUID target, String key, SocialMutationService.Operation operation) {
+        social.mutate(jwt, target, key, operation);
+        return ResponseEntity.noContent().build();
     }
 }

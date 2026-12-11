@@ -1,5 +1,7 @@
 package com.p2picks.app.feedback;
 
+import com.p2picks.app.security.MutationAuthentication;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -70,7 +72,7 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
 
         MvcResult saved = mvc.perform(feedbackPost(session, csrf, "feedback-first", first))
                 .andExpect(status().isCreated()).andReturn();
-        assertThat(saved.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(saved.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(saved.getResponse().getContentAsString()).isEmpty();
         mvc.perform(feedbackPost(session, csrf, "feedback-first",
                 feedbackBody("gif", "Five ideas", "HTTPS://example.com/gif"))).andExpect(status().isCreated());
@@ -91,12 +93,15 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isConflict());
         mvc.perform(feedbackPost(otherSession, csrf, "feedback-first", feedbackBody("bug", "other idea!", null)))
                 .andExpect(status().isCreated());
-        mvc.perform(feedbackPost(session, csrf, "emoji", feedbackBody("other", "\uD83D\uDE00".repeat(5), " ")))
+        // Characters are code points, as in every form: five emoji are five, short of the ten needed.
+        mvc.perform(feedbackPost(session, csrf, "short-emoji", feedbackBody("other", "\uD83D\uDE00".repeat(5), " ")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(feedbackPost(session, csrf, "emoji", feedbackBody("other", "\uD83D\uDE00".repeat(10), " ")))
                 .andExpect(status().isCreated());
-        mvc.perform(feedbackPost(session, csrf, "max-emoji", feedbackBody("other", "\uD83D\uDE00".repeat(500), null)))
+        mvc.perform(feedbackPost(session, csrf, "max-emoji", feedbackBody("other", "\uD83D\uDE00".repeat(1000), null)))
                 .andExpect(status().isCreated());
         mvc.perform(feedbackPost(session, csrf, "too-long-emoji",
-                feedbackBody("other", "\uD83D\uDE00".repeat(501), null))).andExpect(status().isBadRequest());
+                feedbackBody("other", "\uD83D\uDE00".repeat(1001), null))).andExpect(status().isBadRequest());
         mvc.perform(feedbackPost(session, csrf, "non-ascii-url",
                 feedbackBody("other", "valid text!", "https://x/\u0085y"))).andExpect(status().isCreated());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback WHERE user_id = ?", Integer.class, user))
@@ -109,9 +114,9 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                 .isEqualTo(4);
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
-        assertThat(feedbackService.submit(validated, "feedback-first",
+        assertThatThrownBy(() -> feedbackService.submit(validated, "feedback-first",
                 new FeedbackService.Submission("gif", "Five ideas", "HTTPS://example.com/gif")))
-                .isEqualTo(WriteOutcome.UNAUTHORIZED);
+                .isInstanceOf(MutationAuthentication.ExpiredSession.class);
         mvc.perform(feedbackPost(session, csrf, "feedback-first", first)).andExpect(status().isUnauthorized());
     }
 

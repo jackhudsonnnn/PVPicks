@@ -9,7 +9,6 @@ import com.p2picks.app.common.AdminAuditLog;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -47,7 +46,7 @@ class AdminPlayerController {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("items", page.items());
             body.put("nextCursor", page.nextCursor());
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+            return ResponseEntity.ok().body(body);
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
             return ApiErrors.badCursor();
         }
@@ -79,8 +78,7 @@ class AdminPlayerController {
     @DeleteMapping("/admin/players/{playerId}")
     ResponseEntity<?> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID playerId) {
         AccountDeletionService.AdminResult result = deletion.deleteByAdmin(jwt, playerId);
-        if (!result.outcome().succeeded()) return result.outcome().error("That player isn't here anymore.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("washedBets", result.washedBets()));
+        return ResponseEntity.ok().body(Map.of("washedBets", result.washedBets()));
     }
 
     /**
@@ -98,10 +96,10 @@ class AdminPlayerController {
             body.put("id", done.created().id());
             body.put("username", done.created().username());
             body.put("code", done.created().code());
-            return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(body);
+            return ResponseEntity.status(201).body(body);
         }
         if (result instanceof PlayerProvisioning.Result.Code issued) {
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("code", issued.code()));
+            return ResponseEntity.ok().body(Map.of("code", issued.code()));
         }
         if (result instanceof PlayerProvisioning.Result.Invalid invalid) {
             return error(400, "bad_request", invalid.message());

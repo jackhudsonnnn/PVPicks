@@ -70,22 +70,21 @@ public class U2PickResolutionService {
                 UNION SELECT proposer_id FROM bets WHERE id = ?
                 """, (rs, row) -> rs.getObject(1, UUID.class), tableHints.getFirst(), betId, betId);
         Map<UUID, String> lockedUsers = authentication.lockActiveWithTargets(jwt, targets);
-        if (lockedUsers == null) return WriteOutcome.UNAUTHORIZED;
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return WriteOutcome.FORBIDDEN;
+            throw BetRefusals.forbidden();
         }
-        if (tableHints.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (tableHints.isEmpty()) throw BetRefusals.notFound();
         UUID tableId = tableHints.getFirst();
         if (jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId).isEmpty()) {
-            return WriteOutcome.NOT_FOUND;
+            throw BetRefusals.notFound();
         }
         List<Member> members = jdbc.query("""
                 SELECT m.user_id, m.role, u.role AS account_role, u.status
                 FROM table_members m JOIN users u ON u.id = m.user_id WHERE m.table_id = ?
                 """, (rs, row) -> new Member(rs.getObject("user_id", UUID.class), rs.getString("role"),
                         rs.getString("account_role"), rs.getString("status")), tableId);
-        if (members.stream().noneMatch(member -> member.id().equals(actor))) return WriteOutcome.NOT_FOUND;
+        if (members.stream().noneMatch(member -> member.id().equals(actor))) throw BetRefusals.notFound();
         List<Bet> bets = jdbc.query("""
                 SELECT proposer_id, mode, status, choices::text, wager_cents, is_4fun,
                        settler_rule
@@ -96,7 +95,7 @@ public class U2PickResolutionService {
                         rs.getString("settler_rule")), betId, tableId);
         if (bets.isEmpty()) throw new IllegalStateException("Bet disappeared during resolution");
         Bet bet = bets.getFirst();
-        if (!bet.mode().equals("u2pick")) return WriteOutcome.FORBIDDEN;
+        if (!bet.mode().equals("u2pick")) throw BetRefusals.forbidden();
         if (bet.status().equals("ACTIVE")) throw new Closed();
         List<PayoutCalculator.Participant> participants = jdbc.query("""
                 SELECT bp.user_id, p.choice FROM bet_participants bp
@@ -124,11 +123,10 @@ public class U2PickResolutionService {
         if (bet.settlerRule() == null) throw new IllegalStateException("U2Pick has no settler rule");
         U2PickSettler.Rule settler = U2PickSettler.Rule.valueOf(bet.settlerRule().toUpperCase(Locale.ROOT));
         if (!U2PickSettler.canSettle(settler, actor, bet.proposerId(), eligible, hosts, inPot)) {
-            return WriteOutcome.FORBIDDEN;
+            throw BetRefusals.forbidden();
         }
         String request = betId + "|" + (winningChoice == null ? "null" : "choice:" + winningChoice);
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, "bet.u2pick.resolve.v1", request);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (!bet.status().equals("PENDING")) throw new Closed();
         List<String> choices = choices(bet.choices());

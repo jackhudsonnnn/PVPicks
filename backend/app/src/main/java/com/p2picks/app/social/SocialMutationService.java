@@ -43,20 +43,14 @@ public class SocialMutationService {
     public WriteOutcome mutate(Jwt jwt, UUID targetId, String key, Operation operation) {
         UUID userId = UUID.fromString(jwt.getSubject());
         MutationAuthentication.PairStatus pair = authentication.lockActivePair(jwt, targetId);
-        if (pair == MutationAuthentication.PairStatus.UNAUTHORIZED) {
-            return WriteOutcome.UNAUTHORIZED;
-        }
         if (userId.equals(targetId)) {
             throw new Refusal(400, "bad_request", "You can't do that with yourself.");
         }
         if (pair == MutationAuthentication.PairStatus.TARGET_UNAVAILABLE) {
-            return WriteOutcome.NOT_FOUND;
+            throw Refusal.notFound("That person isn't here anymore.");
         }
-        if (operation == Operation.FOLLOW && relationships.blocked(userId, targetId)) return WriteOutcome.NOT_FOUND;
+        if (operation == Operation.FOLLOW && relationships.blocked(userId, targetId)) throw Refusal.notFound("That person isn't here anymore.");
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation.fingerprintName, targetId.toString());
-        if (claim == IdempotencyGuard.Claim.CONFLICT) {
-            return WriteOutcome.CONFLICT;
-        }
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             return WriteOutcome.REPLAYED;
         }

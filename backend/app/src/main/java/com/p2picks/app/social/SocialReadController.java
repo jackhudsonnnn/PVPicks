@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -79,7 +78,7 @@ class SocialReadController {
         if (result.isEmpty()) {
             return unauthorized();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.getFirst());
+        return ResponseEntity.ok().body(result.getFirst());
     }
 
     @GetMapping("/me/invites")
@@ -143,7 +142,7 @@ class SocialReadController {
                 invitations.add(row.invite());
             }
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitations);
+        return ResponseEntity.ok().body(invitations);
     }
 
     private static List<UUID> ids(Array values) throws SQLException {

@@ -2,16 +2,18 @@ package com.p2picks.app.tables;
 
 import com.ibm.icu.lang.UCharacter;
 import com.ibm.icu.lang.UProperty;
+import com.p2picks.app.common.ApiErrors;
 import com.p2picks.app.common.PostgresText;
+import java.util.Optional;
 
 final class TableProfileValidation {
-    /** Table names are 1–14 Unicode code points after trimming, so they fit a table card; the database checks it too. */
-    static final int NAME_MAX = 14;
-
     private TableProfileValidation() {}
 
-    static boolean validName(String name) {
-        return !name.isEmpty() && PostgresText.valid(name) && name.codePointCount(0, name.length()) <= NAME_MAX;
+    /** Why a trimmed table name can't be used ({@link TableForms#NAME}), or empty; text PostgreSQL can't store is
+     * unreadable. */
+    static Optional<String> nameProblem(String name) {
+        if (!PostgresText.valid(name)) return Optional.of(ApiErrors.UNREADABLE);
+        return TableForms.NAME.problem(name);
     }
 
     static boolean validEmoji(String emoji) {

@@ -87,27 +87,25 @@ class TableArchiveService {
                     AND session.expires_at > clock_timestamp() AND viewer.status = 'ACTIVE'
                 """, (rs, row) -> new PreliminaryAccess(rs.getString("role")),
                 tableId, UUID.fromString(jwt.getId()), actor);
-        if (access.isEmpty()) return WriteOutcome.UNAUTHORIZED;
-        if (access.getFirst().role() == null) return WriteOutcome.NOT_FOUND;
-        if (!access.getFirst().role().equals("HOST")) return WriteOutcome.FORBIDDEN;
+        if (access.isEmpty()) throw new MutationAuthentication.ExpiredSession();
+        if (access.getFirst().role() == null) throw Refusal.notFound("Table not found.");
+        if (!access.getFirst().role().equals("HOST")) throw Refusal.forbidden("Only a host can delete a table.");
         List<UUID> members = memberIds(tableId);
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, members);
-        if (statuses == null) return WriteOutcome.UNAUTHORIZED;
         List<Boolean> tables = jdbc.query("SELECT archived_at IS NOT NULL FROM tables WHERE id = ? FOR UPDATE",
                 (rs, row) -> rs.getBoolean(1), tableId);
-        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (tables.isEmpty()) throw Refusal.notFound("Table not found.");
         List<UUID> lockedMembers = memberIds(tableId);
         if (!members.equals(lockedMembers)) throw new MembershipChanged();
         List<String> roles = jdbc.query("""
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, actor);
-        if (roles.isEmpty()) return WriteOutcome.NOT_FOUND;
-        if (!roles.getFirst().equals("HOST")) return WriteOutcome.FORBIDDEN;
+        if (roles.isEmpty()) throw Refusal.notFound("Table not found.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can delete a table.");
         if (tables.getFirst() && !Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM table_archive_members WHERE table_id = ? AND user_id = ?)
-                """, Boolean.class, tableId, actor))) return WriteOutcome.NOT_FOUND;
+                """, Boolean.class, tableId, actor))) throw Refusal.notFound("Table not found.");
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, "table.archive.v1", tableId.toString());
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (tables.getFirst()) throw new AlreadyArchived();
         boolean blocked = settlementGuard.hasUnsettledBets(tableId);

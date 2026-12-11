@@ -163,13 +163,13 @@ public abstract class IntegrationTestSupport {
         var request = get("/chat/" + table + "/messages").cookie(session);
         if (parameter != null) request.param(parameter, value);
         MvcResult result = mvc.perform(request).andExpect(status().isOk()).andReturn();
-        assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
         return json.readTree(result.getResponse().getContentAsString());
     }
 
     protected Csrf csrf() throws Exception {
         MvcResult result = mvc.perform(get("/auth/csrf")).andExpect(status().isOk()).andReturn();
-        assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
         return new Csrf(result.getResponse().getCookie("XSRF-TOKEN"),
                 json.readTree(result.getResponse().getContentAsString()).path("token").asText());
     }

@@ -53,17 +53,16 @@ public class InvitationResponseService {
                 """, (rs, row) -> new Invitation(rs.getObject("from_id", UUID.class),
                         rs.getObject("table_id", UUID.class), rs.getString("status")), invitationId, userId);
         if (hints.isEmpty()) {
-            if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
-            return WriteOutcome.NOT_FOUND;
+            authentication.lockActive(jwt);
+            throw Refusal.notFound("That invitation isn't available anymore.");
         }
         Invitation hint = hints.getFirst();
         MutationAuthentication.PairStatus pair = authentication.lockActivePair(jwt, hint.sender());
-        if (pair == MutationAuthentication.PairStatus.UNAUTHORIZED) return WriteOutcome.UNAUTHORIZED;
-        if (pair == MutationAuthentication.PairStatus.TARGET_UNAVAILABLE) return WriteOutcome.NOT_FOUND;
+        if (pair == MutationAuthentication.PairStatus.TARGET_UNAVAILABLE) throw Refusal.notFound("That invitation isn't available anymore.");
         List<UUID> tables = jdbc.query("""
                 SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> rs.getObject("id", UUID.class), hint.table());
-        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (tables.isEmpty()) throw Refusal.notFound("That invitation isn't available anymore.");
         // A request past its lifetime is expired, whatever its stored status says (the hourly job may not have run).
         List<Invitation> locked = jdbc.query("""
                 SELECT from_id, table_id,
@@ -71,7 +70,7 @@ public class InvitationResponseService {
                 FROM table_invites i WHERE id = ? AND user_id = ? FOR UPDATE
                 """.formatted(MembershipLimits.LAPSED), (rs, row) -> new Invitation(rs.getObject("from_id", UUID.class),
                         rs.getObject("table_id", UUID.class), rs.getString("status")), invitationId, userId);
-        if (locked.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (locked.isEmpty()) throw Refusal.notFound("That invitation isn't available anymore.");
         Invitation invitation = locked.getFirst();
         if (!invitation.sender().equals(hint.sender()) || !invitation.table().equals(hint.table())) {
             throw new IllegalStateException("Invitation identity changed during response");
@@ -80,11 +79,10 @@ public class InvitationResponseService {
         if (relationships.blocked(userId, invitation.sender())
                 || invitation.status().equals("PENDING") && member
                 || invitation.status().equals("ACCEPTED") && !member) {
-            return WriteOutcome.NOT_FOUND;
+            throw Refusal.notFound("That invitation isn't available anymore.");
         }
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "invitation.respond.v1",
                 invitationId + "|" + accept);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (!invitation.status().equals("PENDING")
                 || !eligible(invitation.table(), userId, invitation.sender())) {

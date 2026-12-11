@@ -79,7 +79,7 @@ class AccountDeletionService {
      */
     @Transactional
     public WriteOutcome delete(Jwt jwt, String typedUsername) {
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         UUID user = UUID.fromString(jwt.getSubject());
         String username = jdbc.queryForObject("SELECT username::text FROM users WHERE id = ? AND role = 'PLAYER'",
                 String.class, user);
@@ -112,11 +112,11 @@ class AccountDeletionService {
      */
     @Transactional
     public AdminResult deleteByAdmin(Jwt adminJwt, UUID player) {
-        if (!authentication.lockActive(adminJwt)) return new AdminResult(WriteOutcome.UNAUTHORIZED, 0);
+        authentication.lockActive(adminJwt);
         Boolean exists = jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'PLAYER' AND status IN ('ACTIVE', 'FROZEN'))
                 """, Boolean.class, player);
-        if (!Boolean.TRUE.equals(exists)) return new AdminResult(WriteOutcome.NOT_FOUND, 0);
+        if (!Boolean.TRUE.equals(exists)) throw Refusal.notFound("That player isn't here anymore.");
         int washed = washes.washOpenBetsOf(player);
         // Locked after the bets: their order puts users first, and this row is already locked if they had any.
         jdbc.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, player);

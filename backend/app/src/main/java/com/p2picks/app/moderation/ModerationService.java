@@ -207,9 +207,8 @@ class ModerationService {
 
     private WriteOutcome begin(Jwt jwt, String key, String operation, String request) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         IdempotencyGuard.Claim claim = idempotency.claim(UUID.fromString(jwt.getSubject()), key, operation, request);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         return null;
     }

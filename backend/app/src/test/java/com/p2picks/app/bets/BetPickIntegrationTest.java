@@ -1,5 +1,9 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.security.MutationAuthentication;
+
+import com.p2picks.app.common.Refusal;
+
 import com.p2picks.app.common.WriteOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,7 +54,8 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         assertThat(betPicks.change(jwt, bet, "Yes", "pick-invalid")).isEqualTo(WriteOutcome.REPLAYED);
         assertThat(jdbc.queryForObject("SELECT choice FROM picks WHERE bet_id = ? AND user_id = ?",
                 String.class, bet, player)).isEqualTo("No");
-        assertThat(betPicks.change(jwt, bet, "No", "pick-invalid")).isEqualTo(WriteOutcome.CONFLICT);
+        assertThatThrownBy(() -> betPicks.change(jwt, bet, "No", "pick-invalid"))
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(409));
         assertThat(betPicks.change(jwt, bet, null, "pick-clear")).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, bet)).isZero();
         assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(WriteOutcome.DONE);
@@ -72,9 +77,11 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         assertThatThrownBy(() -> betPicks.change(jwt, bet, "No", "pick-after-lock"))
                 .isInstanceOf(BetPickService.Closed.class);
         jdbc.update("UPDATE table_members SET can_bet = false WHERE table_id = ? AND user_id = ?", table, player);
-        assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(WriteOutcome.FORBIDDEN);
+        assertThatThrownBy(() -> betPicks.change(jwt, bet, "Yes", "pick-rejoin"))
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", player);
-        assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(WriteOutcome.UNAUTHORIZED);
+        assertThatThrownBy(() -> betPicks.change(jwt, bet, "Yes", "pick-rejoin"))
+                .isInstanceOf(MutationAuthentication.ExpiredSession.class);
     }
 
     @Test

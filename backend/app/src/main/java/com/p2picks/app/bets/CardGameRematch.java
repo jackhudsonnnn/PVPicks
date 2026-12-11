@@ -51,7 +51,7 @@ public class CardGameRematch {
                 """, (rs, row) -> new Source(rs.getObject("table_id", UUID.class), rs.getString("mode"),
                         rs.getString("status"), rs.getLong("wager_cents"), rs.getBoolean("is_4fun"),
                         rs.getString("config")), userId, betId);
-        if (sources.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null, false);
+        if (sources.isEmpty()) throw BetRefusals.notFound();
         Source source = sources.getFirst();
         if (!source.status().equals("SETTLED") && !source.status().equals("WASHED")) {
             throw new CardGames.Refused("rematch", "This game isn't over yet.");

@@ -35,12 +35,9 @@ public class DebtCapService {
     @Transactional
     public WriteOutcome replace(Jwt jwt, String key, Integer capCents) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) {
-            return WriteOutcome.UNAUTHORIZED;
-        }
+        authentication.lockActive(jwt);
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "debt-cap.replace.v1",
                 capCents == null ? "off" : capCents.toString());
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         BigInteger currentDebt = debt.read(jwt).orElseThrow(MutationAuthentication.ExpiredSession::new);
         if (currentDebt.signum() != 0) throw new OutstandingDebt();

@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.Refusal;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
@@ -7,7 +8,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -63,16 +63,12 @@ class PasswordController {
                     // The new password voids this browser's known-device cookie (it fingerprints the password): renew it.
                     response.addHeader(HttpHeaders.SET_COOKIE,
                             devices.issue(java.util.UUID.fromString(jwt.getSubject())));
-                    yield ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+                    yield ResponseEntity.noContent().build();
                 }
                 case WRONG_PASSWORD -> error(403, "wrong_password", "Your current password isn't right.");
                 case NOT_ADMIN -> {
                     throttle.notAGuess(attempt);
                     yield error(403, "not_admin", "Players sign in with a code and have no password.");
-                }
-                case UNAUTHORIZED -> {
-                    throttle.notAGuess(attempt);
-                    yield unauthorized();
                 }
             };
         } catch (MutationAuthentication.ExpiredSession expired) {

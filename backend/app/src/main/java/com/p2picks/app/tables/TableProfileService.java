@@ -1,5 +1,6 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
@@ -37,21 +38,20 @@ class TableProfileService {
     @Transactional
     public WriteOutcome update(Jwt jwt, UUID tableId, Changes changes, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         List<Profile> tables = jdbc.query("""
                 SELECT name, emoji FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new Profile(rs.getString("name"), rs.getString("emoji")), tableId);
-        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (tables.isEmpty()) throw Refusal.notFound("Table not found.");
         List<String> roles = jdbc.query("""
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
-        if (roles.isEmpty()) return WriteOutcome.NOT_FOUND;
-        if (!roles.getFirst().equals("HOST")) return WriteOutcome.FORBIDDEN;
+        if (roles.isEmpty()) throw Refusal.notFound("Table not found.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can change table details.");
 
         String request = tableId + "|" + canonical(changes.name()) + "|" + canonical(changes.emoji());
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "table.profile.update.v1",
                 request, IdempotencyGuard.SuccessStatus.OK);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
 
         Profile current = tables.getFirst();

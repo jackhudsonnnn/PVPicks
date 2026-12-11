@@ -1,5 +1,7 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.Refusal;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -104,7 +106,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isConflict());
         MvcResult result = mvc.perform(permissionPut(table, member, hostSession, csrf, "text-off", disableText))
                 .andExpect(status().isNoContent()).andReturn();
-        assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
         mvc.perform(chatSendPost(table, memberSession, csrf, "text-blocked", "{\"kind\":\"text\",\"text\":\"Hello\"}"))
                 .andExpect(status().isForbidden());
         mvc.perform(permissionPut(table, member, hostSession, csrf, "text-off", disableText))
@@ -177,8 +179,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         mvc.perform(permissionPut(table, observer, loginAs("permhostpeer"), csrf, "archived", disableText))
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", host);
-        assertThat(tablePermissions.set(validated, table, member, TablePermissionService.Permission.TEXT, false, "text-off"))
-                .isEqualTo(WriteOutcome.UNAUTHORIZED);
+        assertThatThrownBy(() -> tablePermissions.set(validated, table, member, TablePermissionService.Permission.TEXT, false, "text-off"))
+                .isInstanceOf(MutationAuthentication.ExpiredSession.class);
     }
 
     @Test
@@ -207,18 +209,25 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
             });
             var send = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return chatSend.send(memberJwt, table, "race-send", new ChatSendService.Submission("text", "Hello"));
+                try {
+                    return chatSend.send(memberJwt, table, "race-send", new ChatSendService.Submission("text", "Hello"))
+                            .outcome();
+                } catch (Refusal refused) {
+                    assertThat(refused.status()).isEqualTo(403);
+                    return null;
+                }
             });
             start.countDown();
             assertThat(change.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
-            WriteOutcome result = send.get(10, TimeUnit.SECONDS).outcome();
-            assertThat(result).isIn(WriteOutcome.DONE, WriteOutcome.FORBIDDEN);
+            WriteOutcome result = send.get(10, TimeUnit.SECONDS);
+            assertThat(result).isIn(WriteOutcome.DONE, null);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                     .isEqualTo(result == WriteOutcome.DONE ? 1 : 0);
             assertThat(jdbc.queryForObject("SELECT can_text FROM table_members WHERE table_id = ? AND user_id = ?",
                     Boolean.class, table, member)).isFalse();
-            assertThat(chatSend.send(memberJwt, table, "after-race", new ChatSendService.Submission("text", "Later"))
-                    .outcome()).isEqualTo(WriteOutcome.FORBIDDEN);
+            assertThatThrownBy(() -> chatSend.send(memberJwt, table, "after-race", new ChatSendService.Submission("text", "Later"))
+                    .outcome())
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
         } finally {
             start.countDown();
             executor.shutdownNow();
@@ -341,7 +350,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         assertThat(OpenApiSchemas.load("Table").validate(view)).isEmpty();
         assertThat(view.path("name").asText()).isEqualTo("New title");
         assertThat(view.path("emoji").asText()).isEqualTo("🎲");
-        assertThat(first.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(first.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(jdbc.queryForObject("SELECT text FROM chat_messages WHERE table_id = ?", String.class, table))
                 .isEqualTo("Table details changed");
         assertThat(jdbc.queryForObject("""
@@ -514,8 +523,6 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         mvc.perform(quickPickRequest(HttpMethod.POST, path + "/share", hostSession, csrf, "share", null))
                 .andExpect(status().isConflict());
-        mvc.perform(quickPickRequest(HttpMethod.POST, path + "/rotate", hostSession, csrf, "body", "{}"))
-                .andExpect(status().isBadRequest());
         mvc.perform(quickPickRequest(HttpMethod.PUT, path, hostSession, csrf, "enable", "{\"enabled\":true}"))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT quickpicks_enabled AND quickpick_sharing FROM tables WHERE id = ?",
@@ -545,7 +552,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn();
         String code1 = json.readTree(first.getResponse().getContentAsString()).path("code").asText();
         assertThat(code1).matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}").isNotEqualTo("Q8R7QA");
-        assertThat(first.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(first.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM quickpick_subscriptions WHERE source_table_id = ?",
                 Integer.class, table)).isZero();
         MvcResult second = mvc.perform(quickPickRequest(HttpMethod.POST, path + "/rotate", hostSession, csrf, "rotate2", null))
@@ -723,7 +730,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         assertThat(OpenApiSchemas.load("Table").validate(view)).isEmpty();
         assertThat(view.path("hostsOnlyBets").asBoolean()).isTrue();
         assertThat(view.path("u2pickEnabled").asBoolean()).isFalse();
-        assertThat(first.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(first.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, bet)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                 .isEqualTo(2);

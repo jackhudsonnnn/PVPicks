@@ -2,12 +2,12 @@ package com.p2picks.app.bets;
 
 import static com.p2picks.app.common.ApiErrors.error;
 
+import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.p2picks.app.common.AbusiveLanguage;
-import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.JsonBodies;
 import com.p2picks.app.common.WriteOutcome;
 import java.math.BigDecimal;
@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,7 +23,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -34,7 +32,6 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 class BetMutationController {
-    static final String NOT_FOUND = "Bet or table not found.";
 
     record U2PickBody(@JsonProperty(required = true) String modeId, @JsonProperty(required = true) ObjectNode config,
             @JsonProperty(required = true) String question, @JsonProperty(required = true) List<String> choices,
@@ -91,8 +88,7 @@ class BetMutationController {
 
     @PostMapping("/tables/{tableId}/bets")
     ResponseEntity<?> propose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+            @RetryKey String key, @RequestBody JsonNode input) {
         String mode = input.path("modeId").asText("");
         if (SportsProposalService.MODES.contains(mode)) return proposeSports(jwt, tableId, key, input);
         if (mode.equals(JackblackService.MODE)) {
@@ -175,60 +171,57 @@ class BetMutationController {
         } catch (IllegalArgumentException exception) {
             return ApiErrors.unreadable();
         }
-        if (!result.outcome().succeeded()) return result.outcome().error(NOT_FOUND);
         ResponseEntity<?> bet = reads.get(jwt, result.betId());
         return bet.getStatusCode().is2xxSuccessful()
-                ? ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(bet.getBody())
+                ? ResponseEntity.status(201).body(bet.getBody())
                 : bet;
     }
 
     @PutMapping("/bets/{betId}/pick")
     ResponseEntity<?> putPick(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+            @RetryKey String key, @RequestBody JsonNode input) {
         String choice;
         try {
             choice = JsonBodies.read(input, PickBody.class).choice();
         } catch (IllegalArgumentException exception) {
             return ApiErrors.unreadable();
         }
-        return picks.change(jwt, betId, choice, key).noContent(NOT_FOUND);
+        picks.change(jwt, betId, choice, key);
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/bets/{betId}/pick")
     ResponseEntity<?> clearPick(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key,
-            @RequestBody(required = false) byte[] body) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
-        if (body != null && body.length != 0) return error(400, "bad_request", "This operation does not accept a body.");
-        return picks.change(jwt, betId, null, key).noContent(NOT_FOUND);
+            @RetryKey String key) {
+        picks.change(jwt, betId, null, key);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/bets/{betId}/settle")
     ResponseEntity<?> resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+            @RetryKey String key, @RequestBody JsonNode input) {
         String choice;
         try {
             choice = JsonBodies.read(input, ResultBody.class).choice();
         } catch (IllegalArgumentException exception) {
             return ApiErrors.unreadable();
         }
-        return resolutions.resolve(jwt, betId, choice, key).noContent(NOT_FOUND);
+        resolutions.resolve(jwt, betId, choice, key);
+        return ResponseEntity.noContent().build();
     }
 
     /** A host washes a sports bet or sets its result, until the table's points are settled. */
     @PostMapping("/bets/{betId}/override")
     ResponseEntity<?> override(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID betId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+            @RetryKey String key, @RequestBody JsonNode input) {
         String choice;
         try {
             choice = JsonBodies.read(input, ResultBody.class).choice();
         } catch (IllegalArgumentException exception) {
             return ApiErrors.unreadable();
         }
-        return overrides.override(jwt, betId, choice, key).noContent(NOT_FOUND);
+        overrides.override(jwt, betId, choice, key);
+        return ResponseEntity.noContent().build();
     }
 
     private static U2PickProposalService.Proposal u2pick(U2PickBody body) {

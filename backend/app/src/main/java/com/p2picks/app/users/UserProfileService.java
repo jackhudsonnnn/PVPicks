@@ -44,7 +44,7 @@ class UserProfileService {
     @Transactional
     public Result update(Jwt jwt, Changes changes, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return new Result(WriteOutcome.UNAUTHORIZED, null);
+        authentication.lockActive(jwt);
         List<Profile> users = jdbc.query("""
                 SELECT id, username::text, hue FROM users WHERE id = ? AND status = 'ACTIVE'
                 """, (rs, row) -> new Profile(rs.getObject("id", UUID.class),
@@ -54,7 +54,6 @@ class UserProfileService {
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "user.profile.update.v1",
                 (changes.username() == null ? "-" : changes.username()) + "|" + changes.hue(),
                 IdempotencyGuard.SuccessStatus.OK);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         if (claim == IdempotencyGuard.Claim.REPLAY) return new Result(WriteOutcome.REPLAYED, current);
         String username = changes.username() == null ? current.username() : changes.username();
         int hue = changes.hue() == null ? current.hue() : changes.hue();

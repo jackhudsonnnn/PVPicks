@@ -33,20 +33,24 @@ public class MutationAuthentication {
         this.jdbc = jdbc;
     }
 
-    /** The session or its token expired before the write could commit; it rolls back and answers 401. */
+    /**
+     * The caller isn't signed in for this write: the account isn't active, or the session is revoked or expired (now
+     * or before commit). It rolls the write back and answers 401 (the handler is {@code SessionErrors}).
+     */
     public static class ExpiredSession extends RuntimeException {}
 
-    public enum PairStatus { AVAILABLE, TARGET_UNAVAILABLE, UNAUTHORIZED }
+    public enum PairStatus { AVAILABLE, TARGET_UNAVAILABLE }
 
+    /** Locks the caller for the write, or throws {@link ExpiredSession}. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean lockActive(Jwt jwt) {
+    public void lockActive(Jwt jwt) {
         UUID userId = UUID.fromString(jwt.getSubject());
         if (jdbc.query("""
                 SELECT id FROM users WHERE id = ? AND status = 'ACTIVE' FOR UPDATE
                 """, (rs, row) -> rs.getObject("id", UUID.class), userId).isEmpty()) {
-            return false;
+            throw new ExpiredSession();
         }
-        return lockSession(jwt);
+        lockSession(jwt);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -57,7 +61,8 @@ public class MutationAuthentication {
                 """, (rs, row) -> new PairUser(rs.getObject("id", UUID.class), rs.getString("status"),
                         rs.getBoolean("player")), userId, targetId);
         boolean active = users.stream().anyMatch(user -> user.id().equals(userId) && user.status().equals("ACTIVE"));
-        if (!active || !lockSession(jwt)) return PairStatus.UNAUTHORIZED;
+        if (!active) throw new ExpiredSession();
+        lockSession(jwt);
         // Every pair action is between players (follows, blocks, invitations, table roles): an admin is no target.
         return users.stream().anyMatch(user -> user.id().equals(targetId) && user.player()
                 && !user.status().equals("DELETED")) ? PairStatus.AVAILABLE : PairStatus.TARGET_UNAVAILABLE;
@@ -74,17 +79,18 @@ public class MutationAuthentication {
                 """, (rs, row) -> new UserStatus(rs.getObject("id", UUID.class), rs.getString("status")),
                 postgresArray);
         boolean active = users.stream().anyMatch(user -> user.id().equals(userId) && user.status().equals("ACTIVE"));
-        if (!active || !lockSession(jwt)) return null;
+        if (!active) throw new ExpiredSession();
+        lockSession(jwt);
         Map<UUID, String> statuses = new LinkedHashMap<>();
         users.forEach(user -> statuses.put(user.id(), user.status()));
         return statuses;
     }
 
     /**
-     * Shares a lock on the caller's live session and checks the token, then arranges the commit check. False when the
-     * session is revoked, expired or someone else's.
+     * Shares a lock on the caller's live session and checks the token, then arranges the commit check. Throws
+     * {@link ExpiredSession} when the session is revoked, expired or someone else's.
      */
-    private boolean lockSession(Jwt jwt) {
+    private void lockSession(Jwt jwt) {
         long queried = System.nanoTime();
         List<Long> left = jdbc.query("""
                 SELECT (extract(epoch FROM expires_at - clock_timestamp()) * 1000)::bigint AS left_ms
@@ -92,7 +98,7 @@ public class MutationAuthentication {
                 WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > clock_timestamp() FOR SHARE
                 """, (rs, row) -> rs.getLong("left_ms"), UUID.fromString(jwt.getId()),
                 UUID.fromString(jwt.getSubject()));
-        if (left.isEmpty()) return false;
+        if (left.isEmpty()) throw new ExpiredSession();
         requireUnexpiredToken(jwt);
         // One check per transaction and session; kept in the transaction's own list, which a suspended transaction
         // takes with it.
@@ -102,7 +108,6 @@ public class MutationAuthentication {
             TransactionSynchronizationManager.registerSynchronization(
                     new CommitCheck(jwt, queried + left.getFirst() * 1_000_000));
         }
-        return true;
     }
 
     /** Right before commit: the session's expiry (database time at the lock, then a monotonic clock) and the token's. */

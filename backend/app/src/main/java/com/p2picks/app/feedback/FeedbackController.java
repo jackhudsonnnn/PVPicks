@@ -1,21 +1,20 @@
 package com.p2picks.app.feedback;
 
+import com.p2picks.app.common.Refusal;
 import static com.p2picks.app.common.ApiErrors.error;
 
+import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.PostgresText;
 import java.util.Set;
 import java.util.regex.Pattern;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,18 +31,14 @@ class FeedbackController {
     @PostMapping("/feedback")
     ResponseEntity<?> submit(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) {
-            return ApiErrors.badKey();
-        }
         FeedbackService.Submission submission = parse(input);
         if (submission == null) {
             return ApiErrors.unreadable();
         }
-        WriteOutcome outcome = feedback.submit(jwt, key, submission);
-        if (!outcome.succeeded()) return outcome.error("Your account isn't here anymore.");
-        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).build();
+        feedback.submit(jwt, key, submission);
+        return ResponseEntity.status(201).build();
     }
 
     private static FeedbackService.Submission parse(JsonNode input) {
@@ -57,9 +52,10 @@ class FeedbackController {
             if (!FIELDS.contains(names.next())) return null;
         }
         String text = PostgresText.trim(input.path("text").textValue());
-        if (text.length() < 10 || text.length() > 1000 || !PostgresText.valid(text)) {
-            return null;
-        }
+        if (!PostgresText.valid(text)) return null;
+        FeedbackForms.TEXT.problem(text).ifPresent(problem -> {
+            throw new Refusal(400, "bad_request", problem);
+        });
         String link = input.has("link") ? PostgresText.trim(input.path("link").textValue()) : "";
         if (!link.isEmpty()) {
             var prefix = LINK_PREFIX.matcher(link);

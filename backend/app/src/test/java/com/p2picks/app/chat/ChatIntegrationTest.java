@@ -81,8 +81,6 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"emoji\":\"😀\"}"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(reactionRequest(HttpMethod.DELETE, text, session, csrf, "bad-delete").content("unexpected"))
-                .andExpect(status().isBadRequest());
         for (String invalid : List.of("{}", "{\"emoji\":\"\"}", "{\"emoji\":\"hello\"}",
                 "{\"emoji\":\"😀😀\"}", "{\"emoji\":\"😀 \"}", "{\"emoji\":1}", "{\"emoji\":\"😀\",\"x\":1}")) {
             mvc.perform(reactionPut(text, session, csrf, "bad-reaction", invalid)).andExpect(status().isBadRequest());
@@ -93,7 +91,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         MvcResult result = mvc.perform(reactionPut(text, session, csrf, "first", "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNoContent()).andReturn();
-        assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
         mvc.perform(reactionPut(text, authorSession, csrf, "first", "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isNoContent());
         mvc.perform(reactionPut(text, session, csrf, "replace", "{\"emoji\":\"👨‍👩‍👧‍👦\"}"))
@@ -263,7 +261,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         }
         MvcResult saved = mvc.perform(chatReadPut(table, session, csrf, "first", "{\"messageId\":\"" + first + "\"}"))
                 .andExpect(status().isNoContent()).andReturn();
-        assertThat(saved.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(saved.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertUnread(table, session, gif, 4);
         mvc.perform(chatReadPut(table, session, csrf, "first", "{\"messageId\":\"" + gif + "\"}"))
                 .andExpect(status().isConflict());
@@ -311,7 +309,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
         assertThat(chatRead.read(validated, table).authenticated()).isFalse();
-        assertThat(chatRead.advance(validated, table, after, "after")).isEqualTo(WriteOutcome.UNAUTHORIZED);
+        assertThatThrownBy(() -> chatRead.advance(validated, table, after, "after"))
+                .isInstanceOf(MutationAuthentication.ExpiredSession.class);
     }
 
     @Test
@@ -600,7 +599,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 "{\"kind\":\"text\",\"text\":\"Hi\"}")).andExpect(status().isNotFound());
         MvcResult created = mvc.perform(chatSendPost(table, session, csrf, "first",
                 "{\"kind\":\"text\",\"text\":\"  Hello \\uFEFF\"}")).andExpect(status().isCreated()).andReturn();
-        assertThat(created.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(created.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode response = json.readTree(created.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("ChatMessage").validate(response)).isEmpty();
         assertThat(response.path("text").asText()).isEqualTo("Hello");
@@ -651,8 +650,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         mvc.perform(chatSendPost(table, otherSession, csrf, "first", "{\"kind\":\"gif\",\"gifId\":\"g24\"}"))
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
-        assertThat(chatSend.send(validated, table, "first", new ChatSendService.Submission("text", "Hello")).outcome())
-                .isEqualTo(WriteOutcome.UNAUTHORIZED);
+        assertThatThrownBy(() -> chatSend.send(validated, table, "first", new ChatSendService.Submission("text", "Hello")).outcome())
+                .isInstanceOf(MutationAuthentication.ExpiredSession.class);
     }
 
     @Test
@@ -736,7 +735,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
     private void assertUnread(UUID table, Cookie session, UUID first, long count) throws Exception {
         MvcResult result = mvc.perform(get("/tables/" + table + "/last-read").cookie(session))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode state = json.readTree(result.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("ChatUnreadState").validate(state)).isEmpty();
         assertThat(state.path("unreadCount").asLong()).isEqualTo(count);

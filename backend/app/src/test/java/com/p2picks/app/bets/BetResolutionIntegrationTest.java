@@ -1,5 +1,7 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.Refusal;
+
 import com.p2picks.app.common.WriteOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -93,18 +95,18 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
         Jwt hostJwt = decoder.decode(hostCookie.getValue());
         Jwt winnerJwt = decoder.decode(loginAs("resolvewin1").getValue());
         Jwt outsiderJwt = decoder.decode(loginAs("resolveoutside").getValue());
-        assertThat(u2PickResolution.resolve(winnerJwt, bet, "Yes", "resolve-winner"))
-                .isEqualTo(WriteOutcome.FORBIDDEN);
-        assertThat(u2PickResolution.resolve(outsiderJwt, bet, "Yes", "resolve-outsider"))
-                .isEqualTo(WriteOutcome.NOT_FOUND);
+        assertThatThrownBy(() -> u2PickResolution.resolve(winnerJwt, bet, "Yes", "resolve-winner"))
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
+        assertThatThrownBy(() -> u2PickResolution.resolve(outsiderJwt, bet, "Yes", "resolve-outsider"))
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(404));
         assertThatThrownBy(() -> u2PickResolution.resolve(hostJwt, bet, "Typo", "resolve-key"))
                 .isInstanceOf(U2PickResolutionService.InvalidChoice.class);
         assertThat(u2PickResolution.resolve(hostJwt, bet, "Yes", "resolve-key"))
                 .isEqualTo(WriteOutcome.DONE);
         assertThat(u2PickResolution.resolve(hostJwt, bet, "Yes", "resolve-key"))
                 .isEqualTo(WriteOutcome.REPLAYED);
-        assertThat(u2PickResolution.resolve(hostJwt, bet, "No", "resolve-key"))
-                .isEqualTo(WriteOutcome.CONFLICT);
+        assertThatThrownBy(() -> u2PickResolution.resolve(hostJwt, bet, "No", "resolve-key"))
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(409));
         assertThatThrownBy(() -> u2PickResolution.resolve(hostJwt, bet, "Yes", "resolve-again"))
                 .isInstanceOf(U2PickResolutionService.Closed.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id = ?", Integer.class, bet))
@@ -152,16 +154,16 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
         Cookie hostCookie = loginAs("resultfunhost");
         Jwt hostJwt = decoder.decode(hostCookie.getValue());
         Jwt playerJwt = decoder.decode(loginAs("resultfunuser").getValue());
-        assertThat(u2PickResolution.resolve(playerJwt, fun, "Yes", "fun-nonhost"))
-                .isEqualTo(WriteOutcome.FORBIDDEN);
+        assertThatThrownBy(() -> u2PickResolution.resolve(playerJwt, fun, "Yes", "fun-nonhost"))
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
         assertThat(u2PickResolution.resolve(hostJwt, fun, "Yes", "fun-host"))
                 .isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, fun)).isEqualTo("SETTLED");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id = ?", Integer.class, fun)).isZero();
         UUID washed = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, 0);
         jdbc.update("UPDATE bets SET settler_rule = 'me' WHERE id = ?", washed);
-        assertThat(u2PickResolution.resolve(playerJwt, washed, null, "null-nonproposer"))
-                .isEqualTo(WriteOutcome.FORBIDDEN);
+        assertThatThrownBy(() -> u2PickResolution.resolve(playerJwt, washed, null, "null-nonproposer"))
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
         Csrf csrf = csrf();
         mvc.perform(post("/bets/" + washed + "/settle").cookie(hostCookie, csrf.cookie())
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
@@ -173,8 +175,8 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id = ?", Integer.class, washed)).isZero();
         UUID sports = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, 0);
         jdbc.update("UPDATE bets SET mode = 'totals', game_id = 'game-1' WHERE id = ?", sports);
-        assertThat(u2PickResolution.resolve(hostJwt, sports, "Yes", "sports-manual"))
-                .isEqualTo(WriteOutcome.FORBIDDEN);
+        assertThatThrownBy(() -> u2PickResolution.resolve(hostJwt, sports, "Yes", "sports-manual"))
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
     }
 
     @Test

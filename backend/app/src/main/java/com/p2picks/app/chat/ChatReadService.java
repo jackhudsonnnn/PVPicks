@@ -1,5 +1,6 @@
 package com.p2picks.app.chat;
 
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.security.MutationAuthentication;
@@ -54,14 +55,14 @@ class ChatReadService {
     @Transactional
     public WriteOutcome advance(Jwt jwt, UUID tableId, UUID messageId, String key) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         List<UUID> tables = jdbc.query("""
                 SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> rs.getObject("id", UUID.class), tableId);
         if (tables.isEmpty() || jdbc.query("""
                 SELECT user_id FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getObject("user_id", UUID.class), tableId, userId).isEmpty()) {
-            return WriteOutcome.NOT_FOUND;
+            throw Refusal.notFound("Table or message not found.");
         }
         List<Long> positions = jdbc.query(("""
                 SELECT m.message_order FROM chat_messages m
@@ -70,10 +71,9 @@ class ChatReadService {
                 WHERE m.id = ? AND m.table_id = ? AND %s FOR SHARE OF m
                 """).formatted(ChatVisibility.VISIBLE),
                 (rs, row) -> rs.getLong("message_order"), userId, messageId, tableId);
-        if (positions.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (positions.isEmpty()) throw Refusal.notFound("Table or message not found.");
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "chat.read-position.v1",
                 tableId + "|" + messageId);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         long position = positions.getFirst();
         jdbc.update("""

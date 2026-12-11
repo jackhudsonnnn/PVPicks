@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -99,7 +98,7 @@ class AdminFeedbackController {
         body.put("items", items);
         body.put("nextCursor", next);
         body.put("counts", counts);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     /** Sets the item's status and note ({"status": "NEW" | "DONE", "note": string | null}). Repeating it is harmless. */
@@ -117,8 +116,8 @@ class AdminFeedbackController {
         }
         String status = input.path("status").textValue();
         Integer updated = transactions.execute(tx -> {
-            if (!authentication.lockActive(jwt)) return null;
-            int rows = jdbc.update("""
+            authentication.lockActive(jwt);
+            return jdbc.update("""
                     UPDATE feedback SET status = ?, admin_note = ?,
                         handled_by = CASE WHEN ? = 'DONE' THEN ?::uuid END,
                         handled_at = CASE WHEN ? = 'DONE' THEN COALESCE(
@@ -126,11 +125,9 @@ class AdminFeedbackController {
                     WHERE id = ?
                     """, status, note.isEmpty() ? null : note, status, UUID.fromString(jwt.getSubject()), status,
                     feedbackId);
-            return rows;
         });
-        if (updated == null) return unauthorized();
-        if (updated == 0) return error(404, "not_found", "That feedback isn't here anymore.");
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        if (updated == null || updated == 0) return error(404, "not_found", "That feedback isn't here anymore.");
+        return ResponseEntity.noContent().build();
     }
 
     private static Instant instant(Timestamp timestamp) {

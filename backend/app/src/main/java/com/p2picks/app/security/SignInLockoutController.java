@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -65,7 +64,7 @@ class SignInLockoutController {
                             p.counter().locked(), p.counter().resetsAt());
                 }).toList();
         LoginThrottle.CodeCounter address = lockouts.address();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Lockouts(lockouts.playerLimit(),
+        return ResponseEntity.ok().body(new Lockouts(lockouts.playerLimit(),
                 lockouts.addressLimit(), new Counter(address.wrongCodes(), address.locked(), address.resetsAt()),
                 players));
     }
@@ -75,7 +74,7 @@ class SignInLockoutController {
     ResponseEntity<?> clearAll(@AuthenticationPrincipal Jwt jwt) {
         int cleared = throttle.clearCodeLockouts();
         log.info("Admin {} cleared every sign-in code lockout ({} counters)", jwt.getSubject(), cleared);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.noContent().build();
     }
 
     /** Clears one player's wrong codes, so they can sign in straight away. */
@@ -87,6 +86,6 @@ class SignInLockoutController {
             auditLog.record(jwt, AdminAuditLog.Action.CLEAR_LOCKOUT, playerId);
         }
         log.info("Admin {} cleared the sign-in code lockout of {}", jwt.getSubject(), playerId);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.noContent().build();
     }
 }

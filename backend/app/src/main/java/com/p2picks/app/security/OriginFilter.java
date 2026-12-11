@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.ApiErrors;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,7 +8,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Set;
-import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 final class OriginFilter extends OncePerRequestFilter {
@@ -54,9 +54,7 @@ final class OriginFilter extends OncePerRequestFilter {
         boolean checked = !SAFE_METHODS.contains(request.getMethod())
                 || "websocket".equalsIgnoreCase(request.getHeader("Upgrade"));
         if (checked && !allowed(request.getHeader("Origin"))) {
-            response.setStatus(403);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"code\":\"forbidden\",\"message\":\"Request forbidden.\"}");
+            ApiErrors.write(response, 403, "forbidden", ApiErrors.BLOCKED);
             return;
         }
         chain.doFilter(request, response);

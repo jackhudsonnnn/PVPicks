@@ -295,7 +295,7 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isForbidden());
         MvcResult health = mvc.perform(get("/admin/health").cookie(session))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(health.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(health.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode snapshot = json.readTree(health.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("AdminHealthSnapshot").validate(snapshot)).isEmpty();
         assertThat(snapshot.path("postgres").asText()).isEqualTo("UP");

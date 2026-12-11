@@ -70,21 +70,19 @@ public class TablePointsSettlementService {
                   AND NOT b.is_4fun AND b.points_settled_at IS NULL
                 """, (rs, row) -> rs.getObject("user_id", UUID.class), tableId);
         Map<UUID, String> lockedUsers = authentication.lockActiveWithTargets(jwt, hints);
-        if (lockedUsers == null) return new Result(WriteOutcome.UNAUTHORIZED, null);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return new Result(WriteOutcome.FORBIDDEN, null);
+            throw Refusal.forbidden("Only a host can settle points at this table.");
         }
         if (jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId).isEmpty()) {
-            return new Result(WriteOutcome.NOT_FOUND, null);
+            throw Refusal.notFound("Table or settlement not found.");
         }
         List<String> roles = jdbc.query("SELECT role FROM table_members WHERE table_id = ? AND user_id = ?",
                 (rs, row) -> rs.getString("role"), tableId, actor);
-        if (roles.isEmpty()) return new Result(WriteOutcome.NOT_FOUND, null);
-        if (!roles.getFirst().equals("HOST")) return new Result(WriteOutcome.FORBIDDEN, null);
+        if (roles.isEmpty()) throw Refusal.notFound("Table or settlement not found.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can settle points at this table.");
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, OPERATION, tableId.toString(),
                 IdempotencyGuard.SuccessStatus.CREATED);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(WriteOutcome.CONFLICT, null);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             return new Result(WriteOutcome.REPLAYED, idempotency.responseReference(actor, key, OPERATION));
         }

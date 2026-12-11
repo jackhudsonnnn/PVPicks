@@ -14,7 +14,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -107,7 +106,7 @@ class PerfController {
                 default -> { }
             }
         }
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/admin/perf")
@@ -124,7 +123,7 @@ class PerfController {
             return error(400, "bad_request", "source is server or client.");
         }
         if ((method == null) != (route == null)) return error(400, "bad_request", "Send method and route together.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.report(parsed,
+        return ResponseEntity.ok().body(queries.report(parsed,
                 PerfRecorder.Source.valueOf(source.toUpperCase()), method, route));
     }
 
@@ -157,7 +156,7 @@ class PerfController {
                 new Jvm(memory.getUsed(), memory.getMax(), ManagementFactory.getThreadMXBean().getThreadCount(), cpu,
                         Runtime.getRuntime().availableProcessors(), Runtime.version().toString()),
                 outbox, feeds);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(live);
+        return ResponseEntity.ok().body(live);
     }
 
     private static Instant instant(java.sql.Timestamp timestamp) {

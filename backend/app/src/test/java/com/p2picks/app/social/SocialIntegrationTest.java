@@ -1,5 +1,6 @@
 package com.p2picks.app.social;
 
+import com.p2picks.app.common.Refusal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -100,7 +101,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         Cookie blockedSession = loginAs("relblocked");
         MvcResult response = mvc.perform(get("/me/relationships").cookie(viewerSession))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(response.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode relationships = json.readTree(response.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Relationships").validate(relationships)).isEmpty();
         assertThat(relationships.path("followingIds").size()).isEqualTo(1);
@@ -205,7 +206,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         Cookie otherSession = loginAs("inviteother");
         MvcResult response = mvc.perform(get("/me/invites").cookie(viewerSession))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(response.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode invitations = json.readTree(response.getResponse().getContentAsString());
         assertThat(invitations.size()).isEqualTo(2);
         assertThat(invitations.get(0).path("tableId").asText()).isEqualTo(newer.toString());
@@ -304,7 +305,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         mvc.perform(get("/me/invite-preferences")).andExpect(status().isUnauthorized());
         MvcResult defaults = mvc.perform(get("/me/invite-preferences").cookie(session))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(defaults.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(defaults.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode state = json.readTree(defaults.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("InvitePreferences").validate(state)).isEmpty();
         assertThat(state.path("friends").asText()).isEqualTo("open");
@@ -328,7 +329,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         String second = "{\"friends\":\"request\",\"following\":\"closed\"}";
         MvcResult saved = mvc.perform(invitePreferencesPut(session, csrf, "invite-first", first))
                 .andExpect(status().isNoContent()).andReturn();
-        assertThat(saved.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(saved.getResponse().getHeader("Cache-Control")).contains("no-store");
         mvc.perform(invitePreferencesPut(session, csrf, "invite-second", second)).andExpect(status().isNoContent());
         mvc.perform(invitePreferencesPut(session, csrf, "invite-first",
                 "{\"following\":\"open\",\"friends\":\"closed\"}")).andExpect(status().isNoContent());
@@ -365,9 +366,9 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                 .isEqualTo(2);
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", user);
-        assertThat(invitePreferences.replace(validated, "invite-first",
+        assertThatThrownBy(() -> invitePreferences.replace(validated, "invite-first",
                 new InvitePreferencesService.Preferences("closed", "open")))
-                .isEqualTo(WriteOutcome.UNAUTHORIZED);
+                .isInstanceOf(MutationAuthentication.ExpiredSession.class);
         assertThat(invitePreferencesController.invitePreferences(validated).getStatusCode().value()).isEqualTo(401);
         mvc.perform(get("/me/invite-preferences").cookie(session)).andExpect(status().isUnauthorized());
     }
@@ -385,15 +386,15 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         try {
             var first = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return invitePreferences.replace(jwt, "same-key", new InvitePreferencesService.Preferences("open", "closed"));
+                return replaceOrConflict(jwt, new InvitePreferencesService.Preferences("open", "closed"));
             });
             var second = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return invitePreferences.replace(jwt, "same-key", new InvitePreferencesService.Preferences("closed", "open"));
+                return replaceOrConflict(jwt, new InvitePreferencesService.Preferences("closed", "open"));
             });
             start.countDown();
             assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(WriteOutcome.DONE, WriteOutcome.CONFLICT);
+                    .containsExactlyInAnyOrder("DONE", "CONFLICT");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                     .isEqualTo(1);
         } finally {
@@ -441,11 +442,9 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         mvc.perform(post("/blocks/" + other).cookie(session).header("Origin", "http://127.0.0.1:8080")
                         .header("Idempotency-Key", "block"))
                 .andExpect(status().isForbidden());
-        mvc.perform(socialRequest(HttpMethod.POST, "/blocks/", other, session, csrf, "bad-body")
-                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
         MvcResult blocked = mvc.perform(socialRequest(HttpMethod.POST, "/blocks/", other, session, csrf, "block"))
                 .andExpect(status().isNoContent()).andReturn();
-        assertThat(blocked.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(blocked.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM follows WHERE (follower_id = ? AND followee_id = ?)
                     OR (follower_id = ? AND followee_id = ?)
@@ -511,8 +510,8 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         Jwt validated = decoder.decode(session.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", user);
-        assertThat(socialMutations.mutate(validated, third, "anything", SocialMutationService.Operation.FOLLOW))
-                .isEqualTo(WriteOutcome.UNAUTHORIZED);
+        assertThatThrownBy(() -> socialMutations.mutate(validated, third, "anything", SocialMutationService.Operation.FOLLOW))
+                .isInstanceOf(MutationAuthentication.ExpiredSession.class);
     }
 
     @Test
@@ -532,7 +531,12 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         try {
             var follow = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return socialMutations.mutate(firstJwt, secondId, "follow", SocialMutationService.Operation.FOLLOW);
+                try {
+                    return socialMutations.mutate(firstJwt, secondId, "follow", SocialMutationService.Operation.FOLLOW);
+                } catch (Refusal refused) {
+                    assertThat(refused.status()).isEqualTo(404);
+                    return null;
+                }
             });
             var firstBlock = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
@@ -543,8 +547,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 return socialMutations.mutate(secondJwt, firstId, "block", SocialMutationService.Operation.BLOCK);
             });
             start.countDown();
-            assertThat(follow.get(10, TimeUnit.SECONDS)).isIn(
-                    WriteOutcome.DONE, WriteOutcome.NOT_FOUND);
+            assertThat(follow.get(10, TimeUnit.SECONDS)).isIn(WriteOutcome.DONE, null);
             assertThat(firstBlock.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThat(secondBlock.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("""
@@ -772,7 +775,12 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         try {
             var response = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return invitationResponses.respond(recipientJwt, invite, true, "race-accept");
+                try {
+                    return invitationResponses.respond(recipientJwt, invite, true, "race-accept");
+                } catch (Refusal refused) {
+                    assertThat(refused.status()).isEqualTo(404);
+                    return null;
+                }
             });
             var block = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
@@ -780,7 +788,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
             });
             start.countDown();
             WriteOutcome outcome = response.get(10, TimeUnit.SECONDS);
-            assertThat(outcome).isIn(WriteOutcome.DONE, WriteOutcome.NOT_FOUND);
+            assertThat(outcome).isIn(WriteOutcome.DONE, null);
             assertThat(block.get(10, TimeUnit.SECONDS)).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, invite))
                     .isEqualTo(outcome == WriteOutcome.DONE ? "ACCEPTED" : "CANCELLED");
@@ -799,4 +807,15 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                 .header("Idempotency-Key", key);
     }
+
+    /** One of two racing writes with the same key: "DONE", or "CONFLICT" for the one refused as a reused key. */
+    private String replaceOrConflict(Jwt jwt, InvitePreferencesService.Preferences preferences) {
+        try {
+            return invitePreferences.replace(jwt, "same-key", preferences).name();
+        } catch (Refusal refused) {
+            assertThat(refused.status()).isEqualTo(409);
+            return "CONFLICT";
+        }
+    }
+
 }

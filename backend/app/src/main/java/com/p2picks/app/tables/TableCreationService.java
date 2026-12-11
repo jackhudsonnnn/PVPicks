@@ -49,15 +49,13 @@ class TableCreationService {
     public Result create(Jwt jwt, String key, String name, String emoji, List<UUID> requested) {
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, requested);
-        if (statuses == null) return failure(WriteOutcome.UNAUTHORIZED);
         String canonical = name.length() + ":" + name + emoji.length() + ":" + emoji + requested;
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, CREATE, canonical,
                 IdempotencyGuard.SuccessStatus.CREATED);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return failure(WriteOutcome.CONFLICT);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             UUID tableId = idempotency.responseReference(actor, key, CREATE);
             String role = lockTableAndRole(tableId, actor);
-            if (role == null) return failure(WriteOutcome.NOT_FOUND);
+            if (role == null) throw Refusal.notFound("Table not found.");
             List<MemberOutcome> outcomes = readOutcomes(actor, key, CREATE);
             return new Result(WriteOutcome.DONE, tableId, outcomes);
         }
@@ -81,13 +79,11 @@ class TableCreationService {
     public Result add(Jwt jwt, UUID tableId, String key, List<UUID> requested) {
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, requested);
-        if (statuses == null) return failure(WriteOutcome.UNAUTHORIZED);
         String role = lockTableAndRole(tableId, actor);
-        if (role == null) return failure(WriteOutcome.NOT_FOUND);
-        if (!role.equals("HOST")) return failure(WriteOutcome.FORBIDDEN);
+        if (role == null) throw Refusal.notFound("Table not found.");
+        if (!role.equals("HOST")) throw Refusal.forbidden("Only a host can add members.");
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, ADD, tableId + "|" + requested,
                 IdempotencyGuard.SuccessStatus.OK);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return failure(WriteOutcome.CONFLICT);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             List<MemberOutcome> outcomes = readOutcomes(actor, key, ADD);
             return new Result(WriteOutcome.DONE, tableId, outcomes);

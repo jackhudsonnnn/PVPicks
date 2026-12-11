@@ -59,22 +59,22 @@ public class BetPickService {
             throw new InvalidChoice();
         }
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return WriteOutcome.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         String role = jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId);
-        if (!"PLAYER".equals(role)) return WriteOutcome.FORBIDDEN;
+        if (!"PLAYER".equals(role)) throw BetRefusals.forbidden();
 
         List<UUID> tableIds = jdbc.query("SELECT table_id FROM bets WHERE id = ?",
                 (rs, row) -> rs.getObject("table_id", UUID.class), betId);
-        if (tableIds.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (tableIds.isEmpty()) throw BetRefusals.notFound();
         UUID tableId = tableIds.getFirst();
         List<UUID> tables = jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId);
-        if (tables.isEmpty()) return WriteOutcome.NOT_FOUND;
+        if (tables.isEmpty()) throw BetRefusals.notFound();
         List<Boolean> permissions = jdbc.query("""
                 SELECT can_bet FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getBoolean("can_bet"), tableId, userId);
-        if (permissions.isEmpty()) return WriteOutcome.NOT_FOUND;
-        if (!permissions.getFirst()) return WriteOutcome.FORBIDDEN;
+        if (permissions.isEmpty()) throw BetRefusals.notFound();
+        if (!permissions.getFirst()) throw BetRefusals.forbidden();
         List<Bet> bets = jdbc.query("""
                 SELECT status, wager_cents, is_4fun, mode FROM bets WHERE id = ? AND table_id = ? FOR UPDATE
                 """, (rs, row) -> new Bet(rs.getString("status"), rs.getLong("wager_cents"),
@@ -84,7 +84,6 @@ public class BetPickService {
         String operation = choice == null ? "bet.pick.clear.v1" : "bet.pick.put.v1";
         String request = choice == null ? betId.toString() : betId + "|" + choice;
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation, request);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         Bet bet = bets.getFirst();
         // The card games are played on their tickets (JackblackService, HoldemService), never picked.

@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.ApiErrors;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.p2picks.app.common.AppMode;
 import jakarta.servlet.DispatcherType;
@@ -12,7 +13,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -61,8 +61,10 @@ class SessionSecurity {
     }
 
     /**
-     * Checks a token's signature, issuer and timestamps. Whether its session is still live (and whose role it carries)
-     * is one query per request in {@link JwtCookieFilter}.
+     * Checks a token's signature, issuer and timestamps. Decoding is not authentication: a decoded token may belong to
+     * a revoked session or a frozen account, so never trust one on its own. Whether its session is still live (and
+     * whose role it carries) is one query per request in {@link JwtCookieFilter}; writes lock it again
+     * ({@code MutationAuthentication}).
      */
     @Bean
     JwtDecoder jwtDecoder(SecretKey jwtKey, AppMode mode) {
@@ -103,9 +105,7 @@ class SessionSecurity {
             @Value("${PVPICKS_ORIGIN:${PVPICKS_DEV_ORIGIN:http://127.0.0.1:8080}}") String allowedOrigin)
             throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
-            response.setStatus(401);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"code\":\"unauthorized\",\"message\":\"" + com.p2picks.app.common.ApiErrors.SIGNED_OUT + "\"}");
+            ApiErrors.write(response, 401, "unauthorized", ApiErrors.SIGNED_OUT);
         };
         // A browser opening the handbook without an admin session goes to the admin sign-in.
         AuthenticationEntryPoint entry = (request, response, exception) -> {
@@ -170,10 +170,7 @@ class SessionSecurity {
                             // A refused CSRF token is its own code: the app refetches the token (rotated by a sign-in
                             // in another tab) and sends the write once more.
                             String code = exception instanceof CsrfException ? "bad_csrf" : "forbidden";
-                            response.setStatus(403);
-                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.getWriter().write("{\"code\":\"" + code
-                                    + "\",\"message\":\"That request was blocked. Refresh the page and try again.\"}");
+                            ApiErrors.write(response, 403, code, ApiErrors.BLOCKED);
                         }));
         return http.build();
     }

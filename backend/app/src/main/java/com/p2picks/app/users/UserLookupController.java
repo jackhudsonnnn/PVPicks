@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -39,7 +38,7 @@ class UserLookupController {
         List<Object> found = lookup(jwt, List.of(userId));
         if (found == null) return unauthorized();
         if (found.isEmpty()) return error(404, "not_found", "User not found.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(found.getFirst());
+        return ResponseEntity.ok().body(found.getFirst());
     }
 
     /**
@@ -59,7 +58,7 @@ class UserLookupController {
         if (wanted.size() > MAX_IDS) return error(400, "bad_request", "At most " + MAX_IDS + " ids at a time.");
         List<Object> found = lookup(jwt, List.copyOf(wanted));
         if (found == null) return unauthorized();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("items", found));
+        return ResponseEntity.ok().body(Map.of("items", found));
     }
 
     /**

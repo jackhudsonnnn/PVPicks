@@ -3,15 +3,14 @@ package com.p2picks.app.settlement;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.IdempotencyGuard;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -20,13 +19,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class SettlementGroupController {
-    private static final String PLAYERS_ONLY = "Only players can settle points.";
     private record GroupView(UUID otherUserId, long netCents, List<SettlementReceiptService.Line> lines,
                              @JsonInclude(JsonInclude.Include.ALWAYS) UUID pendingReviewRevision,
                              List<SettleService.SettleView> pendingSettles) {}
@@ -60,14 +57,13 @@ class SettlementGroupController {
             views.add(new GroupView(group.otherUserId(), net, group.lines(), group.pendingReviewRevision(),
                     group.pendingSettles()));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(List.copyOf(views));
+        return ResponseEntity.ok().body(List.copyOf(views));
     }
 
     /** Settle chosen open receipts with one person: {"kind": "sent"|"received", "lineIds": [...]}. */
     @PostMapping("/people/{userId}/settles")
     ResponseEntity<?> settle(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+            @RetryKey String key, @RequestBody JsonNode input) {
         SettleRules.Kind kind = input.isObject() && input.size() == 2 && input.path("kind").isTextual()
                 ? SettleRules.Kind.of(input.path("kind").textValue()) : null;
         List<UUID> lineIds = new ArrayList<>();
@@ -87,18 +83,15 @@ class SettlementGroupController {
             }
         }
         var result = settles.create(jwt, userId, kind, lineIds, key);
-        if (!result.outcome().succeeded()) return result.outcome().error("No receipts with this person.", PLAYERS_ONLY);
-        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(result.settle());
+        return ResponseEntity.status(201).body(result.settle());
     }
 
     /** The receiver rejects a sent settle within its window; its receipts reopen. */
     @PostMapping("/settles/{settleId}/reject")
     ResponseEntity<?> reject(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID settleId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+            @RetryKey String key) {
         var result = settles.reject(jwt, settleId, key);
-        if (!result.outcome().succeeded()) return result.outcome().error("Settle not found.", PLAYERS_ONLY);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.settle());
+        return ResponseEntity.ok().body(result.settle());
     }
 
     /** Every settle with one person, newest first, a page at a time. */
@@ -118,7 +111,7 @@ class SettlementGroupController {
         if (!page.authenticated()) return unauthorized();
         if (!page.player()) return forbidden();
         if (!page.accessible()) return error(404, "not_found", "No receipts with this person.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok()
                 .body(new SettlePage(page.items(), page.nextCursor()));
     }
 
@@ -128,13 +121,12 @@ class SettlementGroupController {
         if (!result.authenticated()) return unauthorized();
         if (!result.player()) return forbidden();
         if (!result.accessible()) return error(404, "not_found", "Settlement review not found.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ReviewView(result.pendingReviewRevision()));
+        return ResponseEntity.ok().body(new ReviewView(result.pendingReviewRevision()));
     }
 
     @PostMapping("/users/{userId}/settlement-review/acknowledge")
     ResponseEntity<?> acknowledge(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+            @RetryKey String key, @RequestBody JsonNode input) {
         UUID revision;
         if (!input.isObject() || input.size() != 1 || !input.path("revision").isTextual()) {
             throw new IllegalArgumentException("Invalid revision");
@@ -143,10 +135,11 @@ class SettlementGroupController {
         revision = UUID.fromString(value);
         if (!revision.toString().equalsIgnoreCase(value)) throw new IllegalArgumentException("Invalid revision");
     
-        return reviews.acknowledge(jwt, userId, revision, key).noContent("Settlement review not found.", PLAYERS_ONLY);
+        reviews.acknowledge(jwt, userId, revision, key);
+        return ResponseEntity.noContent().build();
     }
 
     private static ResponseEntity<Map<String, String>> forbidden() {
-        return error(403, "forbidden", PLAYERS_ONLY);
+        return error(403, "forbidden", SettleService.PLAYERS_ONLY);
     }
 }

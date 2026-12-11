@@ -17,7 +17,6 @@ class AdminHealthControllerTest {
                 "db", (HealthIndicator) () -> Health.up().withDetail("host", "private").build(),
                 "redis", (HealthIndicator) () -> Health.down().withDetail("error", "private").build()));
         var response = new AdminHealthController(contributors).health();
-        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
         assertThat(response.getBody()).isNotNull().satisfies(snapshot -> {
             assertThat(snapshot.postgres()).isEqualTo(AdminHealthController.CheckStatus.UP);
             assertThat(snapshot.redis()).isEqualTo(AdminHealthController.CheckStatus.DOWN);

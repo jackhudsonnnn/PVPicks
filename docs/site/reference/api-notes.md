@@ -13,10 +13,11 @@ points language that says what to do next; clients show it as is and never
 reword it. `code` is for behavior only (for example `unauthorized` signs the
 viewer out). A 429 message ends "Try again in N seconds/minutes/hours" and the
 response carries the same wait in `Retry-After`. A request the server can't
-read (a malformed body, a body on a write that takes none) gets 400
+read (a malformed body, a missing field) gets 400
 `bad_request` "That request couldn't be read. Refresh the page and try again.";
-only a stale or broken client sends one. Codes with their own handling include
-`bad_idempotency_key`, `bad_cursor`, `conflict` (a retry key reused with
+only a stale or broken client sends one. A write takes no body it doesn't use: one
+sent anyway is ignored. Codes with their own handling include
+`bad_idempotency_key` (a missing, empty or over-255-character `Idempotency-Key`), `bad_cursor`, `conflict` (a retry key reused with
 different details), `invalid_settings` (a card game setting out of range),
 `last_host`, `quick_picks_off`, `host_permissions`, `points_down`,
 `invite_unavailable`, `account_not_square`, `wrong_username`, `bad_csrf` (403:

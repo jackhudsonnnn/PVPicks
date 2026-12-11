@@ -25,7 +25,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       {@link #saveResponseData} if a replay must return what was created).</li>
  *   <li>{@link Claim#REPLAY}: the same user already sent this exact request with this key; answer as before, without
  *       doing it again ({@link #responseReference} / {@link #responseData}).</li>
- *   <li>{@link Claim#CONFLICT}: the key was used for a different request; answer 409.</li>
  * </ul>
  * The claim commits or rolls back with the work, so a failed attempt leaves the key free; a service that refuses a
  * NEW request but still commits calls {@link #discardNewClaim}. Keys and requests are stored only as HMACs under
@@ -33,7 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * unresolved, see Architecture). Records are deleted after 7 days ({@link IdempotencyCleanup}).
  */
 public class IdempotencyGuard {
-    public enum Claim { NEW, REPLAY, CONFLICT }
+    public enum Claim { NEW, REPLAY }
     public enum SuccessStatus {
         OK(200), CREATED(201), NO_CONTENT(204);
 
@@ -51,7 +50,10 @@ public class IdempotencyGuard {
 
     private final JdbcTemplate jdbc;
     private final SecretKeySpec secret;
-    private volatile boolean secretVerified;
+    /** Re-check the secret this often, so a restored or rewritten guard row is caught within a minute. */
+    private static final long RECHECK_MILLIS = 60_000;
+    /** When the next claim checks the secret again; 0 until a check has committed. */
+    private volatile long recheckAt;
 
     public IdempotencyGuard(JdbcTemplate jdbc, @Value("${PVPICKS_IDEMPOTENCY_SECRET}") String encoded) {
         this.jdbc = jdbc;
@@ -70,12 +72,13 @@ public class IdempotencyGuard {
     /**
      * Claims {@code key} for this user. {@code operation} names the action (versioned, e.g. {@code
      * "table.quickpicks.change.v1"}) and {@code canonicalRequest} is everything that makes two requests the same one;
-     * both must match for a REPLAY. {@code responseStatus} is the success status a replay answers with.
+     * both must match for a REPLAY; the same key with a different request throws a 409 {@link Refusal}.
+     * {@code responseStatus} is the success status a replay answers with.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Claim claim(
             UUID userId, String key, String operation, String canonicalRequest, SuccessStatus responseStatus) {
-        if (!secretVerified) verifySecret();
+        if (System.currentTimeMillis() >= recheckAt) verifySecret();
         byte[] keyDigest = digest("key\0" + key);
         byte[] requestDigest = digest("request\0" + operation + "\0" + canonicalRequest);
         int inserted = jdbc.update("""
@@ -96,7 +99,7 @@ public class IdempotencyGuard {
         }
         StoredRequest prior = stored.getFirst();
         if (!prior.operation().equals(operation) || !MessageDigest.isEqual(prior.digest(), requestDigest)) {
-            return Claim.CONFLICT;
+            throw Refusal.keyReused();
         }
         if (prior.status() != responseStatus.code) {
             throw new IllegalStateException("Idempotency response status changed for an existing operation");
@@ -158,8 +161,8 @@ public class IdempotencyGuard {
 
     /**
      * Refuses every claim if {@code PVPICKS_IDEMPOTENCY_SECRET} differs from the one the stored keys were made with
-     * (their digests would no longer match, so retries would run twice). The secret can't change while the server
-     * runs, so the first claim that passes and commits settles it.
+     * (their digests would no longer match, so retries would run twice). A passing check that commits holds for a
+     * minute; the guard row could be restored or rewritten under a running server, so it is checked again after.
      */
     private void verifySecret() {
         byte[] verifier = digest("p2picks-dev-idempotency-key-verifier-v1");
@@ -177,7 +180,7 @@ public class IdempotencyGuard {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                secretVerified = true;
+                recheckAt = System.currentTimeMillis() + RECHECK_MILLIS;
             }
         });
     }

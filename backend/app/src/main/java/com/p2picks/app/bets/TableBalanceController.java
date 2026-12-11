@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -90,7 +89,7 @@ class TableBalanceController {
                 UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()), tableId, tableId);
         if (waiting.isEmpty()) return unauthorized();
         if (waiting.getFirst() == null) return error(404, "not_found", "Table not found.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("waitingBets", waiting.getFirst()));
+        return ResponseEntity.ok().body(Map.of("waitingBets", waiting.getFirst()));
     }
 
     @GetMapping("/tables/{tableId}/balances")
@@ -126,7 +125,7 @@ class TableBalanceController {
         } catch (ArithmeticException outOfRange) {
             return outOfRange();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     /**
@@ -185,7 +184,7 @@ class TableBalanceController {
             return outOfRange();
         }
         body.put("tickets", tickets);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     /** The member's tickets in play at the table, oldest lock first: the same set the balance subtracts. */

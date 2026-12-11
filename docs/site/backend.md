@@ -93,7 +93,18 @@ body, an id that isn't a UUID, a missing parameter, an unknown path, the wrong
 method) get the same body with their real status from `common.FrameworkErrors`,
 and the security chain lets the servlet's error dispatch through, so a
 signed-in player's error is never reported as a 401 (which the client reads as
-a signed-out session). Mutations that support retries call
+a signed-out session). A field players type into has a `common.TextRule` (or `OptionsRule` for a
+list of answers) in its module's `*Forms` class (`ChatForms`, `BetForms`,
+`TableForms`, `ReportForms`, `FeedbackForms`, `UserForms`, `PasswordForms`):
+the limits and the sentence for each problem. The controller checks with it
+and answers 400 `bad_request` with that sentence, and `GET /config` sends every
+rule for the app's live hints, so the numbers and wording live in one place.
+Lengths are code points after trimming. Filters that answer before any controller (session,
+origin, CSRF, body size, rate limits) write the same body with
+`ApiErrors.write`. No response is stored by browsers: Spring Security adds
+`Cache-Control: no-cache, no-store, max-age=0, must-revalidate` to every
+response that doesn't set its own (only `GET /gifs` does), so controllers
+don't set it. Mutations that support retries call
 `MutationAuthentication` and `IdempotencyGuard` inside their transaction.
 `MutationAuthentication.lockActive` checks the session once, holding its row
 (`FOR SHARE`, so a revoke waits for the write), and checks the session's and
@@ -101,12 +112,17 @@ the token's expiry again just before commit; a lapsed session anywhere in the
 write is a 401 from `security.SessionErrors`, so no write checks it again
 step by step.
 
-Write services answer with `common.WriteOutcome` (done, replayed, conflict,
-unauthorized, forbidden, not found), which the controller turns into its
-status in one call; there are no per-service outcome enums. A refusal with its own code and message (a closed bet,
-the points limit, a card game's "isn't your turn") is a `common.Refusal`
-thrown from the service, rolling the write back, and `common.ApiErrorHandlers`
-answers it, so controllers have no per-refusal catches. Request bodies are
+A write service returns `common.WriteOutcome` (done, or replayed for a
+retry key that already succeeded) and throws for everything else, beside the
+rule: `Refusal.notFound` / `Refusal.forbidden` with the player's message, a
+409 from `IdempotencyGuard.claim` when a key is reused with different
+details, and a signed-out 401 from `MutationAuthentication.lockActive`. A
+refusal with its own code (a closed bet, the points limit, a card game's
+"isn't your turn") is a `common.Refusal` too. Throwing rolls the write back,
+and `common.ApiErrorHandlers` answers it, so controllers have no per-refusal
+catches and no outcome mapping. A write's `Idempotency-Key` header is read by
+`@RetryKey` (`common.RetryKeyResolver`), which answers 400
+`bad_idempotency_key` before the controller runs. Request bodies are
 records read with `common.JsonBodies` (no unknown fields, required fields
 present and non-null, no type coercion); anything else is a 400.
 

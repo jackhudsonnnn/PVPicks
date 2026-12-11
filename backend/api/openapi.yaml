@@ -21,7 +21,7 @@ info:
     any other check.
     Every successful JSON GET carries a strong ETag (a hash of the body).
     Sending it back in If-None-Match returns 304 with no body when the body
-    would be identical. Responses stay Cache-Control no-store, so only the
+    would be identical. Every response's Cache-Control includes no-store, so only the
     app revalidates (it keeps the last body in memory); browsers store nothing.
     Admin audit views must not expose ACTIVE participation, picks or
     user-specific participation-derived counts. Admin accounts cannot access
@@ -52,7 +52,7 @@ paths:
             Cache-Control:
               schema:
                 type: string
-                const: no-store
+                description: Includes no-store; browsers never keep the response.
           content:
             application/json:
               schema:
@@ -66,25 +66,30 @@ paths:
         Signed in or out. `dev` (local development: the demo picker) or
         `lan` (the LAN watch party: sign-in codes, the party table).
         Production isn't configured yet. The client chooses its sign-in from
-        this.
+        this. `forms` holds every form's limits with the sentence shown for
+        each problem; the server checks the same rules and answers 400
+        `bad_request` with the same sentence, so the app's live hints never
+        hold numbers or wording of their own.
       responses:
         '200':
-          description: The mode.
+          description: The mode and the form rules.
           headers:
             Cache-Control:
               schema:
                 type: string
-                const: no-store
+                description: Includes no-store; browsers never keep the response.
           content:
             application/json:
               schema:
                 type: object
                 additionalProperties: false
-                required: [mode]
+                required: [mode, forms]
                 properties:
                   mode:
                     type: string
                     enum: [dev, lan, prod]
+                  forms:
+                    $ref: '#/components/schemas/FormRules'
   /auth/login:
     post:
       operationId: login
@@ -3766,7 +3771,7 @@ paths:
             Cache-Control:
               schema:
                 type: string
-                const: no-store
+                description: Includes no-store; browsers never keep the response.
           content:
             application/json:
               schema:
@@ -4407,6 +4412,66 @@ components:
         minLength: 1
         maxLength: 255
   schemas:
+    TextRule:
+      type: object
+      description: >-
+        A text field: min to max characters (code points, after trimming) and,
+        when pattern is set, non-empty text that matches it whole. Each
+        message is what the player sees for that problem.
+      additionalProperties: false
+      required: [min, max, tooShort, tooLong, pattern, badPattern]
+      properties:
+        min: {type: integer, minimum: 0}
+        max: {type: integer, minimum: 1}
+        tooShort: {type: string}
+        tooLong: {type: string}
+        pattern: {type: [string, 'null']}
+        badPattern: {type: [string, 'null']}
+    OptionsRule:
+      type: object
+      description: >-
+        Answers a player writes (poll options, a custom bet's choices): how
+        many, each one's rule, no two the same ignoring case, and none of the
+        reserved answers (lowercase).
+      additionalProperties: false
+      required: [count, each, duplicate, reserved, reservedMessage]
+      properties:
+        count:
+          type: object
+          additionalProperties: false
+          required: [min, max, tooFew, tooMany]
+          properties:
+            min: {type: integer, minimum: 0}
+            max: {type: integer, minimum: 1}
+            tooFew: {type: string}
+            tooMany: {type: string}
+        each:
+          $ref: '#/components/schemas/TextRule'
+        duplicate: {type: string}
+        reserved:
+          type: array
+          items: {type: string}
+        reservedMessage: {type: [string, 'null']}
+    FormRules:
+      type: object
+      additionalProperties: false
+      required: [chatMessage, feedbackLink, feedbackText, password, pollOptions, pollQuestion, reportNote,
+        reportNoteOther, tableName, u2pickOptions, u2pickQuestion, username]
+      properties:
+        chatMessage: {$ref: '#/components/schemas/TextRule'}
+        feedbackLink: {$ref: '#/components/schemas/TextRule'}
+        feedbackText: {$ref: '#/components/schemas/TextRule'}
+        password: {$ref: '#/components/schemas/TextRule'}
+        pollOptions: {$ref: '#/components/schemas/OptionsRule'}
+        pollQuestion: {$ref: '#/components/schemas/TextRule'}
+        reportNote: {$ref: '#/components/schemas/TextRule'}
+        reportNoteOther:
+          $ref: '#/components/schemas/TextRule'
+          description: The note when the reason is "other", where one is required.
+        tableName: {$ref: '#/components/schemas/TextRule'}
+        u2pickOptions: {$ref: '#/components/schemas/OptionsRule'}
+        u2pickQuestion: {$ref: '#/components/schemas/TextRule'}
+        username: {$ref: '#/components/schemas/TextRule'}
     SignInCodeValue:
       type: string
       pattern: '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$'

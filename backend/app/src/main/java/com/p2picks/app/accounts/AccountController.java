@@ -5,7 +5,6 @@ import static com.p2picks.app.common.ApiErrors.error;
 import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.security.SessionCookies;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,9 +31,7 @@ class AccountController {
         if (!input.isObject() || input.size() != 1 || !input.path("username").isTextual()) {
             return error(400, "bad_request", "Type your username to confirm.");
         }
-        WriteOutcome outcome = deletion.delete(jwt, input.path("username").textValue());
-        if (!outcome.succeeded()) return outcome.error("Your account isn't here anymore.");
-        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookies.cleared())
-                .cacheControl(CacheControl.noStore()).build();
+        deletion.delete(jwt, input.path("username").textValue());
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookies.cleared()).build();
     }
 }

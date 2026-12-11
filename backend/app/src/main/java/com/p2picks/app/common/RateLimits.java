@@ -214,12 +214,9 @@ public class RateLimits implements WebMvcConfigurer {
             RateLimiter.Decision decision = limiter.acquire(rule.bucket(), subject(request), rule.limit(),
                     rule.window());
             if (decision.allowed()) return true;
-            response.setStatus(429);
             response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
-            response.setHeader("Cache-Control", "no-store");
-            response.setContentType("application/json");
-            response.getWriter().write("{\"code\":\"rate_limited\",\"message\":\"You're doing that too often. Try again "
-                    + ApiErrors.in(Math.max(1, decision.retryAfterSeconds())) + ".\"}");
+            ApiErrors.write(response, 429, "rate_limited", "You're doing that too often. Try again "
+                    + ApiErrors.in(Math.max(1, decision.retryAfterSeconds())) + ".");
             return false;
         }
 

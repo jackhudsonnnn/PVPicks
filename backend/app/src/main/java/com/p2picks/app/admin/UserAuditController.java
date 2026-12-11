@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -55,7 +54,7 @@ class UserAuditController {
         auditLog.record(jwt, AdminAuditLog.Action.VIEW_USER, userId);
         var audit = audits.audit(userId);
         if (audit.isEmpty()) return error(404, "not_found", "No such player.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(audit.get());
+        return ResponseEntity.ok().body(audit.get());
     }
 
     @GetMapping("/admin/users/{userId}/activity")
@@ -74,7 +73,7 @@ class UserAuditController {
         // Every page read is recorded: a search with its words, otherwise the filter (if any).
         if (q != null && !q.isBlank()) auditLog.record(jwt, AdminAuditLog.Action.SEARCH_ACTIVITY, userId, q.trim());
         else auditLog.record(jwt, AdminAuditLog.Action.VIEW_ACTIVITY, userId, kind);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
+        return ResponseEntity.ok().body(page);
     }
 
     @GetMapping("/admin/audit-log")
@@ -111,6 +110,6 @@ class UserAuditController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("items", items);
         body.put("nextCursor", next);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 }

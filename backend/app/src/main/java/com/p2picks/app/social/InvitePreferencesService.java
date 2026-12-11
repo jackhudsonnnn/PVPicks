@@ -31,14 +31,9 @@ class InvitePreferencesService {
     @Transactional
     public WriteOutcome replace(Jwt jwt, String key, Preferences preferences) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) {
-            return WriteOutcome.UNAUTHORIZED;
-        }
+        authentication.lockActive(jwt);
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "invite-preferences.replace.v1",
                 preferences.friends() + "|" + preferences.following());
-        if (claim == IdempotencyGuard.Claim.CONFLICT) {
-            return WriteOutcome.CONFLICT;
-        }
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             return WriteOutcome.REPLAYED;
         }

@@ -2,10 +2,10 @@ package com.p2picks.app.tables;
 
 import static com.p2picks.app.common.ApiErrors.error;
 
+import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.IdempotencyGuard;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -13,7 +13,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -51,8 +50,7 @@ class TableSettingsController {
 
     @PatchMapping("/tables/{tableId}/settings")
     ResponseEntity<?> update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return ApiErrors.badKey();
+            @RetryKey String key, @RequestBody JsonNode input) {
         if (!input.isObject() || input.isEmpty()
                 || input.size() != SETTINGS.stream().filter(input::has).count()
                 || SETTINGS.stream().anyMatch(name -> !ACCESS_SETTINGS.contains(name)
@@ -69,8 +67,7 @@ class TableSettingsController {
                 input.has("holdemAccess") ? input.get("holdemAccess").textValue() : null,
                 input.has("sportsModesOff") ? list(input.get("sportsModesOff"), BetTypes.SPORTS_MODES.keySet()) : null,
                 input.has("leaguesOff") ? list(input.get("leaguesOff"), BetTypes.LEAGUES) : null);
-        WriteOutcome outcome = settings.update(jwt, tableId, changes, key);
-        return outcome.succeeded() ? tableReads.get(jwt, tableId)
-                : outcome.error("Table not found.", "Only a host can change table settings.");
+        settings.update(jwt, tableId, changes, key);
+        return tableReads.get(jwt, tableId);
     }
 }

@@ -3,7 +3,6 @@ package com.p2picks.app.sports;
 import com.p2picks.app.common.ApiErrors;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -43,6 +42,6 @@ class GamePlayersController {
             if (averages.containsKey(player.id())) row.put("averages", averages.get(player.id()));
             return row;
         }).toList());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 }

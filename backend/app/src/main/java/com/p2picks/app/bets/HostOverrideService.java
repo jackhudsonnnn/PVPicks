@@ -61,21 +61,19 @@ class HostOverrideService {
         UUID actor = UUID.fromString(jwt.getSubject());
         List<UUID> affected = loader.affectedUsers(betId);
         Map<UUID, String> locked = authentication.lockActiveWithTargets(jwt, affected == null ? List.of() : affected);
-        if (locked == null) return WriteOutcome.UNAUTHORIZED;
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return WriteOutcome.FORBIDDEN;
+            throw BetRefusals.forbidden();
         }
-        if (affected == null) return WriteOutcome.NOT_FOUND;
+        if (affected == null) throw BetRefusals.notFound();
         SportsBetLoader.Loaded bet = loader.load(betId, new HashSet<>(locked.keySet()));
-        if (bet == null) return WriteOutcome.NOT_FOUND;
+        if (bet == null) throw BetRefusals.notFound();
         String role = jdbc.query("SELECT role FROM table_members WHERE table_id = ? AND user_id = ?",
                 (rs, row) -> rs.getString("role"), bet.bet().tableId(), actor).stream().findFirst().orElse(null);
-        if (role == null) return WriteOutcome.NOT_FOUND;
-        if (!role.equals("HOST") || !SportsProposalService.MODES.contains(bet.mode())) return WriteOutcome.FORBIDDEN;
+        if (role == null) throw BetRefusals.notFound();
+        if (!role.equals("HOST") || !SportsProposalService.MODES.contains(bet.mode())) throw BetRefusals.forbidden();
 
         String request = betId + "|" + (winningChoice == null ? "wash" : "choice:" + winningChoice);
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, "bet.override.v1", request);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return WriteOutcome.CONFLICT;
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (bet.pointsSettled()) throw new PointsSettled();
         if (winningChoice != null && !bet.terms().choices().contains(winningChoice)) throw new InvalidChoice();

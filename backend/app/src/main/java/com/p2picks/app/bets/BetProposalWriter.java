@@ -115,9 +115,9 @@ public class BetProposalWriter {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         Objects.requireNonNull(tableId, "tableId");
         UUID actor = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return failure(WriteOutcome.UNAUTHORIZED);
+        authentication.lockActive(jwt);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return failure(WriteOutcome.FORBIDDEN);
+            throw BetRefusals.forbidden();
         }
         List<Settings> tables = jdbc.query("""
                 SELECT hosts_only_bets, u2pick_enabled, jackblack_access, holdem_access, sports_modes_off, leagues_off
@@ -126,17 +126,16 @@ public class BetProposalWriter {
                         rs.getBoolean("u2pick_enabled"), rs.getString("jackblack_access"),
                         rs.getString("holdem_access"), List.of((String[]) rs.getArray("sports_modes_off").getArray()),
                         List.of((String[]) rs.getArray("leagues_off").getArray())), tableId);
-        if (tables.isEmpty()) return failure(WriteOutcome.NOT_FOUND);
+        if (tables.isEmpty()) throw BetRefusals.notFound();
         List<Member> members = jdbc.query("""
                 SELECT role, can_bet FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> new Member(rs.getString("role"), rs.getBoolean("can_bet")), tableId, actor);
-        if (members.isEmpty()) return failure(WriteOutcome.NOT_FOUND);
+        if (members.isEmpty()) throw BetRefusals.notFound();
         Member member = members.getFirst();
-        if (!member.canBet()) return failure(WriteOutcome.FORBIDDEN);
+        if (!member.canBet()) throw BetRefusals.forbidden();
 
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, operation, fingerprint,
                 IdempotencyGuard.SuccessStatus.CREATED);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return failure(WriteOutcome.CONFLICT);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             UUID betId = idempotency.responseReference(actor, key, operation);
             return new Result(WriteOutcome.REPLAYED, betId);
@@ -155,7 +154,7 @@ public class BetProposalWriter {
         };
         if (gated || (settings.hostsOnlyBets() && !host)) {
             idempotency.discardNewClaim(actor, key);
-            return failure(WriteOutcome.FORBIDDEN);
+            throw BetRefusals.forbidden();
         }
         NewBet row = bet.get();
         if (!debt.canRiskForLockedUser(actor, row.riskCents(), row.forFun())) throw new DebtCapExceeded(gate.debtCapMessage());

@@ -3,13 +3,12 @@ package com.p2picks.app.settlement;
 import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.RetryKey;
 import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.IdempotencyGuard;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,7 +16,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -38,7 +36,7 @@ class DebtCapController {
         if (amount.isEmpty()) {
             return unauthorized();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Debt(amount.orElseThrow().longValueExact()));
+        return ResponseEntity.ok().body(new Debt(amount.orElseThrow().longValueExact()));
     }
 
     @GetMapping("/me/debt-cap")
@@ -55,16 +53,13 @@ class DebtCapController {
         if (saved.isEmpty()) {
             return unauthorized();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(saved.getFirst());
+        return ResponseEntity.ok().body(saved.getFirst());
     }
 
     @PutMapping("/me/debt-cap")
     ResponseEntity<?> replace(@AuthenticationPrincipal Jwt jwt,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            @RetryKey String key,
             @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) {
-            return ApiErrors.badKey();
-        }
         if (!input.isObject() || input.size() != 1 || !input.has("capCents")) {
             return ApiErrors.unreadable();
         }
@@ -74,7 +69,8 @@ class DebtCapController {
             return error(400, "bad_request", "The points limit must be a nonnegative whole number of points.");
         }
         Integer capCents = value.isNull() ? null : value.intValue();
-        return caps.replace(jwt, key, capCents).noContent("Your account isn't here anymore.");
+        caps.replace(jwt, key, capCents);
+        return ResponseEntity.noContent().build();
     }
 
     private record DebtCap(@JsonInclude(JsonInclude.Include.ALWAYS) Integer capCents) {}

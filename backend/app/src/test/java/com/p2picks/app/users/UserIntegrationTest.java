@@ -67,7 +67,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         Cookie session = loginAs("find_viewer");
         MvcResult response = mvc.perform(get("/users").cookie(session).param("query", "  FIND_  "))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(response.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode page = json.readTree(response.getResponse().getContentAsString());
         assertThat(page.path("items").size()).isEqualTo(50);
         assertThat(page.path("items").get(0).path("username").asText()).isEqualTo("find_00");
@@ -203,7 +203,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         for (String name : List.of("lkviewer", "lkout", "lkboth", "lkshared", "lkreceipt", "lkfrozen")) {
             MvcResult response = mvc.perform(get("/users/" + ids.get(name)).cookie(session))
                     .andExpect(status().isOk()).andReturn();
-            assertThat(response.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getResponse().getHeader("Cache-Control")).contains("no-store");
             JsonNode identity = json.readTree(response.getResponse().getContentAsString());
             assertThat(OpenApiSchemas.load("User").validate(identity)).isEmpty();
             assertThat(identity.path("username").asText()).isEqualTo(name);
@@ -309,7 +309,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         assertThat(OpenApiSchemas.load("User").validate(profile)).isEmpty();
         assertThat(profile.path("username").asText()).isEqualTo("new_name");
         assertThat(profile.path("hue").asInt()).isEqualTo(5);
-        assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(json.readTree(mvc.perform(get("/me").cookie(secondSession)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).path("username").asText()).isEqualTo("new_name");
         JsonNode chat = chatWindow(table, firstSession, null, null).path("items");
