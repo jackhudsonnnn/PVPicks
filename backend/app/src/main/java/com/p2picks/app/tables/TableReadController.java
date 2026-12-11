@@ -1,5 +1,6 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.Usernames;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -85,8 +86,8 @@ class TableReadController {
     @GetMapping("/tables/{tableId}/members")
     ResponseEntity<?> searchMembers(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RequestParam(name = "q") String query, @RequestParam(name = "cursor", required = false) String cursor) {
-        String term = query.trim().toLowerCase();
-        if (!term.matches("[a-z0-9_]{1,15}") || (cursor != null && !cursor.matches("[a-z0-9_]{1,15}"))) {
+        String term = Usernames.normalize(query);
+        if (!Usernames.searchTerm(term) || (cursor != null && !Usernames.searchTerm(cursor))) {
             return error(400, "bad_request", "Search with 1 to 15 letters, numbers or underscores.");
         }
         UUID userId = UUID.fromString(jwt.getSubject());

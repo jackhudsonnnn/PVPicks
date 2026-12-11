@@ -1,13 +1,12 @@
 package com.p2picks.app.users;
 
+import com.p2picks.app.common.Usernames;
 import static com.p2picks.app.common.ApiErrors.error;
 
-import com.p2picks.app.common.PostgresText;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,8 +32,8 @@ class UserSearchController {
                 || parameters.keySet().stream().anyMatch(key -> !List.of("query", "cursor").contains(key))) {
             return error(400, "bad_request", "Provide a valid query and cursor.");
         }
-        String query = PostgresText.trim(parameters.getFirst("query")).toLowerCase(Locale.ROOT);
-        if (!query.matches("[a-z0-9_]{1,15}")) return error(400, "bad_request", "Provide a valid query and cursor.");
+        String query = Usernames.normalize(parameters.getFirst("query"));
+        if (!Usernames.searchTerm(query)) return error(400, "bad_request", "Provide a valid query and cursor.");
         String after = "";
         if (parameters.containsKey("cursor")) {
             try {
@@ -42,7 +41,7 @@ class UserSearchController {
                 if (cursor.length() > 20) throw new IllegalArgumentException();
                 byte[] bytes = Base64.getUrlDecoder().decode(cursor);
                 after = new String(bytes, StandardCharsets.US_ASCII);
-                if (!after.matches("[a-z0-9_]{3,15}")
+                if (!Usernames.valid(after)
                         || !Base64.getUrlEncoder().withoutPadding().encodeToString(bytes).equals(cursor)) {
                     throw new IllegalArgumentException();
                 }

@@ -1,5 +1,6 @@
 package com.p2picks.app.chat;
 
+import com.p2picks.app.common.Refusal;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.security.MutationAuthentication;
@@ -61,34 +62,28 @@ class GifFavoritesController {
         return change(jwt, gifId, false);
     }
 
-    private enum Outcome { DONE, FULL }
-
     private ResponseEntity<?> change(Jwt jwt, String gifId, boolean favorite) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        Outcome outcome;
-        outcome = transactions.execute(status -> {
+        transactions.executeWithoutResult(status -> {
             // Locks the account, so two favorites at once can't pass the cap together.
             authentication.lockActive(jwt);
             if (!favorite) {
                 jdbc.update("DELETE FROM gif_favorites WHERE user_id = ? AND gif_id = ?", userId, gifId);
-                return Outcome.DONE;
+                return;
             }
             Integer count = jdbc.queryForObject("SELECT count(*) FROM gif_favorites WHERE user_id = ?",
                     Integer.class, userId);
             boolean already = Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM gif_favorites WHERE user_id = ? AND gif_id = ?)
                     """, Boolean.class, userId, gifId));
-            if (!already && count != null && count >= MAX) return Outcome.FULL;
+            if (!already && count != null && count >= MAX) {
+                throw new Refusal(409, "favorites_full",
+                        "You can have up to " + MAX + " favorite GIFs. Remove one to make room.");
+            }
             jdbc.update("""
                     INSERT INTO gif_favorites (user_id, gif_id) VALUES (?, ?) ON CONFLICT DO NOTHING
                     """, userId, gifId);
-            return Outcome.DONE;
         });
-        
-        if (outcome == Outcome.FULL) {
-            return error(409, "favorites_full", "You can have up to " + MAX + " favorite GIFs. Remove one to make room.");
-        }
         return ResponseEntity.noContent().build();
     }
-
 }

@@ -1,12 +1,11 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.Usernames;
 import com.p2picks.app.common.AppMode;
-import com.p2picks.app.common.PostgresText;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -45,8 +44,8 @@ class Sessions {
     /** Password sign-in, for admins only: players have no password and sign in with a code. */
     @Transactional
     public String login(String username, String password, String previousToken) {
-        String normalized = PostgresText.trim(username).toLowerCase(Locale.ROOT);
-        if (!normalized.matches("[a-z0-9_]{3,15}")
+        String normalized = Usernames.normalize(username);
+        if (!Usernames.valid(normalized)
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             return null;
         }

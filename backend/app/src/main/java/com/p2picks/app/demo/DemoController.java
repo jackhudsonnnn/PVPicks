@@ -1,5 +1,6 @@
 package com.p2picks.app.demo;
 
+import com.p2picks.app.common.Usernames;
 import com.p2picks.app.common.ApiErrors;
 import static com.p2picks.app.common.ApiErrors.error;
 
@@ -44,7 +45,7 @@ class DemoController {
     @GetMapping("/dev/demo/accounts")
     ResponseEntity<?> accounts(@RequestParam(name = "q", defaultValue = "") String q) {
         String query = q.trim().toLowerCase();
-        if (!query.matches("[a-z0-9_]{0,15}")) return error(400, "bad_request", "Search by username.");
+        if (!query.isEmpty() && !Usernames.searchTerm(query)) return error(400, "bad_request", "Search by username.");
         var row = (org.springframework.jdbc.core.RowMapper<Map<String, Object>>) (rs, i) -> {
             Map<String, Object> account = new LinkedHashMap<>();
             account.put("id", rs.getObject("id", UUID.class));

@@ -1,9 +1,9 @@
 package com.p2picks.app.accounts;
 
+import com.p2picks.app.common.Usernames;
 import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.PageCursor;
-import com.p2picks.app.common.PostgresText;
 import com.p2picks.app.security.SignInCodes;
 import com.p2picks.app.security.MutationAuthentication;
 import java.time.OffsetDateTime;
@@ -99,10 +99,9 @@ class PlayerProvisioning {
 
     @Transactional
     Result create(Jwt jwt, String requested) {
-        String username = requested == null ? "" : PostgresText.trim(requested).toLowerCase(Locale.ROOT);
-        if (!username.matches("[a-z0-9_]{3,15}")) {
-            return new Result.Invalid("Usernames are 3 to 15 letters, numbers or underscores.");
-        }
+        String username = Usernames.normalize(requested);
+        var problem = Usernames.problem(username);
+        if (problem.isPresent()) return new Result.Invalid(problem.get());
         if (AbusiveLanguage.contains(username)) return new Result.Invalid(AbusiveLanguage.MESSAGE);
         authentication.lockActive(jwt);
         UUID id = UUID.randomUUID();
