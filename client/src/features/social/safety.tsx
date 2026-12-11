@@ -29,7 +29,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { cn } from "@/lib/utils";
 import type { ReportReason } from "./api";
-import { NOTE_MAX, REPORT_REASONS, reportProblem } from "./report-rules";
+import { REPORT_REASONS } from "./report-rules";
+import { useFormRules } from "@/lib/app-mode";
+import { charCount, textProblem } from "@/lib/form-rules";
 import type { useSocialActions } from "./actions";
 import { useRelationships } from "./queries";
 
@@ -70,7 +72,10 @@ export function ReportDialog({
   const [blockOpen, setBlockOpen] = useState(false);
   const relationships = useRelationships(viewerId);
   const alreadyBlocked = relationships.data?.blockedIds.includes(userId) ?? false;
-  const problem = reportProblem(reason, note);
+  const rules = useFormRules();
+  // "Other" needs a note to say what happened; for the rest it's optional.
+  const noteRule = reason === "other" ? rules?.reportNoteOther : rules?.reportNote;
+  const problem = textProblem(noteRule, note);
   const busy = actions.busy || !!actions.pending || !!actions.storageError;
 
   function close(next: boolean) {
@@ -157,19 +162,21 @@ export function ReportDialog({
                 <Textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  maxLength={NOTE_MAX + 50}
+                  maxLength={noteRule ? noteRule.max + 50 : undefined}
                   placeholder={reason === "other" ? "What happened?" : "Anything else? (optional)"}
                   aria-label="Details"
                   className="min-h-24 bg-surface"
                 />
-                <p
-                  className={cn(
-                    "text-right font-mono text-[10px]",
-                    [...note].length > NOTE_MAX ? "text-loss" : "text-muted-foreground",
-                  )}
-                >
-                  {[...note].length}/{NOTE_MAX}
-                </p>
+                {noteRule && (
+                  <p
+                    className={cn(
+                      "text-right font-mono text-[10px]",
+                      charCount(note) > noteRule.max ? "text-loss" : "text-muted-foreground",
+                    )}
+                  >
+                    {charCount(note)}/{noteRule.max}
+                  </p>
+                )}
               </div>
               {problem && note.length > 0 && <p className="text-xs text-loss">{problem}</p>}
               <DialogFooter className="gap-2">

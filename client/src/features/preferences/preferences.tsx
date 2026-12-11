@@ -11,7 +11,9 @@ import { DeleteAccountSection } from "./delete-account";
 import { HUE_BG, useUser } from "@/features/people";
 import { DisplaySettings } from "./display-settings";
 import { INVITE_MODES } from "@/features/social";
-import { HUES, normalizeUsername, usernameError, type Hue } from "./profile-rules";
+import { HUES, normalizeUsername, type Hue } from "./profile-rules";
+import { useFormRules } from "@/lib/app-mode";
+import { textProblem } from "@/lib/form-rules";
 import { cn } from "@/lib/utils";
 import { backendErrorMessage } from "@/lib/api-client";
 import { ActionStatus } from "@/components/action-status";
@@ -139,14 +141,15 @@ function AccountSettings({
   actions: ReturnType<typeof usePreferencesActions>;
 }) {
   const user = useUser();
+  const rules = useFormRules();
   const [username, setUsername] = useState(user.username);
   const [problem, setProblem] = useState<string | null>(null);
   const changed = normalizeUsername(username) !== user.username;
 
   function saveUsername(event: React.FormEvent) {
     event.preventDefault();
-    const invalid = usernameError(username, []);
-    setProblem(invalid ?? null);
+    const invalid = textProblem(rules?.username, normalizeUsername(username));
+    setProblem(invalid);
     if (invalid || !changed) return;
     actions.start({ kind: "profile", username: normalizeUsername(username) });
   }

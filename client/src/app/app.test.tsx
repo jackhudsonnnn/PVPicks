@@ -15,7 +15,8 @@ import { getRelationships, listInvites } from "@/features/social/api";
 import type { Invalidation } from "@/lib/realtime-connection";
 import { getChatUnread, getChatWindow } from "@/features/chat/api";
 import { getDemo, getDevSports } from "@/features/devdata/api";
-import { getAppMode } from "@/lib/app-mode-api";
+import { getConfig } from "@/lib/config-api";
+import { testConfig } from "@/test/form-rules";
 
 // Several components may listen to one destination (the table view feed, for one), so keep each component's latest
 // listener.
@@ -62,7 +63,7 @@ vi.mock("@tanstack/react-router", () => ({
     select({ location: route }),
 }));
 // The LAN's code sign-in unless a test says otherwise; the dev picker has its own tests.
-vi.mock("@/lib/app-mode-api", () => ({ getAppMode: vi.fn(async () => "lan") }));
+vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
 vi.mock("@/features/auth/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/auth/api")>()),
   currentUser: vi.fn(),
@@ -178,7 +179,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   route.pathname = "/";
   vi.mocked(getDemo).mockResolvedValue(null);
-  vi.mocked(getAppMode).mockResolvedValue("lan");
+  vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
   vi.mocked(getDevSports).mockResolvedValue(null);
   vi.mocked(listTableBets).mockResolvedValue([]);
   vi.mocked(listMyBets).mockResolvedValue({ items: [], nextCursor: null });

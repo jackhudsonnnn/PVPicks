@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * Safe browser storage. Every call is a no-op (or returns the fallback) during SSR,
  * in private modes that block storage, or when saved data is missing or broken,
@@ -13,16 +15,15 @@ function store(): Storage | null {
 }
 
 /**
- * Reads and parses a saved JSON value. `accept` checks its shape, since anything
- * could be in storage; values that fail it are ignored.
+ * Reads a saved JSON value held to `schema`, since anything could be in storage; a missing, unreadable or
+ * mis-shaped value gives the fallback.
  */
-export function readJson<T>(key: string, fallback: T, accept?: (v: unknown) => boolean): T {
+export function readJson<T>(key: string, schema: z.ZodType<T>, fallback: T): T {
   try {
     const raw = store()?.getItem(key);
     if (raw == null) return fallback;
-    const value: unknown = JSON.parse(raw);
-    if (accept ? !accept(value) : value == null) return fallback;
-    return value as T;
+    const parsed = schema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : fallback;
   } catch {
     return fallback;
   }
@@ -41,5 +42,5 @@ export function writeJson(key: string, value: unknown): boolean {
 }
 
 export const isArray = (v: unknown): v is unknown[] => Array.isArray(v);
-export const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+/** Any saved object, for values whose fields are checked one by one. */
+export const recordSchema = z.record(z.string(), z.unknown());

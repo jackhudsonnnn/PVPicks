@@ -22,7 +22,7 @@ import { TableCards } from "@/features/tables/components/table-cards";
 import { SidebarTables } from "@/features/tables/components/sidebar-tables";
 import { AboutPanel, HostPanel } from "@/features/tables/components/host-panel";
 import { useBetActions } from "@/features/bets/actions";
-import { addableFollowers, tableNameProblem } from "./rules";
+import { addableFollowers } from "./rules";
 import { peopleIn, searchTerm } from "@/features/social/rules";
 import {
   getRelationships,
@@ -140,11 +140,7 @@ beforeEach(() => {
 });
 
 describe("rules", () => {
-  it("validates table names and usernames like the server", () => {
-    expect(tableNameProblem("  ")).toMatch(/name/);
-    expect(tableNameProblem("x".repeat(15))).toMatch(/14/);
-    expect(tableNameProblem("🙂".repeat(14))).toBeNull();
-    expect(tableNameProblem(" Game night ")).toBeNull();
+  it("validates search terms like the server", () => {
     expect(searchTerm(" Pro ")).toBe("pro");
     expect(searchTerm("no spaces")).toBeNull();
     expect(searchTerm("x".repeat(16))).toBeNull();

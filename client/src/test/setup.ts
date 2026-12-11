@@ -22,6 +22,13 @@ vi.mock("@/features/people/session", async (importOriginal) => {
   };
 });
 
+// Forms read the server's rules from GET /config; tests get the same rules without a request.
+vi.mock("@/lib/app-mode", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/app-mode")>();
+  const { testFormRules } = await import("./form-rules");
+  return { ...real, useFormRules: () => testFormRules };
+});
+
 // The app's toasts, so tests can find what users are told (outcomes are toasts, not inline text).
 beforeEach(() => {
   render(createElement(Toaster));

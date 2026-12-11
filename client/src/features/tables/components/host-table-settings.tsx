@@ -18,13 +18,15 @@ import { Switch } from "@/components/ui/switch";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { TABLE_EMOJIS } from "@/features/tables/emojis";
 import { cn } from "@/lib/utils";
-import { tableNameProblem } from "@/features/tables/rules";
+import { useFormRules } from "@/lib/app-mode";
+import { textProblem } from "@/lib/form-rules";
 import { BetTypesSetting } from "./bet-types-setting";
 import { PanelProps, SWITCHES, busy, hasOpenBets } from "./host-shared";
 
 export function TableDetailsSection(props: PanelProps) {
   const { table, tableActions } = props;
   const [name, setName] = useState(table.name);
+  const nameRule = useFormRules()?.tableName;
   const [emoji, setEmoji] = useState(table.emoji);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -61,7 +63,7 @@ export function TableDetailsSection(props: PanelProps) {
         className="space-y-3 px-4 py-3.5 sm:px-5"
         onSubmit={(event) => {
           event.preventDefault();
-          const invalid = tableNameProblem(name);
+          const invalid = textProblem(nameRule, name);
           setProblem(invalid);
           if (invalid || !dirty) return;
           tableActions.start({

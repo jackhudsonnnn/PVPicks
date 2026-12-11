@@ -3,7 +3,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { getAppMode } from "@/lib/app-mode-api";
+import { getConfig } from "@/lib/config-api";
+import { testConfig } from "@/test/form-rules";
 import { demoAccounts } from "./api";
 import { AdminSignIn } from "./admin-sign-in";
 import { SignIn } from "./sign-in";
@@ -12,7 +13,7 @@ vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   demoAccounts: vi.fn(),
 }));
-vi.mock("@/lib/app-mode-api", () => ({ getAppMode: vi.fn() }));
+vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
@@ -40,7 +41,7 @@ beforeEach(() => {
   login.mockResolvedValue(undefined);
   loginAs.mockResolvedValue(undefined);
   loginWithCode.mockResolvedValue(undefined);
-  vi.mocked(getAppMode).mockResolvedValue("dev");
+  vi.mocked(getConfig).mockResolvedValue(testConfig("dev"));
 });
 
 describe("sign-in", () => {
@@ -62,7 +63,7 @@ describe("sign-in", () => {
   });
 
   it("asks LAN players for their username and code, with no way to the admin form", async () => {
-    vi.mocked(getAppMode).mockResolvedValue("lan");
+    vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
     renderSignIn();
     const code = await screen.findByLabelText("Your code");
     expect(demoAccounts).not.toHaveBeenCalled();
@@ -86,9 +87,9 @@ describe("sign-in", () => {
   });
 
   it("keeps checking for the mode while the backend is unreachable", async () => {
-    vi.mocked(getAppMode)
+    vi.mocked(getConfig)
       .mockRejectedValueOnce(new Error("Failed to fetch"))
-      .mockResolvedValue("dev");
+      .mockResolvedValue(testConfig("dev"));
     vi.mocked(demoAccounts).mockResolvedValue({ main: [account("pro", 3)], others: [] });
     renderSignIn();
     expect(screen.getByLabelText("Checking sign-in options")).toBeInTheDocument();

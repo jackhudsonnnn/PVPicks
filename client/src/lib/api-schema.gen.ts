@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Which mode the backend runs in
-         * @description Signed in or out. `dev` (local development: the demo picker) or `lan` (the LAN watch party: sign-in codes, the party table). Production isn't configured yet. The client chooses its sign-in from this.
+         * @description Signed in or out. `dev` (local development: the demo picker) or `lan` (the LAN watch party: sign-in codes, the party table). Production isn't configured yet. The client chooses its sign-in from this. `forms` holds every form's limits with the sentence shown for each problem; the server checks the same rules and answers 400 `bad_request` with the same sentence, so the app's live hints never hold numbers or wording of their own.
          */
         get: operations["getAppMode"];
         put?: never;
@@ -2319,6 +2319,43 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A text field: min to max characters (code points, after trimming) and, when pattern is set, non-empty text that matches it whole. Each message is what the player sees for that problem. */
+        TextRule: {
+            min: number;
+            max: number;
+            tooShort: string;
+            tooLong: string;
+            pattern: string | null;
+            badPattern: string | null;
+        };
+        /** @description Answers a player writes (poll options, a custom bet's choices): how many, each one's rule, no two the same ignoring case, and none of the reserved answers (lowercase). */
+        OptionsRule: {
+            count: {
+                min: number;
+                max: number;
+                tooFew: string;
+                tooMany: string;
+            };
+            each: components["schemas"]["TextRule"];
+            duplicate: string;
+            reserved: string[];
+            reservedMessage: string | null;
+        };
+        FormRules: {
+            chatMessage: components["schemas"]["TextRule"];
+            feedbackLink: components["schemas"]["TextRule"];
+            feedbackText: components["schemas"]["TextRule"];
+            password: components["schemas"]["TextRule"];
+            pollOptions: components["schemas"]["OptionsRule"];
+            pollQuestion: components["schemas"]["TextRule"];
+            reportNote: components["schemas"]["TextRule"];
+            /** @description The note when the reason is "other", where one is required. */
+            reportNoteOther: components["schemas"]["TextRule"];
+            tableName: components["schemas"]["TextRule"];
+            u2pickOptions: components["schemas"]["OptionsRule"];
+            u2pickQuestion: components["schemas"]["TextRule"];
+            username: components["schemas"]["TextRule"];
+        };
         /** @description A player's sign-in code; the QR link is /signin#<code>. */
         SignInCodeValue: string;
         SignInCode: {
@@ -3820,7 +3857,7 @@ export interface operations {
             200: {
                 headers: {
                     "Set-Cookie"?: string;
-                    "Cache-Control"?: "no-store";
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3838,16 +3875,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The mode. */
+            /** @description The mode and the form rules. */
             200: {
                 headers: {
-                    "Cache-Control"?: "no-store";
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
                         /** @enum {string} */
                         mode: "dev" | "lan" | "prod";
+                        forms: components["schemas"]["FormRules"];
                     };
                 };
             };
@@ -7174,7 +7212,7 @@ export interface operations {
             /** @description A non-cacheable dependency snapshot. */
             200: {
                 headers: {
-                    "Cache-Control"?: "no-store";
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {

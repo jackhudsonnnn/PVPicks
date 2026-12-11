@@ -1,3 +1,4 @@
+import { plural } from "@/lib/plural";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageEdge } from "@/components/client-pages";
@@ -72,7 +73,7 @@ export function PlayerList({
     onSuccess: (washed, player) => {
       if (selected === player.id) onClose();
       toast.success(
-        `Deleted ${player.username}.${washed ? ` ${washed} open bet${washed === 1 ? "" : "s"} washed.` : ""}`,
+        `Deleted ${player.username}.${washed ? ` ${plural(washed, "open bet")} washed.` : ""}`,
       );
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: userKey(user.id, "admin-party") });
@@ -227,9 +228,7 @@ export function PlayerList({
                 )}
                 {player.strikes > 0 && <Chip tone="warn">{player.strikes}/3</Chip>}
                 {player.openReports > 0 && (
-                  <Chip tone="warn">
-                    {player.openReports} report{player.openReports === 1 ? "" : "s"}
-                  </Chip>
+                  <Chip tone="warn">{plural(player.openReports, "report")}</Chip>
                 )}
               </div>
               <CodePanel

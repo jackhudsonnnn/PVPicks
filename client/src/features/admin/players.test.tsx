@@ -13,7 +13,8 @@ import {
   listPlayers,
   rotatePlayerCode,
 } from "./api";
-import { getAppMode } from "@/lib/app-mode-api";
+import { getConfig } from "@/lib/config-api";
+import { testConfig } from "@/test/form-rules";
 import { PlayerList } from "./players";
 import { clearSignInLockout, getSignInLockouts } from "./dashboard-api";
 
@@ -32,7 +33,7 @@ vi.mock("./api", async (importOriginal) => ({
   deletePlayer: vi.fn(),
   getLanParty: vi.fn(),
 }));
-vi.mock("@/lib/app-mode-api", () => ({ getAppMode: vi.fn() }));
+vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
 
 const admin = { id: "123e4567-e89b-42d3-a456-426614174000", username: "admin", hue: 4 };
 beforeEach(() => signInForTests(admin));
@@ -77,7 +78,7 @@ function renderPlayers(onOpen = vi.fn()) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(getAppMode).mockResolvedValue("dev");
+  vi.mocked(getConfig).mockResolvedValue(testConfig("dev"));
   vi.mocked(getSignInLockouts).mockResolvedValue({
     playerLimit: 10,
     addressLimit: 100,
@@ -245,7 +246,7 @@ describe("admin players", () => {
   });
 
   it("shows the LAN party table and who's at it", async () => {
-    vi.mocked(getAppMode).mockResolvedValue("lan");
+    vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
     const host = player("dana", true);
     const guest = player("eli", false);
     vi.mocked(listPlayers).mockResolvedValue({
@@ -268,7 +269,7 @@ describe("admin players", () => {
   });
 
   it("says when there's no party table yet", async () => {
-    vi.mocked(getAppMode).mockResolvedValue("lan");
+    vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
     vi.mocked(listPlayers).mockResolvedValue({ items: [], nextCursor: null });
     vi.mocked(getLanParty).mockResolvedValue(null);
     renderPlayers();

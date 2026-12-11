@@ -5,16 +5,21 @@ import { Label } from "@/components/ui/label";
 import { SettingsSection } from "@/components/settings";
 import { backendErrorMessage } from "@/lib/api-client";
 import { changePassword } from "./api";
-import { passwordProblem } from "./password-rules";
+import { useFormRules } from "@/lib/app-mode";
+import { textProblem } from "@/lib/form-rules";
 
-/** Changing your own password with the current one. Other devices are signed out; this one stays. */
-export function ChangePasswordSection({ username }: { username: string }) {
+/**
+ * Changing your own password with the current one. Other devices are signed out; this one stays. The length hint is
+ * the server's; the rest of its password rules (not your username, not a common password) answer on submit.
+ */
+export function ChangePasswordSection() {
+  const rules = useFormRules();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const problem = next ? passwordProblem(next, username) : null;
+  const problem = next ? textProblem(rules?.password, next, { trim: false }) : null;
   const mismatch = confirm.length > 0 && confirm !== next;
   const ready = current.length > 0 && next.length > 0 && !problem && confirm === next;
 

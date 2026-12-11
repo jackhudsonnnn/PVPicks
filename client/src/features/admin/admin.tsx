@@ -1,3 +1,4 @@
+import { oneOf } from "@/lib/one-of";
 import { useState } from "react";
 import {
   BarChart3,
@@ -16,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { ChangePasswordSection } from "@/features/auth";
 import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
-import { PERF_WINDOWS, type League, type PerfWindow } from "./dashboard-api";
+import { PERF_WINDOWS, type League } from "./dashboard-api";
 import { FeedbackInbox } from "./feedback";
 import { Moderation } from "./moderation";
 import { PerfTab } from "./perf";
@@ -32,6 +33,7 @@ const TABS = [
 ] as const;
 
 const PANELS: SportsPanel[] = ["score", "timeline", "players", "json"];
+const LEAGUES: League[] = ["NBA", "NFL"];
 
 /**
  * The admin workspace. Admin accounts can't use player APIs (tables, bets, chat, friends), so they see admin tools
@@ -169,11 +171,7 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
             />
           ) : view.tab === "perf" ? (
             <PerfTab
-              window={
-                PERF_WINDOWS.includes(view.window as PerfWindow)
-                  ? (view.window as PerfWindow)
-                  : "1h"
-              }
+              window={oneOf(PERF_WINDOWS, view.window) ? view.window : "1h"}
               source={view.source === "client" ? "client" : "server"}
               route={view.route ?? null}
               onChange={(next) =>
@@ -191,13 +189,10 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
           ) : (
             <SportsTab
               selection={{
-                league:
-                  view.league === "NBA" || view.league === "NFL" ? (view.league as League) : null,
+                league: oneOf(LEAGUES, view.league) ? view.league : null,
                 day: view.day ?? null,
                 game: view.game ?? null,
-                panel: PANELS.includes(view.panel as SportsPanel)
-                  ? (view.panel as SportsPanel)
-                  : "score",
+                panel: oneOf(PANELS, view.panel) ? view.panel : "score",
                 player: view.player ?? null,
               }}
               onSelect={(next, push) =>
@@ -223,7 +218,7 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
           <DialogDescription className="sr-only">
             Change this admin account's password.
           </DialogDescription>
-          <ChangePasswordSection username={user.username} />
+          <ChangePasswordSection />
         </DialogContent>
       </Dialog>
     </div>

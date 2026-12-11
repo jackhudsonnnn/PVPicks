@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { plural } from "@/lib/plural";
 import { ArrowUp } from "lucide-react";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -154,7 +155,7 @@ export function TicketsPage() {
                 className="pointer-events-auto rounded-full shadow-lg"
                 onClick={showNew}
               >
-                <ArrowUp /> {held} new ticket{held === 1 ? "" : "s"}
+                <ArrowUp /> {plural(held, "new ticket")}
               </Button>
             </div>
           )}

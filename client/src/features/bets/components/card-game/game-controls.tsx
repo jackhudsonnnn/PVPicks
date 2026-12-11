@@ -40,7 +40,8 @@ export function useGameControls({
   actions,
   left,
 }: {
-  bet: Bet;
+  /** None while the felt has no bet in focus: no controls. */
+  bet: Bet | undefined;
   table: Table | TableSummary;
   game: CardGame | undefined;
   /** None in a preview. */
@@ -53,7 +54,7 @@ export function useGameControls({
   const raiseMove = game?.moves?.options.find((m) => m.action === "raise");
   // A raise panel left open closes when the turn moves on.
   if (raising && !raiseMove) setRaising(false);
-  if (!game || !actions) return NONE;
+  if (!bet || !game || !actions) return NONE;
   const status = ticketStatus(bet);
   const disabled = blockedBy(actions);
   const ids = { tableId: table.id, betId: bet.id };
@@ -132,7 +133,7 @@ export function useFeltGameControls(
   const now = useNow(live);
   const game = useCardGame(bet, live).data;
   const controls = useGameControls({
-    bet: bet ?? ({ id: "", tableId: "" } as Bet),
+    bet,
     table,
     game: bet ? game : undefined,
     actions,

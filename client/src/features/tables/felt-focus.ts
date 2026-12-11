@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Bet } from "@/features/bets";
-import { isRecord, readJson, writeJson } from "@/lib/storage";
+import { readJson, recordSchema, writeJson } from "@/lib/storage";
 
 /** Each table's bet on the felt, saved per account on this device: `{ [tableId]: betId }`. */
 const storageKey = (userId: string) => `p2picks.felt-focus.${userId}`;
@@ -21,7 +21,7 @@ const isLive = (bet: Bet) => bet.status === "ACTIVE" || bet.status === "PENDING"
  */
 export function useFeltFocus(tableId: string, userId: string, deck: Bet[], loaded: boolean) {
   const [focusId, setFocusId] = useState<string | undefined>(() => {
-    const saved = readJson<Record<string, unknown>>(storageKey(userId), {}, isRecord)[tableId];
+    const saved = readJson(storageKey(userId), recordSchema, {})[tableId];
     return typeof saved === "string" ? saved : undefined;
   });
   // The bets seen so far, to spot new ones you proposed; null until the first read.
@@ -52,7 +52,7 @@ export function useFeltFocus(tableId: string, userId: string, deck: Bet[], loade
 
   useEffect(() => {
     if (!loaded) return;
-    const all = readJson<Record<string, unknown>>(storageKey(userId), {}, isRecord);
+    const all = readJson(storageKey(userId), recordSchema, {});
     if (all[tableId] === focusId) return;
     const next = { ...all };
     if (focusId) next[tableId] = focusId;

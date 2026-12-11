@@ -5,7 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { cn } from "@/lib/utils";
-import { FEEDBACK_KINDS, FEEDBACK_MAX, feedbackProblem, type FeedbackKind } from "./feedback";
+import { FEEDBACK_KINDS, type FeedbackKind } from "./feedback";
+import { useFormRules } from "@/lib/app-mode";
+import { charCount, textProblem } from "@/lib/form-rules";
 
 /** Guide section: send game mode ideas, perk ideas, GIFs, bugs or anything else. */
 interface FeedbackInput {
@@ -35,7 +37,9 @@ export function FeedbackSection({
   const [text, setText] = useState("");
   const [link, setLink] = useState("");
   const meta = FEEDBACK_KINDS.find((k) => k.id === kind)!;
-  const problem = feedbackProblem(text, link);
+  const rules = useFormRules();
+  const max = rules?.feedbackText.max;
+  const problem = textProblem(rules?.feedbackText, text) ?? textProblem(rules?.feedbackLink, link);
 
   return (
     <section id="feedback" className="scroll-mt-20 space-y-5">
@@ -81,7 +85,7 @@ export function FeedbackSection({
               onChange={(e) => setText(e.target.value)}
               placeholder={meta.placeholder}
               aria-label="Your feedback"
-              maxLength={FEEDBACK_MAX + 50}
+              maxLength={max === undefined ? undefined : max + 50}
               className="min-h-28 bg-background"
             />
             {(kind === "gif" || kind === "bug") && (
@@ -100,7 +104,11 @@ export function FeedbackSection({
                   text.length > 0 && problem ? "text-loss" : "text-muted-foreground",
                 )}
               >
-                {text.length > 0 && problem ? problem : `${text.length}/${FEEDBACK_MAX}`}
+                {text.length > 0 && problem
+                  ? problem
+                  : max === undefined
+                    ? ""
+                    : `${charCount(text)}/${max}`}
               </p>
               <Button
                 disabled={!!problem || disabled}

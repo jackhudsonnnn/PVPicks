@@ -1,3 +1,4 @@
+import { plural } from "@/lib/plural";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -100,7 +101,7 @@ export function ShuffleAudit({
         const ok = checked?.committed && checked.dealt;
         const decks =
           shuffle.decks !== undefined && unit === "Round"
-            ? `${shuffle.decks} deck${shuffle.decks === 1 ? "" : "s"}, `
+            ? `${plural(shuffle.decks, "deck")}, `
             : "";
         return (
           <FactRow key={shuffle.round} label={`${unit} ${shuffle.round}`}>

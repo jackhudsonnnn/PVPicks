@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import type { SettlerRule } from "@/features/bets/types";
-import { MAX_OPTIONS, SETTLER_RULES } from "@/features/bets/u2pick";
+import { SETTLER_RULES } from "@/features/bets/u2pick";
+import { useFormRules } from "@/lib/app-mode";
 import { Section } from "@/features/bets/components/form-parts";
 
 /** U2Pick (custom) bet: the question, 2–6 options and who calls the result. */
@@ -23,6 +24,7 @@ export function U2PickEditor({
   settledBy: SettlerRule;
   onSettledByChange: (rule: SettlerRule) => void;
 }) {
+  const count = useFormRules()?.u2pickOptions.count;
   // Each option row keeps its own key, so removing one doesn't move typing focus to another.
   const next = useRef(options.length);
   const [keys, setKeys] = useState(() => options.map((_, i) => i));
@@ -48,7 +50,7 @@ export function U2PickEditor({
           className="h-11 bg-surface"
         />
       </Section>
-      <Section label={`Options (2–${MAX_OPTIONS})`}>
+      <Section label={count ? `Options (${count.min}–${count.max})` : "Options"}>
         <div className="grid gap-2">
           {options.map((o, i) => (
             <div key={rowKeys[i]} className="flex items-center gap-2">
@@ -66,7 +68,7 @@ export function U2PickEditor({
                 variant="ghost"
                 size="icon"
                 className="size-9 shrink-0 text-muted-foreground"
-                disabled={options.length <= 2}
+                disabled={!count || options.length <= count.min}
                 onClick={() => remove(i)}
                 aria-label={`Remove option ${i + 1}`}
               >
@@ -74,7 +76,7 @@ export function U2PickEditor({
               </Button>
             </div>
           ))}
-          {options.length < MAX_OPTIONS && (
+          {count && options.length < count.max && (
             <Button
               type="button"
               variant="outline"

@@ -18,6 +18,8 @@ paths:
 - **Render, don't decide.** Permissions and outcomes come from the API
   (`viewerCanCall`, `viewerCanOverride`, `viewerCanJoin`, `viewerCanRematch`,
   `actions`, `blockedByReview`, `GET /modes` limits and defaults, the
+  `GET /config` form rules (`useFormRules` with `textProblem` /
+  `optionsProblem`: never a limit or hint sentence of your own), the
   `/quote` worst case). Never re-derive server rules on the client. Show an
   error's `message` as is (`backendErrorMessage`); no client error maps.
   Response types come from `openapi.yaml` (`npm run gen:api`); hold zod

@@ -108,7 +108,13 @@ export function SegmentedTabs<T extends string>({
   return (
     <div className="relative">
       {collapsed && (
-        <Select value={activeId} onValueChange={(v) => onChange(v as T)}>
+        <Select
+          value={activeId}
+          onValueChange={(v) => {
+            const tab = tabs.find((t) => t.id === v);
+            if (tab) onChange(tab.id);
+          }}
+        >
           <SelectTrigger aria-label={ariaLabel} className={cn("h-11 w-full bg-surface", className)}>
             {/* Hidden copies of every label keep the box as wide as the longest one. */}
             <div className="grid min-w-0 text-left">

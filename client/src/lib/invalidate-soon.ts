@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 /** How often a realtime burst may refetch one query (docs/site/adr/0006-realtime-fan-out.md). */
-export const INVALIDATE_WINDOW_MS = 1000;
+const INVALIDATE_WINDOW_MS = 1000;
 
 type Timer = (run: () => void, ms: number) => void;
 

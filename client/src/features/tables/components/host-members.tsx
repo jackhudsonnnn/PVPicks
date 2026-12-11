@@ -1,4 +1,5 @@
 /** The Host panel's members: roles and permissions per member, and adding players. */
+import { plural } from "@/lib/plural";
 import { useRef } from "react";
 import { ChevronRight, Crown, Heart, Plus, UserMinus } from "lucide-react";
 import {
@@ -55,11 +56,7 @@ export function MemberButton({
         </span>
         <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
           {host ? "Host" : "Member"}
-          {limits > 0 && (
-            <span className="text-status-pending">
-              , {limits} limit{limits === 1 ? "" : "s"}
-            </span>
-          )}
+          {limits > 0 && <span className="text-status-pending">, {plural(limits, "limit")}</span>}
         </span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />

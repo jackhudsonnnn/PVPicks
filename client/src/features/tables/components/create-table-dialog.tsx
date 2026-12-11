@@ -19,7 +19,8 @@ import { backendErrorMessage } from "@/lib/api-client";
 import { PersonName, useUser } from "@/features/people";
 import { useRelationships } from "@/features/social";
 import { useTableActions } from "@/features/tables/actions";
-import { TABLE_NAME_LIMIT, tableNameProblem } from "@/features/tables/rules";
+import { useFormRules } from "@/lib/app-mode";
+import { charCount, textProblem } from "@/lib/form-rules";
 import { useNewcomer } from "@/features/tables/newcomer";
 import { FindFriendsDialog } from "@/components/find-friends-dialog";
 
@@ -36,11 +37,12 @@ export function CreateTableDialog() {
   const [problem, setProblem] = useState<string | null>(null);
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const candidates = relationships.data?.followerIds ?? [];
-  const length = [...name.trim()].length;
+  const nameRule = useFormRules()?.tableName;
+  const length = charCount(name.trim());
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const invalid = tableNameProblem(name);
+    const invalid = textProblem(nameRule, name);
     setProblem(invalid);
     if (invalid) return;
     actions.start({ kind: "create", name: name.trim(), emoji, memberIds: members });
@@ -78,15 +80,17 @@ export function CreateTableDialog() {
               <div className="space-y-1">
                 <div className="flex items-baseline justify-between">
                   <Label htmlFor="table-name">Table name</Label>
-                  <span
-                    className={
-                      length > TABLE_NAME_LIMIT
-                        ? "font-mono text-xs text-loss"
-                        : "font-mono text-xs text-muted-foreground"
-                    }
-                  >
-                    {length}/{TABLE_NAME_LIMIT}
-                  </span>
+                  {nameRule && (
+                    <span
+                      className={
+                        length > nameRule.max
+                          ? "font-mono text-xs text-loss"
+                          : "font-mono text-xs text-muted-foreground"
+                      }
+                    >
+                      {length}/{nameRule.max}
+                    </span>
+                  )}
                 </div>
                 <Input
                   id="table-name"

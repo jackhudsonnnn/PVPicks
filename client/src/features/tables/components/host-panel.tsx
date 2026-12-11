@@ -1,3 +1,4 @@
+import { plural } from "@/lib/plural";
 import { useState } from "react";
 import { Crown } from "lucide-react";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
@@ -33,7 +34,7 @@ export function HostPanel(props: PanelProps) {
       <TableDetailsSection {...props} />
       <SettingsSection
         title="Members & hosts"
-        description={`${table.hostIds.length} host${table.hostIds.length === 1 ? "" : "s"}, ${table.memberIds.length} members. Tap someone to change their role or permissions.`}
+        description={`${plural(table.hostIds.length, "host")}, ${table.memberIds.length} members. Tap someone to change their role or permissions.`}
       >
         <ScrollContainer isVisible={false} className="max-h-80">
           <ul className="divide-y">

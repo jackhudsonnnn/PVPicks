@@ -1,3 +1,4 @@
+import { plural } from "@/lib/plural";
 import { keys } from "@/lib/query-keys";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Plus, Search, Ticket } from "lucide-react";
@@ -276,7 +277,7 @@ export function Felt({
               initial={reduced ? false : { opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={seatTransition}
-              aria-label={`${rail.length} other${rail.length === 1 ? "" : "s"} at this table`}
+              aria-label={`${plural(rail.length, "other")} at this table`}
             >
               <span
                 className={cn(
@@ -288,7 +289,7 @@ export function Felt({
               </span>
               <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/75 px-1 py-0.5 text-center text-foreground/85">
                 <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
-                  {rail.length} other{rail.length === 1 ? "" : "s"}
+                  {plural(rail.length, "other")}
                 </span>
               </span>
             </motion.button>

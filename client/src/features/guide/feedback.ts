@@ -42,9 +42,6 @@ export const FEEDBACK_KINDS: {
   },
 ];
 
-const FEEDBACK_MIN = 10;
-export const FEEDBACK_MAX = 1000;
-
 export interface Feedback {
   id: string;
   kind: FeedbackKind;
@@ -54,14 +51,4 @@ export interface Feedback {
   /** Optional link (e.g. a GIF URL). */
   link?: string | undefined;
   createdAt: number;
-}
-
-/** Why feedback can't be sent yet, or null when it's ready. */
-export function feedbackProblem(text: string, link = ""): string | null {
-  const t = text.trim();
-  if (t.length < FEEDBACK_MIN) return `Write at least ${FEEDBACK_MIN} characters.`;
-  if (t.length > FEEDBACK_MAX) return `Keep it under ${FEEDBACK_MAX} characters.`;
-  if (link.trim() && !/^https?:\/\/\S+$/i.test(link.trim()))
-    return "Links start with http:// or https://";
-  return null;
 }

@@ -607,6 +607,15 @@ writes change: bet, table, follow and invite actions reload all your data,
 settle-up actions only the settle-ups, and deleting a table only the table
 list (then the page leaves).
 
+Form hints come from the server. `GET /config` sends every form's rules
+(chat messages, polls, U2Pick questions and options, table names, report
+notes, feedback, usernames, the password's length) with the sentence for each
+problem, and the server refuses a bad entry with that same sentence. Forms read
+them with `useFormRules()` (`lib/app-mode.ts`) and check with `textProblem` /
+`optionsProblem` (`lib/form-rules.ts`); the client keeps no limits or hint
+wording of its own. Until `/config` has answered (sign-in waits for it), a
+hint stays quiet and the server's answer on submit says what's wrong.
+
 Writes send the CSRF token as `X-CSRF-TOKEN` (`write()` in
 `lib/api-client.ts`). The client fetches it once and reuses it; sign-in and
 sign-out rotate it on the server, and the client drops its copy then. If the

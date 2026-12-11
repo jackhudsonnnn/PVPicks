@@ -37,7 +37,8 @@ import { ModeInfo } from "./mode-info";
 import { SportsSetup } from "@/features/bets/components/sports/sports-setup";
 import { useSportsDraft } from "@/features/bets/use-sports-draft";
 import type { SettlerRule } from "@/features/bets/types";
-import { cleanOptions, customBetProblem } from "@/features/bets/u2pick";
+import { useFormRules } from "@/lib/app-mode";
+import { filledOptions, optionsProblem, textProblem } from "@/lib/form-rules";
 import { formatCents } from "@/lib/money";
 import { backendErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -87,6 +88,7 @@ export function ProposeBetSheet({
   const user = useUser();
   const [mode, setMode] = useState<ModeDef | null>(null);
   const [question, setQuestion] = useState("");
+  const forms = useFormRules();
   const [options, setOptions] = useState(["Yes", "No"]);
   const [settledBy, setSettledBy] = useState<SettlerRule>("hosts");
   // The limits, starting values and card game setups are the server's (`GET /modes`); until the proposer
@@ -153,6 +155,8 @@ export function ProposeBetSheet({
   const busy = actions.busy || !!actions.pending || !!actions.storageError;
   // The server's word on a card game's settings: its refusal of the quote says what's wrong.
   const quoteProblem = quote.error ? backendErrorMessage(quote.error) : null;
+  const customProblem =
+    textProblem(forms?.u2pickQuestion, question) ?? optionsProblem(forms?.u2pickOptions, options);
   const problem = !mode
     ? null
     : !offer || timer === null || (cardMode && !cardRules)
@@ -162,7 +166,7 @@ export function ProposeBetSheet({
         : mode.cardGame === "holdem"
           ? (holdemBlock(table, user.id) ?? quoteProblem)
           : mode.custom
-            ? (u2pickBlock(table) ?? customBetProblem(question, options))
+            ? (u2pickBlock(table) ?? customProblem)
             : sports.problem;
 
   function pickMode(next: ModeDef) {
@@ -174,7 +178,7 @@ export function ProposeBetSheet({
   // Resend: once the setup and the game's data have loaded, the filled-in terms open on the preview if they still
   // work; if not, a toast says so and the mode starts over with an empty setup. (The table's own blocks aren't the
   // terms' fault: the preview shows those.)
-  const termsProblem = mode?.custom ? customBetProblem(question, options) : sports.problem;
+  const termsProblem = mode?.custom ? customProblem : sports.problem;
   const checkLoading =
     !offer || timer === null || sports.ticker.isLoading || sports.roster.isLoading;
   useEffect(() => {
@@ -206,7 +210,7 @@ export function ProposeBetSheet({
         modeId: "u2pick" as const,
         config: {},
         question: question.trim() || "Your question shows up here",
-        choices: cleanOptions(options),
+        choices: filledOptions(options),
       }),
       wagerCents: wager,
       forFun,
@@ -280,7 +284,7 @@ export function ProposeBetSheet({
       tableId: table.id,
       proposal: {
         question: question.trim(),
-        choices: cleanOptions(options),
+        choices: filledOptions(options),
         wagerCents: wager,
         durationSec: timer,
         forFun,

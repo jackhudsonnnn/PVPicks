@@ -1,3 +1,4 @@
+import { oneOf } from "@/lib/one-of";
 import { useCallback, useEffect, useState } from "react";
 
 const ADMIN_TABS = ["users", "reports", "perf", "sports"] as const;
@@ -42,7 +43,7 @@ function parse(search: string): AdminView {
   const params = new URLSearchParams(search);
   const tab = params.get("tab");
   const view: AdminView = {
-    tab: ADMIN_TABS.includes(tab as AdminTab) ? (tab as AdminTab) : "users",
+    tab: oneOf(ADMIN_TABS, tab) ? tab : "users",
   };
   for (const key of KEYS) {
     const value = params.get(key);

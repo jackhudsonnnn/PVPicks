@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { z } from "zod";
 import { useDebounced } from "@/lib/use-debounced";
 import { getProposalOptions, quoteCardGame, type ProposalOptions } from "./api";
 import type { ModeId } from "./types";
@@ -129,6 +130,9 @@ export const cardSettingsOf = (
   mode: "jackblack" | "holdem",
 ) => options?.modes.find((m) => m.id === mode)?.settings;
 
+/** The settings a quote sends: the form's own values, round-tripped through the debounce as JSON. */
+const settingsSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]));
+
 /**
  * What a card game puts at risk with these settings, as the server works it out. Settings settle for 200 ms before
  * the request (a slider drag sends one), and the last answer stays up meanwhile. A refusal's message says what's
@@ -144,8 +148,7 @@ export function useCardGameQuote(
   const settled = useDebounced(current, 200);
   return useQuery({
     queryKey: ["modes", mode, "quote", settled],
-    queryFn: ({ signal }) =>
-      quoteCardGame(mode, JSON.parse(settled) as Record<string, string | number | boolean>, signal),
+    queryFn: ({ signal }) => quoteCardGame(mode, settingsSchema.parse(JSON.parse(settled)), signal),
     // Only once the settings have settled, never for a stale set.
     enabled: enabled && settled === current,
     staleTime: Infinity,

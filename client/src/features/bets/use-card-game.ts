@@ -10,9 +10,12 @@ import { getCardGame, isCardMode } from "./card-game";
  * whatever its mode). Refreshes with the bet's changes on the personal feed, and every few seconds while it's live
  * and realtime is down. Off for anything but a card game.
  */
+/** What the hooks below follow while there's no bet: nothing (the query is off). */
+const NO_BET = { id: "", tableId: "" };
+
 export function useCardGame(bet: Bet | undefined, live: boolean, enabled = true) {
   const user = useUser();
-  const stub = bet ?? ({ id: "", tableId: "" } as Bet);
+  const stub = bet ?? NO_BET;
   const on = enabled && isCardMode(bet?.modeId);
   const key = userKey(user.id, "game", stub.id);
   const queryClient = useQueryClient();

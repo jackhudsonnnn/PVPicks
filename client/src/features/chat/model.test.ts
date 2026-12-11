@@ -1,3 +1,4 @@
+import { testFormRules } from "@/test/form-rules";
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "./api";
 import {
@@ -10,7 +11,6 @@ import {
   pollResults,
   prependOlder,
   reactionChips,
-  textProblem,
 } from "./model";
 
 const table = "123e4567-e89b-42d3-a456-426614174000";
@@ -116,15 +116,6 @@ describe("reactions", () => {
   });
 });
 
-describe("text messages", () => {
-  it("requires 1 to 2000 characters after trimming", () => {
-    expect(textProblem("   ")).toMatch(/Write/);
-    expect(textProblem(" hi ")).toBeNull();
-    expect(textProblem("😀".repeat(2000))).toBeNull();
-    expect(textProblem("a".repeat(2001))).toMatch(/2000/);
-  });
-});
-
 describe("polls", () => {
   const me = "123e4567-e89b-42d3-a456-426614174000";
   const other = "123e4567-e89b-42d3-a456-426614174001";
@@ -158,10 +149,19 @@ describe("polls", () => {
   });
 
   it("validates and trims a draft", () => {
-    expect(pollDraft("  ", ["a", "b"])).toEqual({ problem: "Ask a question first." });
-    expect(pollDraft("Q", ["a", " "])).toEqual({ problem: "Add at least two options." });
-    expect(pollDraft("Q", ["Yes", "yes"])).toEqual({ problem: "Each option has to be different." });
-    expect(pollDraft("Q", ["x".repeat(81), "b"])).toHaveProperty("problem");
-    expect(pollDraft(" Q ", [" a ", "", "b"])).toEqual({ question: "Q", options: ["a", "b"] });
+    expect(pollDraft(testFormRules, "  ", ["a", "b"])).toEqual({
+      problem: "Ask a question first.",
+    });
+    expect(pollDraft(testFormRules, "Q", ["a", " "])).toEqual({
+      problem: "Add at least two options.",
+    });
+    expect(pollDraft(testFormRules, "Q", ["Yes", "yes"])).toEqual({
+      problem: "Each option has to be different.",
+    });
+    expect(pollDraft(testFormRules, "Q", ["x".repeat(81), "b"])).toHaveProperty("problem");
+    expect(pollDraft(testFormRules, " Q ", [" a ", "", "b"])).toEqual({
+      question: "Q",
+      options: ["a", "b"],
+    });
   });
 });

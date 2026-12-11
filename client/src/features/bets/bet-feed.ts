@@ -2,7 +2,7 @@ import { useRealtimeFeed, useRealtimeStatus } from "@/lib/realtime";
 import { personalFeed, type Invalidation } from "@/lib/realtime-connection";
 
 /** Fallback refresh for a live card game while the realtime connection is down (a reconnect refetches anyway). */
-export const OFFLINE_POLL_MS = 4000;
+const OFFLINE_POLL_MS = 4000;
 
 /** Whether an invalidation on the personal feed covers this bet: its own change, or its table's bets as a whole. */
 export function coversBet(event: Invalidation, bet: { id: string; tableId: string }): boolean {

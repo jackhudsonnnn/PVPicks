@@ -1,3 +1,4 @@
+import { oneOf } from "@/lib/one-of";
 import { createFileRoute } from "@tanstack/react-router";
 
 const STATUSES = ["ACTIVE", "PENDING", "SETTLED", "WASHED"] as const;
@@ -23,9 +24,7 @@ export const Route = createFileRoute("/tickets")({
   ): { table?: string; bet?: string; status?: TicketStatus } => ({
     ...(typeof search["table"] === "string" ? { table: search["table"] } : {}),
     ...(typeof search["bet"] === "string" ? { bet: search["bet"] } : {}),
-    ...(STATUSES.includes(search["status"] as TicketStatus)
-      ? { status: search["status"] as TicketStatus }
-      : {}),
+    ...(oneOf(STATUSES, search["status"]) ? { status: search["status"] } : {}),
   }),
   // The root renders App for every path; this route only provides the path and page metadata.
   component: () => null,

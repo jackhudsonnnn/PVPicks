@@ -1,3 +1,4 @@
+import { plural } from "@/lib/plural";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,7 @@ export function CoverArrows({
     <div
       className="space-y-1.5 compact:space-y-0.5"
       role="meter"
-      aria-label={`${homeCovers ? home : away} covering, ${flip} point${flip === 1 ? "" : "s"} for ${trailing} to flip`}
+      aria-label={`${homeCovers ? home : away} covering, ${plural(flip, "point")} for ${trailing} to flip`}
       aria-valuemin={0}
       aria-valuenow={flip}
     >

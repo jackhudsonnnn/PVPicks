@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { plural } from "@/lib/plural";
 import { auditPhrase } from "./audit-log";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, Copy, Eye, RefreshCw, Search } from "lucide-react";
@@ -174,7 +175,7 @@ function AuditHeader({
             <CopyId id={profile.id} />
             <p className="text-xs text-muted-foreground">
               Joined {stamp(profile.createdAt)}, last sign-in {ago(profile.lastSignInAt)},{" "}
-              {profile.activeSessions} active session{profile.activeSessions === 1 ? "" : "s"}
+              {plural(profile.activeSessions, "active session")}
             </p>
           </div>
         </div>
