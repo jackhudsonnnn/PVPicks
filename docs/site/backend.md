@@ -193,6 +193,10 @@ The browser flow is: `GET /auth/csrf`, then `POST /auth/code` (players) or `POST
 session cookie never blocks these ways in (`security.JwtCookieFilter`), so a
 player whose code was rotated can sign straight back in with the new one.
 Sessions are HttpOnly, SameSite=Strict cookies that expire after eight hours.
+Each signed-in request checks its session with one query: `JwtCookieFilter`
+confirms the session is live (not revoked or expired, the account active) and
+loads the account's role, which the authorization rules read as `ROLE_PLAYER`
+or `ROLE_ADMIN`.
 They are `Secure` in the `lan` profile and not in dev, which uses HTTP. Failed
 password sign-ins are
 throttled in Redis: by default 10 per account name or 50 per client address in

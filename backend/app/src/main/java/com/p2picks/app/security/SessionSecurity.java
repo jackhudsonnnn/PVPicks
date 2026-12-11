@@ -5,7 +5,6 @@ import com.p2picks.app.common.AppMode;
 import jakarta.servlet.DispatcherType;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.Objects;
 import java.util.UUID;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -17,8 +16,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.authorization.AuthorizationDecision;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -33,7 +30,6 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
@@ -63,32 +59,25 @@ class SessionSecurity {
         return new NimbusJwtEncoder(new ImmutableSecret<>(jwtKey));
     }
 
+    /**
+     * Checks a token's signature, issuer and timestamps. Whether its session is still live (and whose role it carries)
+     * is one query per request in {@link JwtCookieFilter}.
+     */
     @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtKey, JdbcTemplate jdbc, AppMode mode) {
+    JwtDecoder jwtDecoder(SecretKey jwtKey, AppMode mode) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtKey).macAlgorithm(MacAlgorithm.HS256).build();
-        OAuth2TokenValidator<Jwt> sessionValidator = jwt -> {
-            UUID sessionId;
-            UUID userId;
+        OAuth2TokenValidator<Jwt> shape = jwt -> {
             try {
-                sessionId = UUID.fromString(jwt.getId());
-                userId = UUID.fromString(jwt.getSubject());
+                UUID.fromString(jwt.getId());
+                UUID.fromString(jwt.getSubject());
             } catch (IllegalArgumentException | NullPointerException exception) {
                 return OAuth2TokenValidatorResult.failure(INVALID_SESSION);
             }
-            if (jwt.getExpiresAt() == null || jwt.getIssuedAt() == null) {
-                return OAuth2TokenValidatorResult.failure(INVALID_SESSION);
-            }
-            Integer count = jdbc.queryForObject("""
-                    SELECT count(*) FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                    WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL
-                      AND s.expires_at > now() AND u.status = 'ACTIVE'
-                    """, Integer.class, sessionId, userId);
-            return count != null && count == 1
-                    ? OAuth2TokenValidatorResult.success()
-                    : OAuth2TokenValidatorResult.failure(INVALID_SESSION);
+            return jwt.getExpiresAt() == null || jwt.getIssuedAt() == null
+                    ? OAuth2TokenValidatorResult.failure(INVALID_SESSION) : OAuth2TokenValidatorResult.success();
         };
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(issuer(mode)), sessionValidator));
+                new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(issuer(mode)), shape));
         return decoder;
     }
 
@@ -143,12 +132,8 @@ class SessionSecurity {
                     } else {
                         // The handbook is for the admin on LAN and in production (owner decision, 2026-11-21): it
                         // describes security and operations. The admin portal links to it.
-                        authorize.requestMatchers(HttpMethod.GET, "/docs", "/docs/**").access((authentication,
-                                        context) -> new AuthorizationDecision(
-                                        isActiveRole(authentication.get(), jdbc, "ADMIN")))
-                                .requestMatchers(HttpMethod.HEAD, "/docs", "/docs/**").access((authentication,
-                                        context) -> new AuthorizationDecision(
-                                        isActiveRole(authentication.get(), jdbc, "ADMIN")))
+                        authorize.requestMatchers(HttpMethod.GET, "/docs", "/docs/**").hasRole("ADMIN")
+                                .requestMatchers(HttpMethod.HEAD, "/docs", "/docs/**").hasRole("ADMIN")
                                 .requestMatchers("/docs", "/docs/**", "/dev/**").denyAll();
                     }
                     if (codeSignIn(mode)) {
@@ -166,16 +151,14 @@ class SessionSecurity {
                             .requestMatchers(HttpMethod.POST, "/auth/logout").authenticated()
                             // Browser timings: players and admins both report them (admin.PerfController).
                             .requestMatchers(HttpMethod.POST, "/perf").authenticated()
-                            .requestMatchers("/admin", "/admin/**").access((authentication, context) ->
-                                    new AuthorizationDecision(isActiveRole(authentication.get(), jdbc, "ADMIN")))
-                            .anyRequest().access((authentication, context) ->
-                                    new AuthorizationDecision(isActiveRole(authentication.get(), jdbc, "PLAYER")));
+                            .requestMatchers("/admin", "/admin/**").hasRole("ADMIN")
+                            .anyRequest().hasRole("PLAYER");
                 })
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())
                 .logout(logout -> logout.disable())
                 .addFilterBefore(new OriginFilter(allowedOrigin, mode == AppMode.LAN), org.springframework.security.web.csrf.CsrfFilter.class)
-                .addFilterAfter(new JwtCookieFilter(decoder, entry, sessionCookies), org.springframework.security.web.csrf.CsrfFilter.class)
+                .addFilterAfter(new JwtCookieFilter(decoder, jdbc, entry, sessionCookies), org.springframework.security.web.csrf.CsrfFilter.class)
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(entry)
                         .accessDeniedHandler((request, response, exception) -> {
@@ -201,31 +184,5 @@ class SessionSecurity {
     private static boolean isDocs(jakarta.servlet.http.HttpServletRequest request) {
         String path = request.getRequestURI();
         return path.equals("/docs") || path.startsWith("/docs/");
-    }
-
-    private static boolean isActiveRole(Authentication authentication, JdbcTemplate jdbc, String role) {
-        if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication) || !authentication.isAuthenticated()) {
-            return false;
-        }
-        Jwt jwt = jwtAuthentication.getToken();
-        if (jwt.getSubject() == null || jwt.getId() == null) {
-            return false;
-        }
-        UUID userId;
-        UUID sessionId;
-        try {
-            userId = UUID.fromString(jwt.getSubject());
-            sessionId = UUID.fromString(jwt.getId());
-        } catch (IllegalArgumentException exception) {
-            return false;
-        }
-        Boolean allowed = jdbc.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                    WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL
-                      AND s.expires_at > now() AND u.status = 'ACTIVE' AND u.role = ?
-                )
-                """, Boolean.class, sessionId, userId, role);
-        return Objects.requireNonNull(allowed, "Role authorization query returned null");
     }
 }

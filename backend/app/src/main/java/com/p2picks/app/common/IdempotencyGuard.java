@@ -13,6 +13,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 /**
@@ -49,6 +51,7 @@ public class IdempotencyGuard {
 
     private final JdbcTemplate jdbc;
     private final SecretKeySpec secret;
+    private volatile boolean secretVerified;
 
     public IdempotencyGuard(JdbcTemplate jdbc, @Value("${PVPICKS_IDEMPOTENCY_SECRET}") String encoded) {
         this.jdbc = jdbc;
@@ -72,17 +75,7 @@ public class IdempotencyGuard {
     @Transactional(propagation = Propagation.MANDATORY)
     public Claim claim(
             UUID userId, String key, String operation, String canonicalRequest, SuccessStatus responseStatus) {
-        byte[] verifier = digest("p2picks-dev-idempotency-key-verifier-v1");
-        jdbc.update("""
-                INSERT INTO http_idempotency_key_guard (singleton, key_verifier)
-                VALUES (true, ?) ON CONFLICT (singleton) DO NOTHING
-                """, verifier);
-        byte[] storedVerifier = jdbc.queryForObject("""
-                SELECT key_verifier FROM http_idempotency_key_guard WHERE singleton = true
-                """, byte[].class);
-        if (storedVerifier == null || !MessageDigest.isEqual(verifier, storedVerifier)) {
-            throw new IllegalStateException("Idempotency key changed; restore the original key");
-        }
+        if (!secretVerified) verifySecret();
         byte[] keyDigest = digest("key\0" + key);
         byte[] requestDigest = digest("request\0" + operation + "\0" + canonicalRequest);
         int inserted = jdbc.update("""
@@ -161,6 +154,32 @@ public class IdempotencyGuard {
             throw new IllegalStateException("Idempotency response data is missing");
         }
         return data.getFirst();
+    }
+
+    /**
+     * Refuses every claim if {@code PVPICKS_IDEMPOTENCY_SECRET} differs from the one the stored keys were made with
+     * (their digests would no longer match, so retries would run twice). The secret can't change while the server
+     * runs, so the first claim that passes and commits settles it.
+     */
+    private void verifySecret() {
+        byte[] verifier = digest("p2picks-dev-idempotency-key-verifier-v1");
+        jdbc.update("""
+                INSERT INTO http_idempotency_key_guard (singleton, key_verifier)
+                VALUES (true, ?) ON CONFLICT (singleton) DO NOTHING
+                """, verifier);
+        byte[] storedVerifier = jdbc.queryForObject("""
+                SELECT key_verifier FROM http_idempotency_key_guard WHERE singleton = true
+                """, byte[].class);
+        if (storedVerifier == null || !MessageDigest.isEqual(verifier, storedVerifier)) {
+            throw new IllegalStateException("Idempotency key changed; restore the original key");
+        }
+        // Only once the guard row has committed: a rolled-back first claim must not leave the server unchecked.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                secretVerified = true;
+            }
+        });
     }
 
     private byte[] digest(String value) {
