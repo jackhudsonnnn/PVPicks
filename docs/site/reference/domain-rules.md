@@ -342,8 +342,9 @@ Pick copies exist (not implemented yet), bet reads must never send a copy's
 source bet or table id (owner decision, 2026-11-22: no other table's ids, and no
 raw ids on screen, Details included). Hosts can see all disabled member permissions; other members can see
 only their own. Current, non-archived table membership is required even for an
-administrator or invitee. The dev read endpoints use one PostgreSQL statement
-to check the session, account, membership and role while retrieving the view;
+administrator or invitee. The dev read endpoints trust `JwtCookieFilter`'s
+per-request session check and use one PostgreSQL statement to check membership
+while retrieving the view;
 they return the same not-found response for absent, archived or inaccessible
 tables. They do not expose bet participation or picks.
 

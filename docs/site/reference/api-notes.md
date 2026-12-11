@@ -60,9 +60,11 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   list supplies its name, emoji, a four-member preview and the member count
   for the request card. Dev `GET /tables` returns summaries of active
   memberships (at most 100; see "Membership limits" in the domain rules): name,
-  emoji, whether you host, whether only hosts can start bets (`hostsOnlyBets`), your own disabled permissions, a four-member
-  preview, the member count, `joinedAt` and, once there's a bet, `lastBetAt`,
-  most recent activity first. `GET /tables/{id}` returns the full table: hosts
+  emoji, whether you host, a four-member preview, the member count, `joinedAt`,
+  once there's a bet `lastBetAt`, and `betting` (what you may do there, with
+  the server's sentence for why not: `pickReason`, `proposeReason`, and each
+  mode and league as `{id, available, reason}`), most recent activity first.
+  `GET /tables/{id}` returns the full table, with the same `betting`: hosts
   see the Quick Pick code, Quick Pick subscriptions (`subscribedTo`) and all
   disabled permissions, other members see only
   their own, and missing, archived and non-member tables all return 404. `GET /me/relationships` returns the caller's private

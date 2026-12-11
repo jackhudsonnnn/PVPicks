@@ -97,7 +97,13 @@ cover.
   all of them).
 - `common.JobLeasesIntegrationTest`: one run per interval across instances;
   the holder renews its lease, and another instance takes over only after a
-  missed interval. `common.ConditionalReadsIntegrationTest`: an unchanged
+  missed interval. `common.FormRuleTest` and `config.FormRulesIntegrationTest`:
+  the text and options rules, `GET /config` sending them, and the server
+  refusing with the same sentence. `common.ProposeRulesTest`: who may pick and
+  propose each mode and league, with the sentences. `security.JwtCookieFilterTest`
+  pins the paths that skip the session check. On the client, `lib/form-rules.test.ts`
+  checks hints against the fixture rules in `src/test/form-rules.ts`, and
+  `tables/can-bet.test.ts` the `betting` lookups. `common.ConditionalReadsIntegrationTest`: an unchanged
   read revalidates to `304` with no body and stays `no-store`; refusals carry
   no `ETag`. `settlement.SettleIntegrationTest` covers sends and
   rejections, Mark as settled, the daily send cap, balance reviews (private to

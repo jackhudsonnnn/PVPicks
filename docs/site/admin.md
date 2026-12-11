@@ -125,9 +125,9 @@ How the numbers are kept:
   It files each request under its handler's route pattern, such as `/tables/{tableId}/bets`, never the raw path.
   Requests that never reached a handler are filed under `(no route)`. WebSocket, health and docs requests aren't
   timed.
-- **Browser timings.** `request()` in `client/src/lib/api-client.ts` records every API call in
-  `client/src/lib/perf.ts`, which also records the page load and LCP once per load. The browser sends these to
-  `POST /perf` about once a minute and when the tab hides, only while someone is signed in. The server maps each
+- **Browser timings.** `request()` in `client/src/lib/api-client.ts` records every API call in the sample buffer
+  `client/src/lib/perf-samples.ts`; `client/src/lib/perf.ts` adds the page load and LCP once per load and sends the
+  buffer to `POST /perf` about once a minute and when the tab hides, only while someone is signed in. The server maps each
   path to the server route it matches and drops paths it doesn't know. No response counts as a 5xx.
 - **Storage.** `admin.PerfRecorder` adds samples up per minute, source, method and route. It writes finished
   minutes to `perf_minutes` (adding to a row another instance wrote) and deletes rows older than 7 days. Each row

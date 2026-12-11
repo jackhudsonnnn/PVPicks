@@ -28,7 +28,13 @@ Work through these phases in order. Don't write code until phase 1 is settled.
 
 ## 2. Backend (`backend/app/src/main/java/com/p2picks/app/bets`)
 
-- Register the mode id in `ModeController.ALL` and in its availability check.
+- Register the mode in `common.BetTypes.MODES` (id, name and order; also
+  `SPORTS_MODES` for a sports mode), which `ModeController.ALL` lists, and in
+  `ModeController`'s availability check.
+- Who may propose it, and why not: add its case to `common.ProposeRules.modeBlock`
+  if it has its own switch or access setting. Every table read sends the result
+  as `betting.modes` and the proposal writer refuses with the same sentence; the
+  client reads `betting`, never its own permission check.
 - Schema: add it to `bets_mode_check` (and `bets_game_required` if it has no
   game) in `V1__baseline.sql`. If the mode has its own access setting, add a
   `tables.<mode>_access` column like `holdem_access`. Use the `schema-change`
