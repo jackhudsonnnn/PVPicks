@@ -33,7 +33,7 @@ import {
   setFollow,
 } from "@/features/social/api";
 import { describeOutcomes, useTableActions } from "./actions";
-import { summaryOf } from "@/test/api-fixtures";
+import { summaryOf, betting } from "@/test/api-fixtures";
 
 vi.mock("@/features/people/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/people/api")>()),
@@ -99,6 +99,7 @@ const table: Table = {
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: { [friend]: ["gifs"] },
+  betting: betting(),
 };
 const expire = vi.fn();
 // A 401 anywhere ends the session through the app-wide handler.

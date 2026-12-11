@@ -107,7 +107,7 @@ export function FriendsPage() {
   );
 }
 
-/** Search waits for at least this many characters (usernames are 3–15) and for typing to pause this long. */
+/** Search waits for at least this many characters and for typing to pause this long. */
 const SEARCH_MIN = 3;
 const SEARCH_DELAY_MS = 500;
 

@@ -1,3 +1,4 @@
+import { betting } from "@/test/api-fixtures";
 import { testQueryClient } from "@/test/render";
 import { signInForTests } from "@/test/signed-in";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -64,6 +65,7 @@ const table: Table = {
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
+  betting: betting(),
 };
 
 function message(n: number, extra: Partial<ChatMessage> = {}): ChatMessage {

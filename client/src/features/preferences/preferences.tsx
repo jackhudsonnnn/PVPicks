@@ -160,7 +160,7 @@ function AccountSettings({
         <SettingRow
           icon={UserRound}
           label="Username"
-          description="3–15 lowercase letters, numbers or underscores. It is also how you sign in."
+          description={`${rules?.username.hint ?? ""} It is also how you sign in.`.trim()}
         >
           <form className="flex flex-wrap gap-2" onSubmit={saveUsername}>
             <Input

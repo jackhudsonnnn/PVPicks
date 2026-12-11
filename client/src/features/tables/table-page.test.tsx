@@ -23,7 +23,7 @@ import { useSocialActions } from "@/features/social/actions";
 import { getRelationships, submitReport } from "@/features/social/api";
 import { useTableActions } from "./actions";
 import { Felt } from "./components/felt";
-import { bet as baseBet } from "@/test/api-fixtures";
+import { bet as baseBet, betting } from "@/test/api-fixtures";
 import type { Bet } from "@/features/bets/api";
 
 vi.mock("@/features/people/api", async (importOriginal) => ({
@@ -84,6 +84,7 @@ const table: Table = {
   quickPickSharing: true,
   quickPickCode: "K4R7QX",
   disabledPermissions: {},
+  betting: betting(),
 };
 
 function wrap(children: ReactNode) {

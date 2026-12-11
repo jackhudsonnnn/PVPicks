@@ -58,6 +58,8 @@ const betSchema = z
     includesOvertime: z.boolean().optional(),
     overriddenBy: uuid.optional(),
     overriddenAt: z.string().datetime({ offset: true }).optional(),
+    /** Points in the pot (one wager per pick, 0 for 4fun): the server's, from lock on, like the picks. */
+    potCents: z.number().int().min(0).optional(),
     picks: z.array(z.object({ userId: uuid, choice: z.string() })).optional(),
     /**
      * Everyone in, in joining order, in every status (owner decision, 2026-11-24): who's in is public, which side

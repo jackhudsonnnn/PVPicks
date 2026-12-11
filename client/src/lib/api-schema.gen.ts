@@ -2327,6 +2327,8 @@ export interface components {
             tooLong: string;
             pattern: string | null;
             badPattern: string | null;
+            /** @description The line a form shows under the field, when it has one. */
+            hint: string | null;
         };
         /** @description Answers a player writes (poll options, a custom bet's choices): how many, each one's rule, no two the same ignoring case, and none of the reserved answers (lowercase). */
         OptionsRule: {
@@ -2869,15 +2871,9 @@ export interface components {
             emoji: string;
             /** @description Whether the caller hosts this table. */
             host: boolean;
-            /** @description Whether only hosts can start bets here (the game page greys the table for other members). */
-            hostsOnlyBets: boolean;
-            sportsModesOff: components["schemas"]["SportsModesOff"];
-            leaguesOff: components["schemas"]["LeaguesOff"];
             memberCount: number;
             /** @description The first members by join order, for avatars. */
             memberPreview: string[];
-            /** @description The caller's own permissions a host turned off here. */
-            myDisabledPermissions: ("bets" | "text" | "react" | "gifs" | "polls")[];
             /**
              * Format: date-time
              * @description When the table's most recent bet was proposed. Absent before its first bet.
@@ -2888,6 +2884,23 @@ export interface components {
              * @description When the caller joined. The list orders by the later of this and lastBetAt.
              */
             joinedAt: string;
+            betting: components["schemas"]["Betting"];
+        };
+        /** @description What the caller may do at the table, with the server's sentence for why not: pick in bets (pickReason null), start any bet (proposeReason null), and each mode and league. The same rules refuse a proposal. */
+        Betting: {
+            pickReason: string | null;
+            proposeReason: string | null;
+            /** @description Every mode, in the app's order. */
+            modes: components["schemas"]["BettingChoice"][];
+            /** @description Every league (for the game page). */
+            leagues: components["schemas"]["BettingChoice"][];
+        };
+        BettingChoice: {
+            /** @description A mode id (u2pick, spreads, …, jackblack, holdem) or a league (NBA, NFL). */
+            id: string;
+            available: boolean;
+            /** @description Why not; null when available. */
+            reason: string | null;
         };
         Table: {
             /** Format: uuid */
@@ -2914,6 +2927,7 @@ export interface components {
             disabledPermissions: {
                 [key: string]: ("bets" | "text" | "react" | "gifs" | "polls")[];
             };
+            betting: components["schemas"]["Betting"];
         };
         DebtCap: {
             capCents: number | null;
@@ -3306,6 +3320,8 @@ export interface components {
              * @enum {string}
              */
             myParticipation: "not_joined" | "no_guess" | "picked";
+            /** @description Points in the pot: one wager per person with a pick (0 in a 4fun bet). Omitted while ACTIVE, like the picks. */
+            potCents?: number;
             /** @description Omitted while ACTIVE. */
             picks?: {
                 /** Format: uuid */

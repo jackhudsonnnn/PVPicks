@@ -9,7 +9,6 @@ import {
   activeHint,
   choiceTallies,
   myResultCents,
-  potCents,
   secondsLeft,
   ticketStatus,
 } from "@/features/bets/ticket-model";
@@ -34,9 +33,9 @@ export function PickTicket({ bet, table, className, actions }: TicketProps) {
   const now = useNow(status === "active" && !preview);
   const left = secondsLeft(bet, now);
   const tallies = choiceTallies(bet);
-  const pot = potCents(bet);
+  const pot = bet.potCents ?? null;
   const result = myResultCents(bet, user.id);
-  const canBet = canBetAt(table, user.id);
+  const canBet = canBetAt(table);
   const blocked = !actions || actions.busy || !!actions.pending || !!actions.storageError;
   // In the last seconds only someone already in can change their pick (the server enforces it too).
   const canPick = status === "active" && canBet && left > 0 && !blocked;
@@ -150,7 +149,7 @@ export function PickTicket({ bet, table, className, actions }: TicketProps) {
         <div className="flex items-center justify-between gap-3">
           <p className="flex min-w-0 items-center gap-2 text-xs text-ticket-muted">
             <EyeOff className="size-3.5 shrink-0" />
-            {activeHint(bet, canBet, wager)}
+            {activeHint(bet, table.betting.pickReason, wager)}
           </p>
           {canOverride && (
             <OutcomeMenu

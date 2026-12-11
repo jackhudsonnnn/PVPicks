@@ -1,13 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Table } from "@/features/tables";
+import { modeReason, type Table } from "@/features/tables";
 import { MODES, type ModeDef } from "@/features/bets/modes";
-import {
-  holdemBlock,
-  sportsModeBlock,
-  jackblackBlock,
-  u2pickBlock,
-} from "@/features/bets/ticket-model";
 
 /** Pill colors by kind (owner decision, 2026-12-09): sports orange, custom blue, card games red. */
 const SPORTS = "border-status-pending/30 bg-status-pending/10 text-status-pending";
@@ -25,24 +19,19 @@ function pillsOf(mode: ModeDef) {
 
 /**
  * The proposal sheet's first step: every mode as a card (or only `modes`, e.g. the sports modes for a game). A mode is
- * pickable when the server says it can be proposed and this table allows it (`block`, or U2Pick turned off); otherwise
- * the card says why.
+ * pickable when the server says it can be proposed and the table's betting rules allow it (`modeReason`); otherwise
+ * the card says the server's reason.
  */
 export function ModeGrid({
   modes = MODES,
   table,
-  userId,
   availability,
-  block,
   onPick,
 }: {
   modes?: ModeDef[];
   table: Table;
-  userId: string;
   /** From `useModeAvailability`, loaded with the sheet so it's ready when the grid opens. */
   availability: ReadonlyMap<string, boolean> | undefined;
-  /** Why the viewer can't propose anything here, or null. */
-  block: string | null;
   onPick: (mode: ModeDef) => void;
 }) {
   return (
@@ -50,15 +39,7 @@ export function ModeGrid({
       {modes.map((m) => {
         const Icon = m.icon;
         const available = availability?.get(m.id) ?? false;
-        const modeBlock =
-          block ??
-          (m.custom
-            ? u2pickBlock(table)
-            : m.cardGame === "jackblack"
-              ? jackblackBlock(table, userId)
-              : m.cardGame === "holdem"
-                ? holdemBlock(table, userId)
-                : sportsModeBlock(table, m.id, m.name));
+        const modeBlock = modeReason(table, m.id);
         const off = !available || !!modeBlock;
         return (
           <Button

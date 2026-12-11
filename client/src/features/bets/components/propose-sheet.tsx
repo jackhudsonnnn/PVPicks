@@ -43,16 +43,10 @@ import { formatCents } from "@/lib/money";
 import { backendErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
-import type { Table } from "@/features/tables";
+import { modeReason, type Table } from "@/features/tables";
 import { useUser } from "@/features/people";
 import { BetDetailsBody } from "./bet-details";
 import type { BetActions } from "./bet-controls";
-import {
-  holdemBlock,
-  jackblackBlock,
-  proposeBlock,
-  u2pickBlock,
-} from "@/features/bets/ticket-model";
 
 /** The modes that are bets on a game, the only ones offered when the sheet opens for one. */
 const GAME_MODES = MODES.filter((m) => !m.custom && !m.cardGame);
@@ -124,7 +118,10 @@ export function ProposeBetSheet({
     { wagerCents: wager, ...cardRules },
     !!cardMode && !!cardRules,
   );
-  const sports = useSportsDraft(mode, open, from, table.leaguesOff);
+  const closedLeagues = table.betting.leagues
+    .filter((league) => !league.available)
+    .map((league) => league.id);
+  const sports = useSportsDraft(mode, open, from, closedLeagues);
   // Resend: the bet whose filled-in terms still need checking before the preview opens.
   const [checking, setChecking] = useState<string | null>(null);
 
@@ -149,7 +146,8 @@ export function ProposeBetSheet({
     // Only when a new bet is handed over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, from?.id]);
-  const block = proposeBlock(table, user.id);
+  // The server's reason this mode (or, before one is chosen, any bet) can't be proposed here.
+  const block = mode ? modeReason(table, mode.id) : table.betting.proposeReason;
   const askedGame = forGame ? sports.ticker.data?.find((g) => g.id === forGame) : undefined;
   const availability = availabilityOf(offer);
   const busy = actions.busy || !!actions.pending || !!actions.storageError;
@@ -161,13 +159,11 @@ export function ProposeBetSheet({
     ? null
     : !offer || timer === null || (cardMode && !cardRules)
       ? "Loading the setup…"
-      : mode.cardGame === "jackblack"
-        ? (jackblackBlock(table, user.id) ?? quoteProblem)
-        : mode.cardGame === "holdem"
-          ? (holdemBlock(table, user.id) ?? quoteProblem)
-          : mode.custom
-            ? (u2pickBlock(table) ?? customProblem)
-            : sports.problem;
+      : mode.cardGame
+        ? quoteProblem
+        : mode.custom
+          ? customProblem
+          : sports.problem;
 
   function pickMode(next: ModeDef) {
     setMode(next);
@@ -371,9 +367,7 @@ export function ProposeBetSheet({
             <ModeGrid
               modes={forGame ? GAME_MODES : MODES}
               table={table}
-              userId={user.id}
               availability={availability}
-              block={block}
               onPick={pickMode}
             />
           ) : (

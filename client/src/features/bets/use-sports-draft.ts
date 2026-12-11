@@ -31,7 +31,7 @@ export function useSportsDraft(
   mode: ModeDef | null,
   open: boolean,
   from: Bet | undefined,
-  /** Leagues a host turned off at the table (Bet types): their games aren't offered. */
+  /** Leagues whose games can't take bets at the table (the server's `betting.leagues`): they aren't offered. */
   leaguesOff: readonly string[] = [],
 ) {
   const user = useUser();

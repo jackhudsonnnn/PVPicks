@@ -284,7 +284,10 @@ earlier prototype (git tag `prototype-ui`).
   collapsed by default with each one's own control inside. The switch turns
   them all on (card games for everyone) or off in one change, and sits in the
   middle ("mixed") when only some are on. The proposal sheet and the game page
-  grey out what a host turned off, with the reason. Tapping a person
+  grey out what you can't propose, with the reason the server sends on every
+  table read (`betting`: `pickReason`, `proposeReason`, and each mode and
+  league); the client never works these rules out itself. A ticket's pot is
+  the server's `potCents`, sent from lock with the picks. Tapping a person
   shows their record at the table (computed by the server) and their bets
   there, newest first, a page at a time, and your receipts with them at that
   table: every open one, then closed ones 20 at a time.
@@ -530,9 +533,9 @@ earlier prototype (git tag `prototype-ui`).
   over or postponed greyed and not choosable), and your tables. Tapping
   another game switches the choice in place. On desktop the two lists sit
   side by side and each scrolls in its column; on phones the games scroll
-  sideways above the tables. A table where you can't start a bet (betting
-  turned off for you, or hosts only, from the `GET /tables` summary's
-  `myDisabledPermissions` and `hostsOnlyBets`) is greyed with the reason.
+  sideways above the tables. A table where you can't start a bet on that game
+  is greyed with the server's reason (the summary's `betting`:
+  `proposeReason`, then the game's league).
   Choosing a table opens it with `?game=<id>`: the proposal sheet opens
   offering only the sports modes ("Choose a mode for KC @ BUF."), each mode
   starts on that game and its league's default line, and from there it's the

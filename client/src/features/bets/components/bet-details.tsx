@@ -21,7 +21,7 @@ import type { Bet, BetLiveStats } from "@/features/bets/api";
 import { useBetLiveStats } from "@/features/bets/live-stats";
 import type { TableRef } from "@/features/tables";
 import { PersonName, useUser } from "@/features/people";
-import { formatClock, potCents, ticketStatus } from "@/features/bets/ticket-model";
+import { formatClock, ticketStatus } from "@/features/bets/ticket-model";
 import {
   JackblackFacts,
   JackblackPlayers,
@@ -49,7 +49,7 @@ function BetFacts({ bet, table, onNavigate }: Props & { onNavigate?: (() => void
   if (bet.modeId === "jackblack") {
     return <JackblackFacts bet={bet} table={table} onNavigate={onNavigate} />;
   }
-  const pot = potCents(bet);
+  const pot = bet.potCents ?? null;
   const windowSec = Math.round((Date.parse(bet.locksAt) - Date.parse(bet.createdAt)) / 1000);
   return (
     <FactSection title="Bet">

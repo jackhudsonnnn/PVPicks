@@ -24,7 +24,7 @@ import {
   quoteCardGame,
   type Bet,
 } from "./api";
-import { proposalOptions, summaryOf } from "@/test/api-fixtures";
+import { proposalOptions, summaryOf, betting } from "@/test/api-fixtures";
 import { BackendError, mutationRequest } from "@/lib/api-client";
 
 const route = vi.hoisted(() => ({ pathname: "/", search: {} as Record<string, string> }));
@@ -122,6 +122,7 @@ const table = {
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
+  betting: betting(),
 };
 const bet: Bet = {
   id: "123e4567-e89b-42d3-a456-426614174002",
@@ -636,6 +637,7 @@ describe("U2Pick betting", () => {
       name: "Hosts",
       hostsOnlyBets: true,
       hostIds: [],
+      betting: betting({ propose: "Only hosts can start bets at this table." }),
     };
     vi.mocked(listTables).mockResolvedValue([
       summaryOf(table, user.id),
@@ -985,6 +987,7 @@ describe("U2Pick betting", () => {
     vi.mocked(getTable).mockResolvedValue({
       ...table,
       disabledPermissions: { [user.id]: ["bets"] },
+      betting: betting({ pick: "A host turned off betting for you at this table." }),
     });
     // The server says so: no join for you here.
     vi.mocked(listTableBets).mockResolvedValue([{ ...bet, viewerCanJoin: false }]);
@@ -1101,6 +1104,7 @@ describe("U2Pick betting", () => {
     vi.mocked(getTable).mockResolvedValue({
       ...table,
       disabledPermissions: { [user.id]: ["bets"] },
+      betting: betting({ pick: "A host turned off betting for you at this table." }),
     });
     // The server says so: no join for you here.
     vi.mocked(listTableBets).mockResolvedValue([{ ...bet, viewerCanJoin: false }]);

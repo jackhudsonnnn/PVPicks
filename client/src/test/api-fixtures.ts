@@ -1,4 +1,4 @@
-import type { Table } from "@/features/tables/api";
+import type { Betting, Table } from "@/features/tables/api";
 import type { ProposalOptions } from "@/features/bets/api";
 /** Valid API payloads for client API tests: one player, their table and an active bet they picked. */
 
@@ -8,6 +8,47 @@ export const user = {
   hue: 2,
   role: "PLAYER" as const,
 };
+const MODE_IDS = [
+  "u2pick",
+  "spreads",
+  "totals",
+  "player_props",
+  "king_of_the_hill",
+  "next_score",
+  "jackblack",
+  "holdem",
+];
+
+/**
+ * A table's `betting` as the server sends it: everything open, unless a test sets the server's reasons (`pick` turns
+ * picking off; `propose` blocks every mode; `modes` / `leagues` block one each).
+ */
+export function betting({
+  pick = null,
+  propose = null,
+  modes = {},
+  leagues = {},
+}: {
+  pick?: string | null;
+  propose?: string | null;
+  modes?: Record<string, string>;
+  leagues?: Record<string, string>;
+} = {}): Betting {
+  const proposeReason = pick ?? propose;
+  return {
+    pickReason: pick,
+    proposeReason,
+    modes: MODE_IDS.map((id) => {
+      const reason = proposeReason ?? modes[id] ?? null;
+      return { id, available: reason === null, reason };
+    }),
+    leagues: ["NBA", "NFL"].map((id) => {
+      const reason = leagues[id] ?? null;
+      return { id, available: reason === null, reason };
+    }),
+  };
+}
+
 export const table = {
   id: "123e4567-e89b-42d3-a456-426614174001",
   name: "Test table",
@@ -24,6 +65,7 @@ export const table = {
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
+  betting: betting(),
 };
 export const bet = {
   id: "123e4567-e89b-42d3-a456-426614174002",
@@ -124,6 +166,7 @@ export function summaryOf(
     sportsModesOff?: Table["sportsModesOff"];
     leaguesOff?: Table["leaguesOff"];
     disabledPermissions: Record<string, ("bets" | "text" | "react" | "gifs" | "polls")[]>;
+    betting?: Betting;
   },
   viewerId: string,
   extra: { lastBetAt?: string; joinedAt?: string } = {},
@@ -133,13 +176,10 @@ export function summaryOf(
     name: whole.name,
     emoji: whole.emoji,
     host: whole.hostIds.includes(viewerId),
-    hostsOnlyBets: whole.hostsOnlyBets ?? false,
     memberCount: whole.memberIds.length,
     memberPreview: whole.memberIds.slice(0, 4),
-    sportsModesOff: whole.sportsModesOff ?? [],
-    leaguesOff: whole.leaguesOff ?? [],
-    myDisabledPermissions: whole.disabledPermissions[viewerId] ?? [],
     joinedAt: extra.joinedAt ?? "2026-11-01T00:00:00Z",
     ...(extra.lastBetAt ? { lastBetAt: extra.lastBetAt } : {}),
+    betting: whole.betting ?? betting(),
   };
 }

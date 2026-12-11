@@ -22,6 +22,23 @@ export const BET_TYPE_LEAGUES = ["NBA", "NFL"] as const;
 const sportsModesOff = z.array(z.enum(BET_TYPE_SPORTS_MODES)).max(BET_TYPE_SPORTS_MODES.length);
 const leaguesOff = z.array(z.enum(BET_TYPE_LEAGUES)).max(BET_TYPE_LEAGUES.length);
 
+const choiceSchema = z.object({
+  id: z.string(),
+  available: z.boolean(),
+  reason: z.string().nullable(),
+});
+/**
+ * What you may do at a table, with the server's sentence for why not: pick in bets, start any bet, each mode and
+ * each league. The same rules refuse a proposal, so the app never works these out itself.
+ */
+const bettingSchema = z.object({
+  pickReason: z.string().nullable(),
+  proposeReason: z.string().nullable(),
+  modes: z.array(choiceSchema),
+  leagues: z.array(choiceSchema),
+});
+export type Betting = z.infer<typeof bettingSchema>;
+
 const tableSchema = z.object({
   id: z.guid(),
   name: z.string(),
@@ -47,6 +64,7 @@ const tableSchema = z.object({
     z.string(),
     z.array(z.enum(["bets", "text", "react", "gifs", "polls"])),
   ),
+  betting: bettingSchema,
 });
 
 /** `/tables/<id>`, and a person's id as a path segment (a malformed id is a 404 before any request). */
@@ -66,20 +84,14 @@ const tableSummarySchema = z.object({
   emoji: z.string(),
   /** Whether you host it. */
   host: z.boolean(),
-  /** Whether only hosts can start bets here. */
-  hostsOnlyBets: z.boolean(),
-  /** Sports modes and leagues a host turned off here, so the game page can grey the table. */
-  sportsModesOff,
-  leaguesOff,
   memberCount: z.number().int().min(1),
   /** The first few members by join order, for avatars; never the whole list. */
   memberPreview: z.array(z.guid()).max(4),
-  /** Your own permissions a host turned off here. */
-  myDisabledPermissions: z.array(z.enum(["bets", "text", "react", "gifs", "polls"])),
   /** When the most recent bet here was proposed; absent before the first one. */
   lastBetAt: z.string().datetime({ offset: true }).optional(),
   /** When you joined: the order's fallback for a table with no bets since. */
   joinedAt: z.string().datetime({ offset: true }),
+  betting: bettingSchema,
 });
 
 /** One of your tables in a list (Home, the sidebar, tickets). `getTable` has the whole table. */
@@ -88,12 +100,16 @@ export type TableSummary = z.infer<typeof tableSummarySchema>;
 /** What a ticket shows about its table. Both a whole table and a summary have it. */
 export type TableRef = Pick<Table, "id" | "name" | "emoji">;
 
-/** Whether you can bet at a table, from either the whole table or your summary of it. */
-export function canBetAt(table: Table | TableSummary, userId: string): boolean {
-  return "myDisabledPermissions" in table
-    ? !table.myDisabledPermissions.includes("bets")
-    : !table.disabledPermissions[userId]?.includes("bets");
-}
+/** Whether you can pick in bets at a table (the server's word), from the whole table or your summary of it. */
+export const canBetAt = (table: Table | TableSummary) => table.betting.pickReason === null;
+
+/** Why you can't propose `modeId` at this table (the server's sentence), or null when you can. */
+export const modeReason = (table: Table | TableSummary, modeId: string) =>
+  table.betting.modes.find((mode) => mode.id === modeId)?.reason ?? null;
+
+/** Why a game in `league` can't take a bet at this table (the server's sentence), or null. */
+export const leagueReason = (table: Table | TableSummary, league: string) =>
+  table.betting.leagues.find((choice) => choice.id === league)?.reason ?? null;
 
 /** Your tables (at most 100), most recent activity first. */
 export async function listTables(signal?: AbortSignal): Promise<TableSummary[]> {

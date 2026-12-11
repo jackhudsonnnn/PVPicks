@@ -9,7 +9,8 @@ import { useClientPages } from "@/components/use-client-pages";
 import { keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { useUser } from "@/features/people";
-import { gameBlock, gamesForPicking, proposeBlock } from "@/features/bets";
+import { gamesForPicking } from "@/features/bets";
+import { leagueReason } from "@/features/tables/api";
 import { canTakeBets, GameChoices, useTicker } from "@/features/sports";
 import { listTables } from "@/features/tables/api";
 import { byRecentBet } from "@/features/tables/table-order";
@@ -92,7 +93,7 @@ export function GamePage() {
           ) : (
             <ScrollContainer isVisible={false} className={cn("grid gap-2", column)}>
               {pages.shown.map((table) => {
-                const block = proposeBlock(table, user.id) ?? gameBlock(table, game.league);
+                const block = table.betting.proposeReason ?? leagueReason(table, game.league);
                 const inner = (
                   <>
                     <span className="text-xl">{table.emoji}</span>

@@ -16,6 +16,8 @@ const textRule = z.object({
   tooLong: z.string(),
   pattern: z.string().nullable(),
   badPattern: z.string().nullable(),
+  /** The line a form shows under the field, when the server has one. */
+  hint: z.string().nullable(),
 });
 const optionsRule = z.object({
   count: z.object({

@@ -7,6 +7,7 @@ const text = (min: number, max: number, tooShort: string, tooLong: string): Text
   tooLong,
   pattern: null,
   badPattern: null,
+  hint: null,
 });
 
 /** What `GET /config` sends (the backend's `*Forms` classes), for tests that render forms. */
@@ -67,6 +68,7 @@ export const testFormRules: FormRules = {
     ...text(3, 15, "Use at least 3 characters.", "Use 15 characters or fewer."),
     pattern: "[a-z0-9_]+",
     badPattern: "Use only letters, numbers and underscores.",
+    hint: "3–15 lowercase letters, numbers or underscores.",
   },
 };
 

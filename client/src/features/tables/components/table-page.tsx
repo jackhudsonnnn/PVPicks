@@ -17,7 +17,6 @@ import {
   PickConfirm,
   useBetActions,
   type Bet,
-  proposeBlock,
   rematchToFollow,
   useBet,
   BetDetailsDialog,
@@ -183,7 +182,7 @@ function TableLayout({ table }: { table: Table }) {
     void navigate({ to: "/tables/$tableId", params: { tableId: table.id }, replace: true });
   }, [requestedBet, betsLoaded, deck, setFocusId, navigate, table.id]);
   const hosting = table.hostIds.includes(user.id);
-  const block = proposeBlock(table, user.id);
+  const block = table.betting.proposeReason;
   // Live bets come from the list; older ones (opened from chat or a profile) are fetched.
   const opened = useBet(user.id, table.id, openId, bets.data);
   // Run it back: the open ticket (and the felt) moves on to a rematch you're in, without closing anything.
