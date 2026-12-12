@@ -12,7 +12,7 @@ export function arrowsLit(flip: number) {
 /**
  * Spreads' sweat at a glance: the two sides (away left, home right, as on the scoreboard), the covering side filled in,
  * arrows pointing at it (more of them lit the safer the cover, marching while it holds), and in words how many points
- * the other side needs to flip it.
+ * the other side needs to cover.
  */
 export function CoverArrows({
   home,
@@ -40,7 +40,7 @@ export function CoverArrows({
     <div
       className="space-y-1.5 compact:space-y-0.5"
       role="meter"
-      aria-label={`${homeCovers ? home : away} covering, ${plural(flip, "point")} for ${trailing} to flip`}
+      aria-label={`${homeCovers ? home : away} covering, ${trailing} needs ${plural(flip, "point")} to cover`}
       aria-valuemin={0}
       aria-valuenow={flip}
     >
@@ -63,9 +63,9 @@ export function CoverArrows({
         <Side team={home} spread={spread} covering={homeCovers} />
       </div>
       <p className="text-center text-xs font-semibold text-muted-foreground">
-        <span className="scoreboard text-sm text-foreground">+{flip}</span> point
-        {flip === 1 ? "" : "s"} for <span className="font-bold text-foreground">{trailing}</span> to
-        flip
+        <span className="font-bold text-foreground">{trailing}</span> needs{" "}
+        <span className="scoreboard text-sm text-foreground">{flip}</span> point
+        {flip === 1 ? "" : "s"} to cover
       </p>
     </div>
   );

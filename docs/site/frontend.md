@@ -391,7 +391,7 @@ earlier prototype (git tag `prototype-ui`).
   widgets in `SPORTS_LIVE`: `LineBar` (the number, a tick at the line, "N to
   go" or "There"; King Of The Hill gets one per player) or `CoverArrows`
   (Spreads: both sides as chips in scoreboard order, the covering one filled in, arrows
-  pointing at it, more of them lit the safer the cover, and "+N points for TEAM to flip").
+  pointing at it, more of them lit the safer the cover, and "TEAM needs N points to cover").
   Facts only, no pace projections (owner decision, 2026-12-09). The felt shows
   the same widgets under a locked sports bet's hero. Any locked bet you're in
   (not 4fun) also shows your stake (`StakeLine`): your side, and If you win:

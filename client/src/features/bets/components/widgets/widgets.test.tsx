@@ -42,18 +42,18 @@ describe("CoverArrows", () => {
     const { rerender } = render(<CoverArrows home="MIL" away="NYK" margin={-4} spread={4.5} />);
     // MIL stops covering at a margin of -5: one more point away.
     expect(
-      screen.getByRole("meter", { name: "MIL covering, 1 point for NYK to flip" }),
+      screen.getByRole("meter", { name: "MIL covering, NYK needs 1 point to cover" }),
     ).toBeInTheDocument();
     expect(screen.getByText("MIL +4.5").parentElement).toHaveClass("bg-primary");
     rerender(<CoverArrows home="MIL" away="NYK" margin={-6} spread={4.5} />);
     // MIL covers again from -4: two points back.
     expect(
-      screen.getByRole("meter", { name: "NYK covering, 2 points for MIL to flip" }),
+      screen.getByRole("meter", { name: "NYK covering, MIL needs 2 points to cover" }),
     ).toBeInTheDocument();
     expect(screen.getByText("NYK -4.5").parentElement).toHaveClass("bg-primary");
     rerender(<CoverArrows home="DAL" away="LAL" margin={-11} spread={-2.5} />);
     expect(
-      screen.getByRole("meter", { name: "LAL covering, 14 points for DAL to flip" }),
+      screen.getByRole("meter", { name: "LAL covering, DAL needs 14 points to cover" }),
     ).toBeInTheDocument();
   });
 

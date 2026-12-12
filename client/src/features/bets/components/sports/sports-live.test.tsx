@@ -48,7 +48,7 @@ describe("SportsLive", () => {
     renderWithQuery(<SportsLive bet={locked("spreads")} />);
     // OKC up 2 against -4.5: NYK covers until OKC wins by 5, three more points.
     expect(
-      await screen.findByRole("meter", { name: "NYK covering, 3 points for OKC to flip" }),
+      await screen.findByRole("meter", { name: "NYK covering, OKC needs 3 points to cover" }),
     ).toBeInTheDocument();
   });
 
