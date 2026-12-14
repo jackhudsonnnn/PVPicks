@@ -3,7 +3,12 @@ import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
 import { usePerson, useUser } from "@/features/people";
-import { myResultCents, ticketStatus } from "@/features/bets/ticket-model";
+import {
+  type ChoiceTally,
+  choiceTallies,
+  myResultCents,
+  ticketStatus,
+} from "@/features/bets/ticket-model";
 import type { StageProps } from "@/features/bets/components/mode-views";
 import { SettlerWho } from "@/features/bets/components/outcome-menu";
 import { BetWindow } from "@/features/bets/components/bet-window";
@@ -15,8 +20,10 @@ import { StakeLine } from "@/features/bets/components/widgets/stake-line";
  * its mode's own widget: a player prop's player and bar, Spreads' arrows) show while it's open and once locked, as on
  * its ticket (owner decision, 2026-12-13), except at the felt's tight look while it's open, where the sides need the
  * room. While it's open, its sides as thin buttons (read-only when you can't pick)
- * sit inside the pick window's draining border; once locked, who calls a U2Pick and your stake (`StakeLine`); then the
- * winning choice and your share, or why it washed.
+ * sit inside the pick window's draining border. Once locked the same row stays (owner decision, 2026-12-14), read-only,
+ * with how many picked each side, yours outlined, and the winner lit once it's called: the split the seats can't show
+ * when most of the table sits in "+N others". Around it: who calls a U2Pick and your stake (`StakeLine`) while it's
+ * pending, your share once resolved, or why it washed.
  */
 export function PickStage({ bet, onPick }: StageProps) {
   const user = useUser();
@@ -43,6 +50,7 @@ export function PickStage({ bet, onPick }: StageProps) {
             <SettlerWho bet={bet} proposer={proposer?.name} />
           </p>
         )}
+        <LockedSides bet={bet} />
         {bet.viewerIfWin && bet.myPick && (
           <div className="w-full max-w-xs">
             <StakeLine side={bet.myPick} inCents={bet.wagerCents} ifWin={bet.viewerIfWin} />
@@ -53,16 +61,32 @@ export function PickStage({ bet, onPick }: StageProps) {
   if (status === "resolved")
     return (
       <>
-        <p className="flex items-center gap-2 font-display text-xl font-black uppercase text-status-resolved sm:text-2xl">
-          <Trophy className="size-5" /> {bet.winningChoice}
-        </p>
+        <LockedSides bet={bet} />
         <MyResult bet={bet} userId={user.id} />
       </>
     );
   return (
-    <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground/80">
-      <Undo2 className="size-4" /> {bet.washReason ?? "Washed"}
-    </p>
+    <>
+      {bet.picks && bet.picks.length > 0 && <LockedSides bet={bet} />}
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground/80">
+        <Undo2 className="size-4" /> {bet.washReason ?? "Washed"}
+      </p>
+    </>
+  );
+}
+
+/** A locked bet's sides where the pick window held them, with the split, your side and the winner. */
+function LockedSides({ bet }: { bet: Bet }) {
+  return (
+    // The pick window's own inset, so the row doesn't shift when its border goes.
+    <div className="w-full max-w-sm px-2.5">
+      <ChoiceRow
+        choices={bet.choices}
+        mine={bet.myPick}
+        tallies={choiceTallies(bet)}
+        winner={ticketStatus(bet) === "resolved" ? bet.winningChoice : null}
+      />
+    </div>
   );
 }
 
@@ -102,13 +126,20 @@ function ChoiceRow({
   choices,
   mine,
   onPick,
+  tallies,
+  winner,
 }: {
   choices: string[];
   mine: string | null | undefined;
   /** Absent when you can't pick (watching, or a host turned betting off for you): the sides show read-only. */
   onPick?: ((choice: string) => void) | undefined;
+  /** Once locked: how many picked each side. */
+  tallies?: ChoiceTally[] | null;
+  /** Once called: the side that won; the others dim. */
+  winner?: string | null | undefined;
 }) {
   const columns = choiceColumns(choices);
+  const locked = tallies !== undefined;
   return (
     <div
       role={onPick ? "group" : "list"}
@@ -119,13 +150,21 @@ function ChoiceRow({
         const selected = choice === mine;
         // An odd one out on the last line of two columns spans both.
         const spans = columns === 2 && i === choices.length - 1 && choices.length % 2 === 1;
+        const won = !!winner && choice === winner;
+        const count = tallies?.find((tally) => tally.choice === choice)?.count;
         const look = cn(
-          "flex h-8 min-w-0 items-center justify-center compact:h-6 rounded-full border px-2 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
+          "flex h-8 min-w-0 items-center justify-center gap-1 compact:h-6 rounded-full border px-2 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
           columns > 1 && "px-1.5 text-[11px] tracking-tight sm:text-sm",
           spans && "col-span-2",
-          selected
-            ? "border-primary bg-primary text-primary-foreground"
-            : "border-foreground/25 bg-background/40 text-foreground",
+          won
+            ? "border-status-resolved bg-status-resolved text-primary-foreground"
+            : selected && !locked
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-foreground/25 bg-background/40 text-foreground",
+          // Locked, your side is outlined rather than filled, so the winner's fill stands apart from it.
+          locked && selected && !won && "border-2 border-primary",
+          locked && selected && won && "ring-2 ring-primary ring-offset-1 ring-offset-background",
+          winner && !won && "opacity-60",
         );
         return onPick ? (
           <button
@@ -139,8 +178,32 @@ function ChoiceRow({
             <span className="truncate">{choice}</span>
           </button>
         ) : (
-          <span key={choice} role="listitem" title={choice} className={cn(look, "opacity-80")}>
+          <span
+            key={choice}
+            role="listitem"
+            title={choice}
+            aria-label={[
+              choice,
+              count !== undefined && `${count} ${count === 1 ? "pick" : "picks"}`,
+              selected && "your side",
+              won && "won",
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            className={cn(look, "relative", !locked && "opacity-80")}
+          >
+            {won && <Trophy className="size-3 shrink-0" aria-hidden />}
             <span className="truncate">{choice}</span>
+            {/* A badge on the corner, so the side keeps its whole width; none at the felt's tight look (the
+                ticket has it). */}
+            {count !== undefined && (
+              <span
+                aria-hidden
+                className="absolute -right-1 -top-1.5 min-w-4 rounded-full bg-foreground px-1 text-center font-mono text-[9px] font-bold leading-4 text-background tight:hidden"
+              >
+                {count}
+              </span>
+            )}
           </span>
         );
       })}

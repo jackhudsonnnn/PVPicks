@@ -1,7 +1,12 @@
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { usePerson, useUser } from "@/features/people";
 import { ticketStatus } from "@/features/bets/ticket-model";
-import { handLabel, jackblackTable } from "@/features/bets/jackblack-game";
+import {
+  handLabel,
+  jackblackTable,
+  playingHand,
+  splitHandLook,
+} from "@/features/bets/jackblack-game";
 import { gameOf, gamePlayers } from "@/features/bets/card-game";
 import { useCardGame } from "@/features/bets/use-card-game";
 import { cn } from "@/lib/utils";
@@ -88,11 +93,12 @@ function ActingHand({ seat, size }: { seat: JackblackSeat; size: "md" | "fluid" 
   const name = usePerson(seat.userId)?.name ?? "…";
   const split = seat.hands.length > 1;
   const current = seat.hands.find((h) => h.current) ?? seat.hands[0];
+  const playing = playingHand(seat.hands);
   return (
     <StageRow label={name} detail={current ? handLabel(current, split) : undefined}>
       <span className="flex gap-2">
         {seat.hands.map((hand, i) => (
-          <span key={i} className={cn(split && !hand.current && "opacity-50")}>
+          <span key={i} className={cn("transition-opacity", splitHandLook(i, playing))}>
             <CardRow cards={hand.cards} size={size} />
           </span>
         ))}

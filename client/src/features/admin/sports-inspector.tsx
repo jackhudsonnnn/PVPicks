@@ -166,7 +166,7 @@ function Scoreboard({
         <div className="font-mono text-sm">
           <Changed value={[game.period, game.clock]}>
             {game.status === "LIVE"
-              ? `${periodName(game.league, game.period)} ${game.clock ?? ""}`
+              ? (game.clock ?? periodName(game.league, game.period))
               : game.status === "SCHEDULED"
                 ? stamp(game.startsAt)
                 : game.status.toLowerCase()}
@@ -326,7 +326,7 @@ function Timeline({ game, snapshots }: { game: SportsGame; snapshots: GameSnapsh
         <p className="text-sm">
           {game.away.abbreviation} {current.awayScore ?? 0}, {game.home.abbreviation}{" "}
           {current.homeScore ?? 0}, {current.status.toLowerCase()}{" "}
-          {periodName(game.league, current.period)} {current.clock ?? ""}
+          {current.clock ?? periodName(game.league, current.period)}
           {current.providerState && (
             <span className="text-muted-foreground">, provider “{current.providerState}”</span>
           )}

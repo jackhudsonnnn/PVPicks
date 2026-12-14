@@ -382,7 +382,7 @@ describe("the felt's rail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
     const box = screen.getByPlaceholderText("Search modes, status, peers, etc");
     const results = () =>
-      within(screen.getByRole("list", { name: "Matching tickets" }))
+      within(screen.getByRole("region", { name: "Matching tickets" }))
         .queryAllByRole("button")
         .map((b) => b.textContent);
     fireEvent.change(box, { target: { value: "mvp" } });
@@ -392,9 +392,18 @@ describe("the felt's rail", () => {
     fireEvent.change(box, { target: { value: "nothing like this" } });
     expect(screen.getByText("No tickets match.")).toBeInTheDocument();
     fireEvent.change(box, { target: { value: "u2pick active" } });
-    expect(results()).toHaveLength(2);
+    // Grouped: the one you're in first, though it's older; the one you're only watching after it.
+    expect(results()).toEqual([
+      expect.stringContaining("Who is MVP?"),
+      expect.stringContaining("Who orders food first?"),
+    ]);
+    expect(
+      within(screen.getByRole("region", { name: "Matching tickets" }))
+        .getAllByRole("heading")
+        .map((h) => h.textContent),
+    ).toEqual(["Open", "Watching"]);
     fireEvent.click(
-      within(screen.getByRole("list", { name: "Matching tickets" })).getByText("Who is MVP?"),
+      within(screen.getByRole("region", { name: "Matching tickets" })).getByText("Who is MVP?"),
     );
     expect(onFocus).toHaveBeenCalledWith(mvp.id);
     // Picking closes search; the rail was under it all along.
@@ -407,17 +416,17 @@ describe("the felt's rail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
     fireEvent.click(screen.getByRole("button", { name: "Close search" }));
     await waitFor(() =>
-      expect(screen.queryByRole("list", { name: "Matching tickets" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("region", { name: "Matching tickets" })).not.toBeInTheDocument(),
     );
 
     // A tap in the search or its results keeps it open; anywhere else closes it.
     fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
     fireEvent.pointerDown(screen.getByPlaceholderText("Search modes, status, peers, etc"));
-    fireEvent.pointerDown(screen.getByRole("list", { name: "Matching tickets" }));
-    expect(screen.getByRole("list", { name: "Matching tickets" })).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole("region", { name: "Matching tickets" }));
+    expect(screen.getByRole("region", { name: "Matching tickets" })).toBeInTheDocument();
     fireEvent.pointerDown(document.body);
     await waitFor(() =>
-      expect(screen.queryByRole("list", { name: "Matching tickets" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("region", { name: "Matching tickets" })).not.toBeInTheDocument(),
     );
   });
 });

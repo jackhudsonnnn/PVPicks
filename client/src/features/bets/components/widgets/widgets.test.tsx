@@ -21,6 +21,10 @@ describe("LineBar", () => {
     );
     expect(screen.getByText("4 to go")).toBeInTheDocument();
     expect(screen.getByText("Line 6.5")).toBeInTheDocument();
+    // One line over the bar: the label, then the number.
+    expect(screen.getByText("Andre Holloway assists:").parentElement).toHaveTextContent(
+      /^Andre Holloway assists:3/,
+    );
   });
 
   it("says There once it passes", () => {

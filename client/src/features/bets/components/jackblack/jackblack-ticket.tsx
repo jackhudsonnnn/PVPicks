@@ -11,7 +11,7 @@ import {
   type JackblackGame,
   type JackblackSeat,
 } from "@/features/bets/jackblack";
-import { RESULT, handLabel } from "@/features/bets/jackblack-game";
+import { RESULT, handLabel, playingHand, splitHandLook } from "@/features/bets/jackblack-game";
 import type { TicketProps } from "@/features/bets/components/mode-views";
 import {
   CardGameTicket,
@@ -92,7 +92,14 @@ function Spot({
         {seat.hands.map((h, i) => (
           <div
             key={i}
-            className={cn("shrink-0 space-y-1 rounded-md p-1", h.current && "ring-2 ring-primary")}
+            aria-current={playingHand(seat.hands) === i || undefined}
+            className={cn(
+              "shrink-0 space-y-1 rounded-md p-1 transition-opacity",
+              // A split being played: the hand in play glows, the other dims. One hand: the ring alone.
+              seat.hands.length > 1
+                ? splitHandLook(i, playingHand(seat.hands))
+                : h.current && "ring-2 ring-primary",
+            )}
           >
             <div className="flex -space-x-2">
               {h.cards.map((code, c) => (

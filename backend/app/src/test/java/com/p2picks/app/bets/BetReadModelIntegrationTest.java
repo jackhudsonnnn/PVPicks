@@ -170,6 +170,8 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
         JsonNode options = read("/modes", session);
         assertThat(OpenApiSchemas.load("ProposalOptions").validate(options)).isEmpty();
         assertThat(options.path("wagerCents").toString()).isEqualTo("{\"min\":10,\"max\":1000,\"start\":100}");
+        // Every mode's join or pick window starts at a minute (owner decision, 2026-12-14).
+        assertThat(options.path("pickWindowSec").path("start").asInt()).isEqualTo(60);
         JsonNode modes = options.path("modes");
         List<String> available = new ArrayList<>();
         modes.forEach(mode -> {

@@ -139,7 +139,10 @@ earlier prototype (git tag `prototype-ui`).
   with the pick clock or Live), newest first and never reordered, even
   when a bet changes status (owner decision, 2026-12-08), with a dot on bets
   waiting on you (a pick to make, a result you can call, your move;
-  `bets/needs-you.ts`); tap a chip or swipe the middle to switch. A new bet
+  `bets/needs-you.ts`); a locked bet you're not in and can't call is dimmed
+  in place (`onlyWatching`; owner decision, 2026-12-14: everyone still sees
+  every bet, since others call them and watching is part of the fun); tap a
+  chip or swipe the middle to switch. A new bet
   joins at the start without shifting a rail you've scrolled. Search, at the
   rail's start, opens over the whole rail ("Search modes, status, peers,
   etc", sliding out from the search button over the rail without moving the
@@ -147,13 +150,19 @@ earlier prototype (git tag `prototype-ui`).
   and pending tickets by mode, question, status words (open, live, …), 4fun
   and the names of who's in (from the people already loaded), and lists them
   in a dropdown over the felt with column headers, Proposer, Description and
-  Status (the pick clock, or Live), and no mode icons; picking one puts it on
-  the felt. The felt's bet
+  Status (the pick clock, or Live), and no mode icons, grouped under Open (bets
+  still open that you can join or are in), Yours (locked ones you're in or can
+  call) and Watching (the rest, dimmed), each newest first and empty groups
+  left out (`searchGroup`; owner decision, 2026-12-14: the rail itself stays
+  newest first); Enter or picking one puts it on the felt. The felt's bet
   stays put while others come and go (`tables/felt-focus.ts`,
   `useFeltFocus`): with one bet it's that one; the bet you were on is
   remembered per table on this device and shown again when you come back if
   it's still open or live; a bet you propose (from any device) is brought to
-  the felt, at the start of the rail; anything else goes to the start. The
+  the felt, at the start of the rail; anything else goes to `feltStart`: the
+  newest bet you can join, else one you're in, else one you can call, else
+  the newest (owner decision, 2026-12-14; from the server's `viewerCanJoin`,
+  `participantIds` and `viewerCanCall`). The
   middle's header is the mode's icon beside two lines, the mode name and,
   in the brand color, the wager (or 4fun); a card game's rules instead:
   Jackblack "1.00 point ante", with "Doubling Down: On" (or Off) as its
@@ -184,7 +193,9 @@ earlier prototype (git tag `prototype-ui`).
   (owner decisions, 2026-12-09) sit on the felt just above your seat (a
   spectator's bottom seat keeps its showdown cards beside it), fanned once a hand has three or more cards: your
   Jackblack hands, split hands side by side, each total as a badge on its
-  hand's last card, and your Hold'em hole cards with your best hand under
+  hand's last card (while a split is being played, the hand in play glows
+  and the other dims, here, in the middle and on the ticket alike:
+  `playingHand`/`splitHandLook`; owner decision, 2026-12-14), and your Hold'em hole cards with your best hand under
   them. Your chip or "2x" pill sits to the left of your picture, so the felt
   keeps no room under it. On a felt below the full look (Sizes, below) your
   cards sit to the right of your picture instead, and everyone's pill sits
@@ -195,8 +206,8 @@ earlier prototype (git tag `prototype-ui`).
   Jackblack shows everyone else's totals under their names (a split's two,
   side by side). The middle of a Jackblack felt shows the dealer's hand,
   always, with its hole card face down until the flip, and under it the hand
-  being played, with whose it is and its total (a split's finished hand
-  dimmed); on your own turn your hand is the one at your seat, over your
+  being played, with whose it is and its total (a split's other hand
+  dimmed, the one in play glowing); on your own turn your hand is the one at your seat, over your
   buttons, and the hand's room in the middle stays empty, so the dealer's hand
   never moves (`bets/components/jackblack/jackblack-stage.tsx`, `JackblackStage`). The
   felt is one size in every mode and state (owner decision, 2026-12-08): the
@@ -410,8 +421,8 @@ earlier prototype (git tag `prototype-ui`).
   An open or pending sports ticket shows its progress above the byline
   (`sports/sports-live.tsx`, the same live stats as Details): a bar toward the
   line or target, or Spreads' margin and who's covering, each mode's choice of
-  widgets in `SPORTS_LIVE`: `LineBar` (the number, a tick at the line, "N to
-  go" or "There"; King Of The Hill gets one per player) or `CoverArrows`
+  widgets in `SPORTS_LIVE`: `LineBar` ("Label: number" in one line centred over
+  the bar, a tick at the line, "N to go" or "There"; King Of The Hill gets one per player) or `CoverArrows`
   (Spreads: both sides as chips in scoreboard order, the covering one filled in, arrows
   pointing at it, more of them lit the safer the cover, and "TEAM needs N points to cover").
   Facts only, no pace projections (owner decision, 2026-12-09). The felt shows
@@ -419,6 +430,12 @@ earlier prototype (git tag `prototype-ui`).
   bet you're in (not 4fun) also shows your stake (`StakeLine`): your side, and If you win:
   what comes back (your points plus your share, from the server's
   `viewerIfWin`) as one green "+N", or that it would wash.
+  A pick bet's sides stay on the felt once it locks, where the pick window
+  held them (owner decision, 2026-12-14): read-only, each with a corner badge
+  of how many picked it (none at the tight look), your side outlined, and the
+  winning side lit with a trophy once it's called (the others dim). That's the
+  split the seats can't show when most of the table is in "+N others". A
+  washed bet keeps the row when anyone had picked, above why it washed.
   **Resend** on a resolved or washed ticket (`resend-button.tsx`) opens its
   table's proposal sheet on the preview of the same terms (`?resend=<bet id>`),
   with the setup filled in behind it (a card game, which has no preview, opens

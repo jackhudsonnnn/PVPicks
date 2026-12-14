@@ -9,6 +9,24 @@ export const RESULT: Record<NonNullable<JackblackHand["result"]>, string> = {
   bust: "Bust",
 };
 
+/**
+ * With a split being played, which hand it is (the server's `current`); undefined for one hand, or once the seat is
+ * done. That hand glows and the other dims, wherever a split shows (owner decision, 2026-12-14).
+ */
+export function playingHand(hands: JackblackHand[]) {
+  if (hands.length < 2) return undefined;
+  const index = hands.findIndex((hand) => hand.current);
+  return index < 0 ? undefined : index;
+}
+
+/** The look of a hand in a split being played: the one in play glows, the other waits dimmed. */
+export function splitHandLook(index: number, playing: number | undefined) {
+  if (playing === undefined) return "";
+  return index === playing
+    ? "rounded-md ring-2 ring-primary shadow-[0_0_14px_-2px_var(--color-primary)]"
+    : "opacity-45";
+}
+
 /** A hand's value as a label: "Bust", "Blackjack", "soft 17" or "17". */
 export function handLabel(hand: JackblackHand, split: boolean) {
   if (hand.result) return RESULT[hand.result];
@@ -63,6 +81,7 @@ export function jackblackSeatMarks(
           big: true,
           under: true,
           badges: seat.hands.map((h) => handLabel(h, split)),
+          playing: playingHand(seat.hands),
         };
       // A split's totals with a comma ("20, 19"; owner decision, 2026-12-09).
       else shared.tag = seat.hands.map((h) => handLabel(h, split)).join(", ");

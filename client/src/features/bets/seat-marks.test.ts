@@ -176,6 +176,23 @@ describe("Jackblack seat marks", () => {
     });
   });
 
+  it("marks which of your split hands is in play, and none once you're done", () => {
+    const playingSecond = {
+      ...round,
+      seats: [
+        {
+          userId: me,
+          hands: [
+            { ...cardHand(19, 100), done: true },
+            { ...cardHand(12, 100), current: true },
+          ],
+        },
+      ],
+    } as JackblackGame;
+    expect(jackblackSeatMarks(playingSecond, 20, me)(me).cards?.playing).toBe(1);
+    expect(jackblackSeatMarks(round, 20, me)(me).cards?.playing).toBeUndefined();
+  });
+
   it("rings the dealer on their turn", () => {
     const dealing = {
       ...round,

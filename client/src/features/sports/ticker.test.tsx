@@ -37,7 +37,7 @@ const live: TickerGame = {
   status: "LIVE",
   startsAt: "2026-11-13T00:30:00Z",
   period: 3,
-  clock: "5:32",
+  clock: "Q3 5:32",
   home: { abbreviation: "BOS", score: 71 },
   away: { abbreviation: "NYK", score: 68 },
   observedAt: "2026-11-13T01:00:00Z",
@@ -75,8 +75,8 @@ describe("ticker API", () => {
   });
 
   it("describes each status", () => {
-    expect(tickerStatus(live)).toBe("5:32");
-    expect(tickerStatus({ ...live, clock: null })).toBe("Period 3");
+    expect(tickerStatus(live)).toBe(live.clock);
+    expect(tickerStatus({ ...live, clock: null })).toBe("Live");
     expect(tickerStatus({ ...live, status: "FINAL" })).toBe("Final");
     expect(tickerStatus({ ...live, status: "POSTPONED" })).toBe("Postponed");
     expect(tickerStatus({ ...live, status: "SCHEDULED" })).toMatch(/\d{1,2}:30/);

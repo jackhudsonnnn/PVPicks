@@ -44,7 +44,7 @@ class BallDontLieFeedTest {
                 """));
         assertThat(live.status()).isEqualTo(GameStatus.LIVE);
         assertThat(live.period()).isEqualTo(3);
-        assertThat(live.clock()).isEqualTo("5:32");
+        assertThat(live.clock()).isEqualTo("Q3 5:32");
         assertThat(live.home().score()).isEqualTo(71);
 
         FeedGame finished = BallDontLieFeed.nba(json("""
@@ -89,7 +89,7 @@ class BallDontLieFeedTest {
                 """));
         assertThat(live.status()).isEqualTo(GameStatus.LIVE);
         assertThat(live.period()).isEqualTo(2);
-        assertThat(live.clock()).isEqualTo("In Progress");
+        assertThat(live.clock()).as("no time from the NFL feed: the quarter alone").isEqualTo("Q2");
         assertThat(live.home().city()).isEqualTo("Kansas City");
         FeedGame scheduled = BallDontLieFeed.nfl(json("""
                 {"id": 8, "date": "2026-11-16T01:20:00Z", "status": "Scheduled", "status_state": "scheduled",

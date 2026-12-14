@@ -36,6 +36,8 @@ export interface SeatMarks {
     under?: boolean;
     label?: string | undefined;
     badges?: string[];
+    /** With a split being played (your Jackblack hands), the hand in play: it glows and the other dims. */
+    playing?: number | undefined;
   };
   /** A word under the name when the seat shows no cards: a Jackblack total, Hold'em's "Fold" or "All in". */
   tag?: string;

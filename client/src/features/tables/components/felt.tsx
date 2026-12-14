@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { Table } from "@/features/tables/api";
 import { PersonAvatar, usePerson, useUser } from "@/features/people";
+import { onlyWatching, SEARCH_GROUPS, searchGroup } from "@/features/tables/felt-focus";
 import { arrangeSeats, seatPosition } from "@/features/tables/seating";
 import { formatCents } from "@/lib/money";
 import { useNow } from "@/lib/use-now";
@@ -562,6 +563,11 @@ function RailSearch({
         .toLowerCase();
       return tokens.every((t) => text.includes(t));
     });
+  // Open bets you can join or are in, then yours, then the rest (each newest first, as the rail): empty groups skipped.
+  const grouped = SEARCH_GROUPS.map((group) => ({
+    ...group,
+    bets: results.filter((bet) => searchGroup(bet, user.id) === group.id),
+  })).filter((group) => group.bets.length > 0);
   const reduced = !!useReducedMotionConfig();
   const ease = [0.2, 0.8, 0.2, 1] as const;
   // A tap anywhere but the search bar or its results closes it (owner decision, 2026-12-09).
@@ -600,7 +606,7 @@ function RailSearch({
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") onClose();
-            if (e.key === "Enter" && results[0]) onPick(results[0].id);
+            if (e.key === "Enter" && grouped[0]) onPick(grouped[0].bets[0]!.id);
           }}
           placeholder="Search modes, status, peers, etc"
           aria-label="Search tickets"
@@ -632,29 +638,39 @@ function RailSearch({
               <span>Description</span>
               <span className="text-right">Status</span>
             </div>
-            <ul aria-label="Matching tickets">
-              {results.map((bet) => {
-                const status = ticketStatus(bet);
-                return (
-                  <li key={bet.id}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(bet.id)}
-                      className={cn(
-                        SEARCH_COLUMNS,
-                        "w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-accent",
-                      )}
-                    >
-                      <ProposerName id={bet.proposerId} />
-                      <span className="min-w-0 truncate">{chipTitle(bet)}</span>
-                      <span className="text-right font-mono text-[11px] uppercase text-muted-foreground">
-                        {status === "active" ? formatClock(secondsLeft(bet, now)) : "Live"}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <div role="region" aria-label="Matching tickets">
+              {grouped.map((group) => (
+                <section key={group.id} aria-label={group.label}>
+                  <h4 className="px-3 pb-0.5 pt-2 font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {group.label}
+                  </h4>
+                  <ul aria-label={`${group.label} tickets`}>
+                    {group.bets.map((bet) => {
+                      const status = ticketStatus(bet);
+                      return (
+                        <li key={bet.id}>
+                          <button
+                            type="button"
+                            onClick={() => onPick(bet.id)}
+                            className={cn(
+                              SEARCH_COLUMNS,
+                              "w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-accent",
+                              group.id === "watching" && "opacity-70 hover:opacity-100",
+                            )}
+                          >
+                            <ProposerName id={bet.proposerId} />
+                            <span className="min-w-0 truncate">{chipTitle(bet)}</span>
+                            <span className="text-right font-mono text-[11px] uppercase text-muted-foreground">
+                              {status === "active" ? formatClock(secondsLeft(bet, now)) : "Live"}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
           </>
         )}
       </motion.div>
@@ -694,6 +710,9 @@ function RailChip({
   const Icon = mode.icon;
   const status = ticketStatus(bet);
   const needsYou = useNeedsYou(bet);
+  const user = useUser();
+  // Locked and you're only watching: dimmed, in its place (the rail never reorders), so your bets stand out.
+  const watching = !focused && onlyWatching(bet, user.id);
   return (
     <button
       type="button"
@@ -705,6 +724,7 @@ function RailChip({
         focused
           ? "border-primary bg-primary text-primary-foreground"
           : "bg-surface hover:bg-accent",
+        watching && "opacity-55 hover:opacity-100",
       )}
     >
       <Icon className="size-3.5 shrink-0" />
@@ -994,7 +1014,17 @@ function Hands({ cards, fan = false }: { cards: NonNullable<SeatMarks["cards"]>;
   return (
     <span className="flex gap-2">
       {cards.hands.map((hand, i) => (
-        <span key={i} className="relative">
+        <span
+          key={i}
+          // A split being played: the hand in play glows, the other dims (the classes match `splitHandLook`).
+          className={cn(
+            "relative transition-opacity",
+            cards.playing !== undefined &&
+              (i === cards.playing
+                ? "rounded-md ring-2 ring-primary shadow-[0_0_14px_-2px_var(--color-primary)]"
+                : "opacity-45"),
+          )}
+        >
           <CardRow
             cards={hand}
             size={cards.big ? "md" : "xs"}

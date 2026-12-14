@@ -2445,6 +2445,7 @@ export interface components {
             /** Format: date-time */
             startsAt: string;
             period?: number | null;
+            /** @description While live, the label to show as is, quarter included: "Q3 5:32", "OT 2:10", "OT2 0:45", "Half", "End Q3", or the quarter alone when the provider gives no time ("Q2"). Null otherwise. */
             clock?: string | null;
             home: components["schemas"]["TickerTeam"];
             away: components["schemas"]["TickerTeam"];

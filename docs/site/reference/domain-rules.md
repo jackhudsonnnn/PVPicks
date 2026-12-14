@@ -947,7 +947,7 @@ one game of several rounds:
 - **Ante and join window** are the shared wager slider (0.10–10 points a
   hand, or 0 for a 4fun game: hands still win, lose or push, but totals stay
   at 0) and the shared window
-  tabs (default 30 s). Players join or leave until the deal, within the proposer's
+  tabs (default 1 minute, every mode; owner decision, 2026-12-14). Players join or leave until the deal, within the proposer's
   players range (the dealer counts); fewer than its minimum at the deal
   washes the game.
 - **Rules**, set by the proposer, each held to a minimum and maximum (the
@@ -1042,7 +1042,7 @@ zero-sum and inside the worst case), `JackblackIntegrationTest`; client
 
 Owner decision, 2026-11-24. A finished Jackblack or Hold'em game (resolved or
 washed) offers **Run it back**: the first tap proposes the same game again,
-same rules and stakes, with a 30-second join window and the tapper in it
+same rules and stakes, with the default 1-minute join window and the tapper in it
 (`POST /bets/{id}/rematch`, which needs the same proposal permission and
 points limit as proposing). Later taps join that one rematch, so a game has at
 most one (`bets.rematch_of`, unique). It deals like any game: with fewer than

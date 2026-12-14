@@ -291,12 +291,12 @@ function LiveStats({ betId }: { betId: string }) {
 
 function LiveStatsView({ live }: { live: BetLiveStats }) {
   if (live.rows.length === 0) return null;
-  const { away, home, status, clock, period, closed } = live;
+  const { away, home, status, clock, closed } = live;
   const when =
     closed && status === "LIVE"
-      ? `called ${clock ? `at ${clock}` : period ? `in period ${period}` : "live"}`
+      ? `called ${clock ? `at ${clock}` : "live"}`
       : status === "LIVE"
-        ? (clock ?? (period ? `Period ${period}` : "Live"))
+        ? (clock ?? "Live")
         : status === "FINAL"
           ? "Final"
           : status === "SCHEDULED"

@@ -32,4 +32,19 @@ class JackblackBotTest {
         Random random = new Random(5);
         for (int i = 0; i < 200; i++) assertThat(JackblackBot.rules(random)).isNotNull();
     }
+
+    @Test
+    void splitsPairsByTheUsualChart() {
+        assertThat(JackblackBot.splits('9', 6)).isTrue();
+        assertThat(JackblackBot.splits('9', 7)).isFalse();
+        assertThat(JackblackBot.splits('7', 3)).isTrue();
+        assertThat(JackblackBot.splits('7', 8)).isFalse();
+        assertThat(JackblackBot.splits('2', 4)).isTrue();
+        assertThat(JackblackBot.splits('4', 5)).isTrue();
+        assertThat(JackblackBot.splits('4', 9)).isFalse();
+        assertThat(JackblackBot.splits('T', 6)).isFalse();
+        assertThat(JackblackBot.splits('5', 6)).isFalse();
+        assertThat(JackblackBot.move(turn(18, false, 6, true, true, "9S", "9H"))).isEqualTo("split");
+        assertThat(JackblackBot.move(turn(20, false, 6, true, true, "KS", "KH"))).isEqualTo("stand");
+    }
 }

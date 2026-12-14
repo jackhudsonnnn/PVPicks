@@ -25,7 +25,7 @@ const stats = (rows: ReturnType<typeof row>[]) => ({
   league: "NBA" as const,
   status: "LIVE",
   period: 4,
-  clock: "1:17",
+  clock: "Q4 1:17",
   away: { abbreviation: "NYK", score: 119 },
   home: { abbreviation: "OKC", score: 121 },
   closed: false,

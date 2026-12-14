@@ -47,7 +47,9 @@ the bots hold them:
   an ante up to 2 points and a 60-second join window. Bots join open games
   like they join bets (`joinBetChance`), choose each step 1–3 seconds after
   the cards come out with a simple basic strategy (`demo/JackblackBot`:
-  split aces and eights, double 10 or 11 against a weak dealer card, stand
+  split pairs by the usual chart (aces and eights always; nines, sevens,
+  sixes, fours, threes and twos against the right dealer cards; never tens
+  or fives), so splits come up every few dozen hands, double 10 or 11 against a weak dealer card, stand
   on 17+, soft 18+, and 13–16 against a dealer 2–6), and tap the dealer's
   button a moment after each card on their rounds. They never "pick" on
   Jackblack.

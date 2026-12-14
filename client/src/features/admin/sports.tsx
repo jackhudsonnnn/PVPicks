@@ -199,7 +199,7 @@ export function SportsTab({
                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <StatusChip status={row.status} />
                   {row.status === "LIVE"
-                    ? `${periodName(row.league, row.period)} ${row.clock ?? ""}`
+                    ? (row.clock ?? periodName(row.league, row.period))
                     : new Date(row.startsAt).toLocaleTimeString(undefined, {
                         hour: "numeric",
                         minute: "2-digit",

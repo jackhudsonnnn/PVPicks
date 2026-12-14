@@ -100,6 +100,15 @@ tracks, in parallel where they can be:
 - Check the recordings: how fast stats update, corrections after Final,
   and NFL status and quarter handling on a live Sunday.
 - Cut finished games into chunks, then remove that day's raw recordings.
+- Explore the provider's hosted MCP server
+  ([balldontlie-api/mcp](https://github.com/balldontlie-api/mcp), not yet
+  added) as a Claude tool beside `pvpicks-dev-db`, never in the backend: to
+  check real box scores behind a disputed sports result, build dev scenarios
+  from real games and catch provider API changes. Before adding it to
+  `.mcp.json`: read the key from an environment variable (never committed),
+  pick its key (its own, so lookups can't spend the poller's 5 a minute and
+  pause polling; box scores and player stats need All-Star), and deny its
+  account tools.
 
 **Social, tables and delivery**
 

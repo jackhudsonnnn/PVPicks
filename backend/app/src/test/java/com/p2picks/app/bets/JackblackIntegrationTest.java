@@ -322,7 +322,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         assertThat(rematch.path("participantIds")).extracting(JsonNode::asText).containsExactly(ann.id().toString());
         assertThat(jdbc.queryForObject("""
                 SELECT extract(epoch FROM locks_at - created_at)::int FROM bets WHERE id = ?
-                """, Integer.class, UUID.fromString(rematch.path("id").asText()))).isEqualTo(30);
+                """, Integer.class, UUID.fromString(rematch.path("id").asText()))).as("the default join window").isEqualTo(60);
         // Pat's tap joins that one rather than starting another; tapping again changes nothing.
         MockHttpServletResponse second = send(post("/bets/{id}/rematch", bet), pat, null);
         assertThat(second.getStatus()).isEqualTo(200);

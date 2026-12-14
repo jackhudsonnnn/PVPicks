@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * "Run it back" on a finished card game (owner decision, 2026-11-24): the first tap proposes the same game again (same
- * rules and stakes) with a 30-second join window, the tapper in it; everyone else who taps joins that one rematch. It
+ * rules and stakes) with the default join window (1 minute), the tapper in it; everyone else who taps joins that one rematch. It
  * deals like any game, so with fewer than its minimum players when the window closes it's called off.
  *
  * <p>The finished game isn't locked: a unique index on {@code rematch_of} settles two first taps at once (the second
@@ -20,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class CardGameRematch {
-    static final int JOIN_WINDOW_SEC = 30;
 
     /** {@code betId} is the rematch (created or joined) when the outcome is DONE. */
     public record Result(WriteOutcome outcome, UUID betId, boolean created) {}
@@ -75,7 +74,7 @@ public class CardGameRematch {
         }
         JsonNode config = json.readTree(source.config());
         BetProposalWriter.Result proposed = modes.of(source.mode()).rerun(jwt, source.tableId(), config,
-                source.wagerCents(), JOIN_WINDOW_SEC, source.forFun(), key);
+                source.wagerCents(), ProposalLimits.WINDOW_DEFAULT, source.forFun(), key);
         boolean created = proposed.outcome() == WriteOutcome.DONE;
         if (created) jdbc.update("UPDATE bets SET rematch_of = ? WHERE id = ?", betId, proposed.betId());
         return new Result(proposed.outcome(), proposed.betId(), created);

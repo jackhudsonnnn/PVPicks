@@ -874,8 +874,11 @@ describe("U2Pick betting", () => {
     renderApp();
     const ticket = await openTicket();
     const now = within(await ticket.findByRole("region", { name: "Right now" }));
-    expect(now.getByText("Drake Maye passing yards")).toBeInTheDocument();
-    expect(now.getByText("212")).toBeInTheDocument();
+    expect(now.getByText("Drake Maye passing yards:")).toBeInTheDocument();
+    expect(now.getByRole("meter", { name: "Drake Maye passing yards" })).toHaveAttribute(
+      "aria-valuenow",
+      "212",
+    );
     expect(now.getByText("Line 250.5")).toBeInTheDocument();
   });
 
@@ -1168,6 +1171,52 @@ describe("U2Pick betting", () => {
     const felt = within(await screen.findByRole("region", { name: "Table" }));
     await felt.findByRole("heading", { name: "Who wins?" });
     expect(felt.getByRole("button", { name: "Open ticket: Who wins?" })).toBeInTheDocument();
+  });
+
+  it("keeps the sides on the felt once picks lock, with the split and your side", async () => {
+    vi.mocked(listTableBets).mockResolvedValue([
+      {
+        ...locked,
+        myPick: "Yes",
+        myParticipation: "picked",
+        pickCount: 3,
+        picks: [
+          { userId: user.id, choice: "Yes" },
+          { userId: "123e4567-e89b-42d3-a456-426614174101", choice: "No" },
+          { userId: "123e4567-e89b-42d3-a456-426614174102", choice: "No" },
+        ],
+      },
+    ]);
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    const sides = within(await felt.findByRole("list", { name: "Sides" }));
+    expect(sides.getByRole("listitem", { name: "Yes, 1 pick, your side" })).toBeInTheDocument();
+    expect(sides.getByRole("listitem", { name: "No, 2 picks" })).toBeInTheDocument();
+    expect(felt.queryByRole("group", { name: "Pick a side" })).not.toBeInTheDocument();
+  });
+
+  it("lights the winning side on the felt once it's called", async () => {
+    vi.mocked(listTableBets).mockResolvedValue([
+      {
+        ...locked,
+        status: "SETTLED",
+        winningChoice: "No",
+        closedAt: new Date().toISOString(),
+        myPick: "Yes",
+        myParticipation: "picked",
+        picks: [
+          { userId: user.id, choice: "Yes" },
+          { userId: "123e4567-e89b-42d3-a456-426614174101", choice: "No" },
+        ],
+      },
+    ]);
+    renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    const sides = within(await felt.findByRole("list", { name: "Sides" }));
+    expect(sides.getByRole("listitem", { name: "No, 1 pick, won" })).toBeInTheDocument();
+    expect(sides.getByRole("listitem", { name: "Yes, 1 pick, your side" })).toHaveClass(
+      "opacity-60",
+    );
   });
 
   it("offers no Join when a host turned betting off for you", async () => {

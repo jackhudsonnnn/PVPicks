@@ -83,7 +83,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   server-side pre-moves, and a shuffle audit revealed once the game is over.
   The proposer sets the players range; the host can turn it off for members (see
   the domain rules, "Hold'em"). A finished card game offers "Run it back":
-  the same game again with a 30-second join window.
+  the same game again with the default 1-minute join window.
 - Splitting the pot: winners split the losers' pot and leftover cents go to winners at
   random. Every mode follows the fairness rule (domain rules, "Fairness").
 - Wash triggers at lock (nobody picked, everyone on one option, a line or

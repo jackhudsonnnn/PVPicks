@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { bet as baseBet, user } from "@/test/api-fixtures";
 import type { Bet } from "@/features/bets/api";
-import { useFeltFocus } from "./felt-focus";
+import { feltInterest, onlyWatching, useFeltFocus } from "./felt-focus";
 
 const tableId = "123e4567-e89b-42d3-a456-426614174100";
 const other = "123e4567-e89b-42d3-a456-426614174009";
@@ -82,5 +82,42 @@ describe("the felt's focus", () => {
     const done = { ...first, status: "SETTLED" as const };
     const later = felt([second, done]);
     expect(later.result.current.focused?.id).toBe(second.id);
+  });
+
+  it("starts on what concerns you, not a newer bet you're only watching", () => {
+    const watched = (status: Bet["status"] = "PENDING") => ({
+      ...make(other, status),
+      participantIds: [other],
+      viewerCanJoin: false,
+      viewerCanCall: false,
+    });
+    const mine = make();
+    const newerWatched = watched();
+    expect(felt([newerWatched, mine]).result.current.focused?.id).toBe(mine.id);
+
+    // Something to join beats one you're in, even an older one (a fresh visit: nothing remembered).
+    localStorage.clear();
+    const joinable = { ...watched("ACTIVE"), viewerCanJoin: true };
+    expect(felt([newerWatched, mine, joinable]).result.current.focused?.id).toBe(joinable.id);
+
+    // Only watching everything: the newest.
+    localStorage.clear();
+    const older = watched();
+    expect(felt([newerWatched, older]).result.current.focused?.id).toBe(newerWatched.id);
+  });
+
+  it("ranks a result you can call above watching, and dims only what you're watching", () => {
+    const callable = {
+      ...make(),
+      participantIds: [other],
+      viewerCanCall: true,
+      status: "PENDING" as const,
+    };
+    const watching = { ...callable, viewerCanCall: false };
+    expect(feltInterest(callable, user.id)).toBe(2);
+    expect(feltInterest(watching, user.id)).toBe(3);
+    expect(onlyWatching(watching, user.id)).toBe(true);
+    expect(onlyWatching(callable, user.id)).toBe(false);
+    expect(onlyWatching({ ...watching, status: "ACTIVE" }, user.id)).toBe(false);
   });
 });

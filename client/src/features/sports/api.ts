@@ -40,11 +40,11 @@ export function canTakeBets(game: TickerGame): boolean {
   return game.status === "SCHEDULED" || game.status === "LIVE";
 }
 
-/** The status text shown beside a game's score. */
+/** The status text shown beside a game's score. A live game's clock comes from the server with its quarter ("Q3 5:32"). */
 export function tickerStatus(game: TickerGame): string {
   switch (game.status) {
     case "LIVE":
-      return game.clock ?? (game.period ? `Period ${game.period}` : "Live");
+      return game.clock ?? "Live";
     case "FINAL":
       return "Final";
     case "POSTPONED":
