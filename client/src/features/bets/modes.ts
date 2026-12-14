@@ -80,7 +80,7 @@ export const MODES: ModeDef[] = [
     name: "U2Pick",
     tagline: "Your bet, your options",
     description:
-      "Bet on anything. Write the question and the options, then choose who gets to call the result: anyone, people not in it, hosts, or just you.",
+      "Bet on anything. Write the question and the options, then choose who gets to call the result: anyone, people not in it, the host, or just you.",
     icon: PenLine,
     custom: true,
   },

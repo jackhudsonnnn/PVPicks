@@ -11,12 +11,12 @@ this" is never ambiguous.
 
 | Term | Meaning | Scope |
 |---|---|---|
-| **Table** (or **group**) | A set of members who bet together, with its own chat, hosts, balances and settle-ups. "Table" and "group" are synonyms; the app and code say table. | One table |
-| **Member** | Anyone who belongs to a table, hosts included. | One table |
+| **Table** (or **group**) | A set of members who bet together, with its own chat, one host, balances and settle-ups. "Table" and "group" are synonyms; the app and code say table. | One table |
+| **Member** | Anyone who belongs to a table, the host included. | One table |
 | **Peer** | Another member of the same table as you. Peerhood is always tied to a table: "I'm Alex's peer at the Sunday table." Two people can be peers at one table and strangers at another. The table's Peers panel lists them. | One table |
 | **Follow** | A one-way link from one account to another. | Account-wide |
 | **Friend** | Two accounts that follow each other (a mutual follow). Friendship doesn't depend on any table: friends need not share one, and peers need not be friends. The Friends page lists them. | Account-wide |
-| **Host** | A member with a table's management powers. A host is still a peer to the other members. | One table |
+| **Host** | The one member with a table's management powers, handed over by the host or, when they go, to the most senior active player. The host is still a peer to the other members. | One table |
 
 Table-scoped rules (picks, balances, settle-ups, chat, removal) are about
 peers. Account-scoped rules (invite preferences, follows, blocks, profiles)
@@ -36,8 +36,11 @@ means mutual follows, not people you already share a table with.
 - Winners split the losers' pot; cents that don't divide go one each to
   winners at random. Every mode is fair to everyone in it: no information
   advantage, no edge for the proposer or dealer, neutral ties.
-- The points limit (`debt_caps` in code) is off by default; changing it requires being down nothing. Proposal, pick
-  and lock transactions enforce the limit.
+- Points limits are per table: the table's, one the host sets for each member
+  and each member's own, all off by default; the lowest applies, against what
+  you're down at that table counting open bets. None can go below what's
+  already riding. Proposal, pick, card-game join and deal, and lock enforce
+  them (domain rules, "Points limits").
 
 Every mode is available over HTTP and in the frontend:
 U2Pick, the score modes, the player modes, Next Score, Jackblack and Hold'em, with points
@@ -50,8 +53,8 @@ in the domain rules ("Wash triggers").
   ties without a tie choice, suspensions longer than 48 hours and player props
   for players who did not play wash automatically; a Final settles after a
   short grace period, and an outage never settles anything.
-- **Hosts have the final say.** They are trusted by the table and run
-  its settle-ups, so any host may wash a sports bet or set its result,
+- **The host has the final say.** They're trusted by the table and run
+  its settle-ups, so the host may wash a sports bet or set its result,
   without giving a reason, until the table's points are settled, even on bets
   they joined. Overrides apply immediately, are announced in chat and can
   overrule an automatic wash or correct an earlier result. After points
@@ -74,12 +77,15 @@ ids in the paths are discarded and nothing is tied to the account.
 
 ## Tables and chat
 
-- Hosts retain all permissions. Promotion clears prior restrictions; a host
-  step-down requires another active host.
-- A host may remove another member only after demoting them if they are a host.
-  Removal is blocked while any bet is active or pending, or a resolved
-  non-4fun bet awaits points settlement. Hosts can adjust member permissions
-  instead. Records and receipts remain; chat read positions are retained.
+- A table has **one host** (owner decision, 2026-12-13), who keeps every
+  permission. The host hands the role to another active member after a
+  confirm; the new host's restrictions are cleared and the old host becomes a
+  member. If the host leaves, is frozen or is deleted, the most senior active
+  player (earliest joined) takes over.
+- The host may remove a member, and any member may leave. Both are blocked
+  while any bet is active or pending, or a resolved non-4fun bet awaits points
+  settlement; the host can adjust a member's permissions instead. Records and
+  receipts remain; chat read positions are retained.
 - Table deletion has the same unsettled-bet gate. Members at deletion can find
   their read-only chat archive for 90 days; afterward it is hidden but its
   data remains pending a separate deletion policy. Open receipts continue

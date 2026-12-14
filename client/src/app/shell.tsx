@@ -4,9 +4,8 @@ import { Link } from "@tanstack/react-router";
 import { BookOpen, LogOut, SlidersHorizontal, Ticket, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
-import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { SidebarTables, myBalanceKey, useMyBalance } from "@/features/tables";
+import { SidebarTables } from "@/features/tables";
 import { useHasTickets } from "@/features/bets";
 import { useUser } from "@/features/people";
 import { ScoreTicker } from "@/features/sports";
@@ -31,44 +30,14 @@ const NO_TICKETS = "Tickets show up once a bet starts at one of your tables.";
 const isActive = (pathname: string, to: string) =>
   to === "/" ? pathname === "/" : pathname.startsWith(to);
 
-/**
- * Your balance: every table's balance plus the net of your open settle-ups, positive when you're up. A host settle
- * moves points from a table into settle-ups, so it doesn't change this. The personal feed's `balance.changed`
- * refreshes it when a bet you're in locks or resolves; the settlements feed when a settle-up changes.
- */
-function PointsPill() {
+/** Refreshes your settle-ups wherever they show (Friends, profile popups) when the settlements feed says so. */
+function SettlementUpdates() {
   const user = useUser();
   const queryClient = useQueryClient();
   useRealtimeFeed(settlementsFeed, () => {
     void queryClient.invalidateQueries({ queryKey: keys.settlements(user.id) });
-    void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
   });
-  const net = useMyBalance(user.id).data;
-  const label = net === undefined ? "–" : formatCents(net, true);
-  return (
-    <Link
-      to="/friends"
-      aria-label={`Your balance, ${label} points. View settle-ups`}
-      title="Your balance across every table and open settle-ups. Tap to see settle-ups"
-      className="flex items-center gap-2 rounded-full border bg-surface px-3 py-1 transition-colors hover:border-primary/60 hover:bg-surface-raised"
-    >
-      <span
-        className={cn(
-          "scoreboard text-lg leading-none",
-          net !== undefined && net > 0n
-            ? "text-primary"
-            : net !== undefined && net < 0n
-              ? "text-loss"
-              : "text-muted-foreground",
-        )}
-      >
-        {label}
-      </span>
-      <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-        pts
-      </span>
-    </Link>
-  );
+  return null;
 }
 
 function LiveStatus() {
@@ -100,7 +69,7 @@ function SignOutButton({ onSignOut, busy }: { onSignOut: () => void; busy: boole
 }
 
 /**
-- The signed-in frame: a sidebar on desktop (navigation, your tables and requests, net points), a top bar and bottom tab bar on
+- The signed-in frame: a sidebar on desktop (navigation, your tables and requests), a top bar and bottom tab bar on
 - phones, and the score ticker everywhere except a table page and the game page (which lists the same games).
  */
 export function AppShell({
@@ -141,6 +110,7 @@ export function AppShell({
             : "[--app-top-height:6rem] nav:[--app-top-height:2.5rem]",
       )}
     >
+      <SettlementUpdates />
       <aside className="vt-side fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar nav:flex">
         <div className="flex h-16 shrink-0 items-center justify-between pl-5 pr-3">
           <Logo badge={devAvailable && <DevLinks active={devActive} />} />
@@ -188,17 +158,9 @@ export function AppShell({
           })}
         </nav>
         <SidebarTables pathname={pathname} />
-        <div className="mt-auto shrink-0 border-t p-4">
-          <div className="flex items-center justify-between gap-2">
-            <PointsPill />
-            <LiveStatus />
-          </div>
-          <p className="mt-2 text-xs leading-snug text-muted-foreground">
-            Your balance across every table and open settle-ups. Points are only a score.
-          </p>
-          <p className="mt-2 truncate text-xs text-muted-foreground">
-            Signed in as {user.username}
-          </p>
+        <div className="mt-auto flex shrink-0 items-center justify-between gap-2 border-t p-4">
+          <p className="truncate text-xs text-muted-foreground">Signed in as {user.username}</p>
+          <LiveStatus />
         </div>
       </aside>
 
@@ -207,10 +169,7 @@ export function AppShell({
         {!isTable && (
           <header className="glass-bar flex h-14 items-center justify-between gap-2 border-b px-3 nav:hidden">
             <Logo badge={devAvailable && <DevLinks active={devActive} compact />} />
-            <div className="flex shrink-0 items-center gap-1">
-              <PointsPill />
-              <SignOutButton onSignOut={onSignOut} busy={signingOut} />
-            </div>
+            <SignOutButton onSignOut={onSignOut} busy={signingOut} />
           </header>
         )}
       </div>

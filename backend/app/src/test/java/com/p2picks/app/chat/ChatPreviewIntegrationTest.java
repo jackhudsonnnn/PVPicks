@@ -79,7 +79,7 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", viewer, blocked);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)
-                VALUES (?, ?, 'system', 'A member is now a host', 'host_promoted', ?)
+                VALUES (?, ?, 'system', 'A member is now the host', 'host_changed', ?)
                 """, UUID.randomUUID(), hosts, friend);
         text(archived, friend, "old news");
         jdbc.update("UPDATE tables SET archived_at = now() WHERE id = ?", archived);
@@ -91,7 +91,7 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
         assertThat(previews.get(chatty.toString()).path("authorId").asText()).isEqualTo(friend.toString());
         assertThat(previews.get(quiet.toString()).isNull()).isTrue();
         assertThat(previews.get(hosts.toString()).path("kind").asText()).isEqualTo("system");
-        assertThat(previews.get(hosts.toString()).path("text").asText()).isEqualTo("cpf is now a host");
+        assertThat(previews.get(hosts.toString()).path("text").asText()).isEqualTo("cpf is now the host");
 
         // The blocked author still sees their own latest message.
         assertThat(previews(loginAs("cpb")).get(chatty.toString()).path("text").asText()).isEqualTo("you can't see me");

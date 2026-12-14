@@ -27,9 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class TableReadController {
     private final JdbcTemplate jdbc;
+    private final HostSuccession succession;
 
-    TableReadController(JdbcTemplate jdbc) {
+    TableReadController(JdbcTemplate jdbc, HostSuccession succession) {
         this.jdbc = jdbc;
+        this.succession = succession;
     }
 
     /** How many member ids a summary carries, for its avatars; {@code memberCount} has the rest. */
@@ -47,7 +49,7 @@ class TableReadController {
         List<TableSummary> tables = new ArrayList<>();
         jdbc.query("""
                 SELECT t.id, t.name, t.emoji, t.hosts_only_bets, t.sports_modes_off, t.leagues_off, t.u2pick_enabled,
-                       t.jackblack_access, t.holdem_access, me.role, me.joined_at,
+                       t.jackblack_enabled, t.holdem_enabled, me.role, me.joined_at,
                        me.can_bet,
                        (SELECT max(b.created_at) FROM bets b WHERE b.table_id = t.id) AS last_bet_at,
                        (SELECT count(*) FROM table_members c WHERE c.table_id = t.id) AS member_count,
@@ -123,7 +125,7 @@ class TableReadController {
     /** A table row's Bet types and access settings. */
     private static ProposeRules.Settings settings(ResultSet rs) throws SQLException {
         return new ProposeRules.Settings(rs.getBoolean("hosts_only_bets"), rs.getBoolean("u2pick_enabled"),
-                rs.getString("jackblack_access"), rs.getString("holdem_access"), strings(rs, "sports_modes_off"),
+                rs.getBoolean("jackblack_enabled"), rs.getBoolean("holdem_enabled"), strings(rs, "sports_modes_off"),
                 strings(rs, "leagues_off"));
     }
 
@@ -131,15 +133,20 @@ class TableReadController {
     ResponseEntity<?> get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
         List<TableView> tables = read(jwt, tableId);
         if (tables.isEmpty()) return error(404, "not_found", "Table not found.");
-        return ResponseEntity.ok().body(tables.getFirst());
+        TableView table = tables.getFirst();
+        UUID viewer = UUID.fromString(jwt.getSubject());
+        // The host's Leave table confirm names who takes over (the server's seniority rule, never the client's).
+        if (table.hostId().equals(viewer)) table = table.withNextHost(succession.next(tableId, viewer).orElse(null));
+        return ResponseEntity.ok().body(table);
     }
 
     private List<TableView> read(Jwt jwt, UUID tableId) {
         UUID userId = UUID.fromString(jwt.getSubject());
         return jdbc.query("""
                 SELECT t.id, t.name, t.emoji, t.hosts_only_bets,
-                       t.u2pick_enabled, t.polls_enabled, t.jackblack_access, t.holdem_access,
+                       t.u2pick_enabled, t.polls_enabled, t.jackblack_enabled, t.holdem_enabled,
                        t.sports_modes_off, t.leagues_off, t.quickpick_code, t.quickpicks_enabled, t.quickpick_sharing,
+                       t.points_limit_cents, member.host_points_limit_cents,
                        me.role AS viewer_role, member.user_id AS member_id, member.role AS member_role,
                        member.can_bet, member.can_text, member.can_react, member.can_send_gifs, member.can_poll,
                        ARRAY(SELECT q.source_table_id::text FROM quickpick_subscriptions q
@@ -169,9 +176,9 @@ class TableReadController {
     }
 
     private record TableView(
-            UUID id, String name, String emoji, List<UUID> memberIds, List<UUID> hostIds,
+            UUID id, String name, String emoji, List<UUID> memberIds, UUID hostId,
             boolean hostsOnlyBets, boolean u2pickEnabled, boolean pollsEnabled,
-            String jackblackAccess, String holdemAccess,
+            boolean jackblackEnabled, boolean holdemEnabled,
             // Sports modes and leagues a host turned off (the Bet types setting).
             List<String> sportsModesOff, List<String> leaguesOff,
             @JsonInclude(JsonInclude.Include.NON_NULL) String quickPickCode,
@@ -179,7 +186,20 @@ class TableReadController {
             // Other tables' ids: hosts only, like the Quick Pick code.
             @JsonInclude(JsonInclude.Include.NON_NULL) List<UUID> subscribedTo,
             Map<String, List<String>> disabledPermissions,
-            ProposeRules.Betting betting) {}
+            // The table's points limit; null: none (domain rules, "Points limits").
+            @JsonInclude(JsonInclude.Include.ALWAYS) Integer pointsLimitCents,
+            // Hosts only: the limit a host set for each member who has one. Never anyone's own limit.
+            @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Integer> memberPointsLimits,
+            ProposeRules.Betting betting,
+            // The host only: who would host if they left (the most senior active player); absent when nobody could.
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID nextHostId) {
+        TableView withNextHost(UUID next) {
+            return new TableView(id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled,
+                    jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, quickPickCode, quickPicksEnabled,
+                    quickPickSharing, subscribedTo, disabledPermissions, pointsLimitCents, memberPointsLimits, betting,
+                    next);
+        }
+    }
 
     private static final class TableBuilder {
         private final UUID id;
@@ -188,8 +208,8 @@ class TableReadController {
         private final boolean hostsOnlyBets;
         private final boolean u2pickEnabled;
         private final boolean pollsEnabled;
-        private final String jackblackAccess;
-        private final String holdemAccess;
+        private final boolean jackblackEnabled;
+        private final boolean holdemEnabled;
         private final List<String> sportsModesOff;
         private final List<String> leaguesOff;
         private final String quickPickCode;
@@ -200,8 +220,10 @@ class TableReadController {
         private boolean viewerCanBet = true;
         private final List<UUID> subscribedTo;
         private final List<UUID> memberIds = new ArrayList<>();
-        private final List<UUID> hostIds = new ArrayList<>();
+        private UUID hostId;
         private final Map<String, List<String>> disabledPermissions = new LinkedHashMap<>();
+        private final Integer pointsLimitCents;
+        private final Map<String, Integer> memberPointsLimits = new LinkedHashMap<>();
 
         private TableBuilder(ResultSet rs) throws SQLException {
             id = rs.getObject("id", UUID.class);
@@ -210,8 +232,8 @@ class TableReadController {
             hostsOnlyBets = rs.getBoolean("hosts_only_bets");
             u2pickEnabled = rs.getBoolean("u2pick_enabled");
             pollsEnabled = rs.getBoolean("polls_enabled");
-            jackblackAccess = rs.getString("jackblack_access");
-            holdemAccess = rs.getString("holdem_access");
+            jackblackEnabled = rs.getBoolean("jackblack_enabled");
+            holdemEnabled = rs.getBoolean("holdem_enabled");
             sportsModesOff = strings(rs, "sports_modes_off");
             leaguesOff = strings(rs, "leagues_off");
             viewerIsHost = rs.getString("viewer_role").equals("HOST");
@@ -219,6 +241,7 @@ class TableReadController {
             quickPickCode = viewerIsHost ? rs.getString("quickpick_code") : null;
             quickPicksEnabled = rs.getBoolean("quickpicks_enabled");
             quickPickSharing = rs.getBoolean("quickpick_sharing");
+            pointsLimitCents = rs.getObject("points_limit_cents", Integer.class);
             subscribedTo = viewerIsHost
                     ? Arrays.stream((String[]) rs.getArray("subscriptions").getArray()).map(UUID::fromString).toList()
                     : null;
@@ -227,10 +250,10 @@ class TableReadController {
         private void addMember(ResultSet rs, UUID viewerId) throws SQLException {
             UUID memberId = rs.getObject("member_id", UUID.class);
             memberIds.add(memberId);
-            if (rs.getString("member_role").equals("HOST")) {
-                hostIds.add(memberId);
-            }
+            if (rs.getString("member_role").equals("HOST")) hostId = memberId;
             if (memberId.equals(viewerId)) viewerCanBet = rs.getBoolean("can_bet");
+            Integer hostLimit = rs.getObject("host_points_limit_cents", Integer.class);
+            if (viewerIsHost && hostLimit != null) memberPointsLimits.put(memberId.toString(), hostLimit);
             if (viewerIsHost || memberId.equals(viewerId)) {
                 List<String> disabled = new ArrayList<>();
                 if (!rs.getBoolean("can_bet")) disabled.add("bets");
@@ -243,15 +266,16 @@ class TableReadController {
         }
 
         private TableView build() {
-            if (hostIds.isEmpty()) {
+            if (hostId == null) {
                 throw new IllegalStateException("Table has no host: " + id);
             }
-            return new TableView(id, name, emoji, List.copyOf(memberIds), List.copyOf(hostIds),
-                    hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, sportsModesOff,
+            return new TableView(id, name, emoji, List.copyOf(memberIds), hostId,
+                    hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff,
                     leaguesOff, quickPickCode,
                     quickPicksEnabled,
-                    quickPickSharing, subscribedTo, Map.copyOf(disabledPermissions),
-                    ProposeRules.betting(settings, new ProposeRules.Viewer(viewerIsHost, viewerCanBet)));
+                    quickPickSharing, subscribedTo, Map.copyOf(disabledPermissions), pointsLimitCents,
+                    viewerIsHost ? Map.copyOf(memberPointsLimits) : null,
+                    ProposeRules.betting(settings, new ProposeRules.Viewer(viewerIsHost, viewerCanBet)), null);
         }
     }
 }

@@ -164,7 +164,7 @@ public class DemoBots {
                 "SELECT id FROM users WHERE id = ANY (?::uuid[]) AND status = 'ACTIVE'", UUID.class, BotKit.array(bots.keySet())));
         Map<UUID, Table> tables = new LinkedHashMap<>();
         jdbc.query("""
-                SELECT DISTINCT t.id, t.hosts_only_bets, t.u2pick_enabled, t.jackblack_access, t.holdem_access,
+                SELECT DISTINCT t.id, t.hosts_only_bets, t.u2pick_enabled, t.jackblack_enabled, t.holdem_enabled,
                        t.sports_modes_off, t.leagues_off
                 FROM tables t
                 JOIN table_members m ON m.table_id = t.id
@@ -172,7 +172,7 @@ public class DemoBots {
                 """, rs -> {
                     UUID id = rs.getObject("id", UUID.class);
                     tables.put(id, new Table(id, rs.getBoolean("hosts_only_bets"), rs.getBoolean("u2pick_enabled"),
-                            rs.getString("jackblack_access"), rs.getString("holdem_access"),
+                            rs.getBoolean("jackblack_enabled"), rs.getBoolean("holdem_enabled"),
                             List.of((String[]) rs.getArray("sports_modes_off").getArray()),
                             List.of((String[]) rs.getArray("leagues_off").getArray())));
                 }, BotKit.array(mainIds));

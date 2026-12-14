@@ -181,7 +181,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         // Named only by a system message, or only as the host of a settlement posted in chat.
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)
-                VALUES (?, ?, 'system', 'A member is now a host', 'host_promoted', ?)
+                VALUES (?, ?, 'system', 'A member is now the host', 'host_changed', ?)
                 """, UUID.randomUUID(), active, ids.get("lkdelsys"));
         UUID hostedSettlement = UUID.randomUUID();
         jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)",
@@ -270,7 +270,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, user);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)
-                VALUES (?, ?, 'system', 'A member is now a host', 'host_promoted', ?)
+                VALUES (?, ?, 'system', 'A member is now the host', 'host_changed', ?)
                 """, UUID.randomUUID(), table, user);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, text) VALUES (?, ?, 'system', ?)",
                 UUID.randomUUID(), table, "profileuser joined the table");
@@ -305,7 +305,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         assertThat(json.readTree(mvc.perform(get("/me").cookie(secondSession)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).path("username").asText()).isEqualTo("new_name");
         JsonNode chat = chatWindow(table, firstSession, null, null).path("items");
-        assertThat(chat.get(0).path("text").asText()).isEqualTo("new_name is now a host");
+        assertThat(chat.get(0).path("text").asText()).isEqualTo("new_name is now the host");
         assertThat(chat.get(1).path("text").asText()).isEqualTo("profileuser joined the table");
         mvc.perform(userProfilePatch(firstSession, csrf, "taken", "{\"hue\":4}")).andExpect(status().isConflict());
         mvc.perform(userProfilePatch(firstSession, csrf, "hue", "{\"hue\":3}")).andExpect(status().isOk());

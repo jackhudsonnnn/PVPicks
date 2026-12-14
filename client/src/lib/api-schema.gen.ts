@@ -161,70 +161,6 @@ export interface paths {
         patch: operations["updateMyProfile"];
         trace?: never;
     };
-    "/me/debt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get current debt in integer cents
-         * @description Sum negative table balances and negative open person settle-up nets; positive balances do not offset debt elsewhere. Current non-archived memberships contribute unsettled non-4fun results minus pending picked wagers. Open receipts include archived tables, and a receipt closed by a sent settle still counts until the receiver's 48-hour reject window passes. The response uses one database snapshot and does not enforce the cap.
-         */
-        get: operations["getMyDebt"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/me/balance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Your balance across every table plus open settle-ups
-         * @description The sum of balanceCents over your current, non-archived tables plus the net of your open (unpaid) settle-up receipts. A host settle moves points from a table into receipts, so it leaves this unchanged. One database snapshot.
-         */
-        get: operations["getMyBalance"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/me/debt-cap": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get the current debt cap
-         * @description An absent cap row or a null stored cap means disabled.
-         */
-        get: operations["getMyDebtCap"];
-        /**
-         * Set or disable the debt cap
-         * @description A null cap disables the limit. A change is allowed only when current debt is zero, including when setting the same value again with a new key. New caps must be whole points in cents (a multiple of 100), at most 2147483600 cents. Matching retries do not reapply the update even if debt has since changed. Existing fractional-point cap values remain readable. Proposal, pick and lock transactions enforce the cap.
-         */
-        put: operations["updateMyDebtCap"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tables/{tableId}/bets": {
         parameters: {
             query?: never;
@@ -242,7 +178,7 @@ export interface paths {
         put?: never;
         /**
          * Propose a bet at a table
-         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) takes no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and debt cap, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically.
+         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) takes no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and the proposer's points limit at the table, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically.
          */
         post: operations["proposeBet"];
         delete?: never;
@@ -619,7 +555,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an eligible table
-         * @description Only a host may delete a table. Active or Pending bets and resolved non-4fun bets whose points have not been settled prevent deletion. The table is removed from normal active-table views; its chat remains read-only for members at deletion, subject to block filtering and account-deletion rules, for 90 days after deletion. Open receipts remain part of debt; personal settlement-history actions are not implemented. Existing Quick Pick copies survive. Pending invitations are cancelled and subscriptions disconnected. An authorized matching retry succeeds without reapplying; a fresh key for an archived table returns 404. Concurrent membership changes can return a retryable 409.
+         * @description Only a host may delete a table. Active or Pending bets and resolved non-4fun bets whose points have not been settled prevent deletion. The table is removed from normal active-table views; its chat remains read-only for members at deletion, subject to block filtering and account-deletion rules, for 90 days after deletion. Open receipts remain open; personal settlement-history actions are not implemented. Existing Quick Pick copies survive. Pending invitations are cancelled and subscriptions disconnected. An authorized matching retry succeeds without reapplying; a fresh key for an archived table returns 404. Concurrent membership changes can return a retryable 409.
          */
         delete: operations["deleteTable"];
         options?: never;
@@ -693,8 +629,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Remove another member
-         * @description A current host may remove another current member, including a frozen member, but must first demote another host. Removal is blocked while any table bet is Active or Pending, or any resolved non-4fun bet awaits points settlement. A 409 with code member_removal_unsettled allows a client to offer permission controls; member_removal_host means the target must first be demoted. Records and receipts remain, pending invitations involving the target are cancelled, and their chat read position is retained. Matching retries recheck actor access and do not remove a subsequently readded member. Members' live views are updated through the realtime feed.
+         * Remove a member, or leave the table
+         * @description The host may remove another current member, including a frozen member. Any member may remove themselves, which is leaving the table; if the host leaves, the most senior active player (earliest joined, then user id) becomes the host first, and with nobody to take over the host must delete the table instead (409 member_leave_last). Both are blocked while any table bet is Active or Pending, or any resolved non-4fun bet awaits points settlement (409 member_removal_unsettled for a removal, which lets a client offer permission controls; member_leave_unsettled for leaving). Records and receipts remain, pending invitations involving the member are cancelled, and their chat read position is retained. Matching retries replay without reapplying (a leave's retry replays even though you're no longer a member) and never remove a subsequently readded member. Members' live views are updated through the realtime feed.
          */
         delete: operations["removeTableMember"];
         options?: never;
@@ -702,7 +638,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tables/{tableId}/hosts/{userId}": {
+    "/tables/{tableId}/host/{userId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -714,27 +650,21 @@ export interface paths {
         };
         get?: never;
         /**
-         * Promote a member to host
-         * @description A current host may promote a current member, including a frozen member.
-         *     Promotion clears all member permission restrictions. A current host
-         *     target is a successful no-op. Actual changes create a system chat line
-         *     using the subject's current display name; deleted subjects display as
-         *     Deleted user. Matching retries recheck current host access and target
-         *     membership without reapplying.
+         * Make another member the host
+         * @description A table has exactly one host. The host hands the role to another
+         *     current member whose account is active (409 host_target_inactive for
+         *     a frozen one; 409 host_already for themselves). The new host gets
+         *     every permission; the old host becomes a member, keeps every
+         *     permission, and their pending invitations for the table are
+         *     cancelled. Results not yet settled are settled by the new host;
+         *     settle-ups the old host already created stay between them and each
+         *     player. A system chat line names the new host by their current
+         *     username (Deleted user once deleted). A matching retry replays even
+         *     though the caller is no longer the host.
          */
-        put: operations["promoteTableHost"];
+        put: operations["handOverTableHost"];
         post?: never;
-        /**
-         * Demote a host, retaining at least one host
-         * @description A current host may demote a current member, including themselves,
-         *     provided at least one other active host remains. A non-host target is
-         *     a successful no-op. Demotion permanently cancels that host's pending
-         *     invitations for this table and does not restore prior member limits.
-         *     A matching retry rechecks current host access; a host who has stepped
-         *     down therefore receives 403 on a retry until promoted again. A later
-         *     account freeze can still leave a table without an active host.
-         */
-        delete: operations["demoteTableHost"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -763,6 +693,77 @@ export interface paths {
          *     implemented; storing the bets permission does not enforce it.
          */
         put: operations["updateMemberPermission"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/my-points-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Your points limits at a table and the room they leave
+         * @description Your three limits here (the table's, the one a host set for you and your own; null: none), which applies (the lowest; a tie goes to the table's, then the host's), what you're down at this table counting everything still riding on it (unsettled results, open and locked picks, card games' worst case, and open settle-ups from this table, sent ones until they're final), and the room left under the limit that applies. 4fun bets don't count. 404 for a table you aren't at or that was deleted.
+         */
+        get: operations["getMyPointsLimit"];
+        /**
+         * Set or remove your own points limit at a table
+         * @description Any member, at any time, but never below what you're down here counting open bets: 409 `points_limit_too_low` says the lowest it can go. Only you see it. A matching retry replays without reapplying.
+         */
+        put: operations["updateMyPointsLimit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/points-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or remove the table's points limit
+         * @description Hosts only (403 otherwise). It applies to everyone here, hosts included, and never goes below what anyone is down here counting open bets: 409 `points_limit_too_low` says the lowest it can go. A matching retry replays without reapplying.
+         */
+        put: operations["updateTablePointsLimit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/members/{userId}/points-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or remove the points limit a host sets for one member
+         * @description Hosts only (403 otherwise), for any member: hosts and themselves included. Never below what that member is down here counting open bets: 409 `points_limit_too_low` says the lowest it can go. Hosts and the member see it; a member's own limit stays private. 404 for a non-member. A matching retry replays without reapplying.
+         */
+        put: operations["updateMemberPointsLimit"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1023,6 +1024,28 @@ export interface paths {
          * @description Only the receiver of a `sent` settle, before `rejectBy`. Its receipts reopen; the settle stays in History as rejected. 409 `not_rejectable` once the window has passed or it was already rejected. An optional note says why, for the sender to see.
          */
         post: operations["rejectSettle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settles/{settleId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settleId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a sent settle early, ending its window
+         * @description Only the receiver of a `sent` settle, before `rejectBy`. It's final at once: it can no longer be rejected and stops counting toward the sender's points limits. 409 `not_acceptable` once the window has passed or it was rejected or accepted.
+         */
+        post: operations["acceptSettle"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1614,7 +1637,7 @@ export interface paths {
         put?: never;
         /**
          * Delete your own account
-         * @description Confirm by typing your own username (case and surrounding spaces don't matter). Blocked (409 account_not_square, its message listing what's left) while you're in an Active or Pending bet, have unsettled table points, or have open receipts. Deletion removes personal data (profile, relationships, invite preferences, chat text and GIFs, reactions, read positions, feedback, debt cap, memberships and invitations) and turns the account into "Deleted user", which bets, the ledger and receipts keep referencing. Moderation records are kept. Tables you hosted pass to their earliest-joined active member, or are archived if nobody active is left. Ends every session and clears the session cookie and the player's sign-in code. Not idempotency-keyed: after success a retry can only fail authentication.
+         * @description Confirm by typing your own username (case and surrounding spaces don't matter). Blocked (409 account_not_square, its message listing what's left) while you're in an Active or Pending bet, have unsettled table points, or have open receipts. Deletion removes personal data (profile, relationships, invite preferences, chat text and GIFs, reactions, read positions, feedback, memberships (with their points limits) and invitations) and turns the account into "Deleted user", which bets, the ledger and receipts keep referencing. Moderation records are kept. Tables you hosted pass to their earliest-joined active member, or are archived if nobody active is left. Ends every session and clears the session cookie and the player's sign-in code. Not idempotency-keyed: after success a retry can only fail authentication.
          */
         post: operations["deleteMyAccount"];
         delete?: never;
@@ -2547,8 +2570,15 @@ export interface components {
             rejectBy: string | null;
             /** Format: date-time */
             rejectedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When the receiver accepted a sent settle early, making it final.
+             */
+            acceptedAt: string | null;
             /** @description Whether the caller can reject it now. */
             canReject: boolean;
+            /** @description Whether the caller can accept it now (the receiver, within the window). */
+            canAccept: boolean;
             lines: {
                 /** Format: uuid */
                 id: string;
@@ -2924,13 +2954,24 @@ export interface components {
             name: string;
             emoji: string;
             memberIds: string[];
-            hostIds: string[];
+            /**
+             * Format: uuid
+             * @description The table's one host.
+             */
+            hostId: string;
+            /**
+             * Format: uuid
+             * @description Sent to the host only: who would become the host if they left (the most senior active player). Absent when nobody could, so the host would delete the table instead.
+             */
+            nextHostId?: string;
             hostsOnlyBets: boolean;
             u2pickEnabled: boolean;
             /** @description Whether members can start new chat polls. */
             pollsEnabled: boolean;
-            jackblackAccess: components["schemas"]["JackblackAccess"];
-            holdemAccess: components["schemas"]["HoldemAccess"];
+            /** @description Whether members can propose Jackblack. Hosts always can. */
+            jackblackEnabled: boolean;
+            /** @description Whether members can propose Hold'em. Hosts always can. */
+            holdemEnabled: boolean;
             sportsModesOff: components["schemas"]["SportsModesOff"];
             leaguesOff: components["schemas"]["LeaguesOff"];
             /** @description Present only for current table hosts. */
@@ -2943,10 +2984,37 @@ export interface components {
             disabledPermissions: {
                 [key: string]: ("bets" | "text" | "react" | "gifs" | "polls")[];
             };
+            /** @description The table's points limit, for everyone here; null when there is none. */
+            pointsLimitCents: number | null;
+            /** @description Present only for current table hosts: the limit a host set for each member who has one. Never anyone's own limit. */
+            memberPointsLimits?: {
+                [key: string]: number;
+            };
             betting: components["schemas"]["Betting"];
         };
-        DebtCap: {
-            capCents: number | null;
+        PointsLimitBody: {
+            /** @description Whole points in cents; null removes the limit. */
+            limitCents: number | null;
+        };
+        MyPointsLimit: {
+            tableCents: number | null;
+            /** @description The limit a host set for you. */
+            hostCents: number | null;
+            ownCents: number | null;
+            /** @description The lowest of the three; null when none is set. */
+            effectiveCents: number | null;
+            /** @enum {string|null} */
+            appliedBy: "table" | "host" | "own" | null;
+            /**
+             * Format: int64
+             * @description What you're down here counting everything still riding on it.
+             */
+            downCents: number;
+            /**
+             * Format: int64
+             * @description How much more you can put at risk here; null with no limit.
+             */
+            roomCents: number | null;
         };
         BetProposal: {
             modeId: components["schemas"]["BetMode"];
@@ -2972,16 +3040,6 @@ export interface components {
         } & (unknown & unknown & unknown);
         /** @enum {string} */
         BetMode: "u2pick" | "spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "jackblack" | "holdem";
-        /**
-         * @description Who may propose Jackblack at the table; hosts set it.
-         * @enum {string}
-         */
-        JackblackAccess: "hosts" | "everyone" | "off";
-        /**
-         * @description Who may propose Hold'em at the table; hosts set it.
-         * @enum {string}
-         */
-        HoldemAccess: "hosts" | "everyone" | "off";
         /** @description No-limit Texas hold'em over one full cycle (a hand per player, the button going round once; "Run it back" plays another). wagerCents is the big blind (the small blind is half; every hand starts everyone on the same 10-big-blind stack, so nobody busts out), or 0 for a 4fun game, which plays with chips worth nothing. durationSec is the join window. A whole stack lost in every hand, for the fewest players, must fit the proposer's points limit. */
         HoldemProposal: {
             /** @constant */
@@ -3541,7 +3599,6 @@ export interface components {
                 sendsRejectedByOthers: number;
                 rejectedTheirSends: number;
                 pendingRejectWindow: number;
-                debtCapCents: number | null;
             };
             activity: {
                 /** Format: date */
@@ -3867,7 +3924,7 @@ export interface components {
         GameId: string;
         /** @description Opaque cursor from the preceding response. */
         Cursor: string;
-        /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+        /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
         IdempotencyKey: string;
     };
     requestBodies: never;
@@ -4114,7 +4171,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -4137,107 +4194,6 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    getMyDebt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current debt. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: int64 */
-                        debtCents: number;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    getMyBalance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Your balance. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: int64 */
-                        balanceCents: number;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    getMyDebtCap: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The current cap, or null when disabled. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DebtCap"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    updateMyDebtCap: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DebtCap"] & {
-                    capCents?: number | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Cap updated. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
         };
     };
@@ -4270,7 +4226,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4462,7 +4418,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4496,7 +4452,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4547,7 +4503,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4575,7 +4531,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4603,7 +4559,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4646,7 +4602,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4685,7 +4641,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4720,7 +4676,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4754,7 +4710,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4802,7 +4758,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -4887,7 +4843,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4916,7 +4872,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4955,7 +4911,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4967,14 +4923,17 @@ export interface operations {
             content: {
                 "application/json": {
                     hostsOnlyBets?: boolean;
+                    /** @description Whether members can propose U2Pick. Hosts always can. */
                     u2pickEnabled?: boolean;
                     /** @description Whether members can start new chat polls. Turning it off doesn't close existing polls; they keep taking votes. */
                     pollsEnabled?: boolean;
-                    jackblackAccess?: components["schemas"]["JackblackAccess"];
-                    holdemAccess?: components["schemas"]["HoldemAccess"];
-                    /** @description The sports modes turned off here, replacing the table's list. Proposals in them answer 403. */
+                    /** @description Whether members can propose Jackblack. Hosts always can. */
+                    jackblackEnabled?: boolean;
+                    /** @description Whether members can propose Hold'em. Hosts always can. */
+                    holdemEnabled?: boolean;
+                    /** @description The sports modes turned off here, replacing the table's list. Members' proposals in them answer 403; hosts can still propose. */
                     sportsModesOff?: components["schemas"]["SportsModesOff"];
-                    /** @description The leagues turned off here, replacing the table's list. Sports proposals on their games answer 403. */
+                    /** @description The leagues turned off here, replacing the table's list. Members' sports proposals on their games answer 403; hosts can still propose. */
                     leaguesOff?: components["schemas"]["LeaguesOff"];
                 };
             };
@@ -5034,7 +4993,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5071,7 +5030,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5096,11 +5055,11 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    promoteTableHost: {
+    handOverTableHost: {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5111,7 +5070,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Host added. */
+            /** @description Host handed over. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -5122,36 +5081,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    demoteTableHost: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Host demoted. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description No other active host would remain, or the idempotency key conflicts. */
             409: components["responses"]["Conflict"];
         };
     };
@@ -5159,7 +5088,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5192,11 +5121,132 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getMyPointsLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your limits here. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPointsLimit"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMyPointsLimit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PointsLimitBody"];
+            };
+        };
+        responses: {
+            /** @description Limit saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateTablePointsLimit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PointsLimitBody"];
+            };
+        };
+        responses: {
+            /** @description Limit saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateMemberPointsLimit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                tableId: components["parameters"]["TableId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PointsLimitBody"];
+            };
+        };
+        responses: {
+            /** @description Limit saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     enableQuickPickSharing: {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5224,7 +5274,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5252,7 +5302,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5284,7 +5334,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5321,7 +5371,7 @@ export interface operations {
                 sourceTableId: string;
             };
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5384,7 +5434,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5429,7 +5479,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5466,7 +5516,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5500,7 +5550,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5527,7 +5577,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5562,7 +5612,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5590,7 +5640,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5651,7 +5701,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5692,7 +5742,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5718,6 +5768,35 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    acceptSettle: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                settleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accepted settle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settle"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -5777,7 +5856,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5812,7 +5891,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5867,7 +5946,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5895,7 +5974,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5923,7 +6002,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5951,7 +6030,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6000,7 +6079,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -6267,7 +6346,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6301,7 +6380,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -6341,7 +6420,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -6430,7 +6509,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6690,7 +6769,7 @@ export interface operations {
             header: {
                 /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6727,7 +6806,7 @@ export interface operations {
             header: {
                 /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -7000,7 +7079,8 @@ export interface operations {
                             name: string;
                             emoji: string;
                             deleted: boolean;
-                            hostIds: string[];
+                            /** Format: uuid */
+                            hostId: string | null;
                             memberIds: string[];
                         };
                     };
@@ -7016,7 +7096,7 @@ export interface operations {
             header: {
                 /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -7053,7 +7133,7 @@ export interface operations {
             header: {
                 /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {

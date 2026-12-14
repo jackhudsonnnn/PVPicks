@@ -36,10 +36,14 @@ public class SettleService {
     public record SettleLine(UUID id, UUID tableId, UUID payerId, UUID payeeId, long amountCents,
             OffsetDateTime createdAt) {}
 
-    /** A settle as the API returns it. {@code canReject} is for the viewer. */
+    /**
+     * A settle as the API returns it. {@code canReject} is for the viewer: the receiver of a send still in its window,
+     * who can also accept it ({@code canAccept}, the same rule) to make it final early.
+     */
     public record SettleView(UUID id, String kind, UUID senderId, UUID otherId, UUID payerId, UUID payeeId,
             long amountCents, OffsetDateTime createdAt, OffsetDateTime rejectBy, OffsetDateTime rejectedAt,
-            boolean canReject, List<SettleLine> lines, String note, String rejectNote) {}
+            OffsetDateTime acceptedAt, boolean canReject, boolean canAccept, List<SettleLine> lines, String note,
+            String rejectNote) {}
 
     public record Result(WriteOutcome outcome, SettleView settle) {}
     record Page(boolean accessible, List<SettleView> items, String nextCursor) {}
@@ -62,10 +66,17 @@ public class SettleService {
             super(409, "not_rejectable", "This settle can't be rejected anymore.");
         }
     }
+    /** Not a sent settle to you that's still inside its window. */
+    static class NotAcceptable extends Refusal {
+        NotAcceptable() {
+            super(409, "not_acceptable", "This settle is already final or was rejected.");
+        }
+    }
 
     static final int PAGE = 20;
     private static final String CREATE = "settlement.settle.v1";
     private static final String REJECT = "settlement.settle.reject.v1";
+    private static final String ACCEPT = "settlement.settle.accept.v1";
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -175,14 +186,8 @@ public class SettleService {
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             return new Result(WriteOutcome.REPLAYED, views(List.of(settleId), actor, now()).getFirst());
         }
-        record Locked(String kind, OffsetDateTime rejectBy, OffsetDateTime rejectedAt) {}
-        Locked settle = jdbc.queryForObject("SELECT kind, reject_by, rejected_at FROM settles WHERE id = ? FOR UPDATE",
-                (rs, row) -> new Locked(rs.getString("kind"), rs.getObject("reject_by", OffsetDateTime.class),
-                        rs.getObject("rejected_at", OffsetDateTime.class)), settleId);
         OffsetDateTime now = now();
-        if (settle == null || !SettleRules.rejectable(settle.kind(), settle.rejectBy(), settle.rejectedAt(), now)) {
-            throw new NotRejectable();
-        }
+        if (!lockWindow(settleId, now)) throw new NotRejectable();
         jdbc.update("UPDATE settles SET rejected_at = ?, reject_note = ? WHERE id = ?", now, note, settleId);
         jdbc.update("""
                 UPDATE settlement_lines SET status = 'unpaid', settle_id = NULL, revision = revision + 1,
@@ -191,6 +196,43 @@ public class SettleService {
                 """, now, settleId);
         changed(actor, sender);
         return new Result(WriteOutcome.DONE, views(List.of(settleId), actor, now).getFirst());
+    }
+
+    /** The receiver accepts a sent settle within its window: it's final at once and can't be rejected. */
+    @Transactional
+    public Result accept(Jwt jwt, UUID settleId, String key) {
+        if (!IdempotencyGuard.validKey(key) || settleId == null) throw new IllegalArgumentException("Invalid accept");
+        UUID actor = UUID.fromString(jwt.getSubject());
+        List<UUID> senders = jdbc.queryForList("SELECT sender_id FROM settles WHERE id = ? AND other_id = ?",
+                UUID.class, settleId, actor);
+        authentication.lockActiveWithTargets(jwt, senders);
+        if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
+            throw Refusal.forbidden(PLAYERS_ONLY);
+        }
+        if (senders.isEmpty()) throw Refusal.notFound("Settle not found.");
+        IdempotencyGuard.Claim claim = idempotency.claim(actor, key, ACCEPT, settleId.toString(),
+                IdempotencyGuard.SuccessStatus.OK);
+        if (claim == IdempotencyGuard.Claim.REPLAY) {
+            return new Result(WriteOutcome.REPLAYED, views(List.of(settleId), actor, now()).getFirst());
+        }
+        OffsetDateTime now = now();
+        if (!lockWindow(settleId, now)) throw new NotAcceptable();
+        jdbc.update("UPDATE settles SET accepted_at = ? WHERE id = ?", now, settleId);
+        changed(actor, senders.getFirst());
+        return new Result(WriteOutcome.DONE, views(List.of(settleId), actor, now).getFirst());
+    }
+
+    /** Locks a settle and says whether it's a send still inside its window (neither rejected nor accepted). */
+    private boolean lockWindow(UUID settleId, OffsetDateTime now) {
+        record Locked(String kind, OffsetDateTime rejectBy, OffsetDateTime rejectedAt, OffsetDateTime acceptedAt) {}
+        List<Locked> settle = jdbc.query(
+                "SELECT kind, reject_by, rejected_at, accepted_at FROM settles WHERE id = ? FOR UPDATE",
+                (rs, row) -> new Locked(rs.getString("kind"), rs.getObject("reject_by", OffsetDateTime.class),
+                        rs.getObject("rejected_at", OffsetDateTime.class),
+                        rs.getObject("accepted_at", OffsetDateTime.class)), settleId);
+        if (settle.isEmpty()) return false;
+        Locked locked = settle.getFirst();
+        return SettleRules.rejectable(locked.kind(), locked.rejectBy(), locked.rejectedAt(), locked.acceptedAt(), now);
     }
 
     /** A pair's settles, newest first, {@link #PAGE} at a time. */
@@ -245,10 +287,13 @@ public class SettleService {
             UUID otherId = rs.getObject("other_id", UUID.class);
             OffsetDateTime rejectBy = rs.getObject("reject_by", OffsetDateTime.class);
             OffsetDateTime rejectedAt = rs.getObject("rejected_at", OffsetDateTime.class);
+            OffsetDateTime acceptedAt = rs.getObject("accepted_at", OffsetDateTime.class);
+            boolean open = otherId.equals(viewer)
+                    && SettleRules.rejectable(kind, rejectBy, rejectedAt, acceptedAt, now);
             byId.put(id, new SettleView(id, kind, rs.getObject("sender_id", UUID.class), otherId,
                     rs.getObject("payer_id", UUID.class), rs.getObject("payee_id", UUID.class),
                     rs.getLong("amount_cents"), rs.getObject("created_at", OffsetDateTime.class), rejectBy,
-                    rejectedAt, otherId.equals(viewer) && SettleRules.rejectable(kind, rejectBy, rejectedAt, now),
+                    rejectedAt, acceptedAt, open, open,
                     List.copyOf(lines.getOrDefault(id, List.of())), rs.getString("note"),
                     rs.getString("reject_note")));
         }, array);

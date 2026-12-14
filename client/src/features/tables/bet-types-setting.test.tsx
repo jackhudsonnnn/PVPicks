@@ -19,16 +19,16 @@ function renderSetting(overrides: Partial<Table> = {}) {
 }
 
 describe("allowed bet types", () => {
-  it("is on, off or mixed (a card game for hosts only is part-way)", () => {
+  it("is on, off or mixed", () => {
     expect(betTypesState(baseTable)).toBe("on");
-    expect(betTypesState({ ...baseTable, jackblackAccess: "hosts" })).toBe("mixed");
+    expect(betTypesState({ ...baseTable, jackblackEnabled: false })).toBe("mixed");
     expect(betTypesState({ ...baseTable, leaguesOff: ["NFL"] })).toBe("mixed");
     expect(
       betTypesState({
         ...baseTable,
         u2pickEnabled: false,
-        jackblackAccess: "off",
-        holdemAccess: "off",
+        jackblackEnabled: false,
+        holdemEnabled: false,
         sportsModesOff: ["totals", "spreads", "player_props", "king_of_the_hill", "next_score"],
         leaguesOff: ["NBA", "NFL"],
       }),
@@ -36,7 +36,7 @@ describe("allowed bet types", () => {
   });
 
   it("starts collapsed, shows mixed, and turns everything on from a mix in one change", () => {
-    const start = renderSetting({ sportsModesOff: ["player_props"], holdemAccess: "hosts" });
+    const start = renderSetting({ sportsModesOff: ["player_props"], holdemEnabled: false });
     expect(screen.queryByRole("switch", { name: "Player Props" })).toBeNull();
     expect(screen.getByText(/8 of 10 on/)).toBeInTheDocument();
     const all = screen.getByRole("checkbox", { name: "All bet types" });
@@ -46,8 +46,8 @@ describe("allowed bet types", () => {
       kind: "settings",
       tableId: baseTable.id,
       u2pickEnabled: true,
-      jackblackAccess: "everyone",
-      holdemAccess: "everyone",
+      jackblackEnabled: true,
+      holdemEnabled: true,
       sportsModesOff: [],
       leaguesOff: [],
     });
@@ -59,7 +59,7 @@ describe("allowed bet types", () => {
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({
         u2pickEnabled: false,
-        jackblackAccess: "off",
+        jackblackEnabled: false,
         leaguesOff: ["NBA", "NFL"],
       }),
     );
@@ -75,6 +75,7 @@ describe("allowed bet types", () => {
     );
     fireEvent.click(screen.getByRole("switch", { name: "NBA games" }));
     expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ leaguesOff: ["NBA"] }));
-    expect(screen.getByRole("tablist", { name: "Who can propose Hold'em" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Hold'em" }));
+    expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ holdemEnabled: false }));
   });
 });

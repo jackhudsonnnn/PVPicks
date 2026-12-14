@@ -96,7 +96,6 @@ const auditSchema = z.object({
     sendsRejectedByOthers: z.number(),
     rejectedTheirSends: z.number(),
     pendingRejectWindow: z.number(),
-    debtCapCents: z.number().nullable(),
   }),
   activity: z.array(
     z.object({

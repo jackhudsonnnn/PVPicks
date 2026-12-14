@@ -13,8 +13,8 @@ final class ChatVisibility {
     /** Message {@code m}'s display text; host events name their subject ({@code subject}) at read time. */
     static final String TEXT = """
             CASE m.system_event
-                WHEN 'host_promoted' THEN COALESCE(subject.username::text, 'Deleted user') || ' is now a host'
-                WHEN 'host_demoted' THEN COALESCE(subject.username::text, 'Deleted user') || ' is no longer a host'
+                WHEN 'host_changed' THEN COALESCE(subject.username::text, 'Deleted user') || ' is now the host'
+                WHEN 'member_left' THEN COALESCE(subject.username::text, 'Deleted user') || ' left'
                 WHEN 'bet_override' THEN COALESCE(subject.username::text, 'Deleted user') || substr(m.text, 7)
                 ELSE m.text
             END

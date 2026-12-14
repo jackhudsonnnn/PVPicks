@@ -115,7 +115,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 """, table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 99)", player);
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 99 WHERE user_id = ?", player);
         Jwt jwt = decoder.decode(loginAs("propcapuser").getValue());
         U2PickDefinition definition = new U2PickDefinition("Question?", List.of("Yes", "No"));
         var proposal = new U2PickProposalService.Proposal(definition, json.createObjectNode(), 100, 30,
@@ -130,7 +130,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 true, U2PickSettler.Rule.ANYONE);
         assertThat(u2PickProposals.create(jwt, table, fun, "proposal-fun").outcome())
                 .isEqualTo(WriteOutcome.DONE);
-        jdbc.update("UPDATE debt_caps SET cap_cents = 100 WHERE user_id = ?", player);
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 100 WHERE user_id = ?", player);
         assertThat(u2PickProposals.create(jwt, table, proposal, "proposal-cap").outcome())
                 .isEqualTo(WriteOutcome.DONE);
         assertThatThrownBy(() -> new U2PickProposalService.Proposal(definition, json.createObjectNode(), 9, 30,
@@ -189,7 +189,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
             while (!waiting && System.nanoTime() < deadline) {
                 waiting = Boolean.TRUE.equals(jdbc.queryForObject("""
                         SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
-                            AND query LIKE 'SELECT hosts_only_bets, u2pick_enabled, jackblack_access, holdem_access, sports_modes_off%')
+                            AND query LIKE 'SELECT hosts_only_bets, u2pick_enabled, jackblack_enabled, holdem_enabled, sports_modes_off%')
                         """, Boolean.class));
                 if (!waiting) Thread.sleep(25);
             }

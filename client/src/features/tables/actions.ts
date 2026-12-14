@@ -12,10 +12,11 @@ import {
   deleteTable,
   removeMember,
   rotateQuickPickCode,
-  setHost,
+  handOverHost,
   setQuickPickSharing,
   setQuickPicksEnabled,
   setPermission,
+  setPointsLimit,
   updateTableProfile,
   updateTableSettings,
   type MemberOutcome,
@@ -43,21 +44,30 @@ const intentSchema = z.discriminatedUnion("kind", [
     hostsOnlyBets: z.boolean().optional(),
     u2pickEnabled: z.boolean().optional(),
     pollsEnabled: z.boolean().optional(),
-    jackblackAccess: z.enum(["hosts", "everyone", "off"]).optional(),
-    holdemAccess: z.enum(["hosts", "everyone", "off"]).optional(),
+    jackblackEnabled: z.boolean().optional(),
+    holdemEnabled: z.boolean().optional(),
     sportsModesOff: z.array(z.enum(BET_TYPE_SPORTS_MODES)).optional(),
     leaguesOff: z.array(z.enum(BET_TYPE_LEAGUES)).optional(),
   }),
   z.object({ kind: z.literal("delete"), tableId: uuid }),
   z.object({ kind: z.literal("add"), tableId: uuid, userIds: z.array(uuid).min(1).max(100) }),
   z.object({ kind: z.literal("remove"), tableId: uuid, userId: uuid }),
-  z.object({ kind: z.literal("host"), tableId: uuid, userId: uuid, host: z.boolean() }),
+  z.object({ kind: z.literal("host"), tableId: uuid, userId: uuid }),
+  z.object({ kind: z.literal("leave"), tableId: uuid }),
   z.object({
     kind: z.literal("permission"),
     tableId: uuid,
     userId: uuid,
     permission: z.enum(["bets", "text", "react", "gifs", "polls"]),
     enabled: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("points-limit"),
+    tableId: uuid,
+    /** The table's limit (a host), one member's (a host) or your own. */
+    scope: z.enum(["table", "member", "own"]),
+    userId: uuid.optional(),
+    limitCents: z.number().int().min(0).max(2147483600).multipleOf(100).nullable(),
   }),
   z.object({ kind: z.literal("quickpicks"), tableId: uuid, enabled: z.boolean() }),
   z.object({ kind: z.literal("sharing"), tableId: uuid, sharing: z.boolean() }),
@@ -77,20 +87,20 @@ export function describeOutcomes(outcomes: MemberOutcome[]): string {
 }
 
 /**
- * Table creation and management, with the same retry-key safety as bets and receipts. After a delete only the table
- * list reloads (the deleted table's queries would just fail) and `onDeleted` runs; anything else reloads all your data.
+ * Table creation and management, with the same retry-key safety as bets and receipts. After a delete or a leave only
+ * the table list reloads (the table's queries would just fail) and `onGone` runs; anything else reloads all your data.
  */
-export function useTableActions(onDeleted?: () => void) {
+export function useTableActions(onGone?: () => void) {
   const user = useUser();
   const queryClient = useQueryClient();
   return useRetryableMutation({
     storageKey: `p2picks:table-action:${user.id}`,
     intentSchema,
     refresh: async (intent) => {
-      if (intent.kind !== "delete")
+      if (intent.kind !== "delete" && intent.kind !== "leave")
         return queryClient.invalidateQueries({ queryKey: userKey(user.id) });
       await queryClient.invalidateQueries({ queryKey: keys.tables(user.id) });
-      onDeleted?.();
+      onGone?.();
     },
     checkDescription: "your tables and their members",
     execute: async (intent, key) => {
@@ -124,8 +134,11 @@ export function useTableActions(onDeleted?: () => void) {
           await removeMember(intent.tableId, intent.userId, key);
           return "Member removed.";
         case "host":
-          await setHost(intent.tableId, intent.userId, intent.host, key);
-          return intent.host ? "They are now a host." : "They are no longer a host.";
+          await handOverHost(intent.tableId, intent.userId, key);
+          return "They're the host now.";
+        case "leave":
+          await removeMember(intent.tableId, user.id, key);
+          return "You left the table.";
         case "permission":
           await setPermission(
             intent.tableId,
@@ -135,6 +148,16 @@ export function useTableActions(onDeleted?: () => void) {
             key,
           );
           return "Permission saved.";
+        case "points-limit":
+          await setPointsLimit(
+            intent.scope === "member"
+              ? { scope: "member", userId: intent.userId ?? "" }
+              : { scope: intent.scope },
+            intent.tableId,
+            intent.limitCents,
+            key,
+          );
+          return intent.limitCents === null ? "Points limit removed." : "Points limit saved.";
         case "quickpicks":
           await setQuickPicksEnabled(intent.tableId, intent.enabled, key);
           return intent.enabled ? "Quick Picks on." : "Quick Picks off.";

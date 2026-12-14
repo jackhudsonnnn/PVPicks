@@ -60,9 +60,9 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         return jdbc.queryForObject("SELECT status FROM settlement_lines WHERE id = ?", String.class, line);
     }
 
-    private long debt(Cookie cookie) throws Exception {
-        return body(mvc.perform(get("/me/debt").cookie(cookie)).andExpect(status().isOk()).andReturn())
-                .path("debtCents").asLong();
+    /** What the player is down at the pair's table: its open receipts count until they're final. */
+    private long debt(Pair p) throws Exception {
+        return downAt(p.playerCookie(), p.table());
     }
 
     @Test
@@ -71,7 +71,7 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         UUID big = insertDebtReceipt(p.table(), p.host(), p.player(), p.host(), 500, "unpaid");
         UUID small = insertDebtReceipt(p.table(), p.host(), p.player(), p.host(), 200, "unpaid");
         UUID back = insertDebtReceipt(p.table(), p.host(), p.host(), p.player(), 300, "unpaid");
-        assertThat(debt(p.playerCookie())).isEqualTo(400);
+        assertThat(debt(p)).isEqualTo(400);
 
         // Netting: the player owes 700 and is owed 300, so sending all three is one 4.00 payment.
         MvcResult sent = settleHttp(p.playerCookie(), p.csrf(), p.host(), "sent", List.of(big, small, back), "send-1");
@@ -98,7 +98,7 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         assertThat(playerGroup.path("pendingSettles").get(0).path("canReject").asBoolean()).isFalse();
         assertThat(settleGroups(p.hostCookie()).get(0).path("pendingSettles").get(0).path("canReject").asBoolean())
                 .isTrue();
-        assertThat(debt(p.playerCookie())).as("a claimed payment frees no cap room yet").isEqualTo(400);
+        assertThat(debt(p)).as("a claimed payment frees no cap room yet").isEqualTo(400);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM outbox WHERE event_type = 'settlement.group.changed.v1'
                   AND payload->>'userId' = ?
@@ -121,6 +121,40 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         assertThat(history.path("items").size()).isEqualTo(1);
         assertThat(history.path("items").get(0).path("rejectedAt").isNull()).isFalse();
         assertThat(history.path("nextCursor").isNull()).isTrue();
+    }
+
+    @Test
+    void theReceiverCanAcceptASendEarlyWhichEndsItsWindowAndFreesRoom() throws Exception {
+        Pair p = pair();
+        UUID line = insertDebtReceipt(p.table(), p.host(), p.player(), p.host(), 500, "unpaid");
+        UUID settleId = UUID.fromString(body(settleHttp(p.playerCookie(), p.csrf(), p.host(), "sent", List.of(line),
+                "accept-send")).path("id").asText());
+        assertThat(debt(p)).as("counts while it can be rejected").isEqualTo(500);
+        JsonNode pending = settleGroups(p.hostCookie()).get(0).path("pendingSettles").get(0);
+        assertThat(pending.path("canAccept").asBoolean()).isTrue();
+        assertThat(settleGroups(p.playerCookie()).get(0).path("pendingSettles").get(0).path("canAccept").asBoolean())
+                .as("not by the sender").isFalse();
+
+        assertThat(acceptHttp(p.playerCookie(), p.csrf(), settleId, "accept-own").getResponse().getStatus())
+                .isEqualTo(404);
+        MvcResult accepted = acceptHttp(p.hostCookie(), p.csrf(), settleId, "accept-1");
+        assertThat(accepted.getResponse().getStatus()).isEqualTo(200);
+        JsonNode settle = body(accepted);
+        assertThat(OpenApiSchemas.load("Settle").validate(settle)).isEmpty();
+        assertThat(settle.path("acceptedAt").isNull()).isFalse();
+        assertThat(settle.path("canReject").asBoolean()).isFalse();
+        assertThat(settle.path("canAccept").asBoolean()).isFalse();
+        assertThat(acceptHttp(p.hostCookie(), p.csrf(), settleId, "accept-1").getResponse().getStatus())
+                .as("a retry replays").isEqualTo(200);
+        assertThat(debt(p)).as("final, so it frees room").isZero();
+        assertThat(lineStatus(line)).isEqualTo("paid");
+        assertThat(rejectHttp(p.hostCookie(), p.csrf(), settleId, "reject-late").getResponse().getStatus())
+                .isEqualTo(409);
+        assertThat(acceptHttp(p.hostCookie(), p.csrf(), settleId, "accept-2").getResponse().getStatus())
+                .isEqualTo(409);
+        assertThat(settleGroups(p.hostCookie())).as("nothing open or in a window").isEmpty();
+        assertThatThrownBy(() -> jdbc.update("UPDATE settles SET accepted_at = NULL WHERE id = ?", settleId))
+                .hasMessageContaining("Only a settle's rejection or acceptance can change");
     }
 
     @Test
@@ -169,7 +203,7 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         assertThat(history.path("items").get(0).path("note").asText()).isEqualTo("Sent it at the bar");
         // A settle's note never changes afterwards.
         assertThatThrownBy(() -> jdbc.update("UPDATE settles SET note = 'edited' WHERE id = ?", settleId))
-                .hasMessageContaining("Only a settle's rejection can change");
+                .hasMessageContaining("Only a settle's rejection or acceptance can change");
     }
 
     @Test
@@ -184,7 +218,7 @@ class SettleIntegrationTest extends IntegrationTestSupport {
                 """, settle, p.player(), p.host(), p.player(), p.host());
         jdbc.update("INSERT INTO settle_lines (settle_id, line_id) VALUES (?, ?)", settle, line);
         jdbc.update("UPDATE settlement_lines SET status = 'paid', settle_id = ? WHERE id = ?", settle, line);
-        assertThat(debt(p.playerCookie())).isZero();
+        assertThat(debt(p)).isZero();
         assertThat(rejectHttp(p.hostCookie(), p.csrf(), settle, "too-late").getResponse().getStatus()).isEqualTo(409);
         assertThat(settleGroups(p.hostCookie())).as("nothing open or in a window").isEmpty();
     }
@@ -214,7 +248,7 @@ class SettleIntegrationTest extends IntegrationTestSupport {
                 .getResponse().getStatus()).as("the person up can close what's owed to them").isEqualTo(201);
         assertThat(lineStatus(owed2)).isEqualTo("paid");
         assertThat(settleGroups(p.playerCookie())).isEmpty();
-        assertThat(debt(p.playerCookie())).isZero();
+        assertThat(debt(p)).isZero();
     }
 
     @Test

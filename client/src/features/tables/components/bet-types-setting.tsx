@@ -1,50 +1,37 @@
 /**
  * The Host panel's "Allowed bet types": one switch over every bet type the table offers (U2Pick, each sports mode,
- * each league, Jackblack and Hold'em), collapsed by default with each type's own control inside. The group switch
- * turns everything on (card games for everyone) or off in one request, and shows "mixed" when only some are on.
- * The server enforces each setting; this only sends them.
+ * each league, Jackblack and Hold'em), collapsed by default with a switch per type inside. The group switch turns
+ * everything on or off in one request, and shows "mixed" when only some are on. Each switch limits members only:
+ * hosts can always propose any type. The server enforces each setting; this only sends them.
  */
 import { useId, useState } from "react";
 import { ChevronDown, Layers } from "lucide-react";
-import { SegmentedTabs } from "@/components/segmented-tabs";
 import { SettingRow } from "@/components/settings";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { MODES } from "@/features/bets";
-import {
-  BET_TYPE_LEAGUES,
-  BET_TYPE_SPORTS_MODES,
-  type HoldemAccess,
-  type JackblackAccess,
-  type Table,
-} from "@/features/tables/api";
-import {
-  JACKBLACK_ACCESS,
-  type PanelProps,
-  betTypeLevels,
-  betTypesState,
-  busy,
-} from "./host-shared";
+import { BET_TYPE_LEAGUES, BET_TYPE_SPORTS_MODES, type Table } from "@/features/tables/api";
+import { type PanelProps, betTypeLevels, betTypesState, busy } from "./host-shared";
 
 type Change = {
   u2pickEnabled?: boolean;
-  jackblackAccess?: JackblackAccess;
-  holdemAccess?: HoldemAccess;
+  jackblackEnabled?: boolean;
+  holdemEnabled?: boolean;
   sportsModesOff?: Table["sportsModesOff"];
   leaguesOff?: Table["leaguesOff"];
 };
 
 const ALL_ON: Change = {
   u2pickEnabled: true,
-  jackblackAccess: "everyone",
-  holdemAccess: "everyone",
+  jackblackEnabled: true,
+  holdemEnabled: true,
   sportsModesOff: [],
   leaguesOff: [],
 };
 const ALL_OFF: Change = {
   u2pickEnabled: false,
-  jackblackAccess: "off",
-  holdemAccess: "off",
+  jackblackEnabled: false,
+  holdemEnabled: false,
   sportsModesOff: [...BET_TYPE_SPORTS_MODES],
   leaguesOff: [...BET_TYPE_LEAGUES],
 };
@@ -90,7 +77,7 @@ export function BetTypesSetting({ table, tableActions }: PanelProps) {
   const disabled = busy(tableActions);
   const state = betTypesState(table);
   const count = betTypeLevels(table);
-  const on = count.filter((v) => v === 1).length;
+  const on = count.filter(Boolean).length;
   const send = (change: Change) =>
     tableActions.start({ kind: "settings", tableId: table.id, ...change });
   const name = (id: string) => MODES.find((m) => m.id === id)?.name ?? id;
@@ -112,7 +99,7 @@ export function BetTypesSetting({ table, tableActions }: PanelProps) {
     <SettingRow
       icon={Layers}
       label="Allowed bet types"
-      description={`U2Pick, each sports mode and league, and the card games. ${on} of ${count.length} on.`}
+      description={`What members can propose. Hosts can always propose anything. ${on} of ${count.length} on.`}
       control={
         <span className="flex items-center gap-2">
           <button
@@ -194,20 +181,19 @@ export function BetTypesSetting({ table, tableActions }: PanelProps) {
           <p className={heading}>Card games</p>
           {(
             [
-              ["Jackblack", "jackblackAccess", table.jackblackAccess],
-              ["Hold'em", "holdemAccess", table.holdemAccess],
+              ["Jackblack", "jackblackEnabled", table.jackblackEnabled],
+              ["Hold'em", "holdemEnabled", table.holdemEnabled],
             ] as const
-          ).map(([label, key, value]) => (
-            <div key={key} className="grid gap-1.5 py-2 text-sm">
-              {`Who can propose ${label}`}
-              <SegmentedTabs<JackblackAccess>
-                size="sm"
-                ariaLabel={`Who can propose ${label}`}
-                tabs={JACKBLACK_ACCESS.map((a) => ({ id: a.id, label: a.label, disabled }))}
-                value={value}
-                onChange={(access) => send({ [key]: access })}
+          ).map(([label, key, isOn]) => (
+            <label key={key} className={sub}>
+              <span>{label}</span>
+              <Switch
+                aria-label={label}
+                checked={isOn}
+                disabled={disabled}
+                onCheckedChange={(v) => send({ [key]: v })}
               />
-            </div>
+            </label>
           ))}
         </div>
       )}

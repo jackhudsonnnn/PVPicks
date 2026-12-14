@@ -82,7 +82,7 @@ class HostOverrideService {
             bet = loader.load(betId, new HashSet<>(locked.keySet()));
         }
         boolean correction = !bet.status().equals("PENDING");
-        writer.apply(bet.bet(), winningChoice, winningChoice == null ? "Washed by a host" : null, actor, correction);
+        writer.apply(bet.bet(), winningChoice, winningChoice == null ? "Washed by the host" : null, actor, correction);
         jdbc.update("UPDATE bets SET overridden_by = ?, overridden_at = clock_timestamp() WHERE id = ?", actor, betId);
         String question = jdbc.queryForObject("SELECT question FROM bets WHERE id = ?", String.class, betId);
         chat.attributedSystem(bet.bet().tableId(), "A host " + (winningChoice == null

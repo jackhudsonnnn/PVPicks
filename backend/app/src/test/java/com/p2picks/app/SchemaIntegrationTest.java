@@ -116,13 +116,12 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 tableId, "Test table", "T", "K4R7QX");
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role)
-                VALUES (?, ?, 'HOST'), (?, ?, 'HOST'), (?, ?, 'MEMBER')
+                VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, tableId, firstHost, tableId, secondHost, tableId, member);
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM table_members WHERE table_id = ? AND role = 'HOST'",
-                        Integer.class, tableId))
-                .isEqualTo(2);
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", tableId, secondHost))
+                .as("one host per table").isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("SELECT quickpick_code FROM tables WHERE id = ?", String.class, tableId))
                 .isEqualTo("K4R7QX");
         assertThatThrownBy(() -> jdbc.update(
@@ -390,29 +389,6 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                         "UPDATE settlement_lines SET amount_cents = 200 WHERE id = ?", line))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("DELETE FROM settlement_lines WHERE id = ?", line))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void debtCapsStoreOffZeroAndPositiveValuesWithoutAllowingNegativeCaps() {
-        UUID user = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'cap_user', 1, 'test-hash', 'PLAYER', 'ACTIVE')
-                """, user);
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, NULL)", user);
-        assertThat(jdbc.queryForObject("SELECT cap_cents FROM debt_caps WHERE user_id = ?", Integer.class, user))
-                .isNull();
-        jdbc.update("UPDATE debt_caps SET cap_cents = 0 WHERE user_id = ?", user);
-        assertThat(jdbc.queryForObject("SELECT cap_cents FROM debt_caps WHERE user_id = ?", Integer.class, user))
-                .isZero();
-        jdbc.update("UPDATE debt_caps SET cap_cents = 100 WHERE user_id = ?", user);
-        assertThat(jdbc.queryForObject("SELECT cap_cents FROM debt_caps WHERE user_id = ?", Integer.class, user))
-                .isEqualTo(100);
-        assertThatThrownBy(() -> jdbc.update("UPDATE debt_caps SET cap_cents = -1 WHERE user_id = ?", user))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 0)", UUID.randomUUID()))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

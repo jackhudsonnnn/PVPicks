@@ -16,6 +16,8 @@ public enum OutboxEvent {
     TABLE_MEMBER_JOINED("table", "table.member.joined.v1"),
     TABLE_MEMBER_REMOVED("table", "table.member.removed.v1"),
     TABLE_MEMBER_PERMISSION_CHANGED("table", "table.member.permission.changed.v1"),
+    /** A host changed a member's points limit, or a member their own ({@code own}: only they may learn it). */
+    TABLE_MEMBER_POINTS_LIMIT_CHANGED("table", "table.member.points_limit.changed.v1"),
     TABLE_ARCHIVED("table", "table.archived.v1"),
     /** Keyed by the invited user so it can reach them before they join the table. */
     TABLE_INVITATION_CREATED("user", "table.invitation.created.v1"),

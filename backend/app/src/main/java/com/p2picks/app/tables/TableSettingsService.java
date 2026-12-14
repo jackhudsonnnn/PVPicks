@@ -19,23 +19,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class TableSettingsService {
     /**
-     * {@code jackblackAccess} and {@code holdemAccess}: who may propose that card game, {@code hosts}, {@code everyone}
-     * or {@code off}. {@code sportsModesOff} and {@code leaguesOff}: the sports modes and leagues turned off, in
+     * {@code sportsModesOff} and {@code leaguesOff}: the sports modes and leagues turned off, in
      * {@link BetTypes} order, each replacing the table's list. Null leaves a setting as it is.
      */
-    record Changes(Boolean hostsOnlyBets, Boolean u2pickEnabled, Boolean pollsEnabled, String jackblackAccess,
-            String holdemAccess, List<String> sportsModesOff, List<String> leaguesOff) {
+    record Changes(Boolean hostsOnlyBets, Boolean u2pickEnabled, Boolean pollsEnabled, Boolean jackblackEnabled,
+            Boolean holdemEnabled, List<String> sportsModesOff, List<String> leaguesOff) {
         Changes(Boolean hostsOnlyBets, Boolean u2pickEnabled, Boolean pollsEnabled) {
             this(hostsOnlyBets, u2pickEnabled, pollsEnabled, null, null, null, null);
         }
 
-        Changes(Boolean hostsOnlyBets, Boolean u2pickEnabled, Boolean pollsEnabled, String jackblackAccess,
-                String holdemAccess) {
-            this(hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, null, null);
+        Changes(Boolean hostsOnlyBets, Boolean u2pickEnabled, Boolean pollsEnabled, Boolean jackblackEnabled,
+                Boolean holdemEnabled) {
+            this(hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, null, null);
         }
     }
     private record Settings(boolean hostsOnlyBets, boolean u2pickEnabled, boolean pollsEnabled,
-            String jackblackAccess, String holdemAccess, List<String> sportsModesOff, List<String> leaguesOff) {}
+            boolean jackblackEnabled, boolean holdemEnabled, List<String> sportsModesOff, List<String> leaguesOff) {}
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
@@ -57,11 +56,11 @@ class TableSettingsService {
         UUID userId = UUID.fromString(jwt.getSubject());
         authentication.lockActive(jwt);
         List<Settings> tables = jdbc.query("""
-                SELECT hosts_only_bets, u2pick_enabled, polls_enabled, jackblack_access, holdem_access,
+                SELECT hosts_only_bets, u2pick_enabled, polls_enabled, jackblack_enabled, holdem_enabled,
                        sports_modes_off, leagues_off
                 FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new Settings(rs.getBoolean("hosts_only_bets"), rs.getBoolean("u2pick_enabled"),
-                rs.getBoolean("polls_enabled"), rs.getString("jackblack_access"), rs.getString("holdem_access"),
+                rs.getBoolean("polls_enabled"), rs.getBoolean("jackblack_enabled"), rs.getBoolean("holdem_enabled"),
                 List.of((String[]) rs.getArray("sports_modes_off").getArray()),
                 List.of((String[]) rs.getArray("leagues_off").getArray())),
                 tableId);
@@ -70,12 +69,12 @@ class TableSettingsService {
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
         if (roles.isEmpty()) throw Refusal.notFound("Table not found.");
-        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can change table settings.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only the host can change table settings.");
 
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "table.settings.update.v1",
                 tableId + "|" + changes.hostsOnlyBets() + "|" + changes.u2pickEnabled() + "|" + changes.pollsEnabled()
-                        + (changes.jackblackAccess() == null ? "" : "|" + changes.jackblackAccess())
-                        + (changes.holdemAccess() == null ? "" : "|holdem:" + changes.holdemAccess())
+                        + (changes.jackblackEnabled() == null ? "" : "|jackblack:" + changes.jackblackEnabled())
+                        + (changes.holdemEnabled() == null ? "" : "|holdem:" + changes.holdemEnabled())
                         + (changes.sportsModesOff() == null ? "" : "|modesOff:" + changes.sportsModesOff())
                         + (changes.leaguesOff() == null ? "" : "|leaguesOff:" + changes.leaguesOff()),
                 IdempotencyGuard.SuccessStatus.OK);
@@ -88,10 +87,10 @@ class TableSettingsService {
                 && changes.u2pickEnabled() != current.u2pickEnabled();
         boolean pollsChanged = changes.pollsEnabled() != null
                 && changes.pollsEnabled() != current.pollsEnabled();
-        boolean jackblackChanged = changes.jackblackAccess() != null
-                && !changes.jackblackAccess().equals(current.jackblackAccess());
-        boolean holdemChanged = changes.holdemAccess() != null
-                && !changes.holdemAccess().equals(current.holdemAccess());
+        boolean jackblackChanged = changes.jackblackEnabled() != null
+                && changes.jackblackEnabled() != current.jackblackEnabled();
+        boolean holdemChanged = changes.holdemEnabled() != null
+                && changes.holdemEnabled() != current.holdemEnabled();
         boolean modesChanged = changes.sportsModesOff() != null
                 && !changes.sportsModesOff().equals(current.sportsModesOff());
         boolean leaguesChanged = changes.leaguesOff() != null
@@ -101,19 +100,19 @@ class TableSettingsService {
             jdbc.update("""
                     UPDATE tables SET hosts_only_bets = COALESCE(?, hosts_only_bets),
                         u2pick_enabled = COALESCE(?, u2pick_enabled), polls_enabled = COALESCE(?, polls_enabled),
-                        jackblack_access = COALESCE(?, jackblack_access), holdem_access = COALESCE(?, holdem_access),
+                        jackblack_enabled = COALESCE(?, jackblack_enabled), holdem_enabled = COALESCE(?, holdem_enabled),
                         sports_modes_off = COALESCE(?::text[], sports_modes_off),
                         leagues_off = COALESCE(?::text[], leagues_off)
                     WHERE id = ?
                     """, changes.hostsOnlyBets(), changes.u2pickEnabled(), changes.pollsEnabled(),
-                    changes.jackblackAccess(), changes.holdemAccess(), array(changes.sportsModesOff()),
+                    changes.jackblackEnabled(), changes.holdemEnabled(), array(changes.sportsModesOff()),
                     array(changes.leaguesOff()), tableId);
             Settings after = new Settings(
                     changes.hostsOnlyBets() == null ? current.hostsOnlyBets() : changes.hostsOnlyBets(),
                     changes.u2pickEnabled() == null ? current.u2pickEnabled() : changes.u2pickEnabled(),
                     current.pollsEnabled(),
-                    changes.jackblackAccess() == null ? current.jackblackAccess() : changes.jackblackAccess(),
-                    changes.holdemAccess() == null ? current.holdemAccess() : changes.holdemAccess(),
+                    changes.jackblackEnabled() == null ? current.jackblackEnabled() : changes.jackblackEnabled(),
+                    changes.holdemEnabled() == null ? current.holdemEnabled() : changes.holdemEnabled(),
                     changes.sportsModesOff() == null ? current.sportsModesOff() : changes.sportsModesOff(),
                     changes.leaguesOff() == null ? current.leaguesOff() : changes.leaguesOff());
             // The Bet types group switched as a whole gets one line in chat instead of one per type.
@@ -137,22 +136,14 @@ class TableSettingsService {
                 }
             }
             if (holdemChanged) {
-                chatMessages.system(tableId, switch (changes.holdemAccess()) {
-                    case "hosts" -> "Only hosts can propose Hold'em";
-                    case "off" -> "Hold'em turned off";
-                    default -> "Anyone can propose Hold'em";
-                });
+                chatMessages.system(tableId, changes.holdemEnabled() ? "Hold'em turned on" : "Hold'em turned off");
             }
             if (jackblackChanged) {
-                chatMessages.system(tableId, switch (changes.jackblackAccess()) {
-                    case "hosts" -> "Only hosts can propose Jackblack";
-                    case "off" -> "Jackblack turned off";
-                    default -> "Anyone can propose Jackblack";
-                });
+                chatMessages.system(tableId, changes.jackblackEnabled() ? "Jackblack turned on" : "Jackblack turned off");
             }
             if (hostsChanged) {
                 chatMessages.system(tableId, changes.hostsOnlyBets()
-                        ? "Only hosts can propose new bets" : "Host-only bet proposals turned off");
+                        ? "Only the host can propose new bets" : "Host-only bet proposals turned off");
             }
             if (u2pickChanged) {
                 chatMessages.system(tableId, changes.u2pickEnabled()
@@ -170,13 +161,11 @@ class TableSettingsService {
         return values == null ? null : "{" + String.join(",", values) + "}";
     }
 
-    /** Every bet type on (card games open to everyone), or every one off. */
+    /** Every bet type on, or every one off. */
     private static Boolean allBetTypes(Settings settings) {
-        boolean allOn = settings.u2pickEnabled() && settings.jackblackAccess().equals("everyone")
-                && settings.holdemAccess().equals("everyone") && settings.sportsModesOff().isEmpty()
-                && settings.leaguesOff().isEmpty();
-        boolean allOff = !settings.u2pickEnabled() && settings.jackblackAccess().equals("off")
-                && settings.holdemAccess().equals("off")
+        boolean allOn = settings.u2pickEnabled() && settings.jackblackEnabled() && settings.holdemEnabled()
+                && settings.sportsModesOff().isEmpty() && settings.leaguesOff().isEmpty();
+        boolean allOff = !settings.u2pickEnabled() && !settings.jackblackEnabled() && !settings.holdemEnabled()
                 && settings.sportsModesOff().size() == BetTypes.SPORTS_MODES.size()
                 && settings.leaguesOff().size() == BetTypes.LEAGUES.size();
         return allOn ? Boolean.TRUE : allOff ? Boolean.FALSE : null;
@@ -187,8 +176,8 @@ class TableSettingsService {
         Boolean now = allBetTypes(after);
         if (now == null || now.equals(allBetTypes(before))) return null;
         int moved = (before.u2pickEnabled() != after.u2pickEnabled() ? 1 : 0)
-                + (before.jackblackAccess().equals(after.jackblackAccess()) ? 0 : 1)
-                + (before.holdemAccess().equals(after.holdemAccess()) ? 0 : 1)
+                + (before.jackblackEnabled() != after.jackblackEnabled() ? 1 : 0)
+                + (before.holdemEnabled() != after.holdemEnabled() ? 1 : 0)
                 + (int) BetTypes.SPORTS_MODES.keySet().stream()
                         .filter(m -> before.sportsModesOff().contains(m) != after.sportsModesOff().contains(m)).count()
                 + (int) BetTypes.LEAGUES.stream()

@@ -1,12 +1,10 @@
 package com.p2picks.app.tables;
 
-
 import com.p2picks.app.common.RetryKey;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,20 +17,11 @@ class TableHostController {
         this.hosts = hosts;
     }
 
-    @PutMapping("/tables/{tableId}/hosts/{userId}")
-    ResponseEntity<?> promote(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId, @PathVariable UUID userId,
+    /** The host makes {@code userId} the host instead (the client confirms first); they become a member. */
+    @PutMapping("/tables/{tableId}/host/{userId}")
+    ResponseEntity<?> handOver(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId, @PathVariable UUID userId,
             @RetryKey String key) {
-        return set(jwt, tableId, userId, key, true);
-    }
-
-    @DeleteMapping("/tables/{tableId}/hosts/{userId}")
-    ResponseEntity<?> demote(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId, @PathVariable UUID userId,
-            @RetryKey String key) {
-        return set(jwt, tableId, userId, key, false);
-    }
-
-    private ResponseEntity<?> set(Jwt jwt, UUID tableId, UUID target, String key, boolean host) {
-        hosts.set(jwt, tableId, target, host, key);
+        hosts.handOver(jwt, tableId, userId, key);
         return ResponseEntity.noContent().build();
     }
 }

@@ -2,7 +2,6 @@ package com.p2picks.app.bets;
 
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
-import com.p2picks.app.settlement.DebtQuery;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -25,16 +24,14 @@ public class BetLockService {
 
     private final ObjectProvider<BetLiveStats> liveStats;
     private final JdbcTemplate jdbc;
-    private final DebtQuery debt;
     private final Outbox outbox;
     private final BetResolutionWriter writer;
     private final ObjectProvider<LockWashRule> modeRules;
 
-    BetLockService(JdbcTemplate jdbc, DebtQuery debt, Outbox outbox, BetResolutionWriter writer,
+    BetLockService(JdbcTemplate jdbc, Outbox outbox, BetResolutionWriter writer,
             ObjectProvider<LockWashRule> modeRules, ObjectProvider<BetLiveStats> liveStats) {
         this.liveStats = liveStats;
         this.jdbc = jdbc;
-        this.debt = debt;
         this.outbox = outbox;
         this.writer = writer;
         this.modeRules = modeRules;
@@ -99,7 +96,9 @@ public class BetLockService {
         for (Picker picker : pickers) {
             boolean eligible = picker.status().equals("ACTIVE") && picker.role().equals("PLAYER")
                     && Boolean.TRUE.equals(picker.canBet());
-            if (eligible) eligible = debt.canRiskForLockedUser(picker.id(), bet.wager(), bet.forFun());
+            // No points-limit check here: every pick was checked when it went in, and no limit can drop below what's
+            // riding, so a check now could only drop picks because of someone else's action (a host's Settle points, a
+            // card game another player joined). Fairness audit, 2026-12-12.
             if (!eligible && jdbc.update("DELETE FROM picks WHERE bet_id = ? AND user_id = ?", betId, picker.id()) != 1) {
                 throw new IllegalStateException("Locked pick disappeared");
             }

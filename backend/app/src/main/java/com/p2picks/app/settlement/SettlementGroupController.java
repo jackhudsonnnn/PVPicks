@@ -92,6 +92,13 @@ class SettlementGroupController {
         return ResponseEntity.ok().body(result.settle());
     }
 
+    /** The receiver accepts a sent settle within its window, making it final at once. */
+    @PostMapping("/settles/{settleId}/accept")
+    ResponseEntity<?> accept(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID settleId, @RetryKey String key) {
+        var result = settles.accept(jwt, settleId, key);
+        return ResponseEntity.ok().body(result.settle());
+    }
+
     /** Every settle with one person, newest first, a page at a time. */
     @GetMapping("/people/{userId}/settles")
     ResponseEntity<?> history(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,

@@ -174,9 +174,10 @@ public abstract class IntegrationTestSupport {
                 json.readTree(result.getResponse().getContentAsString()).path("token").asText());
     }
 
-    protected org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder debtCapPut(
-            Cookie session, Csrf csrf, String key, String body) {
-        return put("/me/debt-cap").cookie(session, csrf.cookie())
+    /** A PUT to one of a table's points-limit paths ({@code /tables/{id}/my-points-limit} and the like). */
+    protected org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder pointsLimitPut(
+            Cookie session, Csrf csrf, String path, String key, String body) {
+        return put(path).cookie(session, csrf.cookie())
                 .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                 .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body);
     }
@@ -209,6 +210,18 @@ public abstract class IntegrationTestSupport {
         return mvc.perform(post("/settles/" + settle + "/reject").cookie(cookie, csrf.cookie())
                 .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                 .header("Idempotency-Key", key)).andReturn();
+    }
+
+    protected MvcResult acceptHttp(Cookie cookie, Csrf csrf, UUID settle, String key) throws Exception {
+        return mvc.perform(post("/settles/" + settle + "/accept").cookie(cookie, csrf.cookie())
+                .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
+                .header("Idempotency-Key", key)).andReturn();
+    }
+
+    /** What the signed-in member is down at a table counting open bets ({@code GET /tables/{id}/my-points-limit}). */
+    protected long downAt(Cookie cookie, UUID table) throws Exception {
+        return json.readTree(mvc.perform(get("/tables/" + table + "/my-points-limit").cookie(cookie))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("downCents").asLong();
     }
 
     protected JsonNode settleGroups(Cookie cookie) throws Exception {
@@ -407,6 +420,19 @@ public abstract class IntegrationTestSupport {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class AdminProbeConfiguration {
+        /** Lets a test count the SQL a request sends ({@link StatementLog}); a pass-through otherwise. */
+        @org.springframework.context.annotation.Bean
+        static org.springframework.beans.factory.config.BeanPostProcessor statementLog() {
+            return new org.springframework.beans.factory.config.BeanPostProcessor() {
+                @Override
+                public Object postProcessAfterInitialization(Object bean, String name) {
+                    return bean instanceof javax.sql.DataSource source && !(bean instanceof StatementLog)
+                            ? new StatementLog(source) : bean;
+                }
+            };
+        }
+
+
         // Registered as a member class of this test configuration; component scanning skips it.
         @RestController
         static class AdminProbeController {

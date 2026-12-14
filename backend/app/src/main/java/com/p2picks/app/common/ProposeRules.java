@@ -11,9 +11,9 @@ import java.util.Optional;
 public final class ProposeRules {
     private ProposeRules() {}
 
-    /** The table's Bet types and access settings. */
-    public record Settings(boolean hostsOnlyBets, boolean u2pickEnabled, String jackblackAccess, String holdemAccess,
-            List<String> sportsModesOff, List<String> leaguesOff) {}
+    /** The table's Bet types settings. Each one limits members only: hosts can always propose any bet type. */
+    public record Settings(boolean hostsOnlyBets, boolean u2pickEnabled, boolean jackblackEnabled,
+            boolean holdemEnabled, List<String> sportsModesOff, List<String> leaguesOff) {}
 
     /** The viewer at that table: a host, and whether a host left betting on for them. */
     public record Viewer(boolean host, boolean canBet) {}
@@ -35,58 +35,56 @@ public final class ProposeRules {
         return new Betting(pickBlock(viewer).orElse(null), proposeBlock(settings, viewer).orElse(null),
                 BetTypes.MODES.keySet().stream().map(mode -> Choice.of(mode, modeBlock(mode, settings, viewer)))
                         .toList(),
-                BetTypes.LEAGUES.stream().map(league -> Choice.of(league, leagueBlock(league, settings))).toList());
+                BetTypes.LEAGUES.stream().map(league -> Choice.of(league, leagueBlock(league, settings, viewer)))
+                        .toList());
     }
 
     /** Why the viewer can't pick in bets here. */
     public static Optional<String> pickBlock(Viewer viewer) {
-        return viewer.canBet() ? Optional.empty() : Optional.of("A host turned off betting for you at this table.");
+        return viewer.canBet() ? Optional.empty() : Optional.of("The host turned off betting for you at this table.");
     }
 
     /** Why the viewer can't propose any bet here. */
     public static Optional<String> proposeBlock(Settings settings, Viewer viewer) {
         Optional<String> pick = pickBlock(viewer);
         if (pick.isPresent()) return pick;
-        if (settings.hostsOnlyBets() && !viewer.host()) return Optional.of("Only hosts can start bets at this table.");
+        if (settings.hostsOnlyBets() && !viewer.host()) return Optional.of("Only the host can start bets at this table.");
         return Optional.empty();
     }
 
-    /** Why the viewer can't propose this mode here. */
+    /** Why the viewer can't propose this mode here. A host can propose every mode. */
     public static Optional<String> modeBlock(String mode, Settings settings, Viewer viewer) {
         Optional<String> table = proposeBlock(settings, viewer);
-        if (table.isPresent()) return table;
+        if (table.isPresent() || viewer.host()) return table;
         String name = BetTypes.MODES.getOrDefault(mode, mode);
         return switch (mode) {
             case BetTypes.U2PICK -> settings.u2pickEnabled() ? Optional.empty()
-                    : Optional.of("A host turned off U2Pick at this table.");
-            case BetTypes.JACKBLACK -> accessBlock(settings.jackblackAccess(), name, viewer);
-            case BetTypes.HOLDEM -> accessBlock(settings.holdemAccess(), name, viewer);
+                    : Optional.of("The host turned off U2Pick at this table.");
+            case BetTypes.JACKBLACK -> settings.jackblackEnabled() ? Optional.empty() : turnedOff(name);
+            case BetTypes.HOLDEM -> settings.holdemEnabled() ? Optional.empty() : turnedOff(name);
             default -> {
                 if (settings.sportsModesOff().contains(mode)) {
-                    yield Optional.of("A host turned off " + name + " at this table.");
+                    yield turnedOff(name);
                 }
                 // Every league off: no game can take a sports bet here.
                 yield settings.leaguesOff().containsAll(BetTypes.LEAGUES)
-                        ? Optional.of("A host turned off sports bets at this table.") : Optional.empty();
+                        ? Optional.of("The host turned off sports bets at this table.") : Optional.empty();
             }
         };
     }
 
-    /** Why a game in this league can't take a bet here (the viewer's own block aside). */
-    public static Optional<String> leagueBlock(String league, Settings settings) {
+    /** Why a game in this league can't take a bet here (the viewer's own block aside). Never for a host. */
+    public static Optional<String> leagueBlock(String league, Settings settings, Viewer viewer) {
+        if (viewer.host()) return Optional.empty();
         if (settings.leaguesOff().contains(league)) {
-            return Optional.of("A host turned off " + league + " bets at this table.");
+            return Optional.of("The host turned off " + league + " bets at this table.");
         }
         // Every sports mode off.
         return settings.sportsModesOff().containsAll(BetTypes.SPORTS_MODES.keySet())
-                ? Optional.of("A host turned off sports bets at this table.") : Optional.empty();
+                ? Optional.of("The host turned off sports bets at this table.") : Optional.empty();
     }
 
-    private static Optional<String> accessBlock(String access, String name, Viewer viewer) {
-        if (access.equals("off")) return Optional.of("A host turned off " + name + " at this table.");
-        if (access.equals("hosts") && !viewer.host()) {
-            return Optional.of("Only hosts can propose " + name + " at this table.");
-        }
-        return Optional.empty();
+    private static Optional<String> turnedOff(String name) {
+        return Optional.of("The host turned off " + name + " at this table.");
     }
 }

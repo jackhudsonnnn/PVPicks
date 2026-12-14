@@ -43,7 +43,7 @@ the bots hold them:
   has 20 or fewer Pending. Score bets settle from their games, so the count
   dips when a demo game ends and climbs as you join bets.
 - **Jackblack.** About one proposal in seven is a Jackblack game (where the
-  table's "Who can propose Jackblack" lets it), with rules varied a little,
+  table has Jackblack on), with rules varied a little,
   an ante up to 2 points and a 60-second join window. Bots join open games
   like they join bets (`joinBetChance`), choose each step 1–3 seconds after
   the cards come out with a simple basic strategy (`demo/JackblackBot`:
@@ -192,8 +192,8 @@ Chat positions and receipt lines are normally immutable, so their guards are
 off only inside the backdating transaction. Ledger and settlement rows keep
 the time of the reset (nothing shows them).
 
-The main accounts and everyone in their tables have no points limit, so a losing
-streak can't stop the story. One main account's history never includes
+Tables start with no points limits, so a losing streak can't stop the story.
+One main account's history never includes
 another's picks, which keeps intermediate's short. A reset takes about 15
 seconds.
 

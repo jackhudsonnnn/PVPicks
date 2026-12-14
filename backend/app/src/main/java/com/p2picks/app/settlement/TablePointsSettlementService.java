@@ -70,7 +70,7 @@ public class TablePointsSettlementService {
                 """, (rs, row) -> rs.getObject("user_id", UUID.class), tableId);
         Map<UUID, String> lockedUsers = authentication.lockActiveWithTargets(jwt, hints);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            throw Refusal.forbidden("Only a host can settle points at this table.");
+            throw Refusal.forbidden("Only the host can settle points at this table.");
         }
         if (jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId).isEmpty()) {
@@ -79,7 +79,7 @@ public class TablePointsSettlementService {
         List<String> roles = jdbc.query("SELECT role FROM table_members WHERE table_id = ? AND user_id = ?",
                 (rs, row) -> rs.getString("role"), tableId, actor);
         if (roles.isEmpty()) throw Refusal.notFound("Table or settlement not found.");
-        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can settle points at this table.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only the host can settle points at this table.");
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, OPERATION, tableId.toString(),
                 IdempotencyGuard.SuccessStatus.CREATED);
         if (claim == IdempotencyGuard.Claim.REPLAY) {

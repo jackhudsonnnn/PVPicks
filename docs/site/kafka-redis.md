@@ -266,8 +266,8 @@ like the ticker's:
 
 Do not cache these:
 
-- **Points down for limit checks** (`settlement/DebtQuery.java`, used by
-  `BetPickService` and the proposal services). It runs inside the
+- **Points down for limit checks** (`settlement/PointsLimits.java`, used by
+  the pick, proposal and card-game services and the limit changes). It runs inside the
   transaction that enforces the limit. A stale value breaks the rule.
 - **Chat windows and Home previews** (`chat/ChatWindowService.java`,
   `ChatPreviewService.java`). They are filtered per viewer by blocks, so hit

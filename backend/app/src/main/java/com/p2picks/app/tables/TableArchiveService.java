@@ -76,7 +76,7 @@ class TableArchiveService {
                 """, (rs, row) -> new PreliminaryAccess(rs.getString("role")),
                 tableId, actor);
         if (access.getFirst().role() == null) throw Refusal.notFound("Table not found.");
-        if (!access.getFirst().role().equals("HOST")) throw Refusal.forbidden("Only a host can delete a table.");
+        if (!access.getFirst().role().equals("HOST")) throw Refusal.forbidden("Only the host can delete a table.");
         List<UUID> members = memberIds(tableId);
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, members);
         List<Boolean> tables = jdbc.query("SELECT archived_at IS NOT NULL FROM tables WHERE id = ? FOR UPDATE",
@@ -88,7 +88,7 @@ class TableArchiveService {
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, actor);
         if (roles.isEmpty()) throw Refusal.notFound("Table not found.");
-        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can delete a table.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only the host can delete a table.");
         if (tables.getFirst() && !Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM table_archive_members WHERE table_id = ? AND user_id = ?)
                 """, Boolean.class, tableId, actor))) throw Refusal.notFound("Table not found.");

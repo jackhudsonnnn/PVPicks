@@ -13,7 +13,7 @@ import { BetWindow } from "@/features/bets/components/bet-window";
 /**
  * Jackblack in the middle of the table's felt (owner decision, 2026-12-09): the dealer's hand, always (its hole card
  * face down until the flip), and under it the hand being played, with whose it is (its room kept when it's yours or
- * nobody's, so the dealer's hand stays put); then the join window's ring with "N in" while seats fill. The seats show only totals, and your own cards under your
+ * nobody's, so the dealer's hand stays put); then, while seats fill, the join window's draining border with "N in" around the dealer's two cards to come. The seats show only totals, and your own cards under your
  * name, so on your turn your hand is at your seat, over your buttons. The seats'
  * marks come from `useJackblackSeatMarks`.
  */
@@ -31,11 +31,15 @@ export function JackblackStage({ bet, roomy }: StageProps) {
   // Who's in matters only while seats are filling; once the game starts the seats say it (owner decision, 2026-12-09).
   if (!data || data.phase === "waiting")
     return (
+      // The join window drains around the dealer's hand it's about to deal.
       <BetWindow
         bet={bet}
         label="Time left to join"
         note={`${data ? gamePlayers(data).length : 1} in`}
-      />
+        className="w-auto"
+      >
+        <CardRow cards={[]} slots={2} size={size} />
+      </BetWindow>
     );
   if (!table || table.dealer.length === 0) return null;
   const acting =

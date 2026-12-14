@@ -81,7 +81,7 @@ class TableCreationService {
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, requested);
         String role = lockTableAndRole(tableId, actor);
         if (role == null) throw Refusal.notFound("Table not found.");
-        if (!role.equals("HOST")) throw Refusal.forbidden("Only a host can add members.");
+        if (!role.equals("HOST")) throw Refusal.forbidden("Only the host can add members.");
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, ADD, tableId + "|" + requested,
                 IdempotencyGuard.SuccessStatus.OK);
         if (claim == IdempotencyGuard.Claim.REPLAY) {

@@ -258,7 +258,7 @@ describe("admin players", () => {
       name: "New Table",
       emoji: "🏈",
       deleted: false,
-      hostIds: [host.id],
+      hostId: host.id,
       memberIds: [host.id, guest.id],
     });
     renderPlayers();

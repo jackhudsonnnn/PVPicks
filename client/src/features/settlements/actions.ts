@@ -4,7 +4,7 @@ import { useUser } from "@/features/people";
 import { keys } from "@/lib/query-keys";
 import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
-import { acknowledgeReview, createSettle, rejectSettle } from "./api";
+import { acceptSettle, acknowledgeReview, createSettle, rejectSettle } from "./api";
 
 const uuid = idSchema;
 const intentSchema = z.discriminatedUnion("kind", [
@@ -22,9 +22,10 @@ const intentSchema = z.discriminatedUnion("kind", [
     settleId: uuid,
     note: z.string().max(4000).optional(),
   }),
+  z.object({ kind: z.literal("accept"), other: uuid, settleId: uuid }),
 ]);
 
-/** Reviewing a balance change, settling chosen receipts, and rejecting a settle, with retry-key safety. */
+/** Reviewing a balance change, settling chosen receipts, and rejecting or accepting a settle, with retry-key safety. */
 export function useSettlementActions() {
   const user = useUser();
   const queryClient = useQueryClient();
@@ -43,6 +44,10 @@ export function useSettlementActions() {
         return intent.settle === "sent"
           ? "Settled, unless they reject it within 48 hours."
           : "Marked as settled.";
+      }
+      if (intent.kind === "accept") {
+        await acceptSettle(intent.settleId, key);
+        return "Accepted. It's final now.";
       }
       await rejectSettle(intent.settleId, intent.note, key);
       return "Rejected. Those receipts are open again.";

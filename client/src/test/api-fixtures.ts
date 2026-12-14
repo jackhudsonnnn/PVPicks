@@ -54,17 +54,18 @@ export const table = {
   name: "Test table",
   emoji: "🏟️",
   memberIds: [user.id],
-  hostIds: [user.id],
+  hostId: user.id,
   hostsOnlyBets: false,
   u2pickEnabled: true,
   pollsEnabled: true,
-  jackblackAccess: "everyone" as const,
-  holdemAccess: "everyone" as const,
+  jackblackEnabled: true,
+  holdemEnabled: true,
   sportsModesOff: [] as Table["sportsModesOff"],
   leaguesOff: [] as Table["leaguesOff"],
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
+  pointsLimitCents: null,
   betting: betting(),
 };
 export const bet = {
@@ -161,7 +162,7 @@ export function summaryOf(
     name: string;
     emoji: string;
     memberIds: string[];
-    hostIds: string[];
+    hostId: string;
     hostsOnlyBets?: boolean;
     sportsModesOff?: Table["sportsModesOff"];
     leaguesOff?: Table["leaguesOff"];
@@ -175,7 +176,7 @@ export function summaryOf(
     id: whole.id,
     name: whole.name,
     emoji: whole.emoji,
-    host: whole.hostIds.includes(viewerId),
+    host: whole.hostId === viewerId,
     memberCount: whole.memberIds.length,
     memberPreview: whole.memberIds.slice(0, 4),
     joinedAt: extra.joinedAt ?? "2026-11-01T00:00:00Z",

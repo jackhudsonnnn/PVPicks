@@ -6,6 +6,5 @@ export { GamePage } from "./components/game-page";
 export { HomePage } from "./components/home";
 export { SidebarTables } from "./components/sidebar-tables";
 export { TablePage } from "./components/table-page";
-export { myBalanceKey, useMyBalance } from "./my-balance";
 export { useNewcomer } from "./newcomer";
 export { useTableNames } from "./table-names";

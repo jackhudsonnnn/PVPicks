@@ -7,9 +7,10 @@ export const SETTLER_RULES: { id: SettlerRule; label: string; description: strin
   {
     id: "non_participants",
     label: "Non-participants",
-    description: "Only people at the table who aren't in the pot. If everyone's in, hosts call it.",
+    description:
+      "Only people at the table who aren't in the pot. If everyone's in, the host calls it.",
   },
-  { id: "hosts", label: "Hosts", description: "Any host of this table calls it." },
+  { id: "hosts", label: "Host", description: "The table's host calls it." },
   { id: "me", label: "Me", description: "Only the person who proposed it calls it." },
 ];
 

@@ -12,6 +12,7 @@ import {
   listSettlementGroups,
   listSettles,
   rejectSettle,
+  acceptSettle,
   type Settle,
   type SettlementGroup,
   type SettlementLine,
@@ -33,6 +34,7 @@ vi.mock("./api", async (importOriginal) => ({
   acknowledgeReview: vi.fn(),
   createSettle: vi.fn(),
   rejectSettle: vi.fn(),
+  acceptSettle: vi.fn(),
 }));
 
 const user = { id: "123e4567-e89b-42d3-a456-426614174000", username: "testuser", hue: 2 };
@@ -80,7 +82,9 @@ const incoming: Settle = {
   createdAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
   rejectBy: new Date(Date.now() + 46 * 3_600_000).toISOString(),
   rejectedAt: null,
+  acceptedAt: null,
   canReject: true,
+  canAccept: true,
   lines: [],
   note: null,
   rejectNote: null,
@@ -207,7 +211,13 @@ describe("the ledger", () => {
     vi.mocked(listSettles).mockResolvedValue({
       items: [
         incoming,
-        { ...incoming, id: owe.id, rejectedAt: incoming.createdAt, canReject: false },
+        {
+          ...incoming,
+          id: owe.id,
+          rejectedAt: incoming.createdAt,
+          canReject: false,
+          canAccept: false,
+        },
       ],
       nextCursor: null,
     });
@@ -223,6 +233,38 @@ describe("the ledger", () => {
     await waitFor(() =>
       expect(rejectSettle).toHaveBeenCalledWith(incoming.id, undefined, expect.any(String)),
     );
+  });
+});
+
+describe("accepting a send", () => {
+  it("accepts it early after confirming, and turns Settle off with nothing open", async () => {
+    vi.mocked(listSettlementGroups).mockResolvedValue([
+      { ...reviewed, lines: [], netCents: 0n, pendingSettles: [incoming] },
+    ]);
+    vi.mocked(listSettles).mockResolvedValue({ items: [incoming], nextCursor: null });
+    vi.mocked(acceptSettle).mockResolvedValue();
+    renderScreen();
+    const dialog = await openLedger();
+    expect(dialog.getByRole("tab", { name: "History", selected: true })).toBeInTheDocument();
+    expect(dialog.getByRole("tab", { name: "Settle" })).toBeDisabled();
+    fireEvent.click(await dialog.findByRole("button", { name: "Accept" }));
+    expect(await screen.findByText(/can't be rejected later/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(acceptSettle).toHaveBeenCalledWith(incoming.id, expect.any(String)));
+    expect(rejectSettle).not.toHaveBeenCalled();
+  });
+
+  it("shows who accepted a settle in History", async () => {
+    vi.mocked(listSettlementGroups).mockResolvedValue([{ ...reviewed, pendingSettles: [] }]);
+    vi.mocked(listSettles).mockResolvedValue({
+      items: [{ ...incoming, acceptedAt: incoming.createdAt, canReject: false, canAccept: false }],
+      nextCursor: null,
+    });
+    renderScreen();
+    const dialog = await openLedger();
+    fireEvent.click(dialog.getByRole("tab", { name: "History" }));
+    expect(await dialog.findByText(/Accepted by you/)).toBeInTheDocument();
+    expect(dialog.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
   });
 });
 
@@ -334,6 +376,7 @@ describe("settling safely", () => {
       rejectNote: "Not yet, ask me Friday",
       rejectedAt: incoming.createdAt,
       canReject: false,
+      canAccept: false,
     };
     vi.mocked(listSettles).mockResolvedValue({ items: [incoming, noted], nextCursor: null });
     vi.mocked(rejectSettle).mockResolvedValue();

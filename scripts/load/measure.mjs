@@ -64,7 +64,6 @@ async function reads() {
     "/me/bets?status=SETTLED",
     `/tables/${BIG_TABLE}/bets`,
     "/tables",
-    "/me/balance",
     "/me/chat/latest",
   ];
   console.log("path".padEnd(46), "p50 ms".padStart(8), "p95 ms".padStart(8), "status");

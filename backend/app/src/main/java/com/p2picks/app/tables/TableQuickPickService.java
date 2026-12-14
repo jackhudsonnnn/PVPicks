@@ -55,7 +55,7 @@ class TableQuickPickService {
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
         if (roles.isEmpty()) throw Refusal.notFound("Table not found.");
-        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can change Quick Pick settings.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only the host can change Quick Pick settings.");
 
         IdempotencyGuard.SuccessStatus status = action == Action.ROTATE
                 ? IdempotencyGuard.SuccessStatus.OK : IdempotencyGuard.SuccessStatus.NO_CONTENT;

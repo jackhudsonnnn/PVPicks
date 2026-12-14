@@ -357,7 +357,6 @@ function MoneyList({ audit }: { audit: UserAudit }) {
         ["Their settles rejected", money.sendsRejectedByOthers],
         ["Settles they rejected", money.rejectedTheirSends],
         ["In the 48 h reject window", money.pendingRejectWindow],
-        ["Points limit", money.debtCapCents === null ? "Off" : points(money.debtCapCents)],
       ]}
     />
   );

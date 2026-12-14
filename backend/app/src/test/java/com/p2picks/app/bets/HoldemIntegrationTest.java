@@ -232,14 +232,14 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void hostsChooseWhoCanProposeHoldem() throws Exception {
+    void hostsTurnHoldemOffForMembers() throws Exception {
         Player host = player("host");
         Player ann = player("ann");
         UUID table = table(host, ann);
-        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("holdemAccess", "hosts"))
+        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("holdemEnabled", false))
                 .getStatus()).isEqualTo(200);
         assertThat(propose(ann, table, 100, false).getStatus()).isEqualTo(403);
-        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("holdemAccess", "sometimes"))
+        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("holdemEnabled", "sometimes"))
                 .getStatus()).isEqualTo(400);
         assertThat(propose(host, table, 5, false).getStatus()).isEqualTo(400);
         // 4fun: a 0 big blind (play chips), and nothing held against the limit.
@@ -252,7 +252,7 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
     void theProposersWorstCaseMustFitTheirLimit() throws Exception {
         Player pat = player("pat");
         UUID table = table(pat, player("ann"));
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 10000)", pat.id());
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 10000 WHERE user_id = ?", pat.id());
         // A 6.00 big blind: a 60.00 stack in each of two hands is 120.00, over the 100.00 limit.
         MockHttpServletResponse full = propose(pat, table, 600, false);
         assertThat(full.getStatus()).isEqualTo(409);

@@ -28,6 +28,7 @@ import {
 import { useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { AboutPanel, HostPanel } from "./host-panel";
+import { myPointsLimitKey } from "@/features/tables/points-limit";
 import { ProfileDialog, useSocialActions } from "@/features/social";
 import { TableChat } from "@/features/chat";
 import { Felt } from "./felt";
@@ -61,8 +62,11 @@ export function TablePage({ tableId }: { tableId: string }) {
   });
   // Only the table itself; its bets and chat have their own feeds.
   useRealtimeFeed(tableViewFeed(tableId), (event) => {
-    if (event.type === "table.changed")
+    if (event.type === "table.changed") {
       void queryClient.invalidateQueries({ queryKey: key, exact: true });
+      // A limit change reaches the table; your limits here sit under its bets.
+      void queryClient.invalidateQueries({ queryKey: myPointsLimitKey(user.id, tableId) });
+    }
   });
 
   if (query.isPending) return <LoadingPage label="Loading table" />;
@@ -191,7 +195,7 @@ function TableLayout({ table }: { table: Table }) {
     }
     void navigate({ to: "/tables/$tableId", params: { tableId: table.id }, replace: true });
   }, [requestedBet, betsLoaded, deck, setFocusId, navigate, table.id]);
-  const hosting = table.hostIds.includes(user.id);
+  const hosting = table.hostId === user.id;
   const block = table.betting.proposeReason;
   // Live bets come from the list; older ones (opened from chat or a profile) are fetched.
   const opened = useBet(user.id, table.id, openId, bets.data);

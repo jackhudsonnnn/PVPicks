@@ -25,8 +25,7 @@
         "invitations.changed",
         "profile.changed",
         "settlements.changed",
-        "ticker.changed",
-        "balance.changed"
+        "ticker.changed"
       ]
     },
     "schemaVersion": {
@@ -115,8 +114,7 @@
               "ticker.changed",
               "settlements.changed",
               "tables.changed",
-              "invitations.changed",
-              "balance.changed"
+              "invitations.changed"
             ]
           }
         },

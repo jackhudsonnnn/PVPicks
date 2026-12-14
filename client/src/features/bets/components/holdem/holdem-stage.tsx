@@ -10,7 +10,7 @@ import { BetWindow } from "@/features/bets/components/bet-window";
 
 /**
  * Hold'em in the middle of the table's felt: the board (five cards face down before the flop, then the flop, turn and
- * river turned over), and under it the join window's ring with "N in" while seats fill, then the pot (owner decision, 2026-12-09: no "your move"
+ * river turned over), inside the join window's draining border with "N in" while seats fill, then the pot (owner decision, 2026-12-09: no "your move"
  * pulse; the turn ring and the move buttons already say it). The seats' marks come from `useHoldemSeatMarks`.
  */
 export function HoldemStage({ bet }: StageProps) {
@@ -20,15 +20,21 @@ export function HoldemStage({ bet }: StageProps) {
   const waiting = !data || data.phase === "waiting";
   return (
     <>
-      <CardRow cards={board} slots={5} size="fluid" />
       {waiting ? (
+        // The join window drains around the board it's about to deal.
         <BetWindow
           bet={bet}
           label="Time left to join"
           note={`${data ? gamePlayers(data).length : 1} in`}
-        />
+          className="w-auto"
+        >
+          <CardRow cards={board} slots={5} size="fluid" />
+        </BetWindow>
       ) : (
-        data.phase === "play" && <StageNote>Pot {formatCents(data.pot ?? 0)}</StageNote>
+        <>
+          <CardRow cards={board} slots={5} size="fluid" />
+          {data.phase === "play" && <StageNote>Pot {formatCents(data.pot ?? 0)}</StageNote>}
+        </>
       )}
     </>
   );

@@ -8,6 +8,26 @@ work still open. The decisions and the options weighed are in
 [ADR 0006](/adr/0006-realtime-fan-out) (realtime) and
 [ADR 0007](/adr/0007-home-feed-reads) (bet lists).
 
+## Checked on every test run
+
+Timings vary by machine, so the backend suite checks counts instead, and
+fails the same way everywhere:
+
+- **Queries per read** (`ReadCostIntegrationTest`): Home's reads and the
+  table page's reads send the same SQL statements for a player at 2 small
+  tables as at 12 bigger ones (more members, bets and chat). A read that
+  starts querying once per table, member or bet fails it. `StatementLog`
+  records the statements a request sends.
+- **No scans of bet history** (same test): with bets at the caps (100 tables
+  of 300), the generic plan of every statement those reads send finds its
+  bets by index, never by scanning the whole table.
+- **Realtime bursts** (`RealtimeCoalescerTest`, `RealtimeIntegrationTest`):
+  20 chat messages in a burst reach Home as one or two invalidations.
+- **Unchanged reads** (`ConditionalReadsIntegrationTest`): a refetch of
+  something that hasn't changed comes back `304` with no body.
+- **Profile batches** (`UserIntegrationTest`): one `GET /profiles` answers up
+  to 50 people.
+
 ## Measure it yourself
 
 Dev stack only; nothing here touches LAN or prod.
@@ -74,10 +94,9 @@ warm-up run, p50 / p95 in ms; laptop timings vary by a few ms between runs):
 | `/me/bets?status=SETTLED` | 35.3 / 50.2 | 10.1 / 16.8 |
 | `/tables/{Cap 001}/bets` | 5.5 / 12.4 | 7.2 / 15.0 |
 | `/tables` | 8.8 / 23.4 | 8.4 / 12.5 |
-| `/me/balance` | 5.7 / 14.8 | 5.4 / 21.4 |
 | `/me/chat/latest` | 5.0 / 34.8 | 3.8 / 8.0 |
 
-The last four didn't change; their spread is the noise floor. The bet pages
+The last three didn't change; their spread is the noise floor. The bet pages
 no longer depend on how much history the tables hold.
 
 ## Background jobs

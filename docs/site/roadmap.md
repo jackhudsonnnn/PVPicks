@@ -90,7 +90,7 @@ tracks, in parallel where they can be:
   ([Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - Quick Pick subscriptions and copying results between tables, with
   end-to-end points-limit enforcement across copies.
-- Maybe: a host setting for who may override sports results; showing
+- Maybe: a table setting for whether the host may override sports results they're in; showing
   host-changed outcomes in the settlement message.
 - Every mode reuses the shared pick, privacy, limit, lock, pot-splitting and
   settlement transactions; only the feed supplies sports outcomes.

@@ -47,7 +47,7 @@ class SettlementGroupService {
         Map<UUID, List<UUID>> windows = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT id, CASE WHEN sender_id = ? THEN other_id ELSE sender_id END AS other FROM settles
-                WHERE (sender_id = ? OR other_id = ?) AND kind = 'sent' AND rejected_at IS NULL
+                WHERE (sender_id = ? OR other_id = ?) AND kind = 'sent' AND rejected_at IS NULL AND accepted_at IS NULL
                   AND reject_by > clock_timestamp()
                 ORDER BY created_at DESC, id DESC
                 """, rs -> {

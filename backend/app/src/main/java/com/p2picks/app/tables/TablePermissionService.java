@@ -69,10 +69,10 @@ class TablePermissionService {
                 tableId, actorId, targetId);
         Member actor = members.stream().filter(member -> member.userId().equals(actorId)).findFirst().orElse(null);
         if (actor == null) throw Refusal.notFound("Table or member not found.");
-        if (!actor.role().equals("HOST")) throw Refusal.forbidden("Only a host can change member permissions.");
+        if (!actor.role().equals("HOST")) throw Refusal.forbidden("Only the host can change member permissions.");
         Member target = members.stream().filter(member -> member.userId().equals(targetId)).findFirst().orElse(null);
         if (target == null) throw Refusal.notFound("Table or member not found.");
-        if (target.role().equals("HOST")) throw new Refusal(409, "host_permissions", "A host's permissions can't be limited.");
+        if (target.role().equals("HOST")) throw new Refusal(409, "host_permissions", "The host's permissions can't be limited.");
         IdempotencyGuard.Claim claim = idempotency.claim(actorId, key, "table.permission.set.v1",
                 tableId + "|" + targetId + "|" + permission.value + "|" + enabled);
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;

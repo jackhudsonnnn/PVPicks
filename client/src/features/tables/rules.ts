@@ -8,3 +8,12 @@ export function addableFollowers(
 ): string[] {
   return followerIds.filter((id) => !table.memberIds.includes(id) && !blockedIds.includes(id));
 }
+
+/** A points limit typed as whole points, in cents, or why it isn't one (0 to 21,474,836 whole points). */
+export function parseLimit(text: string): { cents: number } | { problem: string } {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return { problem: "Enter a whole number of points." };
+  const points = Number(trimmed);
+  if (points > 21474836) return { problem: "Use 0 to 21,474,836 points." };
+  return { cents: points * 100 };
+}

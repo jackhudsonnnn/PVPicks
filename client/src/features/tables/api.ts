@@ -7,6 +7,7 @@ import {
   request,
   unexpectedResponse,
 } from "@/lib/api-client";
+import type { AllParse, ParsesSpec, Spec } from "@/lib/api-spec";
 
 const uuid = idSchema;
 
@@ -44,15 +45,18 @@ const tableSchema = z.object({
   name: z.string(),
   emoji: z.string(),
   memberIds: z.array(z.guid()),
-  hostIds: z.array(z.guid()).min(1),
+  /** The table's one host (owner decision, 2026-12-13). */
+  hostId: z.guid(),
+  /** The host only: who'd host if they left (the server's seniority rule); absent when nobody could. */
+  nextHostId: z.guid().optional(),
   hostsOnlyBets: z.boolean(),
   u2pickEnabled: z.boolean(),
   /** Whether members can start new chat polls (existing polls stay open either way). */
   pollsEnabled: z.boolean(),
-  /** Who may propose Jackblack here; hosts set it. */
-  jackblackAccess: z.enum(["hosts", "everyone", "off"]),
-  /** Who may propose Hold'em here; hosts set it. */
-  holdemAccess: z.enum(["hosts", "everyone", "off"]),
+  /** Whether members can propose Jackblack here (hosts always can). */
+  jackblackEnabled: z.boolean(),
+  /** Whether members can propose Hold'em here (hosts always can). */
+  holdemEnabled: z.boolean(),
   /** Sports modes a host turned off here (Bet types). */
   sportsModesOff,
   /** Leagues whose games a host turned off for sports bets here (Bet types). */
@@ -64,6 +68,10 @@ const tableSchema = z.object({
     z.string(),
     z.array(z.enum(["bets", "text", "react", "gifs", "polls"])),
   ),
+  /** The table's points limit for everyone here, in cents; null when there is none. */
+  pointsLimitCents: z.number().int().min(0).nullable(),
+  /** Hosts only: the limit a host set for each member who has one (never anyone's own). */
+  memberPointsLimits: z.record(z.string(), z.number().int().min(0)).optional(),
   betting: bettingSchema,
 });
 
@@ -72,8 +80,6 @@ const tablePath = (tableId: string) => `/tables/${idSegment(tableId, "Table not 
 const personSegment = (userId: string) => idSegment(userId, "Person not found.");
 
 export type Table = z.infer<typeof tableSchema>;
-export type JackblackAccess = Table["jackblackAccess"];
-export type HoldemAccess = Table["holdemAccess"];
 
 /** Most tables one account can be in (enforced by the server). */
 const TABLES_PER_USER = 100;
@@ -190,8 +196,8 @@ export async function updateTableSettings(
     hostsOnlyBets?: boolean | undefined;
     u2pickEnabled?: boolean | undefined;
     pollsEnabled?: boolean | undefined;
-    jackblackAccess?: JackblackAccess | undefined;
-    holdemAccess?: HoldemAccess | undefined;
+    jackblackEnabled?: boolean | undefined;
+    holdemEnabled?: boolean | undefined;
     sportsModesOff?: Table["sportsModesOff"] | undefined;
     leaguesOff?: Table["leaguesOff"] | undefined;
   },
@@ -215,16 +221,14 @@ export async function addMembers(
   );
 }
 
+/** The host removes a member; removing yourself is leaving the table. */
 export async function removeMember(tableId: string, userId: string, key: string) {
   await mutationRequest(`${tablePath(tableId)}/members/${personSegment(userId)}`, "DELETE", key);
 }
 
-export async function setHost(tableId: string, userId: string, host: boolean, key: string) {
-  await mutationRequest(
-    `${tablePath(tableId)}/hosts/${personSegment(userId)}`,
-    host ? "PUT" : "DELETE",
-    key,
-  );
+/** The host makes someone else the host; they become a member. */
+export async function handOverHost(tableId: string, userId: string, key: string) {
+  await mutationRequest(`${tablePath(tableId)}/host/${personSegment(userId)}`, "PUT", key);
 }
 
 export async function setPermission(
@@ -243,6 +247,57 @@ export async function setPermission(
       enabled,
     },
   );
+}
+
+const myPointsLimitSchema = z.object({
+  tableCents: z.number().int().min(0).nullable(),
+  /** The limit a host set for you. */
+  hostCents: z.number().int().min(0).nullable(),
+  ownCents: z.number().int().min(0).nullable(),
+  /** The lowest of the three; null when none is set. */
+  effectiveCents: z.number().int().min(0).nullable(),
+  appliedBy: z.enum(["table", "host", "own"]).nullable(),
+  /** What you're down here counting everything still riding on it. */
+  downCents: z.number().int().min(0),
+  /** How much more you can put at risk here; null with no limit. */
+  roomCents: z.number().int().min(0).nullable(),
+});
+
+/** Your points limits at one table (the server works out which applies and the room left). */
+export type MyPointsLimit = z.infer<typeof myPointsLimitSchema>;
+
+export type PointsLimitChecks = AllParse<
+  [
+    ParsesSpec<Spec["MyPointsLimit"], typeof myPointsLimitSchema>,
+    ParsesSpec<Spec["Table"], typeof tableSchema>,
+  ]
+>;
+
+/** Your three limits at a table, which applies, what you're down there and the room left. */
+export async function getMyPointsLimit(
+  tableId: string,
+  signal?: AbortSignal,
+): Promise<MyPointsLimit> {
+  return read(
+    await request(`${tablePath(tableId)}/my-points-limit`, signal ? { signal } : undefined),
+    myPointsLimitSchema,
+  );
+}
+
+/** Sets or (null) removes a points limit: the table's, one member's (a host's call) or your own. */
+export async function setPointsLimit(
+  target: { scope: "table" } | { scope: "member"; userId: string } | { scope: "own" },
+  tableId: string,
+  limitCents: number | null,
+  key: string,
+) {
+  const path =
+    target.scope === "table"
+      ? `${tablePath(tableId)}/points-limit`
+      : target.scope === "own"
+        ? `${tablePath(tableId)}/my-points-limit`
+        : `${tablePath(tableId)}/members/${personSegment(target.userId)}/points-limit`;
+  await mutationRequest(path, "PUT", key, { limitCents });
 }
 
 export async function listArchives(signal?: AbortSignal): Promise<TableArchive[]> {
@@ -290,15 +345,6 @@ export async function getMemberBalance(
   );
   if (balance.userId !== memberId) throw unexpectedResponse();
   return balance;
-}
-
-/** Your balance across every table plus the net of your open settle-ups. */
-export async function getMyBalance(signal?: AbortSignal): Promise<bigint> {
-  const body = await read(
-    await request("/me/balance", signal ? { signal } : undefined),
-    z.object({ balanceCents: cents }),
-  );
-  return body.balanceCents;
 }
 
 export async function setQuickPicksEnabled(tableId: string, enabled: boolean, key: string) {

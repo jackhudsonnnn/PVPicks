@@ -90,10 +90,13 @@ export function LedgerDialog(props: LedgerProps) {
 
 function LedgerBody(props: LedgerProps & { name: string }) {
   const { group, actions } = props;
+  // Nothing open: Settle has nothing to show, so History is the only tab.
+  const nothingOpen = group.lines.length === 0;
   // A settle you can still reject is the thing to see first.
-  const [tab, setTab] = useState<Tab>(
-    group.pendingSettles.some((settle) => settle.canReject) ? "history" : "settle",
+  const [chosen, setTab] = useState<Tab>(
+    nothingOpen || group.pendingSettles.some((settle) => settle.canReject) ? "history" : "settle",
   );
+  const tab: Tab = nothingOpen ? "history" : chosen;
   return (
     <div className="flex min-h-0 flex-col gap-3">
       {/* Also shown here: the dialog covers the copy on the page. */}
@@ -106,7 +109,7 @@ function LedgerBody(props: LedgerProps & { name: string }) {
         size="sm"
         ariaLabel="Ledger"
         tabs={[
-          { id: "settle", label: "Settle" },
+          { id: "settle", label: "Settle", disabled: nothingOpen },
           { id: "history", label: "History" },
         ]}
         value={tab}
@@ -329,6 +332,7 @@ function HistoryTab({ group, actions, queryKey, name }: LedgerProps & { name: st
                   ...(note ? { note } : {}),
                 })
               }
+              onAccept={() => actions.start({ kind: "accept", other, settleId: settle.id })}
             />
           </AnimatedItem>
         ))}
@@ -363,12 +367,14 @@ function SettleRow({
   name,
   blocked,
   onReject,
+  onAccept,
 }: {
   settle: Settle;
   viewerId: string;
   name: string;
   blocked: boolean;
   onReject: (note?: string) => void;
+  onAccept: () => void;
 }) {
   const receiver = settle.otherId === viewerId ? "You" : name;
   const noteRule = useFormRules()?.settleNote;
@@ -381,12 +387,23 @@ function SettleRow({
           {dateTimeLabel(settle.createdAt)}, {count} {count === 1 ? "receipt" : "receipts"}
           {settle.rejectedAt
             ? `. Rejected by ${receiver === "You" ? "you" : receiver}`
-            : settle.rejectBy && Date.parse(settle.rejectBy) > Date.now()
-              ? `. Can be rejected for ${hoursLeft(settle.rejectBy, Date.now())}h`
-              : ""}
+            : settle.acceptedAt
+              ? `. Accepted by ${receiver === "You" ? "you" : receiver}`
+              : settle.rejectBy && Date.parse(settle.rejectBy) > Date.now()
+                ? `. Can be rejected for ${hoursLeft(settle.rejectBy, Date.now())}h`
+                : ""}
         </p>
       </div>
       <NotesButton settle={settle} viewerId={viewerId} name={name} />
+      {settle.canAccept && (
+        <ConfirmAction
+          label="Accept"
+          title="Accept this settle-up?"
+          description="It becomes final now and can't be rejected later."
+          disabled={blocked}
+          onConfirm={() => onAccept()}
+        />
+      )}
       {settle.canReject && (
         <ConfirmAction
           label="Reject"

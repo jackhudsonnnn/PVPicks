@@ -6,7 +6,7 @@ import { arrowsLit, CoverArrows } from "./cover-arrows";
 import { Scoreboard } from "./scoreboard";
 import { StakeLine } from "./stake-line";
 import { DrainRing } from "./drain-ring";
-import { WindowRing } from "./window-ring";
+import { DrainFrame } from "./drain-frame";
 import { CardRow, PlayingCard } from "./playing-cards";
 import { BetHero } from "./bet-hero";
 
@@ -107,11 +107,16 @@ describe("DrainRing", () => {
   });
 });
 
-describe("WindowRing", () => {
-  it("shows the clock with a short note under it", () => {
-    render(<WindowRing share={0.5} seconds={75} label="Time left to join" note="3 in" />);
+describe("DrainFrame", () => {
+  it("wraps what it closes, with the clock and a short note in its top edge", () => {
+    render(
+      <DrainFrame share={0.5} seconds={75} label="Time left to join" note="3 in">
+        <button type="button">Over</button>
+      </DrainFrame>,
+    );
     expect(screen.getByLabelText(/Time left to join/)).toBeInTheDocument();
     expect(screen.getByText("3 in")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Over" })).toBeInTheDocument();
   });
 });
 

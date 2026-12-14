@@ -140,7 +140,7 @@ fixtures, and are never read by the running app.
 - Lines can also change **after Final**. The provider corrects stats for a
   while, so finished games are re-read every 15 minutes for six hours. Score
   bets wait 20 minutes after Final before settling, and player modes should do
-  the same. A correction after a bet settled doesn't change it; a host can
+  the same. A correction after a bet settled doesn't change it; the host can
   override if needed.
 - A player missing from a later response keeps their last line. Rows aren't
   deleted.
@@ -243,7 +243,7 @@ team, from team totals of player stats, and uses the score to check them.
 - **Wash.** "Couldn't tell the scoring play" when two different counts first
   rise in the same observation, since their order is unknown. Two of the same
   kind for one team still decide it. It also washes when the totals still
-  don't explain the score once the grace period has passed. Hosts can
+  don't explain the score once the grace period has passed. The host can
   override.
   - NBA teams score about every 15 seconds, so two baskets often land between
     stats updates, and NBA Next Score washes far more often than the NFL's.

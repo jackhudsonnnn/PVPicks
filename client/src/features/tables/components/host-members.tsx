@@ -32,6 +32,8 @@ import { addableFollowers } from "@/features/tables/rules";
 import { useRelationships } from "@/features/social";
 import { PERMISSIONS, PanelProps, busy, hasOpenBets } from "./host-shared";
 import { PersonLabel } from "./host-panel";
+import { PointsLimitControl } from "./points-limit";
+import { ActionStatus } from "@/components/action-status";
 import { LoadingList } from "@/components/loading";
 
 export function MemberButton({
@@ -40,7 +42,7 @@ export function MemberButton({
   table,
 }: PanelProps & { id: string; onOpen: () => void }) {
   const person = usePerson(id);
-  const host = table.hostIds.includes(id);
+  const host = table.hostId === id;
   const limits = table.disabledPermissions[id]?.length ?? 0;
   return (
     <button
@@ -64,7 +66,10 @@ export function MemberButton({
   );
 }
 
-/** Host popup for one member: host role, permissions and removing them from the table. */
+/**
+ * The host's popup for one member: their permissions and points limit, making them the host (after a confirm) and
+ * removing them from the table.
+ */
 export function MemberSettingsDialog({
   userId,
   onOpenChange,
@@ -78,19 +83,11 @@ export function MemberSettingsDialog({
   const person = usePerson(id);
   const name = person?.name ?? "…";
   const you = id === user.id;
-  const host = table.hostIds.includes(id);
+  const host = table.hostId === id;
   const disabled = busy(tableActions);
-  const canHostToggle = !host || table.hostIds.length > 1;
   const canLimit = !host;
   const off = table.disabledPermissions[id] ?? [];
   const removalBlocked = hasOpenBets(bets);
-  const hostHelp = host
-    ? table.hostIds.length === 1
-      ? "A table always keeps one host. Make someone else a host first."
-      : you
-        ? "Step down and go back to being a member."
-        : "They'll go back to being a member."
-    : "Hosts can change table settings, add or remove players and settle points.";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -108,31 +105,54 @@ export function MemberSettingsDialog({
           </div>
         </DialogHeader>
         <ScrollContainer isVisible={false} className="min-h-0 flex-1 space-y-4 p-4">
-          <SettingsSection title="Role">
-            <SettingRow
-              icon={Crown}
-              htmlFor="member-host"
-              label="Host"
-              description={hostHelp}
-              disabled={!canHostToggle}
-              control={
-                <Switch
-                  id="member-host"
-                  checked={host}
-                  disabled={!canHostToggle || disabled}
-                  onCheckedChange={(on) =>
-                    tableActions.start({ kind: "host", tableId: table.id, userId: id, host: on })
-                  }
-                />
-              }
-            />
-          </SettingsSection>
+          {/* Also shown here: the dialog covers the copy in the Host panel. */}
+          <ActionStatus
+            actions={tableActions}
+            pendingText="A table change may not have been saved."
+            checkText="Check this member's settings first."
+          />
+          {!you && (
+            <SettingsSection
+              title="Host"
+              description="A table has one host, who changes its settings, adds and removes players and settles points."
+            >
+              <div className="px-4 py-3.5 sm:px-5">
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button size="sm" variant="outline" disabled={disabled}>
+                      <Crown /> Make host
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Make {name} the host?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        You become a member and only they can make you host again. They settle
+                        results from now on; settle-ups you already made stay with you.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => {
+                          tableActions.start({ kind: "host", tableId: table.id, userId: id });
+                          onOpenChange(false);
+                        }}
+                      >
+                        Make host
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </SettingsSection>
+          )}
           <SettingsSection
             title="Permissions"
             description={
               canLimit
-                ? `Turn things off for ${you ? "you" : name} at this table. Only hosts and they see this.`
-                : "Hosts can always do everything."
+                ? `Turn things off for ${name} at this table. Only you and they see this.`
+                : "The host can always do everything."
             }
           >
             {PERMISSIONS.map((p) => (
@@ -162,6 +182,30 @@ export function MemberSettingsDialog({
               />
             ))}
           </SettingsSection>
+          <SettingsSection
+            title="Points limit"
+            description={
+              you
+                ? "Only you see this. The lowest of the table's, this one and your own applies."
+                : `Only you and ${name} see this. The lowest of the table's, this one and their own applies.`
+            }
+          >
+            <PointsLimitControl
+              label={you ? "For you" : `For ${name}`}
+              description={`It can't go below what ${you ? "you have" : "they have"} riding here.`}
+              valueCents={table.memberPointsLimits?.[id] ?? null}
+              disabled={disabled}
+              onSave={(limitCents) =>
+                tableActions.start({
+                  kind: "points-limit",
+                  tableId: table.id,
+                  scope: "member",
+                  userId: id,
+                  limitCents,
+                })
+              }
+            />
+          </SettingsSection>
           {!you && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
@@ -187,16 +231,14 @@ export function MemberSettingsDialog({
                 <AlertDialogHeader>
                   <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    {host
-                      ? "Remove their host role before removing them."
-                      : removalBlocked
-                        ? "Members can't be removed while bets are active, pending or awaiting points settlement. You can turn off their permissions instead."
-                        : `They leave ${table.name} right away. Their bets, ledger and receipts stay. You can add them back later.`}
+                    {removalBlocked
+                      ? "Members can't be removed while bets are active, pending or awaiting points settlement. You can turn off their permissions instead."
+                      : `They leave ${table.name} right away. Their bets, ledger and receipts stay. You can add them back later.`}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  {host ? null : removalBlocked ? (
+                  {removalBlocked ? (
                     <AlertDialogCancel onClick={() => (focusPermissions.current = true)}>
                       Adjust permissions
                     </AlertDialogCancel>

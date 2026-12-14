@@ -71,8 +71,13 @@ public final class SettleRules {
                 : "You're down on these receipts. Settle them instead.";
     }
 
-    /** Whether the receiver can still reject a settle at {@code now}. */
-    static boolean rejectable(String kind, OffsetDateTime rejectBy, OffsetDateTime rejectedAt, OffsetDateTime now) {
-        return kind.equals("sent") && rejectedAt == null && rejectBy != null && now.isBefore(rejectBy);
+    /**
+     * Whether the receiver can still reject a settle at {@code now}, or accept it early. Accepting makes it final at
+     * once, so friends can start fresh without waiting out the window.
+     */
+    static boolean rejectable(String kind, OffsetDateTime rejectBy, OffsetDateTime rejectedAt,
+            OffsetDateTime acceptedAt, OffsetDateTime now) {
+        return kind.equals("sent") && rejectedAt == null && acceptedAt == null && rejectBy != null
+                && now.isBefore(rejectBy);
     }
 }

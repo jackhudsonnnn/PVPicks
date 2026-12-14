@@ -47,7 +47,7 @@ class TableProfileService {
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
         if (roles.isEmpty()) throw Refusal.notFound("Table not found.");
-        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only a host can change table details.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only the host can change table details.");
 
         String request = tableId + "|" + canonical(changes.name()) + "|" + canonical(changes.emoji());
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "table.profile.update.v1",

@@ -395,8 +395,8 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         UUID table = table(pat, ann, bob, cat);
         UUID bet = proposed(propose(pat, table, Map.of("splitting", true)));
         // Two players: 8.00 each; three: 16.00.
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 1000)", ann.id());
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 1000)", cat.id());
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 1000 WHERE user_id = ?", ann.id());
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 1000 WHERE user_id = ?", cat.id());
         assertThat(join(ann, bet)).isEqualTo(204);
         assertThat(join(bob, bet)).isEqualTo(204);
         MockHttpServletResponse refused = send(put("/bets/{id}/game/seat", bet), cat, null);
@@ -415,20 +415,17 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void hostsChooseWhoCanPropose() throws Exception {
+    void offStopsMembersButHostsCanAlwaysPropose() throws Exception {
         Player host = player("hst");
         Player ann = player("ann");
         UUID table = table(host, ann);
-        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackAccess", "hosts"))
+        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackEnabled", false))
                 .getStatus()).isEqualTo(200);
         assertThat(propose(ann, table, Map.of()).getStatus()).isEqualTo(403);
         proposed(propose(host, table, Map.of()));
-        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackAccess", "off")).getStatus())
-                .isEqualTo(200);
-        assertThat(propose(host, table, Map.of()).getStatus()).isEqualTo(403);
-        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackAccess", "nobody"))
+        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackEnabled", "nobody"))
                 .getStatus()).isEqualTo(400);
-        assertThat(send(patch("/tables/{id}/settings", table), ann, Map.of("jackblackAccess", "everyone"))
+        assertThat(send(patch("/tables/{id}/settings", table), ann, Map.of("jackblackEnabled", true))
                 .getStatus()).isEqualTo(403);
         // Rotations aren't a rule any more (one each; "Run it back" plays another).
         assertThat(propose(host, table, Map.of("rotations", 2)).getStatus()).isEqualTo(400);
@@ -438,7 +435,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     void theProposersWorstCaseMustFitTheirLimit() throws Exception {
         Player pat = player("pat");
         UUID table = table(pat, player("ann"));
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 500)", pat.id());
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 500 WHERE user_id = ?", pat.id());
         MockHttpServletResponse full = propose(pat, table, Map.of());
         assertThat(full.getStatus()).isEqualTo(409);
         assertThat(full.getContentAsString()).contains("debt_cap_exceeded");

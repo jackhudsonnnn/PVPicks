@@ -65,8 +65,9 @@ BEGIN
        ROW(OLD.id, OLD.sender_id, OLD.other_id, OLD.kind, OLD.payer_id, OLD.payee_id, OLD.amount_cents,
            OLD.created_at, OLD.reject_by, OLD.note)
        OR (OLD.rejected_at IS NOT NULL AND NEW.rejected_at IS DISTINCT FROM OLD.rejected_at)
-       OR (OLD.rejected_at IS NOT NULL AND NEW.reject_note IS DISTINCT FROM OLD.reject_note) THEN
-        RAISE EXCEPTION 'Only a settle''s rejection can change' USING ERRCODE = '23514';
+       OR (OLD.rejected_at IS NOT NULL AND NEW.reject_note IS DISTINCT FROM OLD.reject_note)
+       OR (OLD.accepted_at IS NOT NULL AND NEW.accepted_at IS DISTINCT FROM OLD.accepted_at) THEN
+        RAISE EXCEPTION 'Only a settle''s rejection or acceptance can change' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
 END;
@@ -192,18 +193,18 @@ CREATE TABLE tables (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     archived_at timestamp with time zone,
     polls_enabled boolean DEFAULT true NOT NULL,
-    jackblack_access text DEFAULT 'everyone'::text NOT NULL,
-    holdem_access text DEFAULT 'everyone'::text NOT NULL,
+    jackblack_enabled boolean DEFAULT true NOT NULL,
+    holdem_enabled boolean DEFAULT true NOT NULL,
     sports_modes_off text[] DEFAULT '{}'::text[] NOT NULL,
     leagues_off text[] DEFAULT '{}'::text[] NOT NULL,
+    points_limit_cents integer,
     CONSTRAINT sharing_requires_quickpicks CHECK (((NOT quickpick_sharing) OR quickpicks_enabled)),
     CONSTRAINT tables_emoji_check CHECK ((btrim(emoji) <> ''::text)),
-    CONSTRAINT tables_holdem_access_check CHECK ((holdem_access = ANY (ARRAY['hosts'::text, 'everyone'::text, 'off'::text]))),
     CONSTRAINT tables_sports_modes_off_check CHECK ((sports_modes_off <@ ARRAY['spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text])),
     CONSTRAINT tables_leagues_off_check CHECK ((leagues_off <@ ARRAY['NBA'::text, 'NFL'::text])),
-    CONSTRAINT tables_jackblack_access_check CHECK ((jackblack_access = ANY (ARRAY['hosts'::text, 'everyone'::text, 'off'::text]))),
     CONSTRAINT tables_name_check CHECK ((btrim(name) <> ''::text)),
     CONSTRAINT tables_name_length CHECK ((char_length(name) <= 14)),
+    CONSTRAINT tables_points_limit_check CHECK (((points_limit_cents IS NULL) OR (points_limit_cents >= 0))),
     CONSTRAINT tables_quickpick_code_check CHECK ((quickpick_code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$'::text)),
     CONSTRAINT tables_pkey PRIMARY KEY (id),
     CONSTRAINT tables_quickpick_code_key UNIQUE (quickpick_code)
@@ -238,13 +239,19 @@ CREATE TABLE table_members (
     can_send_gifs boolean DEFAULT true NOT NULL,
     joined_at timestamp with time zone DEFAULT now() NOT NULL,
     can_poll boolean DEFAULT true NOT NULL,
+    host_points_limit_cents integer,
+    own_points_limit_cents integer,
     CONSTRAINT hosts_have_all_permissions CHECK (((role <> 'HOST'::text) OR (can_bet AND can_text AND can_react AND can_send_gifs AND can_poll))),
     CONSTRAINT table_members_role_check CHECK ((role = ANY (ARRAY['HOST'::text, 'MEMBER'::text]))),
+    CONSTRAINT table_members_host_points_limit_check CHECK (((host_points_limit_cents IS NULL) OR (host_points_limit_cents >= 0))),
+    CONSTRAINT table_members_own_points_limit_check CHECK (((own_points_limit_cents IS NULL) OR (own_points_limit_cents >= 0))),
     CONSTRAINT table_members_pkey PRIMARY KEY (table_id, user_id),
     CONSTRAINT table_members_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id),
     CONSTRAINT table_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
 );
 CREATE INDEX table_members_user_id_idx ON table_members USING btree (user_id);
+-- One host per table (owner decision, 2026-12-13): a handover demotes the old host before promoting the new one.
+CREATE UNIQUE INDEX table_members_one_host_idx ON table_members USING btree (table_id) WHERE (role = 'HOST'::text);
 
 -- quickpick_subscriptions
 CREATE TABLE quickpick_subscriptions (
@@ -394,16 +401,6 @@ CREATE TRIGGER ledger_entries_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON
 CREATE TRIGGER ledger_entries_lock_bet BEFORE INSERT ON ledger_entries FOR EACH ROW EXECUTE FUNCTION lock_ledger_bet();
 CREATE CONSTRAINT TRIGGER ledger_entries_zero_sum AFTER INSERT ON ledger_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_ledger_zero_sum();
 
--- debt_caps
-CREATE TABLE debt_caps (
-    user_id uuid NOT NULL,
-    cap_cents integer,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT debt_caps_cap_cents_check CHECK ((cap_cents >= 0)),
-    CONSTRAINT debt_caps_pkey PRIMARY KEY (user_id),
-    CONSTRAINT debt_caps_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
-);
-
 -- settlements
 CREATE TABLE settlements (
     id uuid NOT NULL,
@@ -445,6 +442,7 @@ CREATE TABLE settles (
     rejected_at timestamp with time zone,
     note text,
     reject_note text,
+    accepted_at timestamp with time zone,
     CONSTRAINT settles_amount_cents_check CHECK ((amount_cents >= 0)),
     CONSTRAINT settles_note_length_check CHECK (((note IS NULL) OR ((char_length(note) >= 1) AND (char_length(note) <= 300)))),
     CONSTRAINT settles_reject_note_length_check CHECK (((reject_note IS NULL) OR ((char_length(reject_note) >= 1) AND (char_length(reject_note) <= 300)))),
@@ -453,6 +451,8 @@ CREATE TABLE settles (
     CONSTRAINT settles_kind_check CHECK ((kind = ANY (ARRAY['sent'::text, 'received'::text]))),
     CONSTRAINT settles_net_parties CHECK ((((amount_cents = 0) AND (payer_id IS NULL) AND (payee_id IS NULL)) OR ((amount_cents > 0) AND (payer_id IS NOT NULL) AND (payee_id IS NOT NULL) AND (payer_id <> payee_id) AND ((payer_id = sender_id) OR (payer_id = other_id)) AND ((payee_id = sender_id) OR (payee_id = other_id))))),
     CONSTRAINT settles_reject_only_sent CHECK (((rejected_at IS NULL) OR (kind = 'sent'::text))),
+    CONSTRAINT settles_accept_only_sent CHECK (((accepted_at IS NULL) OR (kind = 'sent'::text))),
+    CONSTRAINT settles_accept_or_reject_check CHECK (((accepted_at IS NULL) OR (rejected_at IS NULL))),
     CONSTRAINT settles_window_only_when_sent CHECK (((kind = 'sent'::text) = (reject_by IS NOT NULL))),
     CONSTRAINT settles_pkey PRIMARY KEY (id),
     CONSTRAINT settles_other_id_fkey FOREIGN KEY (other_id) REFERENCES users(id),
@@ -496,6 +496,7 @@ CASE
 END));
 CREATE INDEX settlement_lines_payee_idx ON settlement_lines USING btree (payee_id, status);
 CREATE INDEX settlement_lines_payer_idx ON settlement_lines USING btree (payer_id, status);
+CREATE INDEX settlement_lines_table_idx ON settlement_lines USING btree (table_id, status);
 CREATE TRIGGER settlement_lines_identity_immutable BEFORE UPDATE ON settlement_lines FOR EACH ROW EXECUTE FUNCTION protect_settlement_line_identity();
 CREATE TRIGGER settlement_lines_no_removal BEFORE DELETE OR TRUNCATE ON settlement_lines FOR EACH STATEMENT EXECUTE FUNCTION reject_settlement_history_mutation();
 
@@ -516,7 +517,7 @@ CREATE TABLE chat_messages (
     poll_options text[],
     CONSTRAINT chat_message_shape CHECK ((((kind = 'text'::text) AND (author_id IS NOT NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (settlement_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'gif'::text) AND (author_id IS NOT NULL) AND (gif_id IS NOT NULL) AND (btrim(gif_id) <> ''::text) AND (text IS NULL) AND (bet_id IS NULL) AND (settlement_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'bet'::text) AND (author_id IS NOT NULL) AND (bet_id IS NOT NULL) AND (text IS NULL) AND (gif_id IS NULL) AND (settlement_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'system'::text) AND (author_id IS NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (settlement_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'settlement'::text) AND (author_id IS NULL) AND (settlement_id IS NOT NULL) AND (text IS NULL) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'poll'::text) AND (author_id IS NOT NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (poll_options IS NOT NULL) AND ((cardinality(poll_options) >= 2) AND (cardinality(poll_options) <= 6)) AND (array_position(poll_options, NULL::text) IS NULL) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (settlement_id IS NULL)))),
     CONSTRAINT chat_messages_kind_check CHECK ((kind = ANY (ARRAY['text'::text, 'gif'::text, 'bet'::text, 'system'::text, 'settlement'::text, 'poll'::text]))),
-    CONSTRAINT chat_system_attribution_shape CHECK ((((system_event IS NULL) AND (system_subject_id IS NULL)) OR ((kind = 'system'::text) AND (system_event IS NOT NULL) AND (system_subject_id IS NOT NULL) AND (((system_event = 'host_promoted'::text) AND (text = 'A member is now a host'::text)) OR ((system_event = 'host_demoted'::text) AND (text = 'A member is no longer a host'::text)) OR ((system_event = 'bet_override'::text) AND (text ~~ 'A host %'::text)))))),
+    CONSTRAINT chat_system_attribution_shape CHECK ((((system_event IS NULL) AND (system_subject_id IS NULL)) OR ((kind = 'system'::text) AND (system_event IS NOT NULL) AND (system_subject_id IS NOT NULL) AND (((system_event = 'host_changed'::text) AND (text = 'A member is now the host'::text)) OR ((system_event = 'member_left'::text) AND (text = 'A member left'::text)) OR ((system_event = 'bet_override'::text) AND (text ~~ 'A host %'::text)))))),
     CONSTRAINT chat_messages_message_order_key UNIQUE (message_order),
     CONSTRAINT chat_messages_pkey PRIMARY KEY (id),
     CONSTRAINT chat_messages_author_id_fkey FOREIGN KEY (author_id) REFERENCES users(id),

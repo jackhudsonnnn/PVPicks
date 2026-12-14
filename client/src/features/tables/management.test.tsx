@@ -12,8 +12,10 @@ import {
   deleteTable,
   listTables,
   removeMember,
-  setHost,
+  handOverHost,
   setPermission,
+  setPointsLimit,
+  getMyPointsLimit,
   updateTableSettings,
 } from "./api";
 import { FriendsPage } from "@/features/social/friends";
@@ -56,8 +58,10 @@ vi.mock("./api", async (importOriginal) => ({
   deleteTable: vi.fn(),
   addMembers: vi.fn(),
   removeMember: vi.fn(),
-  setHost: vi.fn(),
+  handOverHost: vi.fn(),
   setPermission: vi.fn(),
+  setPointsLimit: vi.fn(),
+  getMyPointsLimit: vi.fn(),
   listTables: vi.fn(),
 }));
 vi.mock("@/features/settlements/api", async (importOriginal) => ({
@@ -86,12 +90,12 @@ const table: Table = {
   name: "Game Night",
   emoji: "🎲",
   memberIds: [me.id, friend],
-  hostIds: [me.id],
+  hostId: me.id,
   hostsOnlyBets: false,
   u2pickEnabled: true,
   pollsEnabled: true,
-  jackblackAccess: "everyone" as const,
-  holdemAccess: "everyone" as const,
+  jackblackEnabled: true,
+  holdemEnabled: true,
   sportsModesOff: [] as (
     "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
   )[],
@@ -99,6 +103,7 @@ const table: Table = {
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: { [friend]: ["gifs"] },
+  pointsLimitCents: null,
   betting: betting(),
 };
 const expire = vi.fn();
@@ -120,7 +125,7 @@ function Members({ value }: { value: Table }) {
     betActions,
     user: me,
   };
-  return value.hostIds.includes(me.id) ? <HostPanel {...props} /> : <AboutPanel {...props} />;
+  return value.hostId === me.id ? <HostPanel {...props} /> : <AboutPanel {...props} />;
 }
 
 beforeEach(() => {
@@ -138,6 +143,15 @@ beforeEach(() => {
     blockedIds: [],
   });
   vi.mocked(listInvites).mockResolvedValue([]);
+  vi.mocked(getMyPointsLimit).mockResolvedValue({
+    tableCents: null,
+    hostCents: null,
+    ownCents: null,
+    effectiveCents: null,
+    appliedBy: null,
+    downCents: 0,
+    roomCents: null,
+  });
 });
 
 describe("rules", () => {
@@ -492,8 +506,8 @@ describe("friends", () => {
 });
 
 describe("table members", () => {
-  it("lets a host manage roles, permissions and membership", async () => {
-    vi.mocked(setHost).mockResolvedValue();
+  it("lets the host manage permissions and membership, and hand over hosting after a confirm", async () => {
+    vi.mocked(handOverHost).mockResolvedValue();
     vi.mocked(setPermission).mockResolvedValue();
     vi.mocked(removeMember).mockResolvedValue();
     wrap(<Members value={table} />);
@@ -510,10 +524,10 @@ describe("table members", () => {
         expect.any(String),
       ),
     );
-    fireEvent.click(dialog.getByLabelText(/^Host/));
-    await waitFor(() =>
-      expect(setHost).toHaveBeenCalledWith(table.id, friend, true, expect.any(String)),
-    );
+    fireEvent.click(dialog.getByRole("button", { name: /Make host/ }));
+    expect(await screen.findByText("Make friend the host?")).toBeInTheDocument();
+    expect(handOverHost).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(dialog.getByRole("button", { name: /Remove from table/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() =>
@@ -544,7 +558,7 @@ describe("table members", () => {
       ),
     );
     wrap(<Members value={table} />);
-    fireEvent.click(screen.getByLabelText(/^Only hosts start bets/));
+    fireEvent.click(screen.getByLabelText(/^Only the host starts bets/));
     await waitFor(() =>
       expect(updateTableSettings).toHaveBeenCalledWith(
         table.id,
@@ -558,11 +572,139 @@ describe("table members", () => {
     expect(await screen.findByText(/can't be deleted while bets are active/)).toBeInTheDocument();
   });
 
+  it("hands over hosting once confirmed", async () => {
+    vi.mocked(handOverHost).mockResolvedValue();
+    wrap(<Members value={table} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^friend/ }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: /Make host/ }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Make host" }));
+    await waitFor(() =>
+      expect(handOverHost).toHaveBeenCalledWith(table.id, friend, expect.any(String)),
+    );
+  });
+
+  it("lets a member leave, and names who takes over when the host leaves", async () => {
+    vi.mocked(removeMember).mockResolvedValue();
+    const { unmount } = wrap(<Members value={{ ...table, hostId: friend }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Leave table/ }));
+    expect(await screen.findByText("Leave Game Night?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    await waitFor(() =>
+      expect(removeMember).toHaveBeenCalledWith(table.id, me.id, expect.any(String)),
+    );
+    unmount();
+
+    wrap(<Members value={{ ...table, nextHostId: friend }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Leave table/ }));
+    expect(
+      await screen.findByText(/friend becomes the host, as the longest-standing player here/),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the host from leaving when nobody else could host", async () => {
+    wrap(<Members value={table} />);
+    expect(
+      screen.getByText("Nobody else here could host, so delete the table instead."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Leave table/ })).toBeDisabled();
+  });
+
   it("shows members read-only settings without host controls", async () => {
-    wrap(<Members value={{ ...table, hostIds: [friend] }} />);
+    wrap(<Members value={{ ...table, hostId: friend }} />);
     expect(screen.getByText("Your permissions")).toBeInTheDocument();
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Only the host starts bets/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("This table's")).not.toBeInTheDocument();
     expect(screen.queryByText("Add players")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Delete table/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("points limits", () => {
+  /** The whole-points field labelled `label`, and its form's button. */
+  function limitField(label: string, scope: ReturnType<typeof within> = within(document.body)) {
+    const input = scope.getByLabelText(label);
+    return { input, form: within(input.closest("form")!) };
+  }
+
+  it("lets a host set the table's limit and one member's", async () => {
+    vi.mocked(setPointsLimit).mockResolvedValue();
+    wrap(
+      <Members
+        value={{ ...table, pointsLimitCents: 5000, memberPointsLimits: { [friend]: 2000 } }}
+      />,
+    );
+    expect(screen.getByText(/^50\.00 points\./)).toBeInTheDocument();
+    const tableLimit = limitField("This table's");
+    fireEvent.change(tableLimit.input, { target: { value: "80" } });
+    fireEvent.click(tableLimit.form.getByRole("button", { name: "Change" }));
+    await waitFor(() =>
+      expect(setPointsLimit).toHaveBeenCalledWith(
+        { scope: "table" },
+        table.id,
+        8000,
+        expect.any(String),
+      ),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /^friend/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/^20\.00 points\./)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: /^Remove limit/ }));
+    await waitFor(() =>
+      expect(setPointsLimit).toHaveBeenCalledWith(
+        { scope: "member", userId: friend },
+        table.id,
+        null,
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("checks the number before sending it", async () => {
+    wrap(<Members value={table} />);
+    const tableLimit = limitField("This table's");
+    fireEvent.change(tableLimit.input, { target: { value: "2.5" } });
+    fireEvent.click(tableLimit.form.getByRole("button", { name: "Set limit" }));
+    expect(await screen.findByText("Enter a whole number of points.")).toBeInTheDocument();
+    expect(setPointsLimit).not.toHaveBeenCalled();
+  });
+
+  it("shows a member their limits and room, and saves their own, showing the server's refusal", async () => {
+    vi.mocked(getMyPointsLimit).mockResolvedValue({
+      tableCents: 5000,
+      hostCents: 8000,
+      ownCents: null,
+      effectiveCents: 5000,
+      appliedBy: "table",
+      downCents: 1550,
+      roomCents: 3450,
+    });
+    const { BackendError } = await import("@/lib/api-client");
+    vi.mocked(setPointsLimit).mockRejectedValue(
+      new BackendError(
+        "x",
+        409,
+        "points_limit_too_low",
+        "You're 15.50 points down here counting open bets, so your limit can't go below 16.",
+      ),
+    );
+    wrap(<Members value={{ ...table, hostId: friend }} />);
+    expect(await screen.findByText("34.50 points of room left")).toBeInTheDocument();
+    expect(screen.getByText(/under the table's limit of 50\.00/)).toBeInTheDocument();
+    expect(screen.getByText("80.00 points")).toBeInTheDocument();
+    const own = limitField("Yours");
+    fireEvent.change(own.input, { target: { value: "10" } });
+    fireEvent.click(own.form.getByRole("button", { name: "Set limit" }));
+    await waitFor(() =>
+      expect(setPointsLimit).toHaveBeenCalledWith(
+        { scope: "own" },
+        table.id,
+        1000,
+        expect.any(String),
+      ),
+    );
+    expect(await screen.findByText(/your limit can't go below 16/)).toBeInTheDocument();
   });
 });

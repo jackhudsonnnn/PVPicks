@@ -52,12 +52,12 @@ const table: Table = {
   name: "Table",
   emoji: "T",
   memberIds: [me.id, friend],
-  hostIds: [me.id],
+  hostId: me.id,
   hostsOnlyBets: false,
   u2pickEnabled: true,
   pollsEnabled: true,
-  jackblackAccess: "everyone" as const,
-  holdemAccess: "everyone" as const,
+  jackblackEnabled: true,
+  holdemEnabled: true,
   sportsModesOff: [] as (
     "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
   )[],
@@ -65,6 +65,7 @@ const table: Table = {
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
+  pointsLimitCents: null,
   betting: betting(),
 };
 

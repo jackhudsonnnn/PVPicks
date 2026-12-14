@@ -1,10 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Heart, Palette, ShieldAlert, UserCheck, UserRound } from "lucide-react";
+import { Heart, Palette, UserCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { DeleteAccountSection } from "./delete-account";
@@ -18,16 +16,8 @@ import { cn } from "@/lib/utils";
 import { backendErrorMessage } from "@/lib/api-client";
 import { ActionStatus } from "@/components/action-status";
 import { usePreferencesActions } from "./actions";
-import {
-  getDebt,
-  getDebtCap,
-  getInvitePreferences,
-  type InviteMode,
-  type InvitePreferences,
-} from "./api";
+import { getInvitePreferences, type InviteMode, type InvitePreferences } from "./api";
 import { userKey } from "@/lib/query-keys";
-import { formatPoints } from "@/features/settlements";
-import { parseCap } from "./rules";
 import { LoadingList } from "@/components/loading";
 
 const INVITE_ROWS = [
@@ -45,7 +35,7 @@ const INVITE_ROWS = [
   },
 ] as const;
 
-/** Preferences: who can add you to tables, and your account (username, color, points limit). */
+/** Preferences: who can add you to tables, and your account (username, color). */
 export function PreferencesPage({
   onAccountDeleted,
 }: {
@@ -197,98 +187,6 @@ function AccountSettings({
           </div>
         </SettingRow>
       </SettingsSection>
-      <DebtCapSettings disabled={disabled} actions={actions} />
     </div>
-  );
-}
-
-function DebtCapSettings({
-  disabled,
-  actions,
-}: {
-  disabled: boolean;
-  actions: ReturnType<typeof usePreferencesActions>;
-}) {
-  const user = useUser();
-  const cap = useQuery({
-    queryKey: userKey(user.id, "debt-cap"),
-    queryFn: ({ signal }) => getDebtCap(signal),
-  });
-  const debt = useQuery({
-    queryKey: userKey(user.id, "debt"),
-    queryFn: ({ signal }) => getDebt(signal),
-  });
-  const [text, setText] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
-  if (cap.isPending || debt.isPending)
-    return <LoadingList label="Loading points limit" rows={1} rowClassName="h-24" />;
-  if (cap.isError || debt.isError)
-    return <p role="alert">{backendErrorMessage(cap.error ?? debt.error)}</p>;
-  const locked = debt.data > 0;
-  const on = cap.data !== null;
-
-  function save(event: React.FormEvent) {
-    event.preventDefault();
-    const parsed = parseCap(text);
-    if ("problem" in parsed) {
-      setProblem(parsed.problem);
-      return;
-    }
-    setProblem(null);
-    actions.start({ kind: "debt-cap", capCents: parsed.cents });
-  }
-
-  return (
-    <SettingsSection
-      title="Points limit"
-      description="Stops you joining or proposing bets that could put you further down than the limit. You can only change it while you're not down."
-    >
-      <SettingRow
-        icon={ShieldAlert}
-        label="Points down"
-        description="How far down you are across tables and open settle-ups."
-      >
-        <p className="font-semibold">{formatPoints(BigInt(debt.data))} points</p>
-      </SettingRow>
-      <SettingRow
-        icon={ShieldAlert}
-        label="Limit"
-        description={on ? `${formatPoints(BigInt(cap.data!))} points` : "Off"}
-      >
-        <div className="space-y-2">
-          <span className="flex items-center gap-2">
-            <Switch
-              id="debt-cap-on"
-              checked={on}
-              disabled={disabled || locked || !on}
-              onCheckedChange={(checked) =>
-                !checked && actions.start({ kind: "debt-cap", capCents: null })
-              }
-            />
-            <Label htmlFor="debt-cap-on">{on ? "Limit on" : "No limit"}</Label>
-          </span>
-          <form className="flex flex-wrap items-center gap-2" onSubmit={save}>
-            <Input
-              aria-label="Points limit"
-              inputMode="numeric"
-              placeholder="Points"
-              value={text}
-              disabled={disabled || locked}
-              onChange={(event) => setText(event.target.value)}
-              className="max-w-32"
-            />
-            <Button type="submit" size="sm" disabled={disabled || locked}>
-              {on ? "Change limit" : "Set limit"}
-            </Button>
-          </form>
-          {locked && (
-            <p className="text-xs text-muted-foreground">
-              Settle what you're down before changing your limit.
-            </p>
-          )}
-          {problem && <p role="alert">{problem}</p>}
-        </div>
-      </SettingRow>
-    </SettingsSection>
   );
 }

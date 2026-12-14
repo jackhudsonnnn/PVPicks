@@ -9,7 +9,7 @@ import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.DebtQuery;
+import com.p2picks.app.settlement.PointsLimits;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -47,10 +47,10 @@ class CardGames {
         }
     }
 
-    /** The player's points limit can't cover the game's worst case. */
+    /** The player's points limit at the table can't cover the game's worst case. */
     static class DebtCapExceeded extends Refusal {
-        DebtCapExceeded() {
-            super(409, "debt_cap_exceeded", "Your points limit can't cover this game's worst case.");
+        DebtCapExceeded(PointsLimits.Source source) {
+            super(409, "debt_cap_exceeded", source.sentenceNoun() + " can't cover this game's worst case.");
         }
     }
 
@@ -97,17 +97,17 @@ class CardGames {
     private final ObjectMapper json;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final DebtQuery debt;
+    private final PointsLimits limits;
     private final Outbox outbox;
     private final BetResolutionWriter resolutions;
 
     CardGames(JdbcTemplate jdbc, ObjectMapper json, MutationAuthentication authentication,
-            IdempotencyGuard idempotency, DebtQuery debt, Outbox outbox, BetResolutionWriter resolutions) {
+            IdempotencyGuard idempotency, PointsLimits limits, Outbox outbox, BetResolutionWriter resolutions) {
         this.jdbc = jdbc;
         this.json = json;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.debt = debt;
+        this.limits = limits;
         this.outbox = outbox;
         this.resolutions = resolutions;
     }
@@ -155,7 +155,9 @@ class CardGames {
         } else if (joining && !in) {
             if (players.size() >= bet.config().path("maxPlayers").asInt()) throw new Refused(mode, "The game is full.");
             long cents = bet.forFun() ? 0 : risk.cents(bet, players.size() + 1);
-            if (!debt.canRiskForLockedUser(userId, cents, bet.forFun())) throw new DebtCapExceeded();
+            limits.blocked(userId, bet.tableId(), betId, cents, bet.forFun()).ifPresent(source -> {
+                throw new DebtCapExceeded(source);
+            });
             jdbc.update("""
                     INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)
                     ON CONFLICT (bet_id, user_id) DO NOTHING
@@ -212,7 +214,7 @@ class CardGames {
                 dropped = false;
                 long cents = risk.cents(bet, players.size());
                 for (int i = players.size() - 1; i >= 0; i--) {
-                    if (!debt.canRiskForLockedUser(players.get(i), cents, false)) {
+                    if (limits.blocked(players.get(i), bet.tableId(), bet.id(), cents, false).isPresent()) {
                         drop(bet.id(), players.remove(i));
                         dropped = true;
                         break;

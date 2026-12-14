@@ -38,7 +38,9 @@ const settle = {
   createdAt: "2026-11-16T12:00:00Z",
   rejectBy: "2026-11-18T12:00:00Z",
   rejectedAt: null,
+  acceptedAt: null,
   canReject: false,
+  canAccept: false,
   note: null,
   rejectNote: null,
   lines: [

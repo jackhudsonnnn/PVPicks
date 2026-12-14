@@ -41,9 +41,9 @@ class PartyController {
             body.put("table", null);
         } else {
             Map<String, Object> table = tables.getFirst();
-            table.put("hostIds", jdbc.queryForList("""
-                    SELECT user_id FROM table_members WHERE table_id = ? AND role = 'HOST' ORDER BY joined_at
-                    """, UUID.class, table.get("id")));
+            table.put("hostId", jdbc.queryForList("""
+                    SELECT user_id FROM table_members WHERE table_id = ? AND role = 'HOST'
+                    """, UUID.class, table.get("id")).stream().findFirst().orElse(null));
             table.put("memberIds", jdbc.queryForList("""
                     SELECT user_id FROM table_members WHERE table_id = ? ORDER BY joined_at
                     """, UUID.class, table.get("id")));

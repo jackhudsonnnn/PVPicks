@@ -14,7 +14,6 @@ import com.p2picks.app.demo.DemoRoster.DemoUser;
 import com.p2picks.app.feedback.FeedbackService;
 import com.p2picks.app.moderation.ReportService;
 import com.p2picks.app.security.PasswordlessSignIn;
-import com.p2picks.app.settlement.DebtCapService;
 import com.p2picks.app.settlement.SettleRules;
 import com.p2picks.app.settlement.SettleService;
 import com.p2picks.app.settlement.SettlementReviewService;
@@ -80,7 +79,6 @@ public class DemoHistory {
     private final TablePointsSettlementService points;
     private final SettleService settles;
     private final SettlementReviewService reviews;
-    private final DebtCapService caps;
     private final ReportService reports;
     private final FeedbackService feedback;
     private final Map<UUID, DemoUser> bots = DemoRoster.users().stream()
@@ -91,7 +89,7 @@ public class DemoHistory {
             SportsProposalService sportsBets, BetPickService picks, BetLockService locks,
             U2PickResolutionService u2pickResults, SportsResolutionService sportsResults,
             TablePointsSettlementService points, SettleService settles, SettlementReviewService reviews,
-            DebtCapService caps, ReportService reports, FeedbackService feedback) {
+            ReportService reports, FeedbackService feedback) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
         this.json = json;
@@ -107,7 +105,6 @@ public class DemoHistory {
         this.points = points;
         this.settles = settles;
         this.reviews = reviews;
-        this.caps = caps;
         this.reports = reports;
         this.feedback = feedback;
     }
@@ -118,7 +115,6 @@ public class DemoHistory {
     /** Seeds the history into a freshly seeded world. Each step is its own transaction, as live requests are. */
     public Summary seed() {
         Run run = new Run(clock.instant());
-        run.uncap(List.of(DemoWorld.PRO, DemoWorld.INTERMEDIATE));
         run.history(DemoWorld.PRO, PRO_DAYS, 3.6, Integer.MAX_VALUE);
         run.history(DemoWorld.INTERMEDIATE, 45, 1.0, INTERMEDIATE_TICKETS);
         run.settleUp(DemoWorld.INTERMEDIATE);
@@ -157,15 +153,6 @@ public class DemoHistory {
 
         String key() {
             return UUID.randomUUID().toString();
-        }
-
-        /** No debt caps for the main accounts and everyone they play with, so a losing streak can't stop the story. */
-        void uncap(List<UUID> users) {
-            Set<UUID> everyone = new HashSet<>(users);
-            for (UUID user : users) {
-                for (TableInfo table : tables(user)) everyone.addAll(table.members());
-            }
-            for (UUID user : everyone) caps.replace(as(user), key(), null);
         }
 
         /** The user's tables, except Mosh Pit: it has no seeded past, so the pro's story stays as documented. */

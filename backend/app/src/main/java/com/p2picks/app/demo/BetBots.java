@@ -152,18 +152,14 @@ final class BetBots extends BotPlanner {
             long wager = BotMind.wager(random(), bot.profile());
             boolean forFun = random().nextDouble() < 0.1;
             // Now and then a bot proposes Jackblack, where the table lets it.
-            boolean canDeal = table.jackblackAccess().equals("everyone")
-                    || (table.jackblackAccess().equals("hosts") && member.host());
-            if (canDeal && random().nextDouble() < 0.15) {
+            if (table.jackblackEnabled() && random().nextDouble() < 0.15) {
                 var rules = JackblackBot.rules(random());
                 long ante = forFun ? 0 : Math.min(wager, 200);
                 return act(bot.id(), jwt -> jackblack.propose(jwt, member.table(), rules, ante, 60, forFun, key())
                         .outcome().name());
             }
             // Now and then a bot proposes Hold'em, where the table lets it.
-            boolean canHoldem = table.holdemAccess().equals("everyone")
-                    || (table.holdemAccess().equals("hosts") && member.host());
-            if (canHoldem && random().nextDouble() < 0.08) {
+            if (table.holdemEnabled() && random().nextDouble() < 0.08) {
                 long bigBlind = forFun ? 0 : Math.max(10, Math.min(wager, 100));
                 return act(bot.id(), jwt -> holdem.propose(jwt, member.table(), HoldemBot.rules(random()), bigBlind,
                         90, forFun, key()).outcome().name());

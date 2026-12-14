@@ -47,8 +47,12 @@ const settleSchema = z.object({
   createdAt: timestamp,
   rejectBy: timestamp.nullable(),
   rejectedAt: timestamp.nullable(),
+  /** When the receiver accepted it early, making it final. */
+  acceptedAt: timestamp.nullable(),
   /** Whether you can reject it now. */
   canReject: z.boolean(),
+  /** Whether you can accept it now, ending its window early (the receiver, while they could reject it). */
+  canAccept: z.boolean(),
   lines: z.array(
     z.object({
       id: uuid,
@@ -270,6 +274,12 @@ export async function rejectSettle(
 ): Promise<void> {
   validId(settleId);
   await post(`/settles/${encodeURIComponent(settleId)}/reject`, note ? { note } : undefined, key);
+}
+
+/** The receiver accepts a sent settle within its window: it's final at once and can't be rejected. */
+export async function acceptSettle(settleId: string, key: string): Promise<void> {
+  validId(settleId);
+  await post(`/settles/${encodeURIComponent(settleId)}/accept`, undefined, key);
 }
 
 /** Formats signed cents as points, exactly (two decimals, grouped). */

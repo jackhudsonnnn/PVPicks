@@ -74,8 +74,11 @@ cover.
     slur filter and every endpoint it guards.
   - `settlement`: `PointsSettlementIntegrationTest`, `SettleIntegrationTest`
     (settles, rejection windows, the daily send limit, history and
-    balance-change reviews), `SettleRulesTest` (who may settle what) and
-    `DebtIntegrationTest`.
+    balance-change reviews, accepting early), `SettleRulesTest` (who may
+    settle what) and `DebtCalculatorTest`.
+  - `tables.TablePointsLimitIntegrationTest`: what you're down at a table,
+    the lowest of three limits, the floor on changes, who sees what, the
+    events and the race with a pick in flight.
   - `SchemaIntegrationTest`: the schema's constraints and triggers. `PlatformIntegrationTest`: health, developer docs and
     infrastructure connectivity.
   - `bets.BettingFrontendIntegrationTest` and
@@ -108,6 +111,12 @@ cover.
   no `ETag`. `settlement.SettleIntegrationTest` covers sends and
   rejections, Mark as settled, the daily send cap, balance reviews (private to
   the pair) and the settle-groups list.
+- `ReadCostIntegrationTest` holds the reads Home and the table page make to
+  flat costs (see [Performance](/performance#checked-on-every-test-run)):
+  the same SQL statements for a small and a bigger world, and no scan of the
+  whole bets table once history is at the caps. `StatementLog`, which every
+  integration test's DataSource passes through, records what a request
+  sends; it only records inside `StatementLog.record`.
 - Plain unit tests cover the pure pot split and U2Pick settler (`bets`) and points-down
   and table-settlement (`settlement`) calculators; `shared/kernel` tests cover
   `Money`.

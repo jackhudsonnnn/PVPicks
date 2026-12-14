@@ -77,7 +77,8 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 (?, ?, 'HOST', true), (?, ?, 'MEMBER', true), (?, ?, 'MEMBER', true),
                 (?, ?, 'MEMBER', true), (?, ?, 'MEMBER', false)
                 """, table, host, table, exact, table, over, table, frozen, table, limited);
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 100), (?, 99)", exact, over);
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 100 WHERE user_id = ?", exact);
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 99 WHERE user_id = ?", over);
         UUID bet = insertDebtBet(table, exact, host, "ACTIVE", false, true, false, 100, 0);
         jdbc.update("""
                 INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?), (?, ?), (?, ?)
@@ -86,12 +87,14 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'No'), (?, ?, 'No'), (?, ?, 'No')
                 """, bet, over, bet, frozen, bet, limited);
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
+        // Points limits aren't checked again at lock (every pick was checked when it went in): the over-limit pick
+        // stays. A frozen player's and a no-betting member's picks drop.
         assertThat(jdbc.queryForList("SELECT user_id FROM picks WHERE bet_id = ?", UUID.class, bet))
-                .containsExactly(exact);
+                .containsExactlyInAnyOrder(exact, over);
         // The host's No guess and the dropped picks are out of the bet once it locks (owner decision, 2026-11-24):
         // they don't count, and it isn't one of their pending tickets.
         assertThat(jdbc.queryForList("SELECT user_id FROM bet_participants WHERE bet_id = ?", UUID.class, bet))
-                .containsExactly(exact);
+                .containsExactlyInAnyOrder(exact, over);
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.ALREADY_LOCKED);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.locked.v1'
@@ -104,61 +107,6 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE bets SET locks_at = now() + interval '1 minute' WHERE id = ?", future);
         assertThat(betLocks.lock(future)).isEqualTo(BetLockService.Outcome.NOT_DUE);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, future)).isEqualTo("ACTIVE");
-    }
-
-    @Test
-    void simultaneousBetLocksSerializeSharedDebtExposure() throws Exception {
-        UUID host = UUID.randomUUID();
-        UUID player = UUID.randomUUID();
-        UUID firstTable = UUID.randomUUID();
-        UUID secondTable = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
-        jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'lockracehost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'lockraceuser', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash);
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'First', 'T', 'V8R7QA'), (?, 'Second', 'T', 'V8R8QA')
-                """, firstTable, secondTable);
-        jdbc.update("""
-                INSERT INTO table_members (table_id, user_id, role) VALUES
-                (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'HOST'), (?, ?, 'MEMBER')
-                """, firstTable, host, firstTable, player, secondTable, host, secondTable, player);
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 100)", player);
-        UUID first = insertDebtBet(firstTable, player, host, "ACTIVE", false, true, false, 100, 0);
-        UUID second = insertDebtBet(secondTable, player, host, "ACTIVE", false, true, false, 100, 0);
-        jdbc.update("UPDATE bets SET mode = 'totals', game_id = 'game-1' WHERE id = ?", second);
-        // The host takes the other side of both, so neither washes at lock and both stay Pending exposure.
-        for (UUID bet : List.of(first, second)) {
-            jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", bet, host);
-            jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'No')", bet, host);
-        }
-        var start = new java.util.concurrent.CountDownLatch(1);
-        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
-        try {
-            var one = executor.submit(() -> {
-                if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return betLocks.lock(first);
-            });
-            var two = executor.submit(() -> {
-                if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return betLocks.lock(second);
-            });
-            start.countDown();
-            assertThat(one.get(10, TimeUnit.SECONDS)).isEqualTo(BetLockService.Outcome.LOCKED);
-            assertThat(two.get(10, TimeUnit.SECONDS)).isEqualTo(BetLockService.Outcome.LOCKED);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id IN (?, ?) AND user_id = ?",
-                    Integer.class, first, second, player)).isEqualTo(1);
-            // The lock that dropped their pick (over the cap) took them out of that bet too.
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id IN (?, ?) AND user_id = ?",
-                    Integer.class, first, second, player)).isEqualTo(1);
-        } finally {
-            start.countDown();
-            executor.shutdownNow();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-        }
     }
 
     @Test

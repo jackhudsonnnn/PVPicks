@@ -11,7 +11,7 @@ import { ArchivedTable, ArchivedTables } from "@/features/tables/components/arch
 import { GuidePage } from "@/features/guide/guide";
 import { PreferencesPage } from "@/features/preferences/preferences";
 import { getChatUnread, getChatWindow } from "@/features/chat/api";
-import { getDebt, getDebtCap, getInvitePreferences } from "@/features/preferences/api";
+import { getInvitePreferences } from "@/features/preferences/api";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("@tanstack/react-router", () => ({
@@ -45,8 +45,6 @@ vi.mock("@/features/chat/api", async (importOriginal) => ({
 vi.mock("@/features/preferences/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/preferences/api")>()),
   getInvitePreferences: vi.fn(),
-  getDebtCap: vi.fn(),
-  getDebt: vi.fn(),
 }));
 const feeds = vi.hoisted(() => [] as (string | null)[]);
 vi.mock("@/lib/realtime", () => ({
@@ -205,8 +203,6 @@ describe("table archives", () => {
 describe("display settings", () => {
   it("apply the chosen theme to the page", async () => {
     vi.mocked(getInvitePreferences).mockResolvedValue({ friends: "open", following: "request" });
-    vi.mocked(getDebtCap).mockResolvedValue(null);
-    vi.mocked(getDebt).mockResolvedValue(0);
     wrap(<PreferencesPage onAccountDeleted={() => {}} />);
     fireEvent.click(screen.getByRole("tab", { name: "Display" }));
     fireEvent.click(await screen.findByRole("tab", { name: "Light" }));

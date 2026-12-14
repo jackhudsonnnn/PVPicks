@@ -24,25 +24,16 @@ class TableSettingsController {
         this.tableReads = tableReads;
     }
 
-    /** Who may propose a card game (Jackblack, Hold'em). */
-    private static final java.util.Set<String> ACCESS = java.util.Set.of("hosts", "everyone", "off");
-
     /**
      * The settings to change; each one left out stays as it is. The Bet types lists (sports modes and leagues turned
      * off) are each replaced whole.
      */
-    record SettingsBody(Boolean hostsOnlyBets, Boolean u2pickEnabled, Boolean pollsEnabled, String jackblackAccess,
-            String holdemAccess, java.util.List<String> sportsModesOff, java.util.List<String> leaguesOff) {
+    record SettingsBody(Boolean hostsOnlyBets, Boolean u2pickEnabled, Boolean pollsEnabled, Boolean jackblackEnabled,
+            Boolean holdemEnabled, java.util.List<String> sportsModesOff, java.util.List<String> leaguesOff) {
         boolean empty() {
-            return hostsOnlyBets == null && u2pickEnabled == null && pollsEnabled == null && jackblackAccess == null
-                    && holdemAccess == null && sportsModesOff == null && leaguesOff == null;
+            return hostsOnlyBets == null && u2pickEnabled == null && pollsEnabled == null && jackblackEnabled == null
+                    && holdemEnabled == null && sportsModesOff == null && leaguesOff == null;
         }
-    }
-
-    /** An access setting as given, or unreadable when it isn't one. */
-    private static String access(String value) {
-        if (value != null && !ACCESS.contains(value)) throw new JsonBodies.Unreadable();
-        return value;
     }
 
     /** Distinct ids from {@code allowed}, in their canonical order; unreadable when they aren't. */
@@ -61,7 +52,7 @@ class TableSettingsController {
         var body = JsonBodies.read(input, SettingsBody.class);
         if (body.empty()) throw new JsonBodies.Unreadable();
         var changes = new TableSettingsService.Changes(body.hostsOnlyBets(), body.u2pickEnabled(), body.pollsEnabled(),
-                access(body.jackblackAccess()), access(body.holdemAccess()),
+                body.jackblackEnabled(), body.holdemEnabled(),
                 list(body.sportsModesOff(), BetTypes.SPORTS_MODES.keySet()), list(body.leaguesOff(), BetTypes.LEAGUES));
         settings.update(jwt, tableId, changes, key);
         return tableReads.get(jwt, tableId);

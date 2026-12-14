@@ -176,7 +176,7 @@ const partySchema = z.object({
       name: z.string(),
       emoji: z.string(),
       deleted: z.boolean(),
-      hostIds: z.array(idSchema),
+      hostId: idSchema.nullable(),
       memberIds: z.array(idSchema),
     })
     .nullable(),

@@ -52,7 +52,7 @@ export function Composer({
   if (!canText && !canGif && !canPoll) {
     return (
       <p className="flex items-center justify-center gap-2 border-t bg-sidebar p-4 text-center text-xs text-muted-foreground">
-        <MessageSquareOff className="size-4 shrink-0" /> A host turned off chat for you at this
+        <MessageSquareOff className="size-4 shrink-0" /> The host turned off chat for you at this
         table.
       </p>
     );
@@ -75,7 +75,7 @@ export function Composer({
         {canPoll && <PollDialog disabled={blocked} onCreate={startPoll} />}
         <Input
           aria-label="Message"
-          placeholder={canText ? "Talk trash…" : "A host turned off texts for you"}
+          placeholder={canText ? "Talk trash…" : "The host turned off texts for you"}
           value={text}
           disabled={!canText || blocked}
           onChange={(event) => setText(event.target.value)}

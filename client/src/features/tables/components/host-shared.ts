@@ -51,7 +51,7 @@ export const PERMISSIONS: {
 export const SWITCHES = [
   {
     id: "hostsOnlyBets",
-    label: "Only hosts start bets",
+    label: "Only the host starts bets",
     description: "Members can still pick on any bet.",
     icon: Lock,
     isOn: (t: Table) => t.hostsOnlyBets,
@@ -72,13 +72,6 @@ export const SWITCHES = [
   },
 ] as const;
 
-/** Who may propose a card game (Jackblack, Hold'em) at the table. */
-export const JACKBLACK_ACCESS = [
-  { id: "everyone", label: "Everyone" },
-  { id: "hosts", label: "Hosts" },
-  { id: "off", label: "Off" },
-] as const;
-
 export const busy = (actions: { busy: boolean; pending: unknown; storageError: unknown }) =>
   actions.busy || !!actions.pending || !!actions.storageError;
 
@@ -93,22 +86,21 @@ export function hasOpenBets(bets: Bet[] | undefined) {
 }
 
 /** The Allowed bet types group (bet-types-setting.tsx). */
-/** Every type's state: 1 on, 0 off, 0.5 a card game open to hosts only. */
+/** Whether each type is on, in the group's order. */
 export function betTypeLevels(table: Table) {
-  const card = (access: string) => (access === "everyone" ? 1 : access === "hosts" ? 0.5 : 0);
   return [
-    table.u2pickEnabled ? 1 : 0,
-    ...BET_TYPE_SPORTS_MODES.map((m) => (table.sportsModesOff.includes(m) ? 0 : 1)),
-    ...BET_TYPE_LEAGUES.map((l) => (table.leaguesOff.includes(l) ? 0 : 1)),
-    card(table.jackblackAccess),
-    card(table.holdemAccess),
+    table.u2pickEnabled,
+    ...BET_TYPE_SPORTS_MODES.map((m) => !table.sportsModesOff.includes(m)),
+    ...BET_TYPE_LEAGUES.map((l) => !table.leaguesOff.includes(l)),
+    table.jackblackEnabled,
+    table.holdemEnabled,
   ];
 }
 
 /** All on, all off, or a mix. */
 export function betTypesState(table: Table): "on" | "off" | "mixed" {
   const all = betTypeLevels(table);
-  if (all.every((v) => v === 1)) return "on";
-  if (all.every((v) => v === 0)) return "off";
+  if (all.every(Boolean)) return "on";
+  if (!all.some(Boolean)) return "off";
   return "mixed";
 }

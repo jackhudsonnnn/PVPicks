@@ -128,7 +128,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Pick cap', 'T', 'T8R6QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 99)", player);
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 99 WHERE user_id = ?", player);
         insertDebtBet(table, player, host, "PENDING", false, true, false, 50, 0);
         UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 50, 0);
         UUID fun = insertDebtBet(table, player, host, "ACTIVE", true, false, false, 50, 0);
@@ -141,7 +141,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 .isInstanceOf(BetPickService.DebtCapExceeded.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?", Integer.class, bet)).isZero();
         assertThat(betPicks.change(jwt, fun, "Yes", "pick-fun")).isEqualTo(WriteOutcome.DONE);
-        jdbc.update("UPDATE debt_caps SET cap_cents = 100 WHERE user_id = ?", player);
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 100 WHERE user_id = ?", player);
         assertThat(betPicks.change(jwt, bet, "Yes", "pick-cap")).isEqualTo(WriteOutcome.DONE);
     }
 

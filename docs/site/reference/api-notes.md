@@ -64,9 +64,9 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   once there's a bet `lastBetAt`, and `betting` (what you may do there, with
   the server's sentence for why not: `pickReason`, `proposeReason`, and each
   mode and league as `{id, available, reason}`), most recent activity first.
-  `GET /tables/{id}` returns the full table, with the same `betting`: hosts
-  see the Quick Pick code, Quick Pick subscriptions (`subscribedTo`) and all
-  disabled permissions, other members see only
+  `GET /tables/{id}` returns the full table, with the same `betting` and its
+  one `hostId`: the host sees the Quick Pick code, Quick Pick subscriptions
+  (`subscribedTo`), all disabled permissions and `nextHostId`, other members see only
   their own, and missing, archived and non-member tables all return 404. `GET /me/relationships` returns the caller's private
   relationship view (following, followers, friends and blocks, each newest
   first), suppressing follows across blocks and to deleted users, and
@@ -104,8 +104,8 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   resending; if the message was removed or its content changed, it returns 404.
   The retry record stores a message reference, not a copy of the text. Rate
   limiting remains unimplemented.
-- Dev member-permission PUT lets hosts quietly change the four permissions of
-  current non-host members, including frozen members. Retries recheck the
+- Dev member-permission PUT lets the host quietly change the four permissions of
+  current members, including frozen members. Retries recheck the
   current host and target role without reapplying. Chat and reactions enforce
   their permissions; internal betting transactions also enforce relevant permissions.
 - Dev betting-settings PATCH lets a current host change either switch, adds
@@ -149,13 +149,18 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   50 people by the same rule in one call (one query, `UserLookupController`),
   leaving out the ones a single lookup would 404; the client batches the
   lookups one screen asks for. 120 calls a minute.
-- Dev host PUT/DELETE clears restrictions on promotion, cancels the demoted
-  host's pending invitations and requires another active host for demotion.
-  Attributed host-change chat resolves current usernames at read time and
-  shows `Deleted user` for tombstones. When an account is frozen or deleted
-  and it was a table's last host, the oldest active member is promoted (or the
-  table is archived). A realtime table-view invalidation for host changes is
-  still missing.
+- `PUT /tables/{id}/host/{userId}` hands the one host role to another active
+  member (`tables.HostSuccession`): the new host's restrictions are cleared,
+  the old host becomes a member and their pending invitations are cancelled.
+  `DELETE /tables/{id}/members/{yourId}` is leaving; a host who leaves hands
+  the table to the most senior active player first (`nextHostId` on the
+  host's `GET /tables/{id}` names them), and with nobody to, gets
+  `member_leave_last`. Both retries replay even after the caller lost the
+  role or the seat. Host-change and leave chat lines resolve current
+  usernames at read time and show `Deleted user` for tombstones. When the
+  host's account is frozen or deleted, the most senior active player takes
+  over (or the table is archived). A realtime table-view invalidation for host
+  changes is still missing.
 - Reports, feedback and admin: `POST /reports` (one open report per person,
   a repeat updates it; 20 new a day and 10 calls an hour per reporter)
   feeds the moderation queue: `GET /admin/reports`, `GET /admin/users/flagged`
@@ -179,11 +184,19 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   [Admin dashboard](/admin#perf).
 - Sports explorer: `GET /admin/sports/...` reads stored games, snapshots and
   player stats by New York day; read-only.
-- Dev `GET /me/debt-cap` reads the saved setting and default. Dev
-  `GET /me/debt` reads current table exposure and open receipt nets in one
-  database snapshot. Dev `PUT /me/debt-cap` requires being down nothing and whole-point
-  limits; retry protection preserves a committed outcome. Proposal, pick and
-  lock enforce limits; points-down reads have no realtime invalidation.
+- Points limits (domain rules, "Points limits"): `GET /tables/{id}/my-points-limit`
+  returns your three limits, which applies, what you're down there and the
+  room left. `PUT /tables/{id}/points-limit` (the host), `PUT
+  /tables/{id}/members/{userId}/points-limit` (the host, any member) and `PUT
+  /tables/{id}/my-points-limit` (you) take `{limitCents}` in whole points or
+  null; 409 `points_limit_too_low` names the lowest allowed. `GET /tables/{id}`
+  carries `pointsLimitCents` for everyone and `memberPointsLimits` for the host.
+  The table's limit changes as a table settings change; a member's limit as
+  `table.member.points_limit.changed.v1` (hosts and the member, or only the
+  member for their own).
+- `POST /settles/{id}/accept`: the receiver of a send still in its window
+  makes it final at once (`acceptedAt`, `canAccept` on settles); 409
+  `not_acceptable` afterwards.
 - Dev `GET`/`PUT /me/invite-preferences` read or replace the caller's policy.
   Defaults are friends `open` and following `request`; updates cancel
   ineligible pending invitations. Dev invitation responses enforce current
@@ -202,7 +215,7 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   and selection plus the aggregate pick count; locked reads reveal picks. Current
   pick storage is plaintext and accessible to an operator with infrastructure access.
 - HTTP idempotency has a draft minimum 24-hour per-user guarantee, independent
-  of event-consumer markers. The dev invite-preference PUT, points-limit PUT (`/me/debt-cap`),
+  of event-consumer markers. The dev invite-preference PUT, points-limit PUTs,
   feedback POST, invitation response
   POST, follow/block POST/DELETE, reaction PUT/DELETE, chat POST, last-read PUT
   member-permission PUT, host PUT/DELETE, bet proposal,
@@ -258,7 +271,7 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   `{modeId: "jackblack", wagerCents, durationSec, rules, forFun}` proposes
   (the wager is the ante, the duration the join window; the proposer is the
   first player; rules outside their limits are 400; a worst case past the
-  points limit is 409 `debt_cap_exceeded`). Hold'em proposes the same way
+  points limit at the table is 409 `debt_cap_exceeded`). Hold'em proposes the same way
   with `modeId: "holdem"` (the wager is the big blind).
 
 - Card games share one surface, served by the bet's mode (`CardGameController`

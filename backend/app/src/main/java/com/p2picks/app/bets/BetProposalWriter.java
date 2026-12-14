@@ -8,7 +8,7 @@ import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.DebtQuery;
+import com.p2picks.app.settlement.PointsLimits;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The proposal steps every bet mode shares (domain rules, "Propose"): lock and recheck the account, session, table
- * and membership; claim the retry key; check betting settings and the debt cap; insert the Active bet with a
+ * and membership; claim the retry key; check betting settings and the points limit; insert the Active bet with a
  * database-assigned deadline and its outbox event. Modes supply only the validated bet row.
  */
 @Component
@@ -37,12 +37,14 @@ public class BetProposalWriter {
      * only bets" (U2Pick, a card game's access, the Bet types setting).
      */
     record Gate(String mode, String league) {
-        /** What the proposer is told when their points limit can't cover what the bet holds against it. */
-        String debtCapMessage() {
+        /** What the proposer is told when the limit that applies to them can't cover what the bet holds against it. */
+        String debtCapMessage(PointsLimits.Source source) {
             return switch (mode) {
-                case BetTypes.JACKBLACK -> "Your points limit can't cover this game's worst case. Lower the ante or choose safer rules.";
-                case BetTypes.HOLDEM -> "Your points limit can't cover losing your 10-big-blind stack every hand. Lower the big blind.";
-                default -> "This proposal would put you past your points limit.";
+                case BetTypes.JACKBLACK -> source.sentenceNoun()
+                        + " can't cover this game's worst case. Lower the ante or choose safer rules.";
+                case BetTypes.HOLDEM -> source.sentenceNoun()
+                        + " can't cover losing your 10-big-blind stack every hand. Lower the big blind.";
+                default -> "This proposal would put you past " + source.noun() + ".";
             };
         }
 
@@ -90,16 +92,16 @@ public class BetProposalWriter {
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final DebtQuery debt;
+    private final PointsLimits limits;
     private final Outbox outbox;
 
     BetProposalWriter(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            DebtQuery debt, Outbox outbox, BetLiveStats liveStats) {
+            PointsLimits limits, Outbox outbox, BetLiveStats liveStats) {
         this.liveStats = liveStats;
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.debt = debt;
+        this.limits = limits;
         this.outbox = outbox;
     }
 
@@ -119,11 +121,11 @@ public class BetProposalWriter {
             throw BetRefusals.forbidden();
         }
         List<ProposeRules.Settings> tables = jdbc.query("""
-                SELECT hosts_only_bets, u2pick_enabled, jackblack_access, holdem_access, sports_modes_off, leagues_off
+                SELECT hosts_only_bets, u2pick_enabled, jackblack_enabled, holdem_enabled, sports_modes_off, leagues_off
                 FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
                 """, (rs, row) -> new ProposeRules.Settings(rs.getBoolean("hosts_only_bets"),
-                        rs.getBoolean("u2pick_enabled"), rs.getString("jackblack_access"),
-                        rs.getString("holdem_access"), List.of((String[]) rs.getArray("sports_modes_off").getArray()),
+                        rs.getBoolean("u2pick_enabled"), rs.getBoolean("jackblack_enabled"),
+                        rs.getBoolean("holdem_enabled"), List.of((String[]) rs.getArray("sports_modes_off").getArray()),
                         List.of((String[]) rs.getArray("leagues_off").getArray())), tableId);
         if (tables.isEmpty()) throw BetRefusals.notFound();
         List<Member> members = jdbc.query("""
@@ -147,12 +149,14 @@ public class BetProposalWriter {
         ProposeRules.Settings settings = tables.getFirst();
         ProposeRules.modeBlock(gate.mode(), settings, viewer)
                 .or(() -> gate.league() == null ? java.util.Optional.empty()
-                        : ProposeRules.leagueBlock(gate.league(), settings))
+                        : ProposeRules.leagueBlock(gate.league(), settings, viewer))
                 .ifPresent(reason -> {
                     throw Refusal.forbidden(reason);
                 });
         NewBet row = bet.get();
-        if (!debt.canRiskForLockedUser(actor, row.riskCents(), row.forFun())) throw new DebtCapExceeded(gate.debtCapMessage());
+        limits.blocked(actor, tableId, null, row.riskCents(), row.forFun()).ifPresent(source -> {
+            throw new DebtCapExceeded(gate.debtCapMessage(source));
+        });
         UUID betId = UUID.randomUUID();
         jdbc.update("""
                 WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS at)

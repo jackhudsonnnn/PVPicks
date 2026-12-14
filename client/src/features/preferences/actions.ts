@@ -3,15 +3,11 @@ import { z } from "zod";
 import { useUser } from "@/features/people";
 import { sessionKey, userKey } from "@/lib/query-keys";
 import { useRetryableMutation } from "@/lib/mutation";
-import { putDebtCap, putInvitePreferences, updateProfile } from "./api";
+import { putInvitePreferences, updateProfile } from "./api";
 
 const mode = z.enum(["open", "request", "closed"]);
 const intentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("invites"), friends: mode, following: mode }),
-  z.object({
-    kind: z.literal("debt-cap"),
-    capCents: z.number().int().min(0).max(2147483600).multipleOf(100).nullable(),
-  }),
   z.object({
     kind: z.literal("profile"),
     username: z.string().min(1).max(64).optional(),
@@ -19,7 +15,7 @@ const intentSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-/** Invite preferences, points limit and profile changes, with retry-key safety. */
+/** Invite preferences and profile changes, with retry-key safety. */
 export function usePreferencesActions() {
   const user = useUser();
   const queryClient = useQueryClient();
@@ -38,9 +34,6 @@ export function usePreferencesActions() {
         case "invites":
           await putInvitePreferences({ friends: intent.friends, following: intent.following }, key);
           return "Saved. Pending invitations that no longer qualify were cancelled.";
-        case "debt-cap":
-          await putDebtCap(intent.capCents, key);
-          return intent.capCents === null ? "Points limit turned off." : "Points limit saved.";
         case "profile":
           await updateProfile(
             {

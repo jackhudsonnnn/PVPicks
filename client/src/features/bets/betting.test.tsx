@@ -9,7 +9,6 @@ import { getChatUnread, getChatWindow, listLatestMessages } from "@/features/cha
 import { listInvites } from "@/features/social/api";
 import {
   listTableBalances,
-  getMyBalance,
   getPointsSettlement,
   getTable,
   listTables,
@@ -67,7 +66,6 @@ vi.mock("@/features/tables/api", async (importOriginal) => ({
   listTables: vi.fn(),
   listTableBalances: vi.fn(),
   getPointsSettlement: vi.fn(),
-  getMyBalance: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -109,12 +107,12 @@ const table = {
   name: "Test table",
   emoji: "T",
   memberIds: [user.id],
-  hostIds: [user.id],
+  hostId: user.id,
   hostsOnlyBets: false,
   u2pickEnabled: true,
   pollsEnabled: true,
-  jackblackAccess: "everyone" as const,
-  holdemAccess: "everyone" as const,
+  jackblackEnabled: true,
+  holdemEnabled: true,
   sportsModesOff: [] as (
     "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
   )[],
@@ -122,6 +120,7 @@ const table = {
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
+  pointsLimitCents: null,
   betting: betting(),
 };
 const bet: Bet = {
@@ -198,7 +197,6 @@ beforeEach(() => {
   vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
   vi.mocked(listTableBalances).mockResolvedValue([]);
   vi.mocked(getPointsSettlement).mockResolvedValue({ waitingBets: 0 });
-  vi.mocked(getMyBalance).mockResolvedValue(0n);
   vi.mocked(getChatUnread).mockResolvedValue({ firstUnreadMessageId: null, unreadCount: 0 });
   vi.mocked(getChatWindow).mockResolvedValue({ items: [], previousCursor: null, nextCursor: null });
   vi.mocked(getTicker).mockResolvedValue([liveGame]);
@@ -636,8 +634,8 @@ describe("U2Pick betting", () => {
       id: "123e4567-e89b-42d3-a456-426614174055",
       name: "Hosts",
       hostsOnlyBets: true,
-      hostIds: [],
-      betting: betting({ propose: "Only hosts can start bets at this table." }),
+      hostId: "123e4567-e89b-42d3-a456-426614174099",
+      betting: betting({ propose: "Only the host can start bets at this table." }),
     };
     vi.mocked(listTables).mockResolvedValue([
       summaryOf(table, user.id),
@@ -649,7 +647,9 @@ describe("U2Pick betting", () => {
     expect(
       await screen.findByRole("radio", { name: /NYK.*BOS/, checked: true }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("Only hosts can start bets at this table.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Only the host can start bets at this table."),
+    ).toBeInTheDocument();
     expect(screen.getByText(table.name).closest("a")).not.toBeNull();
     expect(screen.getByText("Hosts").closest("[aria-disabled]")).not.toBeNull();
     // The page lists the games itself, so the score strip isn't shown above it.
@@ -987,7 +987,7 @@ describe("U2Pick betting", () => {
     vi.mocked(getTable).mockResolvedValue({
       ...table,
       disabledPermissions: { [user.id]: ["bets"] },
-      betting: betting({ pick: "A host turned off betting for you at this table." }),
+      betting: betting({ pick: "The host turned off betting for you at this table." }),
     });
     // The server says so: no join for you here.
     vi.mocked(listTableBets).mockResolvedValue([{ ...bet, viewerCanJoin: false }]);
@@ -995,7 +995,7 @@ describe("U2Pick betting", () => {
     expect(await screen.findByRole("button", { name: "New Bet" })).toBeDisabled();
     const ticket = await openTicket();
     expect(ticket.getByRole("button", { name: "Yes" })).toBeDisabled();
-    expect(ticket.getByText(/A host turned off betting for you/)).toBeInTheDocument();
+    expect(ticket.getByText(/The host turned off betting for you/)).toBeInTheDocument();
     expect(mutationRequest).not.toHaveBeenCalled();
   });
 
@@ -1030,11 +1030,37 @@ describe("U2Pick betting", () => {
 
   it("says who calls the result when the viewer cannot", async () => {
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, settledBy: "hosts" }]);
-    vi.mocked(getTable).mockResolvedValue({ ...table, hostIds: [table.id] });
+    vi.mocked(getTable).mockResolvedValue({ ...table, hostId: table.id });
     renderApp();
     const ticket = await openTicket();
-    expect(ticket.getByText(/Waiting on/)).toHaveTextContent("Waiting on hosts");
+    expect(ticket.getByText(/Waiting on/)).toHaveTextContent("Waiting on the host");
     expect(screen.queryByRole("button", { name: "Call it" })).not.toBeInTheDocument();
+  });
+
+  it("shows what comes back if your pick wins once it locks, in place of the pot", async () => {
+    vi.mocked(listTableBets).mockResolvedValue([
+      {
+        ...locked,
+        myPick: "Yes",
+        myParticipation: "picked",
+        potCents: 300,
+        viewerIfWin: { upCents: 150 },
+      },
+    ]);
+    renderApp();
+    const ticket = await openTicket();
+    // Your 1.00 back plus your 1.50 share, once on the ticket.
+    expect(ticket.getAllByText("If you win")).toHaveLength(1);
+    expect(ticket.getByText("If you win").nextElementSibling).toHaveTextContent("+2.50");
+    expect(ticket.queryByText("Pot")).not.toBeInTheDocument();
+  });
+
+  it("shows how many are in when you have nothing riding on a locked bet", async () => {
+    vi.mocked(listTableBets).mockResolvedValue([{ ...locked, potCents: 100 }]);
+    renderApp();
+    const ticket = await openTicket();
+    expect(ticket.getByText("Participants")).toBeInTheDocument();
+    expect(ticket.queryByText("If you win")).not.toBeInTheDocument();
   });
 
   it("shows your result on a resolved ticket", async () => {
@@ -1148,7 +1174,7 @@ describe("U2Pick betting", () => {
     vi.mocked(getTable).mockResolvedValue({
       ...table,
       disabledPermissions: { [user.id]: ["bets"] },
-      betting: betting({ pick: "A host turned off betting for you at this table." }),
+      betting: betting({ pick: "The host turned off betting for you at this table." }),
     });
     // The server says so: no join for you here.
     vi.mocked(listTableBets).mockResolvedValue([{ ...bet, viewerCanJoin: false }]);
@@ -1211,7 +1237,7 @@ describe("U2Pick betting", () => {
   });
 
   it("hides points settlement from members who are not hosts", async () => {
-    vi.mocked(getTable).mockResolvedValue({ ...table, hostIds: [table.id] });
+    vi.mocked(getTable).mockResolvedValue({ ...table, hostId: table.id });
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, status: "SETTLED" }]);
     renderApp();
     await openTab("About");

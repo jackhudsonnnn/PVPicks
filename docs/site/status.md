@@ -29,7 +29,10 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   [Architecture](/architecture#three-modes-dev-lan-prod)). On the LAN, the
   first player created hosts a party table and every later one is seated
   there as everyone's friend ([LAN watch party](/lan#the-party-table)).
-- Profile (username, color), invite preferences and points limit.
+- Profile (username, color) and invite preferences.
+- Points limits per table: the table's and each member's (hosts, in the Host
+  tab and member popups) and your own (About, or the Host tab), the lowest
+  applying, never below what's already riding.
 - Follows, blocks, user search and lookup.
 - Slurs and hate speech are refused in chat, polls, U2Pick questions and
   options, table names and usernames (swearing and trash talk are fine; see
@@ -44,14 +47,15 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 
 - Create (names up to 14 characters), edit, delete (with a 90-day read-only
   chat archive).
-- Members, invitations, hosts, per-member permissions (bets, texts,
+- Members, invitations, one host per table (handed over with a confirm, or to
+  the most senior player when the host leaves), Leave table, per-member permissions (bets, texts,
   reactions, GIFs, polls), betting settings and the
   polls switch.
 - Membership limits: 100 tables per account, 500 members per table, 100
   waiting requests, and requests that expire after 30 days.
 - Quick Pick switches and code rotation; subscriptions and copying aren't
   built.
-- Chat: paged history, text and GIFs, polls (hosts can turn them off per
+- Chat: paged history, text and GIFs, polls (the host can turn them off per
   table or per member), reactions, unread position, bet and settlement cards.
 
 **Betting and settle-ups**
@@ -63,12 +67,12 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   player with their own stat and target) and Next Score (which team scores next and how: NFL
   touchdown or field goal, NBA 3 or 2). They settle from the feed (most 20
   minutes after Final, King Of The Hill and Next Score as soon as it's
-  decided), and hosts can wash or set a result until points are settled.
+  decided), and the host can wash or set a result until points are settled.
 - Jackblack (replaced Blackjack): everyone who joins deals once,
   in a random order, and banks that round against the rest. Players act in
   turn from the dealer's left, as at a card table, each move dealt at once with its
   own timer; the round's dealer flips, hits and stands with one button, and each
-  player's worst case is held against their points limit. Hosts choose who
+  player's worst case is held against their points limit. The host chooses who
   can propose it; the proposer sets the rules, splitting (once a round) on or
   off among them. Every seat's
   cards are face up for everyone. It's played on its ticket or from the
@@ -77,7 +81,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   result (see the domain rules, "Jackblack").
 - Hold'em: no-limit Texas hold'em, one hand per player, everyone on a fresh 10-big-blind stack every hand, a turn timer,
   server-side pre-moves, and a shuffle audit revealed once the game is over.
-  The proposer sets the players range; hosts choose who can propose it (see
+  The proposer sets the players range; the host can turn it off for members (see
   the domain rules, "Hold'em"). A finished card game offers "Run it back":
   the same game again with a 30-second join window.
 - Splitting the pot: winners split the losers' pot and leftover cents go to winners at
@@ -86,7 +90,8 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   target already reached) and at resolution (nobody picked the winner, ties,
   pushes, a player who didn't play), listed in the domain rules.
 - Ledger, host points settlement, receipts, and settles: pick receipts with
-  someone and settle them (rejectable for 48 hours) or mark them as settled,
+  someone and settle them (rejectable for 48 hours, or accepted early by the
+  other person, which makes it final) or mark them as settled,
   with private balance-change reviews and a 3-a-day limit per pair. Points
   are only a score, and the copy says down, up, Settle and Mark as settled.
 

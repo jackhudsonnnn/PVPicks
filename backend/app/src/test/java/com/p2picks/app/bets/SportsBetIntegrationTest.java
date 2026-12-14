@@ -153,7 +153,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNoContent());
         assertThat(delta(betId, alice)).isZero();
         assertThat(jdbc.queryForObject("SELECT status || ':' || wash_reason FROM bets WHERE id = ?", String.class,
-                betId)).isEqualTo("WASHED:Washed by a host");
+                betId)).isEqualTo("WASHED:Washed by the host");
 
         // After points settlement the result is final.
         jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", betId);

@@ -54,7 +54,7 @@ The audit shows:
 | Headline | Win rate, net points, points settled, rejected sends, reports against them, tables. |
 | Activity | Messages, picks, bets proposed and settles per New York day for the last 30 days. These are four small charts, so each keeps its own scale. |
 | Record by mode | Won, lost, washed and locked-but-waiting per mode, with a split bar and win % for each. |
-| Settle-ups | Settled while down, settled while up, their settles rejected by others, settles they rejected, settles still in the 48-hour reject window, and points limit. |
+| Settle-ups | Settled while down, settled while up, their settles rejected by others, settles they rejected, and settles still in the 48-hour reject window (not yet accepted). |
 | Moderation | Report counts and the 10 most recent reports against them and by them, read-only. Names open that player's audit, and **Open Reports** goes to the queue. |
 | People | Friends, following, followers, blocking, blocked by. |
 | Tables | Each current table: role, joined, members, and their messages, polls, bets, picks and net points there. Also how many deleted tables they were in. |

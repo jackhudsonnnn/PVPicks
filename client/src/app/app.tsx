@@ -20,7 +20,7 @@ import {
   signOut,
   SignIn,
 } from "@/features/auth";
-import { GamePage, HomePage, TablePage, myBalanceKey } from "@/features/tables";
+import { GamePage, HomePage, TablePage } from "@/features/tables";
 import { SignedInUser, type User } from "@/features/people";
 import { AppShell } from "./shell";
 import { resetDemo, useDevAvailable } from "@/features/devdata";
@@ -397,7 +397,7 @@ function TableWorkspace({
 }
 
 /**
- * Refreshes the table list, your balance, displayed profiles, your tickets and the chat previews when the personal
+ * Refreshes the table list, displayed profiles, your tickets and the chat previews when the personal
  * feed says they changed. The server also routes every one of your tables' bet and chat changes here, so Home
  * listens on one feed instead of two per table; those refetch at most about once a second (useInvalidateSoon).
  */
@@ -414,11 +414,8 @@ function PersonalUpdates({ user }: { user: User }) {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "invites"] });
     } else if (event.type === "tables.changed") {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "list"] });
-      // Joining, leaving or a deleted table changes which tables your balance sums and whose tickets you see.
-      void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
+      // Joining, leaving or a deleted table changes whose tickets you see.
       void queryClient.invalidateQueries({ queryKey: keys.myBets(user.id) });
-    } else if (event.type === "balance.changed") {
-      void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
     } else if (event.type === "profile.changed" && event.resourceId) {
       const id = event.resourceId;
       void queryClient.invalidateQueries({

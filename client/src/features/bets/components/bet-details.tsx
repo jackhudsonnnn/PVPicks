@@ -31,7 +31,7 @@ import { HoldemFacts, HoldemPlayers } from "@/features/bets/components/holdem/ho
 const SETTLER = {
   anyone: "Anyone at the table",
   non_participants: "Members not in the bet",
-  hosts: "Hosts",
+  hosts: "The host",
   me: "The proposer",
 } as const;
 

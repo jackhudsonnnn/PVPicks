@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * only when the backend is a dev backend, signed in or not.
  */
 export function DevLinks({ active, compact = false }: { active: boolean; compact?: boolean }) {
-  // Compact in the phone header, which has to fit 320px with the points pill and sign-out.
+  // Compact in the phone header, which has to fit 320px with sign-out.
   const size = compact && "size-8";
   return (
     <span className="flex shrink-0 items-center">

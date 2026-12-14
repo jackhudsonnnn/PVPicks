@@ -1,5 +1,5 @@
-import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { ifWinText } from "@/features/bets/if-win";
 
 /**
  * Your side of a locked bet, in two labelled cells split by a divider, each centered in its half: which side, and what
@@ -19,7 +19,7 @@ export function StakeLine({
     { label: "Your side", value: side, win: false },
     {
       label: "If you win",
-      value: washes ? "It washes" : `+${formatCents(inCents + ifWin.upCents)}`,
+      value: ifWinText(inCents, ifWin),
       win: !washes,
     },
   ];

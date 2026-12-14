@@ -53,7 +53,7 @@ export const SOCIAL_POINTS = [
   {
     icon: Scale,
     title: "Nobody has an edge",
-    text: "Every player gets the same rules. Hosts run the table but never get better odds or a bigger share, and neither do we.",
+    text: "Every player gets the same rules. The host runs the table but never gets better odds or a bigger share, and neither do we.",
   },
   {
     icon: Handshake,
@@ -76,7 +76,7 @@ export const SETTLE_POINTS = [
   {
     icon: ShieldCheck,
     title: "Settle often",
-    text: "After a host settles points, open someone's Ledger under Friends, Settle-ups and pick the receipts to settle. They net out, so a few receipts settle at once. Your points number is the net of what's still open.",
+    text: "After the host settles points, open someone's Ledger under Friends, Settle-ups and pick the receipts to settle. They net out, so a few receipts settle at once. Your points number is the net of what's still open.",
   },
   {
     icon: CheckCheck,
@@ -94,7 +94,7 @@ export const QUICK_PICK_POINTS = [
   {
     icon: Radio,
     title: "Share",
-    text: "A host turns on Quick Picks in the Host tab and shares the table's bets. That makes a 6-character code to give other hosts. They don't send anything back.",
+    text: "The host turns on Quick Picks in the Host tab and shares the table's bets. That makes a 6-character code to give other hosts. They don't send anything back.",
   },
   {
     icon: Zap,
@@ -104,7 +104,7 @@ export const QUICK_PICK_POINTS = [
   {
     icon: Scale,
     title: "Results",
-    text: "The table that started the bet calls the result, and every copy follows. If a call looks wrong, a host at your table can wash your copy. That only changes your table.",
+    text: "The table that started the bet calls the result, and every copy follows. If a call looks wrong, your table's host can wash your copy. That only changes your table.",
   },
 ];
 

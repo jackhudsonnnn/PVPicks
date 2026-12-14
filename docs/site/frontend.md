@@ -2,7 +2,7 @@
 
 The app (`src/app/app.tsx`) is the same in every mode; it asks the backend
 which one it's in (`GET /config`, below). From 1100px wide (the `nav` breakpoint) a sidebar holds Tickets, Friends, Home, Guide and
-Preferences, your tables and table requests (below), and your balance (every table plus open settle-ups, `GET /me/balance`); narrower screens get the score strip over a top bar (none on a table page)
+Preferences and your tables and table requests (below), with no overall points total anywhere (owner decision, 2026-12-12); narrower screens get the score strip over a top bar (none on a table page)
 and a bottom tab bar. It is the only app: every route renders it, and the
 route files only supply paths and page metadata. The design came from an
 earlier prototype (git tag `prototype-ui`).
@@ -106,8 +106,11 @@ earlier prototype (git tag `prototype-ui`).
       was rejected or can still be, with an (i) on any settle-up that has
       notes (the settler's, and the reason it was rejected). The other person
       gets **Reject** on a settle for 48 hours, with an optional note saying
-      why; a back-and-forth is a settle, a rejection with a reason, and a new
-      settle. It opens on History when you have one to reject.
+      why, and **Accept** beside it, which makes the settle final at once
+      (after a confirm) so a fresh session doesn't wait out the window; a
+      back-and-forth is a settle, a rejection with a reason, and a new
+      settle. It opens on History when you have one to reject, and Settle is
+      turned off when nothing is open.
 - Below settle-ups, **My network** (same heading style), your people in tabs
   (`social/friends.tsx`), each newest first and without counts: **Find**
   (username search from 3 characters, sent once typing pauses for 500 ms; the tab it opens on), **Followers** (everyone who follows
@@ -118,7 +121,7 @@ earlier prototype (git tag `prototype-ui`).
   included, is a sideways row of cards the size of the settle-up cards,
   mounting 20 at a time as you scroll. A card shows the person and what they
   are to you, with full-width Follow or Unfollow and Block or Unblock
-  buttons, each asking to confirm. A host can only add people who follow them, and each person's
+  buttons, each asking to confirm. The host can only add people who follow them, and each person's
   invite preferences decide whether they join right away or get an
   invitation.
 - **Table page:** the felt shows the focused bet live instead of ticket
@@ -214,10 +217,11 @@ earlier prototype (git tag `prototype-ui`).
   for a sports bet the game's scoreboard on one line ("108 DAL  6:24  BOS
   109", the names by the clock: a thin panel whose scores scale with the middle's height, so a
   shorter phone's board leaves room for the question; only a line of text at
-  the tight look; the clock red while live), a pick bet's sides as thin buttons while you can pick (see
-  below), a ring that drains toward lock (it shrinks, down to 3rem, when the
-  middle runs out of room), then the live numbers it follows
-  (the same bars as the ticket's) and your stake, then the result and how you
+  the tight look; the clock red while live), a sports bet's live numbers
+  in its mode's own widget (a player prop's player and bar, Spreads' arrows:
+  the same as the ticket's) from the moment it opens (except at the tight
+  look while it's open, where the sides need the room), a pick bet's sides
+  inside a border that drains toward lock (see below), then your stake, then the result and how you
   came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with
   the reason as its hint, when you can't), and Open ticket, which opens the
@@ -240,24 +244,27 @@ earlier prototype (git tag `prototype-ui`).
   `useCanJoin`: the bet's `viewerCanJoin` from the server, while its window's
   countdown still runs): a card game takes your seat right
   away, a pick bet opens its ticket to pick a side (you're in once you pick).
-  A pick bet's sides also sit on the felt, between the scoreboard and the
-  ring, while you can join it or are in it (picked, or cleared your pick) and
-  picks are open (owner decision, 2026-12-09; `PickStage`, `onPick` from
+  While picks are open, a pick bet's sides sit on the felt under the
+  scoreboard, inside the pick window: a border that empties counter-clockwise
+  back toward its clock, which sits in a gap in the bottom edge, and turns red
+  in the last seconds (`bet-window.tsx`, `widgets/drain-frame.tsx`; owner
+  decisions, 2026-12-12 and 2026-12-14). It adds no height, so it shows at every felt size. The sides
+  are buttons while you can join it or are in it (picked, or cleared your pick) (owner decision, 2026-12-09; `PickStage`, `onPick` from
   `table-page.tsx`). Tapping one asks to confirm it right over the felt, with
   the ticket's own confirmation (`PickConfirm`) and without opening the
   ticket. Tapping your side again clears it at once, as on the ticket. A pick
   or clear shows the moment it's sent (`useRetryableMutation`'s `sending`,
   applied by `withSentPick`); if the server refuses it, its message shows and
-  the old pick comes back. Spectators and players whose betting is off see only the ring.
+  the old pick comes back. Spectators and players whose betting is off see the
+  sides read-only inside the same border.
   The felt has three looks, picked from its own height (Sizes, below). At
   the compact look the mode and wager share
   a row, progress bars take one row each ("label, bar, 5 / 6"), Spreads'
-  chips drop "Covering", choices get shorter, the ring shrinks (hiding when
-  there's no room for it), and a locked pick under a seat is cut shorter. At
+  chips drop "Covering", choices get shorter, and a locked pick under a seat
+  is cut shorter. At
   the tight look, on top of that, seats are smaller, a pick bet seats eight
   (a card game keeps every player's seat), picks under the seats are left
-  off (the win glow still shows who won), and the
-  ring is hidden (the clock is still on the rail chip and the ticket).
+  off (the win glow still shows who won).
   The sides never take more than three lines (`choiceColumns`): 4 to 6 sit
   two across (an odd last one spans both), 2 sit side by side, and 3 share
   one row when they're short or stack one per line otherwise. A side too long
@@ -279,7 +286,19 @@ earlier prototype (git tag `prototype-ui`).
   the table; a name opens the profile, a balance opens a what-if dialog that
   lists that member's tickets in play with a "Win?" checkbox each, plus All win
   and All lose) and Host (or About for members): points
-  settlement, members, roles, permissions and table settings. A table can
+  settlement, members, permissions and table settings. A table has one host
+  (owner decision, 2026-12-13): a member's popup in the Host panel has Make
+  host, which asks to confirm before handing the role over
+  (`host-members.tsx`), and both panels end with Leave table
+  (`host-table-settings.tsx`, `LeaveTableSection`), disabled with the reason
+  while bets are open or awaiting points; the host's confirm names who takes
+  over from the server's `nextHostId`, and a host nobody could replace is
+  told to delete the table instead. Points limits
+  (`tables/components/points-limit.tsx`): the Host panel sets the table's
+  limit, each member's popup the host-set limit for them, and "Your points
+  limit" (in About, and in the Host panel for the host) shows your three limits,
+  which applies and the room left (`GET /tables/{id}/my-points-limit`, under
+  the bets key so bet changes refresh it) and sets your own. A table can
   have up to 500 people, so Peers, the members list and the followers to add
   mount 20 rows at a time as you scroll. A Peers search asks the server for
   members whose username matches (`GET /tables/{id}/members?q=`), 50 at a
@@ -289,13 +308,16 @@ earlier prototype (git tag `prototype-ui`).
   settlement comes from the server (`GET /tables/{id}/points-settlement`). Its
   "Allowed bet types" row (`tables/components/bet-types-setting.tsx`) is one
   switch over U2Pick, each sports mode, each league and the two card games,
-  collapsed by default with each one's own control inside. The switch turns
-  them all on (card games for everyone) or off in one change, and sits in the
-  middle ("mixed") when only some are on. The proposal sheet and the game page
+  collapsed by default with each one's own switch inside. They limit members
+  only; the host can always propose anything. The group switch turns them all on
+  or off in one change, and sits in the middle ("mixed") when only some are on. The proposal sheet and the game page
   grey out what you can't propose, with the reason the server sends on every
   table read (`betting`: `pickReason`, `proposeReason`, and each mode and
-  league); the client never works these rules out itself. A ticket's pot is
-  the server's `potCents`, sent from lock with the picks. Tapping a person
+  league); the client never works these rules out itself. Once a bet locks, a
+  ticket you're in shows "If you win" in its footer instead of the pot: the
+  same "+N" as the felt's stake line (below), from `viewerIfWin`. Before
+  lock, or with nothing riding, it shows how many are in. The pot
+  (`potCents`) is in Details. Tapping a person
   shows their record at the table (computed by the server) and their bets
   there, newest first, a page at a time, and your receipts with them at that
   table: every open one, then closed ones 20 at a time.
@@ -393,8 +415,8 @@ earlier prototype (git tag `prototype-ui`).
   (Spreads: both sides as chips in scoreboard order, the covering one filled in, arrows
   pointing at it, more of them lit the safer the cover, and "TEAM needs N points to cover").
   Facts only, no pace projections (owner decision, 2026-12-09). The felt shows
-  the same widgets under a locked sports bet's hero. Any locked bet you're in
-  (not 4fun) also shows your stake (`StakeLine`): your side, and If you win:
+  the same widgets under a locked sports bet's hero. On the felt, any locked
+  bet you're in (not 4fun) also shows your stake (`StakeLine`): your side, and If you win:
   what comes back (your points plus your share, from the server's
   `viewerIfWin`) as one green "+N", or that it would wash.
   **Resend** on a resolved or washed ticket (`resend-button.tsx`) opens its
@@ -413,7 +435,7 @@ earlier prototype (git tag `prototype-ui`).
   shows its message under the form. On a
   ticket, tap a choice to pick (you confirm first), tap it again to clear it,
   and use "Call it" on a locked ticket if its settler rule allows you. Sports
-  tickets show the game's score and settle from the feed; hosts can override
+  tickets show the game's score and settle from the feed; the host can override
   them (wash or set the result) until the table's points are settled.
   Jackblack and Hold'em are played on their tickets
   (`bets/components/jackblack/jackblack-ticket.tsx`, `holdem/holdem-ticket.tsx`),
@@ -461,9 +483,11 @@ earlier prototype (git tag `prototype-ui`).
   personal feed reports a change to that bet, and every 4 seconds while
   they're live only if realtime is down (`bets/bet-feed.ts`). On the table's
   felt a focused card game shows its join window while its seats fill, the
-  same draining ring as a pick bet's pick window with "N in" under the clock
-  (`bet-window.tsx`, `widgets/window-ring.tsx`), then nothing (Hold'em: the
-  pot) once it starts (owner decisions, 2026-12-09), and, in
+  same draining border as a pick bet's pick window with "N in" beside the
+  clock, round what it will deal: Hold'em's five board cards face down,
+  Jackblack's two dealer cards face down (`bet-window.tsx`,
+  `widgets/drain-frame.tsx`), then nothing (Hold'em: the pot) once it starts
+  (owner decisions, 2026-12-09 and 2026-12-12), and, in
   every stage from the join window on, Hold'em's board (`HoldemStage`) in
   the middle, cards not yet turned over face down (on the ticket too), or
   Jackblack's stage (`JackblackStage`); its seats'
@@ -474,12 +498,12 @@ earlier prototype (git tag `prototype-ui`).
   (each round's fingerprint; once the game is over, its deck count and a
   check, run in your browser, that it matches and that the dealt cards are the
   top of that shoe), Players with their totals, and every finished round's
-  dealer and seat results. Hosts choose who can
-  propose it under "Allowed bet types" in the Host panel. Once dealt,
+  dealer and seat results. The host can turn it off
+  for members under "Allowed bet types" in the Host panel. Once dealt,
   the felt seats only its players, and a finished game stays on the felt for
   20 seconds (`FINISHED_HAND_MS`).
   Creating does not place a pick. Active tickets show only your own pick and
-  the pick count; picks, players and the pot appear after lock.
+  the pick count; picks, players and what you'd win appear after lock.
 
 - **Chat:** each table has a Bets/Chat tab pair. Chat loads at your first
   unread message (marked "New") with at most one page after it, pages older
@@ -553,8 +577,7 @@ earlier prototype (git tag `prototype-ui`).
 
 - **Preferences:** a Tables tab for who can add you (friends and people you
   follow, each Open, Request or Closed), an Account tab for your username
-  (also your sign-in name), avatar color and points limit, which can only change
-  while you're not down (players have no password), and a Display tab (theme, felt color, motion)
+  (also your sign-in name) and avatar color (players have no password), and a Display tab (theme, felt color, motion)
   saved on this device. There is no text size setting: every component is sized
   for readability at the browser's default, and times follow the device's own
   12- or 24-hour style (owner decision 2026-12-09). The felt color is one of five cloths,
@@ -741,7 +764,7 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
     setup and Details, and `card-game/` what both card games share (the
     ticket's play area, the move hooks).
   - `widgets/` holds pieces any mode can draw on a ticket or the felt:
-    `PlayingCard`/`CardRow`/`Deck`, `DrainRing`, `WindowRing`, `LineBar` (the player
+    `PlayingCard`/`CardRow`/`Deck`, `DrainRing`, `DrainFrame`, `LineBar` (the player
     progress bar), `CoverArrows`, `Scoreboard`, `StakeLine`, `BetHero` and
     `StageNote`. A widget takes
     plain values (no queries, no mode checks), so it can be tested alone and

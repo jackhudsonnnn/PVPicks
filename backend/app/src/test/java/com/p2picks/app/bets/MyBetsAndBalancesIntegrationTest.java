@@ -229,25 +229,6 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void myBalanceSumsEveryTableAndOpenReceipts() throws Exception {
-        seed("mine");
-        whatIfBets();
-        insertDebtReceipt(tableA, host, host, member, 300, "unpaid");
-        insertDebtReceipt(tableA, host, host, member, 500, "paid");
-        // An archived table no longer counts.
-        UUID gone = bet(archived, "Gone?", "PENDING", 5, false);
-        jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", gone, member);
-        jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", gone, member);
-
-        mvc.perform(get("/me/balance")).andExpect(status().isUnauthorized());
-        assertThat(read("/me/balance", loginAs("minemember")).path("balanceCents").asLong())
-                .isEqualTo(150 - 100 - 800 + 300);
-        assertThat(read("/me/balance", loginAs("minehost")).path("balanceCents").asLong())
-                .isEqualTo(-150 - 100 - 300);
-        assertThat(read("/me/balance", loginAs("mineout")).path("balanceCents").asLong()).isZero();
-    }
-
-    @Test
     void theLiveListCarriesTheNewestWaitingResultsAndTheCountCoversAll() throws Exception {
         seed("lvcap");
         Cookie session = loginAs("lvcaphost");

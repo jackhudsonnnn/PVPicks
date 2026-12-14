@@ -37,7 +37,7 @@ const PICK_NOTES = [
 const SPORTS_NOTES = [
   ...PICK_NOTES,
   "Picks lock when the window ends, or at the game's start if that comes first.",
-  "Results come from the live feed about 20 minutes after Final, so stat corrections land first. A host can override any result until points are settled, even on a bet they're in.",
+  "Results come from the live feed about 20 minutes after Final, so stat corrections land first. The host can override any result until points are settled, even on a bet they're in.",
   "Canceled or postponed games wash, and so does a game the live feed shows over by a few seconds after lock: its result may have been known before lock.",
 ];
 
@@ -208,13 +208,13 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
   },
   u2pick: {
     how: [
-      "No game needed: write the question and two or more options, then choose who calls the result: anyone, only people not in the bet, hosts, or just you.",
+      "No game needed: write the question and two or more options, then choose who calls the result: anyone, only people not in the bet, the host, or just you.",
     ],
     notes: [
       ...PICK_NOTES,
       "If nobody picked the winning option (possible with three or more), it washes.",
       "If nobody calls the result within 7 days of lock, it washes.",
-      "With Anyone or Me, the person calling can be in the pot and call their own bet. Choose Non-participants or Hosts for a neutral call.",
+      "With Anyone or Me, the person calling can be in the pot and call their own bet. Choose Non-participants or Host for a neutral call.",
     ],
     examples: [
       {
@@ -225,7 +225,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
       {
         title: "Three-way with no winner",
-        setup: ["Who wins the quiz?", "Dee / Eli / Fay", "Hosts call it", "Wager 2.00"],
+        setup: ["Who wins the quiz?", "Dee / Eli / Fay", "Host calls it", "Wager 2.00"],
         story: "Everyone picks Dee or Eli. Fay wins.",
         result: "Nobody picked Fay, so it washes.",
         wash: true,

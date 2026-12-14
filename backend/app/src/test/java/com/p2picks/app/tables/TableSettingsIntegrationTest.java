@@ -68,7 +68,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Permission', 'T', 'P4R7QA')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
-                (?, ?, 'HOST'), (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
+                (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, table, host, table, otherHost, table, member, table, observer);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Hi')",
                 message, table, host);
@@ -102,8 +102,6 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         mvc.perform(permissionPut(table, UUID.randomUUID(), hostSession, csrf, "missing", disableText))
                 .andExpect(status().isNotFound());
         mvc.perform(permissionPut(table, host, hostSession, csrf, "self", disableText)).andExpect(status().isConflict());
-        mvc.perform(permissionPut(table, otherHost, hostSession, csrf, "other-host", disableText))
-                .andExpect(status().isConflict());
         MvcResult result = mvc.perform(permissionPut(table, member, hostSession, csrf, "text-off", disableText))
                 .andExpect(status().isNoContent()).andReturn();
         assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
@@ -163,12 +161,6 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 """, observer);
         mvc.perform(permissionPut(table, observer, hostSession, csrf, "frozen-target", disableText))
                 .andExpect(status().isNotFound());
-        jdbc.update("""
-                UPDATE table_members SET role = 'HOST', can_bet = true, can_text = true,
-                    can_react = true, can_send_gifs = true WHERE table_id = ? AND user_id = ?
-                """, table, member);
-        mvc.perform(permissionPut(table, member, hostSession, csrf, "text-off", disableText))
-                .andExpect(status().isConflict());
         jdbc.update("UPDATE table_members SET role = 'MEMBER' WHERE table_id = ? AND user_id = ?", table, host);
         mvc.perform(permissionPut(table, member, hostSession, csrf, "text-off", disableText))
                 .andExpect(status().isForbidden());
@@ -380,8 +372,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ? AND text <> 'Table details changed'",
                 Integer.class, table)).isZero();
-        jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", table, member);
         jdbc.update("UPDATE table_members SET role = 'MEMBER' WHERE table_id = ? AND user_id = ?", table, host);
+        jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", table, member);
         mvc.perform(profilePatch(table, hostSession, csrf, "first", both)).andExpect(status().isForbidden());
     }
 
@@ -397,10 +389,11 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'profileraceb', 1, ?, 'PLAYER', 'ACTIVE')
                 """, first, hash, second, hash);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', '🏈', 'Y6R7QB')", table);
-        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'HOST')",
+        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, first, table, second);
+        // The one host, from two devices.
         Jwt firstJwt = decoder.decode(loginAs("profileracea").getValue());
-        Jwt secondJwt = decoder.decode(loginAs("profileraceb").getValue());
+        Jwt secondJwt = decoder.decode(loginAs("profileracea").getValue());
         var start = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
@@ -580,8 +573,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo(notices);
         assertThat(jdbc.queryForObject("SELECT quickpicks_enabled FROM tables WHERE id = ?", Boolean.class, table))
                 .isFalse();
-        jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", table, member);
         jdbc.update("UPDATE table_members SET role = 'MEMBER' WHERE table_id = ? AND user_id = ?", table, host);
+        jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", table, member);
         mvc.perform(quickPickRequest(HttpMethod.POST, path + "/rotate", hostSession, csrf, "rotate1", null))
                 .andExpect(status().isForbidden());
     }
@@ -749,8 +742,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                 .isEqualTo(3);
-        jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", table, member);
         jdbc.update("UPDATE table_members SET role = 'MEMBER' WHERE table_id = ? AND user_id = ?", table, host);
+        jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", table, member);
         mvc.perform(settingsPatch(table, hostSession, csrf, "first", both)).andExpect(status().isForbidden());
     }
 
@@ -781,12 +774,12 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
 
         // Everything off at once is one notice; so is everything back on.
         String allOff = """
-                {"u2pickEnabled":false,"jackblackAccess":"off","holdemAccess":"off",
+                {"u2pickEnabled":false,"jackblackEnabled":false,"holdemEnabled":false,
                  "sportsModesOff":["spreads","totals","player_props","king_of_the_hill","next_score"],
                  "leaguesOff":["NBA","NFL"]}""";
         mvc.perform(settingsPatch(table, session, csrf, "off", allOff)).andExpect(status().isOk());
         String allOn = """
-                {"u2pickEnabled":true,"jackblackAccess":"everyone","holdemAccess":"everyone",
+                {"u2pickEnabled":true,"jackblackEnabled":true,"holdemEnabled":true,
                  "sportsModesOff":[],"leaguesOff":[]}""";
         mvc.perform(settingsPatch(table, session, csrf, "on", allOn)).andExpect(status().isOk());
         assertThat(notices(table)).endsWith("All bet types turned off", "All bet types turned on").hasSize(5);
@@ -811,10 +804,11 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'setracetwo', 1, ?, 'PLAYER', 'ACTIVE')
                 """, first, hash, second, hash);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'Y5R7QB')", table);
-        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'HOST')",
+        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, first, table, second);
+        // The one host, from two devices.
         Jwt firstJwt = decoder.decode(loginAs("setraceone").getValue());
-        Jwt secondJwt = decoder.decode(loginAs("setracetwo").getValue());
+        Jwt secondJwt = decoder.decode(loginAs("setraceone").getValue());
         var start = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {

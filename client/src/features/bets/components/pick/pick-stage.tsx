@@ -11,9 +11,12 @@ import { SportsLive } from "@/features/bets/components/sports/sports-live";
 import { StakeLine } from "@/features/bets/components/widgets/stake-line";
 
 /**
- * A pick bet live on the felt (U2Pick and the sports modes), under its hero: while it's open, its sides as thin buttons
- * (when you can pick) over the pick window draining; once locked, a sports bet's live numbers (`SportsLive`) or who
- * calls a U2Pick, and your stake (`StakeLine`); then the winning choice and your share, or why it washed.
+ * A pick bet live on the felt (U2Pick and the sports modes), under its hero. A sports bet's live numbers (`SportsLive`,
+ * its mode's own widget: a player prop's player and bar, Spreads' arrows) show while it's open and once locked, as on
+ * its ticket (owner decision, 2026-12-13), except at the felt's tight look while it's open, where the sides need the
+ * room. While it's open, its sides as thin buttons (read-only when you can't pick)
+ * sit inside the pick window's draining border; once locked, who calls a U2Pick and your stake (`StakeLine`); then the
+ * winning choice and your share, or why it washed.
  */
 export function PickStage({ bet, onPick }: StageProps) {
   const user = useUser();
@@ -22,17 +25,18 @@ export function PickStage({ bet, onPick }: StageProps) {
   if (status === "active")
     return (
       <>
-        {onPick && <ChoiceRow choices={bet.choices} mine={bet.myPick} onPick={onPick} />}
-        <BetWindow bet={bet} label="Time left to pick" />
+        {/* No room at the tight look beside the sides: the ticket still has them, and the felt once it locks. */}
+        {bet.gameId && <Live bet={bet} className="tight:hidden" />}
+        <BetWindow bet={bet} label="Time left to pick" className="max-w-sm">
+          <ChoiceRow choices={bet.choices} mine={bet.myPick} onPick={onPick} />
+        </BetWindow>
       </>
     );
   if (status === "pending")
     return (
       <>
         {bet.gameId ? (
-          <div className="w-full max-w-xs text-left">
-            <SportsLive bet={bet} />
-          </div>
+          <Live bet={bet} />
         ) : (
           <p className="flex items-center gap-1.5 text-xs text-foreground/80">
             <Lock className="size-3.5" /> Waiting on{" "}
@@ -59,6 +63,15 @@ export function PickStage({ bet, onPick }: StageProps) {
     <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground/80">
       <Undo2 className="size-4" /> {bet.washReason ?? "Washed"}
     </p>
+  );
+}
+
+/** A sports bet's live numbers, at the width the felt's middle gives them. */
+function Live({ bet, className }: { bet: Bet; className?: string }) {
+  return (
+    <div className={cn("w-full max-w-xs text-left", className)}>
+      <SportsLive bet={bet} />
+    </div>
   );
 }
 
@@ -92,37 +105,43 @@ function ChoiceRow({
 }: {
   choices: string[];
   mine: string | null | undefined;
-  onPick: (choice: string) => void;
+  /** Absent when you can't pick (watching, or a host turned betting off for you): the sides show read-only. */
+  onPick?: ((choice: string) => void) | undefined;
 }) {
   const columns = choiceColumns(choices);
   return (
     <div
-      role="group"
-      aria-label="Pick a side"
-      className={cn("grid w-full max-w-sm gap-1.5", CHOICE_GRID[columns])}
+      role={onPick ? "group" : "list"}
+      aria-label={onPick ? "Pick a side" : "Sides"}
+      className={cn("grid w-full gap-1.5", CHOICE_GRID[columns])}
     >
       {choices.map((choice, i) => {
         const selected = choice === mine;
         // An odd one out on the last line of two columns spans both.
         const spans = columns === 2 && i === choices.length - 1 && choices.length % 2 === 1;
-        return (
+        const look = cn(
+          "flex h-8 min-w-0 items-center justify-center compact:h-6 rounded-full border px-2 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
+          columns > 1 && "px-1.5 text-[11px] tracking-tight sm:text-sm",
+          spans && "col-span-2",
+          selected
+            ? "border-primary bg-primary text-primary-foreground"
+            : "border-foreground/25 bg-background/40 text-foreground",
+        );
+        return onPick ? (
           <button
             key={choice}
             type="button"
             aria-pressed={selected}
             title={selected ? `${choice} (tap again to clear)` : choice}
             onClick={() => onPick(choice)}
-            className={cn(
-              "h-8 min-w-0 truncate compact:h-6 rounded-full disabled:cursor-default border px-2 text-xs font-semibold transition-colors sm:h-9 sm:text-sm",
-              columns > 1 && "px-1.5 text-[11px] tracking-tight sm:text-sm",
-              spans && "col-span-2",
-              selected
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-foreground/25 bg-background/40 text-foreground hover:border-foreground/60",
-            )}
+            className={cn(look, !selected && "hover:border-foreground/60")}
           >
-            {choice}
+            <span className="truncate">{choice}</span>
           </button>
+        ) : (
+          <span key={choice} role="listitem" title={choice} className={cn(look, "opacity-80")}>
+            <span className="truncate">{choice}</span>
+          </span>
         );
       })}
     </div>

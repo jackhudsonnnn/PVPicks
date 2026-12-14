@@ -326,7 +326,6 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         mvc.perform(invitePreferencesPut(session, csrf, "invite-first",
                 "{\"following\":\"open\",\"friends\":\"closed\"}")).andExpect(status().isNoContent());
         mvc.perform(invitePreferencesPut(session, csrf, "invite-first", second)).andExpect(status().isConflict());
-        mvc.perform(debtCapPut(session, csrf, "invite-first", "{\"capCents\":0}")).andExpect(status().isConflict());
         state = json.readTree(mvc.perform(get("/me/invite-preferences").cookie(session))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("InvitePreferences").validate(state)).isEmpty();

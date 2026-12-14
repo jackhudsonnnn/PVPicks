@@ -129,7 +129,6 @@ const audit: UserAudit = {
     sendsRejectedByOthers: 1,
     rejectedTheirSends: 0,
     pendingRejectWindow: 0,
-    debtCapCents: null,
   },
   activity: Array.from({ length: 30 }, (_, i) => ({
     date: `2026-10-${String(i + 1).padStart(2, "0")}`,

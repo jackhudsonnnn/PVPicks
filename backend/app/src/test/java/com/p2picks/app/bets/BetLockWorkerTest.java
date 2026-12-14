@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.common.Outbox;
-import com.p2picks.app.settlement.DebtQuery;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -39,7 +38,7 @@ class BetLockWorkerTest {
         var manager = new DataSourceTransactionManager(source);
         transaction = new TransactionTemplate(manager);
         worker = new BetLockWorker(jdbc,
-                new BetLockService(jdbc, new DebtQuery(jdbc), new Outbox(jdbc, new ObjectMapper()),
+                new BetLockService(jdbc, new Outbox(jdbc, new ObjectMapper()),
                 new BetResolutionWriter(jdbc, new Outbox(jdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats()), manager);
     }
 
@@ -199,7 +198,7 @@ class BetLockWorkerTest {
                 "test", "test");
         var failingJdbc = new JdbcTemplate(missing);
         var failing = new BetLockWorker(failingJdbc,
-                new BetLockService(failingJdbc, new DebtQuery(failingJdbc), new Outbox(failingJdbc, new ObjectMapper()),
+                new BetLockService(failingJdbc, new Outbox(failingJdbc, new ObjectMapper()),
                 new BetResolutionWriter(failingJdbc, new Outbox(failingJdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats()),
                 new DataSourceTransactionManager(missing));
         assertThatThrownBy(failing::poll).isInstanceOf(DataAccessException.class);

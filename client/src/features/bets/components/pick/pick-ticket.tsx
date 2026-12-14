@@ -19,7 +19,7 @@ import { TicketFrame } from "@/features/bets/components/ticket-frame";
 import type { TicketProps } from "@/features/bets/components/mode-views";
 import { OutcomeMenu, SettlerLabel, SettlerWho } from "@/features/bets/components/outcome-menu";
 import { SportsLive } from "@/features/bets/components/sports/sports-live";
-import { StakeLine } from "@/features/bets/components/widgets/stake-line";
+import { ifWinText } from "@/features/bets/if-win";
 import { PickConfirm } from "./pick-confirm";
 
 /**
@@ -36,7 +36,7 @@ export function PickTicket({ bet: served, table, className, actions }: TicketPro
   const now = useNow(status === "active" && !preview);
   const left = secondsLeft(bet, now);
   const tallies = choiceTallies(bet);
-  const pot = bet.potCents ?? null;
+  const ifWin = bet.myPick ? (bet.viewerIfWin ?? null) : null;
   const result = myResultCents(bet, user.id);
   const canBet = canBetAt(table);
   const blocked = !actions || actions.busy || !!actions.pending || !!actions.storageError;
@@ -69,10 +69,10 @@ export function PickTicket({ bet: served, table, className, actions }: TicketPro
       }
       stats={[
         { label: "Wager", value: bet.forFun ? "4fun" : wager },
-        {
-          label: pot === null ? "Participants" : "Pot",
-          value: pot === null ? bet.pickCount : bet.forFun ? "–" : formatCents(pot),
-        },
+        // Locked and you're in: what comes back if your pick wins. Otherwise how many are in.
+        ifWin === null
+          ? { label: "Participants", value: bet.pickCount }
+          : { label: "If you win", value: ifWinText(bet.wagerCents, ifWin) },
       ]}
       className={className}
     >
@@ -164,9 +164,6 @@ export function PickTicket({ bet: served, table, className, actions }: TicketPro
             />
           )}
         </div>
-      )}
-      {status === "pending" && bet.viewerIfWin && bet.myPick && (
-        <StakeLine side={bet.myPick} inCents={bet.wagerCents} ifWin={bet.viewerIfWin} />
       )}
       {status === "pending" && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-status-pending/20 px-3 py-2 text-xs font-medium">

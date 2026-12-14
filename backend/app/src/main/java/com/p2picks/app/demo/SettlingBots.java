@@ -91,7 +91,7 @@ final class SettlingBots extends BotPlanner {
         // Rejections: a disputing bot sometimes rejects a settle to it, a few minutes in.
         jdbc.query("""
                 SELECT id, other_id, created_at FROM settles
-                WHERE other_id = ANY (?::uuid[]) AND kind = 'sent' AND rejected_at IS NULL
+                WHERE other_id = ANY (?::uuid[]) AND kind = 'sent' AND rejected_at IS NULL AND accepted_at IS NULL
                   AND reject_by > clock_timestamp()
                 """, rs -> {
                     UUID settle = rs.getObject("id", UUID.class);

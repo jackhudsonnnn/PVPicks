@@ -2,20 +2,36 @@ import type { ReactNode } from "react";
 import { useNow } from "@/lib/use-now";
 import type { Bet } from "@/features/bets/api";
 import { secondsLeft, windowLeft } from "@/features/bets/ticket-model";
-import { WindowRing } from "./widgets/window-ring";
+import { DrainFrame } from "./widgets/drain-frame";
 
 /**
- * A bet's window (picks for a pick bet, joining for a card game) as a draining ring under its hero on the felt,
- * ticking every second (owner decision, 2026-12-09: the same ring for every mode).
+ * A bet's window (picks for a pick bet, joining for a card game) as a border draining around what it's about to close,
+ * on the felt under its hero, ticking every second: the same frame for every mode (owner decisions, 2026-12-09 and
+ * 2026-12-12).
  */
-export function BetWindow({ bet, label, note }: { bet: Bet; label: string; note?: ReactNode }) {
+export function BetWindow({
+  bet,
+  label,
+  note,
+  children,
+  className,
+}: {
+  bet: Bet;
+  label: string;
+  note?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
   const now = useNow(true);
   return (
-    <WindowRing
+    <DrainFrame
       share={windowLeft(bet, now)}
       seconds={secondsLeft(bet, now)}
       label={label}
       note={note}
-    />
+      className={className}
+    >
+      {children}
+    </DrainFrame>
   );
 }

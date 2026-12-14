@@ -32,7 +32,7 @@ class AccountDeletionService {
     /** Why deletion is blocked, in the words the refusal lists. */
     enum Blocker {
         OPEN_BETS("you're in an Active or Pending bet"),
-        UNSETTLED_POINTS("a host hasn't settled points from a bet you won or lost"),
+        UNSETTLED_POINTS("the host hasn't settled points from a bet you won or lost"),
         OPEN_RECEIPTS("you have receipts that aren't settled");
 
         final String reason;

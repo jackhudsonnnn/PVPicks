@@ -201,14 +201,13 @@ export function PlayerList({
                 </span>
               </button>
               <div className="flex min-h-6 flex-wrap items-center gap-1.5">
+                {lan && party.data && !party.data.deleted && party.data.hostId === player.id && (
+                  <Chip tone="good">Host</Chip>
+                )}
                 {lan &&
                   party.data &&
                   !party.data.deleted &&
-                  party.data.hostIds.includes(player.id) && <Chip tone="good">Host</Chip>}
-                {lan &&
-                  party.data &&
-                  !party.data.deleted &&
-                  !party.data.hostIds.includes(player.id) &&
+                  party.data.hostId !== player.id &&
                   party.data.memberIds.includes(player.id) && <Chip>At the table</Chip>}
                 {player.status === "FROZEN" && <Chip tone="bad">Frozen</Chip>}
                 {locked.has(player.id) && (

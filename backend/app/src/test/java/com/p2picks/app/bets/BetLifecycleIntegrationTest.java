@@ -130,6 +130,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Bet").validate(lockedSports)).isEmpty();
         assertThat(lockedSports.path("myParticipation").asText()).isEqualTo("not_joined");
+        assertThat(lockedSports.has("viewerIfWin")).as("nothing riding, nothing to win").isFalse();
         assertThat(lockedSports.path("picks").get(0).path("choice").asText()).isEqualTo("Pass");
 
         jdbc.update("UPDATE bets SET status = 'WASHED', closed_at = now(), wash_reason = 'No winner' WHERE id = ?",
@@ -204,6 +205,11 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(pending.path("status").asText()).isEqualTo("PENDING");
         assertThat(pending.path("picks").size()).isEqualTo(2);
+        // Each player's share if their pick wins: the same number resolution pays.
+        assertThat(pending.path("viewerIfWin").path("upCents").asLong()).isEqualTo(125);
+        assertThat(json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("viewerIfWin").path("upCents").asLong())
+                .isEqualTo(125);
         assertThat(u2PickResolution.resolve(hostJwt, bet, "Yes", "flow-result"))
                 .isEqualTo(WriteOutcome.DONE);
         JsonNode result = json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie))
@@ -212,9 +218,8 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(result.path("pointsSettled").asBoolean()).isFalse();
         assertThat(result.path("deltasCents").path(host.toString()).asLong()).isEqualTo(125);
         assertThat(result.path("deltasCents").path(player.toString()).asLong()).isEqualTo(-125);
-        JsonNode debt = json.readTree(mvc.perform(get("/me/debt").cookie(playerCookie))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(debt.path("debtCents").asLong()).isEqualTo(125);
+        assertThat(result.has("viewerIfWin")).as("only while it's riding").isFalse();
+        assertThat(downAt(playerCookie, table)).isEqualTo(125);
         var settlement = pointsSettlement.settle(hostJwt, table, "flow-points");
         assertThat(settlement.outcome()).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("""
@@ -223,9 +228,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         JsonNode settled = json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(settled.path("pointsSettled").asBoolean()).isTrue();
-        debt = json.readTree(mvc.perform(get("/me/debt").cookie(playerCookie))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(debt.path("debtCents").asLong()).isEqualTo(125);
+        assertThat(downAt(playerCookie, table)).as("its receipt counts until it's settled").isEqualTo(125);
     }
 
     @Test

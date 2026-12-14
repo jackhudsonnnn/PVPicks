@@ -67,14 +67,13 @@ class PartyTableIntegrationTest extends IntegrationTestSupport {
         assertThat(table.path("name").asText()).isEqualTo("New Table");
         assertThat(table.path("deleted").asBoolean()).isFalse();
         UUID tableId = UUID.fromString(table.path("id").asText());
-        assertThat(table.path("hostIds").get(0).asText()).isEqualTo(owner.toString());
+        assertThat(table.path("hostId").asText()).isEqualTo(owner.toString());
 
         UUID alice = create(admin, name("ali"));
         UUID bob = create(admin, name("bob"));
         table = party(admin);
         assertThat(table.path("memberIds")).extracting(JsonNode::asText)
                 .containsExactly(owner.toString(), alice.toString(), bob.toString());
-        assertThat(table.path("hostIds")).hasSize(1);
         assertThat(jdbc.queryForList("SELECT role FROM table_members WHERE table_id = ? AND user_id = ?",
                 String.class, tableId, bob)).containsExactly("MEMBER");
         // Everyone at the table is friends with everyone else, both ways.
@@ -95,7 +94,7 @@ class PartyTableIntegrationTest extends IntegrationTestSupport {
         table = party(admin);
         assertThat(table.path("deleted").asBoolean()).isFalse();
         assertThat(table.path("id").asText()).isNotEqualTo(tableId.toString());
-        assertThat(table.path("hostIds").get(0).asText()).isEqualTo(carol.toString());
+        assertThat(table.path("hostId").asText()).isEqualTo(carol.toString());
         UUID dave = create(admin, name("dav"));
         assertThat(party(admin).path("memberIds")).extracting(JsonNode::asText)
                 .containsExactly(carol.toString(), dave.toString());

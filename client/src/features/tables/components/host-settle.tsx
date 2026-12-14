@@ -24,7 +24,7 @@ import { PersonLabel } from "./host-panel";
 import { LoadingList } from "@/components/loading";
 
 /** Each member's results from resolved bets, what the next settlement moves; everyone nets through the host. */
-export function SettlementPreview({ table, balances }: PanelProps) {
+export function SettlementPreview({ balances }: PanelProps) {
   const user = useUser();
   const rows = (balances ?? []).filter((b) => b.unsettledCents !== 0n);
   if (!balances) return <LoadingList label="Loading balances" rows={3} rowClassName="h-6" />;
@@ -51,9 +51,7 @@ export function SettlementPreview({ table, balances }: PanelProps) {
           </span>
         </li>
       ))}
-      <li className="pt-1 text-xs text-muted-foreground">
-        {table.hostIds.length === 1 ? "Through the host." : "Through the host who settles."}
-      </li>
+      <li className="pt-1 text-xs text-muted-foreground">Through the host.</li>
     </ul>
   );
 }

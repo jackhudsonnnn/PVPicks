@@ -7,7 +7,7 @@ import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.common.PostgresText;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.DebtQuery;
+import com.p2picks.app.settlement.PointsLimits;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,23 +31,23 @@ public class BetPickService {
     }
 
     static class DebtCapExceeded extends Refusal {
-        DebtCapExceeded() {
-            super(409, "debt_cap_exceeded", "This pick would put you past your points limit.");
+        DebtCapExceeded(PointsLimits.Source source) {
+            super(409, "debt_cap_exceeded", "This pick would put you past " + source.noun() + ".");
         }
     }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final DebtQuery debt;
+    private final PointsLimits limits;
     private final Outbox outbox;
 
     BetPickService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            DebtQuery debt, Outbox outbox) {
+            PointsLimits limits, Outbox outbox) {
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.debt = debt;
+        this.limits = limits;
         this.outbox = outbox;
     }
 
@@ -96,7 +96,9 @@ public class BetPickService {
             Boolean valid = jdbc.queryForObject("SELECT jsonb_exists(choices, ?) FROM bets WHERE id = ?",
                     Boolean.class, choice, betId);
             if (!Boolean.TRUE.equals(valid)) throw new InvalidChoice();
-            if (!debt.canRiskForLockedUser(userId, bet.wager(), bet.forFun())) throw new DebtCapExceeded();
+            limits.blocked(userId, tableId, betId, bet.wager(), bet.forFun()).ifPresent(source -> {
+                throw new DebtCapExceeded(source);
+            });
         }
 
         List<String> previous = jdbc.query("SELECT choice FROM picks WHERE bet_id = ? AND user_id = ?",

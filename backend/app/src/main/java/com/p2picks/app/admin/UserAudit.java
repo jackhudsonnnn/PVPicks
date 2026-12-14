@@ -50,8 +50,7 @@ class UserAudit {
     record Betting(int proposed, int picks, int pending, Record decided, int washed, Record fourFun,
             Double winRate, long netCents, Long biggestWinCents, Long biggestLossCents, List<ModeRow> byMode) {}
 
-    record Money(int settles, long paidCents, long collectedCents, int sendsRejectedByOthers, int rejectedTheirSends, int pendingRejectWindow,
-            Integer debtCapCents) {}
+    record Money(int settles, long paidCents, long collectedCents, int sendsRejectedByOthers, int rejectedTheirSends, int pendingRejectWindow) {}
 
     record Day(LocalDate date, int messages, int picks, int bets, int settles) {}
 
@@ -224,15 +223,13 @@ class UserAudit {
                            AS sends_rejected,
                        count(*) FILTER (WHERE kind = 'sent' AND other_id = ? AND rejected_at IS NOT NULL)
                            AS rejected_theirs,
-                       count(*) FILTER (WHERE kind = 'sent' AND rejected_at IS NULL AND reject_by > now())
-                           AS pending_window,
-                       (SELECT cap_cents FROM debt_caps WHERE user_id = ?) AS cap
+                       count(*) FILTER (WHERE kind = 'sent' AND rejected_at IS NULL AND accepted_at IS NULL
+                                        AND reject_by > now()) AS pending_window
                 FROM settles WHERE sender_id = ? OR other_id = ?
                 """, (rs, row) -> new Money(rs.getInt("settles"), rs.getLong("paid"), rs.getLong("collected"),
                         rs.getInt("sends_rejected"),
-                        rs.getInt("rejected_theirs"), rs.getInt("pending_window"),
-                        (Integer) rs.getObject("cap", Integer.class)),
-                userId, userId, userId, userId, userId, userId, userId);
+                        rs.getInt("rejected_theirs"), rs.getInt("pending_window")),
+                userId, userId, userId, userId, userId, userId);
     }
 
     /** One row per New York day for the last {@link #ACTIVITY_DAYS} days, oldest first, empty days included. */

@@ -28,10 +28,10 @@ export function SettlerLabel({ bet, proposer }: { bet: Bet; proposer: string | u
   const rule = bet.settledBy ?? "hosts";
   if (rule === "me")
     return <>{proposer === "You" ? "you call it" : `${proposer ?? "…"} calls it`}</>;
-  // "Anyone calls it", but "Hosts call it" and "Non-participants call it".
+  // "Anyone calls it" and "Host calls it", but "Non-participants call it".
   return (
     <>
-      {settlerRule(rule).label} {rule === "anyone" ? "calls" : "call"} it
+      {settlerRule(rule).label} {rule === "non_participants" ? "call" : "calls"} it
     </>
   );
 }
@@ -39,6 +39,7 @@ export function SettlerLabel({ bet, proposer }: { bet: Bet; proposer: string | u
 export function SettlerWho({ bet, proposer }: { bet: Bet; proposer: string | undefined }) {
   const rule = bet.settledBy ?? "hosts";
   if (rule === "me") return <>{proposer ?? "the proposer"}</>;
+  if (rule === "hosts") return <>the host</>;
   return <>{settlerRule(rule).label.toLowerCase()}</>;
 }
 
@@ -97,8 +98,8 @@ export function OutcomeMenu({
             <AlertDialogDescription>
               {override
                 ? choice === null
-                  ? "Everyone's wager comes back. The table sees that a host washed it. You can change it again until points are settled."
-                  : "This replaces the feed's result. The table sees that a host set it. You can change it again until points are settled."
+                  ? "Everyone's wager comes back. The table sees that the host washed it. You can change it again until points are settled."
+                  : "This replaces the feed's result. The table sees that the host set it. You can change it again until points are settled."
                 : choice === null
                   ? "Everyone's wager comes back. This can't be undone."
                   : "Points move between players who picked. This can't be undone."}
