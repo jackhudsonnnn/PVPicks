@@ -35,8 +35,13 @@ class AdminBootstrap implements ApplicationRunner {
     private final String password;
 
     AdminBootstrap(JdbcTemplate jdbc, PasswordEncoder passwords, TransactionTemplate transaction,
+            com.p2picks.app.common.AppMode mode,
             @Value("${pvpicks.bootstrap-admin.username}") String username,
             @Value("${pvpicks.bootstrap-admin.password:}") String password) {
+        // Production admins sign in with Google only (ADR 0008); a carried-over LAN setting must not add a password.
+        if (mode != com.p2picks.app.common.AppMode.DEV && mode != com.p2picks.app.common.AppMode.LAN) {
+            throw new IllegalStateException("PVPICKS_BOOTSTRAP_ADMIN is for dev and LAN only; production admins use Google");
+        }
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.transaction = transaction;

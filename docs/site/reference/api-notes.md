@@ -51,10 +51,14 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   only; production answers it 404. A right password or code also sets the
   HttpOnly `known_device` cookie, so that browser's later attempts count on
   their own budget. Showing or rotating a code is written to the admin
-  audit log. Production sign-in with Google, which
-  creates the account on first use, and 30-day sliding sessions are designed
-  but not yet implemented
-  ([ADR 0008](/adr/0008-production-hosting-and-sign-in)); LAN TLS is Caddy's
+  audit log. With Google sign-in on (production,
+  [ADR 0008](/adr/0008-production-hosting-and-sign-in)), the browser goes
+  through `/auth/oauth2/google` and back (security filters, not API
+  operations); a new person then reads `GET /auth/google/pending` and creates
+  the account with `POST /auth/google/sign-up` (`{username, agreed}`; 30 per
+  hour per address; a repeat is 409 `already_signed_up`). Player Google
+  sessions last 30 days, renewed daily while used, up to 90 days from
+  sign-in; admin Google sessions 12 hours. LAN TLS is Caddy's
   (see [LAN watch party](/lan#accounts-and-sign-in-codes)).
 - Initial state and read APIs for tables, users, bets, games, follows, blocks,
   invitations and permissions; paginated history and chat.

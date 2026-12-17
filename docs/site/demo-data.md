@@ -10,8 +10,9 @@ how you get a clean slate.
 ## Signing in
 
 There are no dev passwords. In the dev profile, the sign-in page looks like
-production's: one **Continue with Google** button. Until Google sign-in is
-built, it signs you in as the demo **admin** (`POST /dev/demo/sign-in` without
+production's: one **Continue with Google** button. Without a Google client
+configured (the default; see [Backend](/backend#google-sign-in)), it signs you
+in as the demo **admin** (`POST /dev/demo/sign-in` without
 a user), and every player card in the admin portal has **Sign in as**, which
 switches to that player (the same endpoint with their id). Demo players also have
 real sign-in codes, like LAN players (the admin's Users cards show them, and

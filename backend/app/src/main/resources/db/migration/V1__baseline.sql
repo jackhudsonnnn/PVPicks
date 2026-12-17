@@ -132,11 +132,19 @@ CREATE TABLE users (
     status text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    CONSTRAINT users_identity_check CHECK ((((status = 'DELETED'::text) AND (deleted_at IS NOT NULL) AND (username IS NULL) AND (hue IS NULL) AND (password_hash IS NULL)) OR ((status = ANY (ARRAY['ACTIVE'::text, 'FROZEN'::text])) AND (deleted_at IS NULL) AND (username IS NOT NULL) AND ((username)::text ~ '^[a-z0-9_]{3,15}$'::text) AND (hue IS NOT NULL) AND ((hue >= 1) AND (hue <= 5)) AND (password_hash IS NOT NULL) AND (password_hash <> ''::text)))),
+    -- Google sign-in (production): the account's stable Google subject id, the email Google verified (shown only to
+    -- the account itself), and when the player confirmed they're 18 or older and agreed to the Terms and Privacy
+    -- Policy. All null for LAN and demo accounts.
+    google_sub text,
+    email citext,
+    terms_accepted_at timestamp with time zone,
+    CONSTRAINT users_google_check CHECK (((google_sub IS NULL) OR (terms_accepted_at IS NOT NULL))),
+    CONSTRAINT users_identity_check CHECK ((((status = 'DELETED'::text) AND (deleted_at IS NOT NULL) AND (username IS NULL) AND (hue IS NULL) AND (password_hash IS NULL) AND (google_sub IS NULL) AND (email IS NULL)) OR ((status = ANY (ARRAY['ACTIVE'::text, 'FROZEN'::text])) AND (deleted_at IS NULL) AND (username IS NOT NULL) AND ((username)::text ~ '^[a-z0-9_]{3,15}$'::text) AND (hue IS NOT NULL) AND ((hue >= 1) AND (hue <= 5)) AND (password_hash IS NOT NULL) AND (password_hash <> ''::text)))),
     CONSTRAINT users_role_check CHECK ((role = ANY (ARRAY['PLAYER'::text, 'ADMIN'::text]))),
     CONSTRAINT users_status_check CHECK ((status = ANY (ARRAY['ACTIVE'::text, 'FROZEN'::text, 'DELETED'::text]))),
     CONSTRAINT users_pkey PRIMARY KEY (id),
-    CONSTRAINT users_username_key UNIQUE (username)
+    CONSTRAINT users_username_key UNIQUE (username),
+    CONSTRAINT users_google_sub_key UNIQUE (google_sub)
 );
 CREATE TRIGGER users_role_immutable BEFORE UPDATE OF role ON users FOR EACH ROW EXECUTE FUNCTION reject_account_role_change();
 
@@ -147,6 +155,8 @@ CREATE TABLE auth_sessions (
     created_at timestamp with time zone NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     revoked_at timestamp with time zone,
+    -- A player's Google session: each day it's used, it's renewed for another 30 days (security.Sessions).
+    renewable boolean DEFAULT false NOT NULL,
     CONSTRAINT auth_sessions_expiry_check CHECK ((expires_at > created_at)),
     CONSTRAINT auth_sessions_revocation_check CHECK (((revoked_at IS NULL) OR (revoked_at >= created_at))),
     CONSTRAINT auth_sessions_pkey PRIMARY KEY (id),
@@ -490,6 +500,8 @@ CASE
     WHEN (payer_id = host_id) THEN payee_id
     ELSE payer_id
 END));
+-- Undoing or rejecting a Settle finds its lines (SettleService).
+CREATE INDEX settlement_lines_settle_idx ON settlement_lines USING btree (settle_id) WHERE (settle_id IS NOT NULL);
 CREATE INDEX settlement_lines_payee_idx ON settlement_lines USING btree (payee_id, status);
 CREATE INDEX settlement_lines_payer_idx ON settlement_lines USING btree (payer_id, status);
 CREATE INDEX settlement_lines_table_idx ON settlement_lines USING btree (table_id, status);
@@ -727,6 +739,8 @@ CREATE TABLE reports (
     CONSTRAINT reports_target_id_fkey FOREIGN KEY (target_id) REFERENCES users(id)
 );
 CREATE INDEX reports_created_idx ON reports USING btree (created_at DESC, id DESC);
+-- The admin Users page counts each listed player's open reports.
+CREATE INDEX reports_open_target_idx ON reports USING btree (target_id) WHERE (status = 'OPEN'::text);
 CREATE UNIQUE INDEX reports_one_open_per_pair ON reports USING btree (reporter_id, target_id) WHERE (status = 'OPEN'::text);
 CREATE INDEX reports_open_created_idx ON reports USING btree (created_at DESC) WHERE (status = 'OPEN'::text);
 CREATE INDEX reports_reporter_created_idx ON reports USING btree (reporter_id, created_at DESC);

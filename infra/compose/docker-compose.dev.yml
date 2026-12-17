@@ -39,6 +39,10 @@ services:
       PVPICKS_SPORTS_PLAYERS_INTERVAL: ${PVPICKS_SPORTS_PLAYERS_INTERVAL:-PT10M}
       PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER: ${PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER:-1}
       PVPICKS_SPORTS_RECORDING_DIR: /recordings
+      # Real Google sign-in in dev (optional; docs: Backend, "Google sign-in"). Empty: the demo's stand-in button.
+      PVPICKS_GOOGLE_CLIENT_ID: ${PVPICKS_GOOGLE_CLIENT_ID:-}
+      PVPICKS_GOOGLE_CLIENT_SECRET: ${PVPICKS_GOOGLE_CLIENT_SECRET:-}
+      PVPICKS_GOOGLE_ADMINS: ${PVPICKS_GOOGLE_ADMINS:-}
       PVPICKS_DEV_SPORTS_DIR: /dev-sports
     depends_on:
       postgres:

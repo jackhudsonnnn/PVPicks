@@ -260,6 +260,9 @@ limits directly.
 | Feedback | `POST /feedback` | 5 an hour |
 | Reports | `POST /reports` | 10 an hour |
 | Browser timings | `POST /perf` | 10 a minute |
+| New accounts after Google sign-in | `POST /auth/google/sign-up` | 30 an hour per address (a whole party on one Wi-Fi fits) |
+| What's waiting after Google sign-in | `GET /auth/google/pending` | 60 a minute per address (one or two reads per sign-in) |
+| Google sign-in starts and returns | `/auth/oauth2/**` (a security filter, `GoogleSignIn`, before the interceptor; each return calls Google) | 60 a minute per address; over it, `/welcome` says when to retry |
 | New tables | `POST /tables` | 10 an hour |
 | Adding members or sending requests | `POST /tables/*/members` | 30 an hour (each call up to 100 people) |
 | Member search | `GET /tables/*/members` | 60 a minute |
@@ -283,7 +286,8 @@ but behind Docker Desktop on a Mac that is one address (`192.168.65.1`) for
 every phone, so per-address limits are party-wide there. That's why sign-in
 codes count per player, and why signed-out sign-in calls (`GET /auth/csrf`,
 `GET /config`, `POST /auth/login`, `POST /auth/code`) skip the backstops: the
-sign-in throttle limits them instead ([LAN watch party](/lan#the-lan-profile)).
+sign-in throttle limits them instead. Google's sign-in calls don't skip them;
+they have their own rules too, and Google sign-in is off on the LAN ([LAN watch party](/lan#the-lan-profile)).
 In dev, every browser shares the Vite proxy's address.
 
 **Cost.** The read backstop makes every `GET` one upsert on `counters`. At

@@ -88,6 +88,8 @@ public abstract class IntegrationTestSupport {
         registry.add("PVPICKS_SESSION_SECRET", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
         registry.add("PVPICKS_CODE_SECRET", () -> "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA=");
         registry.add("PVPICKS_IDEMPOTENCY_SECRET", () -> "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=");
+        // Google sign-in against a local stand-in, never Google itself (GoogleSignInIntegrationTest).
+        FakeGoogle.register(registry);
     }
 
     @Autowired

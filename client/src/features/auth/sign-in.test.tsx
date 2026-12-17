@@ -7,6 +7,7 @@ import { getConfig } from "@/lib/config-api";
 import { testConfig } from "@/test/form-rules";
 import { getDemo } from "@/features/devdata/api";
 import { AdminSignIn } from "./admin-sign-in";
+import { continueWithGoogle } from "./api";
 import { SignIn } from "./sign-in";
 
 vi.mock("@/features/devdata/api", async (importOriginal) => ({
@@ -14,6 +15,10 @@ vi.mock("@/features/devdata/api", async (importOriginal) => ({
   getDemo: vi.fn(),
 }));
 vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
+vi.mock("./api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api")>()),
+  continueWithGoogle: vi.fn(),
+}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
@@ -39,6 +44,28 @@ beforeEach(() => {
 });
 
 describe("sign-in", () => {
+  it("leaves for Google when the server has Google sign-in on, with the terms linked", async () => {
+    vi.mocked(getConfig).mockResolvedValue(testConfig("dev", true));
+    renderSignIn();
+    const google = await screen.findByRole("button", { name: "Continue with Google" });
+    expect(screen.queryByLabelText("Your code")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
+    fireEvent.click(google);
+    expect(continueWithGoogle).toHaveBeenCalled();
+    expect(loginAs).not.toHaveBeenCalled();
+  });
+
+  it("gives production admins Google only, without a password form", async () => {
+    vi.mocked(getConfig).mockResolvedValue(testConfig("prod", true));
+    renderSignIn(<AdminSignIn login={login} notice={null} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
+    expect(continueWithGoogle).toHaveBeenCalled();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  });
+
   it("shows production's one Google button in dev, which signs in the demo admin", async () => {
     vi.mocked(getDemo).mockResolvedValue(world);
     renderSignIn();

@@ -94,6 +94,7 @@ class SessionSecurity {
     CsrfTokenRepository csrfTokenRepository(SessionCookies cookies) {
         CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
         repository.setHeaderName("X-CSRF-TOKEN");
+        repository.setCookieName(cookies.name("XSRF-TOKEN"));
         repository.setCookieCustomizer(cookie -> cookie.path("/").httpOnly(true).sameSite("Strict")
                 .secure(cookies.secure()));
         return repository;
@@ -102,7 +103,7 @@ class SessionSecurity {
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http, JwtDecoder decoder, CsrfTokenRepository csrfRepository, JdbcTemplate jdbc,
-            AppMode mode, SessionCookies sessionCookies,
+            AppMode mode, SessionCookies sessionCookies, Sessions sessions, GoogleSignIn google,
             @Value("${PVPICKS_ORIGIN:${PVPICKS_DEV_ORIGIN:http://127.0.0.1:8080}}") String allowedOrigin)
             throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
@@ -141,6 +142,10 @@ class SessionSecurity {
                                 .requestMatchers(HttpMethod.HEAD, "/docs", "/docs/**").hasRole("ADMIN")
                                 .requestMatchers("/docs", "/docs/**", "/dev/**").denyAll();
                     }
+                    if (!passwordSignIn(mode)) {
+                        // Production admins sign in with Google only (owner decision, 2026-12-17; ADR 0008).
+                        authorize.requestMatchers("/auth/login", "/auth/password").denyAll();
+                    }
                     if (codeSignIn(mode)) {
                         authorize.requestMatchers(HttpMethod.POST, "/auth/code").permitAll();
                     } else {
@@ -148,6 +153,10 @@ class SessionSecurity {
                         // (owner decision, 2026-12-02).
                         authorize.requestMatchers("/auth/code").denyAll();
                     }
+                    // Google sign-in's start and return, and the sign-up after it (GoogleSignIn); each refuses when
+                    // Google sign-in is off.
+                    authorize.requestMatchers(HttpMethod.GET, "/auth/oauth2/**", "/auth/google/pending").permitAll()
+                            .requestMatchers(HttpMethod.POST, "/auth/google/sign-up").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/auth/csrf", "/actuator/health", "/config").permitAll()
                             .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                             .requestMatchers(HttpMethod.POST, "/auth/password").authenticated()
@@ -163,7 +172,7 @@ class SessionSecurity {
                 .formLogin(form -> form.disable())
                 .logout(logout -> logout.disable())
                 .addFilterBefore(new OriginFilter(allowedOrigin, mode == AppMode.LAN), org.springframework.security.web.csrf.CsrfFilter.class)
-                .addFilterAfter(new JwtCookieFilter(decoder, jdbc, entry, sessionCookies), org.springframework.security.web.csrf.CsrfFilter.class)
+                .addFilterAfter(new JwtCookieFilter(decoder, jdbc, entry, sessionCookies, sessions), org.springframework.security.web.csrf.CsrfFilter.class)
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(entry)
                         .accessDeniedHandler((request, response, exception) -> {
@@ -176,6 +185,7 @@ class SessionSecurity {
                             String code = exception instanceof CsrfException ? "bad_csrf" : "forbidden";
                             ApiErrors.write(response, 403, code, ApiErrors.BLOCKED);
                         }));
+        google.configure(http);
         return http.build();
     }
 
@@ -184,6 +194,11 @@ class SessionSecurity {
      * where 4-character codes would face the whole internet.
      */
     static boolean codeSignIn(AppMode mode) {
+        return mode == AppMode.DEV || mode == AppMode.LAN;
+    }
+
+    /** Whether admins may sign in with a password: dev and LAN; production admins use Google. */
+    static boolean passwordSignIn(AppMode mode) {
         return mode == AppMode.DEV || mode == AppMode.LAN;
     }
 

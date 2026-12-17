@@ -177,6 +177,9 @@ keep their tombstone and history.
 ## MVP: security hardening
 
 - [ ] Your security list (to come).
+- [ ] Self-host the fonts (today every visit loads Google Fonts, which sees
+  each visitor's IP address). Then drop the Privacy Policy's Google Fonts line
+  and the CSP's `fonts.googleapis.com` and `fonts.gstatic.com` sources.
 - [ ] Revoke a single session ("sign out of other devices"). Freezing and
   deleting an account already end every session.
 - [ ] Security review of the production profile before launch: headers,
@@ -196,23 +199,37 @@ keep their tombstone and history.
 
 - [ ] The server (ADR 0008), with HTTPS on the project's domain and DNS on
   Cloudflare.
-- [ ] Production sign-in with Google (ADR 0008), the first track:
-  - Spring Security's OAuth 2 client; link accounts by Google's stable
-    subject id, never by email.
-  - The first sign-in creates the account and asks for a username; anyone
-    can join.
-  - 30-day sliding sessions; today they last 8 hours with no renewal.
-  - Store the Google subject id and email (never shown to other players).
-  - First sign-in: username plus the 18+/terms checkbox, with the acceptance
-    date stored.
-  - Admins sign in with Google, allowlisted in server config; production has
-    no password sign-in.
-  - Code sign-in stays LAN-only; dev keeps its Google stand-in.
-  - Terms and Privacy Policy pages, drafted in the points language, served
-    publicly (Google's consent screen links them); lawyer review before
-    public launch.
-  - The Google OAuth client lives in a Google Cloud project that can be
-    transferred (not tied to a personal account).
+- [x] Google sign-in (built 2026-12-17 on `prod-prep`): PKCE code flow,
+  accounts linked by Google id, `/welcome` sign-up with username and the
+  18+/Terms checkbox, 30-day renewing player sessions (90-day cap), 12-hour
+  admin sessions, admins by verified email (`PVPICKS_GOOGLE_ADMINS`, pinned to
+  the first Google account), `__Host-` cookies, password and code sign-in off
+  outside dev and LAN, draft `/terms` and `/privacy`. Security review: no
+  critical or high findings; the medium and low ones are fixed or listed here.
+  Docs: Backend, "Google sign-in".
+- [ ] Google sign-in follow-ups:
+  - **You:** create the Google OAuth client in a Google Cloud project that
+    can be transferred (not tied to a personal account). Set the consent
+    screen's app name, the Terms and Privacy URLs, and the redirect URI
+    `https://<domain>/api/auth/oauth2/callback/google`. Add a separate test
+    client for `http://localhost:5173` to try it in dev.
+  - **You and a lawyer:** review the Terms and Privacy drafts
+    (`client/src/features/legal/`). Fill in governing law and the retention
+    periods, then set `DRAFT` to false in `legal/operator.ts`.
+  - The production profile (`application-prod.yml`, `AppMode.PROD` starting),
+    which turns Google on. It must set `secure-cookies: true` and the origin,
+    trust only Caddy's address for forwarded client addresses (per-address
+    limits key on it), send HSTS with `includeSubDomains` from the apex
+    domain, and refuse to start if the Google endpoint overrides (meant for
+    tests) are set.
+  - Known limitation: signing in with Google doesn't end the browser's earlier
+    session (the return from Google can't see the SameSite=Strict cookie). It
+    still expires or ends at sign-out. Fix if it matters: revoke it from the
+    welcome or home page's first request.
+  - Admin portal for Google players: hide the sign-in code and QR card
+    actions for accounts with no code, and show their email to admins only.
+  - Before any email beyond account notices (for example re-engagement): an
+    unsubscribe setting, and a Privacy Policy line about it.
 - [ ] Server housekeeping:
   - Docker log rotation
   - nightly backups with a restore drill
@@ -266,10 +283,8 @@ keep their tombstone and history.
 
 ## Load and code
 
-- [ ] Add the two indexes (decided 2026-12-17): `settlement_lines (settle_id)
-  WHERE settle_id IS NOT NULL` (undo or reject of a Settle) and
-  `reports (target_id) WHERE status = 'OPEN'` (admin Users page). V1 edit and
-  a dev wipe.
+- [x] The two indexes (`settlement_lines_settle_idx`,
+  `reports_open_target_idx`), in V1 with the Google sign-in wipe.
 - [ ] Audience lookups run on every instance even when no member is connected
   there. This only matters with more than one instance.
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the

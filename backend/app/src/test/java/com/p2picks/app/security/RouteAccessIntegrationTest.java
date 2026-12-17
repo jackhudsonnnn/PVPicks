@@ -22,9 +22,12 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * Only the public ways in and the routes both roles use are exempt; a new public route means reviewing it here.
  */
 class RouteAccessIntegrationTest extends IntegrationTestSupport {
-    /** Served to anyone: the ways in, health, the public config, and the dev page and handbook (dev only). */
+    /**
+     * Served to anyone: the ways in, health, the public config, and the dev page and handbook (dev only). Google's
+     * pending sign-up answers only from its own signed cookie (GoogleSignInIntegrationTest).
+     */
     private static final Set<String> PUBLIC = Set.of("POST /auth/login", "POST /auth/code", "GET /auth/csrf",
-            "GET /actuator/health", "GET /config");
+            "GET /actuator/health", "GET /config", "GET /auth/google/pending", "POST /auth/google/sign-up");
     /** Signed-in routes both an admin and a player use. */
     private static final Set<String> EITHER_ROLE = Set.of("POST /auth/password", "GET /me", "POST /auth/logout",
             "POST /perf");

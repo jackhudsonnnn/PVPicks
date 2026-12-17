@@ -28,3 +28,8 @@ export function useAppMode(): AppMode | undefined {
 export function useFormRules(): FormRules | undefined {
   return useConfig()?.forms;
 }
+
+/** Whether players and admins sign in with Google here (`GET /config`); undefined until it answers. */
+export function useGoogleSignIn(): boolean | undefined {
+  return useConfig()?.googleSignIn;
+}

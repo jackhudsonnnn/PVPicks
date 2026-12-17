@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Which mode the backend runs in
-         * @description Signed in or out. `dev` (local development: the demo picker) or `lan` (the LAN watch party: sign-in codes, the party table). Production isn't configured yet. The client chooses its sign-in from this. `forms` holds every form's limits with the sentence shown for each problem; the server checks the same rules and answers 400 `bad_request` with the same sentence, so the app's live hints never hold numbers or wording of their own.
+         * @description Signed in or out. `dev` (local development: the demo picker) or `lan` (the LAN watch party: sign-in codes, the party table). Production isn't configured yet. `googleSignIn` says whether players and admins sign in with Google here (on when the backend has a Google client, never on LAN). The client chooses its sign-in from this. `forms` holds every form's limits with the sentence shown for each problem; the server checks the same rules and answers 400 `bad_request` with the same sentence, so the app's live hints never hold numbers or wording of their own.
          */
         get: operations["getAppMode"];
         put?: never;
@@ -78,6 +78,46 @@ export interface paths {
          * @description Players sign in with the code an admin shows them: typed with their username, or opened from their QR link /signin#<playerId>.<code>, which sends the player's id (so a rename doesn't break the link; the code stays in the URL fragment). Codes are 4 characters from ABCDEFGHJKMNPQRSTUVWXYZ23456789; case, spaces and dashes are ignored, and the username is trimmed and case-insensitive. A code stays the same until an admin rotates it. Wrong codes are throttled per player, or per typed name when it matches nobody (10 per 15 minutes by default), with a per-address backstop (100); over a limit, 429 even for a right code until the window ends or an admin clears it. An unknown username and a wrong code get the same 401. A stale or revoked session cookie doesn't block this. Signing in rotates the CSRF token and revokes the caller's existing session, if any.
          */
         post: operations["signInWithCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/google/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What's waiting after Google sign-in
+         * @description Google sign-in is a browser redirect, not an API call: the app links to /auth/oauth2/google (served by the security filters, so not listed here), which sends the browser to Google; Google sends it back to /auth/oauth2/callback/google. A linked, active account then gets its session cookie and lands on /. Anything else lands on /welcome with a short-lived signed cookie, which this reads: a new account to name (`signUp`, with the email Google verified, a suggested username if one is free, and whether it will be an admin) or why sign-in failed (`failed`, shown once: reading it clears it). 404 when nothing is waiting or Google sign-in is off. 60 per minute per address. Players get 30-day sessions, renewed each day they're used, up to 90 days from sign-in; admins (verified emails on the server's list) get 12 hours.
+         */
+        get: operations["getPendingGoogleSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/google/sign-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the account after a first Google sign-in
+         * @description Needs the pending sign-up cookie from Google sign-in (410 `sign_up_expired` without it, or after 10 minutes). The person picks a username and confirms they're 18 or older and agree to the Terms and Privacy Policy (`agreed`; 400 `terms_required` otherwise); the account stores its Google id, verified email and the time they agreed. Then it's signed in like a returning account. A repeat for an account that already exists is refused (409 `already_signed_up`): signing in again goes through Google. An admin email already held by another Google account is refused (409 `admin_taken`). 30 per hour per address.
+         */
+        post: operations["signUpWithGoogle"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3912,6 +3952,7 @@ export interface operations {
                     "application/json": {
                         /** @enum {string} */
                         mode: "dev" | "lan" | "prod";
+                        googleSignIn: boolean;
                         forms: components["schemas"]["FormRules"];
                     };
                 };
@@ -4001,6 +4042,98 @@ export interface operations {
             };
             /** @description Origin or CSRF rejected, or the code is right but the account is frozen (code `account_frozen`). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getPendingGoogleSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pending sign-up or failure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "signUp";
+                        /** @description Absent when Google didn't verify one. */
+                        email?: string;
+                        /** @description Empty when none fits. */
+                        suggestedUsername: string;
+                        admin: boolean;
+                    } | {
+                        /** @enum {string} */
+                        kind: "failed";
+                        message: string;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    signUpWithGoogle: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    username: string;
+                    agreed: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in; the server sets the session cookie. */
+            204: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Origin or CSRF rejected. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description Someone already has that username (`username_taken`), this Google account already has an account (`already_signed_up`), or another Google account already holds this admin email (`admin_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing is pending, or it expired (code `sign_up_expired`). */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

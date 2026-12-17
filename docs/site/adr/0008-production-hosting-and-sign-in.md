@@ -1,6 +1,8 @@
 # ADR 0008: Production on one server, with Google sign-in
 
-- Status: accepted (not yet implemented)
+- Status: accepted. Google sign-in, the 30-day and 12-hour sessions and the
+  draft Terms and Privacy pages are built ([Backend](/backend#google-sign-in));
+  the production profile and server are not yet.
 - Date: 2026-12-17
 
 ## Context

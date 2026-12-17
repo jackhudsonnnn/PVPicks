@@ -44,6 +44,13 @@ const AdminWorkspace = lazy(() =>
   import("@/features/admin").then((m) => ({ default: m.AdminWorkspace })),
 );
 const AdminSignIn = lazy(() => import("@/features/auth").then((m) => ({ default: m.AdminSignIn })));
+const GoogleWelcome = lazy(() =>
+  import("@/features/auth").then((m) => ({ default: m.GoogleWelcome })),
+);
+const TermsPage = lazy(() => import("@/features/legal").then((m) => ({ default: m.TermsPage })));
+const PrivacyPage = lazy(() =>
+  import("@/features/legal").then((m) => ({ default: m.PrivacyPage })),
+);
 const DevPage = lazy(() => import("@/features/devdata").then((m) => ({ default: m.DevPage })));
 /**
  * A page loaded on first use that can also be fetched ahead (`preload`). Once fetched it renders at once, as a
@@ -211,6 +218,19 @@ export function App() {
     }
   }
 
+  // The Terms and Privacy Policy are public: they read the same signed in or out, without waiting for the session.
+  if (pathname === "/terms")
+    return (
+      <Page>
+        <TermsPage />
+      </Page>
+    );
+  if (pathname === "/privacy")
+    return (
+      <Page>
+        <PrivacyPage />
+      </Page>
+    );
   if (resetting)
     return <LoadingScreen label="Resetting the demo world" message="Resetting the demo world" />;
   if (session.isPending) return <LoadingScreen label="Checking your session" />;
@@ -232,6 +252,13 @@ export function App() {
       return (
         <Page>
           <AdminSignIn login={login} notice={notice} />
+        </Page>
+      );
+    // Where Google sends a browser back when it isn't simply signed in: a new account's sign-up, or why it failed.
+    if (pathname === "/welcome")
+      return (
+        <Page>
+          <GoogleWelcome onDone={startSession} />
         </Page>
       );
     return (

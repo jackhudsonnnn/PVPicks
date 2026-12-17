@@ -137,7 +137,7 @@ class AccountDeletionService {
         codes.forget(user);
         jdbc.update("""
                 UPDATE users SET status = 'DELETED', deleted_at = clock_timestamp(), username = NULL, hue = NULL,
-                                 password_hash = NULL
+                                 password_hash = NULL, google_sub = NULL, email = NULL
                 WHERE id = ?
                 """, user);
     }

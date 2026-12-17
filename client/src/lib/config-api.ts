@@ -46,7 +46,11 @@ const formRules = z.object({
   u2pickQuestion: textRule,
   username: textRule,
 });
-const configSchema = z.object({ mode: z.enum(["dev", "lan", "prod"]), forms: formRules });
+const configSchema = z.object({
+  mode: z.enum(["dev", "lan", "prod"]),
+  googleSignIn: z.boolean(),
+  forms: formRules,
+});
 
 /** A text field's limits and the server's sentence for each problem (see `form-rules.ts`). */
 export type TextRule = z.infer<typeof textRule>;

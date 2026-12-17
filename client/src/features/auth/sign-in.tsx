@@ -8,14 +8,18 @@ import { backendErrorMessage } from "@/lib/api-client";
 import { useDemo } from "@/features/devdata";
 import { GoogleButton } from "./google-button";
 import { LoadingScreen, Spinner } from "@/components/loading";
-import { useAppMode } from "@/lib/app-mode";
+import { useAppMode, useGoogleSignIn } from "@/lib/app-mode";
+import { continueWithGoogle } from "./api";
+import { LegalLinks } from "./welcome";
 
 /**
- * Sign-in, by the backend's mode: in dev with the demo on, production's page (one Continue with Google button),
+ * Sign-in, by the backend's mode: with Google sign-in on (production, or a dev backend given a Google client), one
+ * Continue with Google button that leaves for Google and comes back signed in or at `/welcome`. Otherwise, in dev with
+ * the demo on, production's look (one Continue with Google button),
  * whose stand-in signs in the demo admin; the admin portal's players each have Sign in as. Otherwise (the LAN party, or a dev backend without the demo) players type their
  * username and the code the admin gave them, or scan their QR code, which opens `/signin#<id>.<code>` instead (the
  * id, not the name, so a rename doesn't break it). The admin signs in at `/admin` ({@link AdminSignIn}), which
- * nothing here links to. Accounts are provisioned, so there is no sign-up.
+ * nothing here links to. Without Google, accounts are provisioned, so there is no sign-up.
  */
 export function SignIn({
   loginAs,
@@ -31,6 +35,7 @@ export function SignIn({
   extras?: React.ReactNode;
 }) {
   const mode = useAppMode();
+  const google = useGoogleSignIn();
   // Only dev has the demo. A dev backend without it (tests) answers 404, which resolves to null: codes then.
   const demo = useDemo("guest");
   const [playerName, setPlayerName] = useState("");
@@ -52,7 +57,8 @@ export function SignIn({
     }
   }
 
-  async function continueWithGoogle() {
+  /** Dev without a Google client: the stand-in signs in the demo admin. */
+  async function standInSignIn() {
     setBusy(true);
     setError(null);
     try {
@@ -66,8 +72,33 @@ export function SignIn({
 
   // Until the mode (and in dev, the demo) answers, the same splash as the session check, so the two read as one
   // step. A failed demo check falls back to the code form.
-  if (mode === undefined || (mode === "dev" && demo.isPending))
+  if (mode === undefined || (mode === "dev" && !google && demo.isPending))
     return <LoadingScreen label="Checking sign-in options" />;
+
+  if (google)
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
+        <div className="w-full max-w-sm space-y-6">
+          <Logo asLink={false} className="justify-center" badge={extras} />
+          {notice && (
+            <p role="status" className="text-sm">
+              {notice}
+            </p>
+          )}
+          <div className="space-y-4 rounded-2xl border bg-surface p-5">
+            <h1 className="font-display text-2xl font-extrabold uppercase">Sign in</h1>
+            <GoogleButton
+              busy={busy}
+              onClick={() => {
+                setBusy(true);
+                continueWithGoogle();
+              }}
+            />
+          </div>
+          <LegalLinks />
+        </div>
+      </main>
+    );
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
@@ -81,7 +112,7 @@ export function SignIn({
         {mode === "dev" && demo.data ? (
           <div className="space-y-4 rounded-2xl border bg-surface p-5">
             <h1 className="font-display text-2xl font-extrabold uppercase">Sign in</h1>
-            <GoogleButton busy={busy} onClick={() => void continueWithGoogle()} />
+            <GoogleButton busy={busy} onClick={() => void standInSignIn()} />
             {error && (
               <p role="alert" className="text-sm text-loss">
                 {error}

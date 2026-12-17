@@ -61,6 +61,11 @@ class KnownDevices {
         this.credentials = credentials;
     }
 
+    /** {@code __Host-known_device} when cookies are Secure (see {@link SessionCookies}). */
+    private String cookieName() {
+        return secure ? "__Host-" + COOKIE : COOKIE;
+    }
+
     /** A Set-Cookie value marking this browser as a known device of the account, for {@link #LIFETIME}. */
     String issue(UUID account) {
         byte[] id = new byte[16];
@@ -68,7 +73,7 @@ class KnownDevices {
         String payload = "v1." + account + "." + HexFormat.of().formatHex(id) + "."
                 + clock.instant().plus(LIFETIME).getEpochSecond() + "." + credential(account);
         String value = payload + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(sign(payload));
-        return ResponseCookie.from(COOKIE, value).httpOnly(true).secure(secure).sameSite("Strict").path("/")
+        return ResponseCookie.from(cookieName(), value).httpOnly(true).secure(secure).sameSite("Strict").path("/")
                 .maxAge(LIFETIME).build().toString();
     }
 
@@ -78,7 +83,8 @@ class KnownDevices {
      */
     Optional<String> device(HttpServletRequest request, UUID account) {
         if (account == null || request.getCookies() == null) return Optional.empty();
-        return Arrays.stream(request.getCookies()).filter(cookie -> cookie.getName().equals(COOKIE))
+        String name = cookieName();
+        return Arrays.stream(request.getCookies()).filter(cookie -> cookie.getName().equals(name))
                 .map(Cookie::getValue).map(value -> verify(value, account)).flatMap(Optional::stream).findFirst();
     }
 

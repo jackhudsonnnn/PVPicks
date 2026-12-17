@@ -28,9 +28,14 @@ earlier prototype (git tag `prototype-ui`).
     follows, blocks and reports.
 
 - **Signing in:** the sign-in page asks the backend's mode (`GET /config`,
-  `lib/app-mode.ts`): in dev (with the demo on) it shows production's one
-  Continue with Google button (`auth/google-button.tsx`), whose stand-in signs
-  in the demo admin; the admin's player cards then have Sign in as. Otherwise
+  `lib/app-mode.ts`). With `googleSignIn` on, it shows one Continue with Google
+  button that loads `/api/auth/oauth2/google` (a full page load); Google sends
+  the browser back signed in, or to `/welcome` (`auth/welcome.tsx`), where a
+  new person picks a username and ticks the 18+ and Terms box, or reads why
+  sign-in failed (both from `GET /auth/google/pending`). `/admin` then shows
+  Continue with Google too, and no password form in production. Otherwise, in
+  dev (with the demo on) it shows production's one Continue with Google button
+  (`auth/google-button.tsx`), whose stand-in signs in the demo admin; the admin's player cards then have Sign in as. Otherwise
   it asks for the player's username and sign-in code. The admin's username and
   password form is at `/admin` (`auth/admin-sign-in.tsx`), in every mode, and
   nothing links to it. Opening a player's QR link (`/signin#<playerId>.<code>`) signs
@@ -763,7 +768,8 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
 - `src/app/`: the frame. Session, sign-in routing, the shell, and the realtime
   connection's lifetime.
 - `src/features/<name>/`: one folder per product area:
-  - `auth`: session, sign-in (the player's, and the admin's at `/admin`) and the Continue with Google button;
+  - `auth`: session, sign-in (the player's, and the admin's at `/admin`), the Continue with Google button and Google's `/welcome` sign-up;
+  - `legal`: the public Terms (`/terms`) and Privacy Policy (`/privacy`), drafts until legal review (`legal/operator.ts` holds the operator, contact and draft flag);
   - `people`: names, avatars and colors;
   - `tables`: home, the table page, the game page, members and host settings;
   - `bets`: tickets, the proposal sheet, the Tickets page and bet rules;

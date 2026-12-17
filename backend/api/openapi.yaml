@@ -65,7 +65,9 @@ paths:
       description: >-
         Signed in or out. `dev` (local development: the demo picker) or
         `lan` (the LAN watch party: sign-in codes, the party table).
-        Production isn't configured yet. The client chooses its sign-in from
+        Production isn't configured yet. `googleSignIn` says whether players
+        and admins sign in with Google here (on when the backend has a
+        Google client, never on LAN). The client chooses its sign-in from
         this. `forms` holds every form's limits with the sentence shown for
         each problem; the server checks the same rules and answers 400
         `bad_request` with the same sentence, so the app's live hints never
@@ -83,11 +85,13 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [mode, forms]
+                required: [mode, googleSignIn, forms]
                 properties:
                   mode:
                     type: string
                     enum: [dev, lan, prod]
+                  googleSignIn:
+                    type: boolean
                   forms:
                     $ref: '#/components/schemas/FormRules'
   /auth/login:
@@ -205,6 +209,124 @@ paths:
           description: >-
             Origin or CSRF rejected, or the code is right but the account is
             frozen (code `account_frozen`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/google/pending:
+    get:
+      operationId: getPendingGoogleSignIn
+      security: []
+      summary: What's waiting after Google sign-in
+      description: >-
+        Google sign-in is a browser redirect, not an API call: the app links
+        to /auth/oauth2/google (served by the security filters, so not listed
+        here), which sends the browser to Google; Google sends it back to
+        /auth/oauth2/callback/google. A linked, active account then gets its
+        session cookie and lands on /. Anything else lands on /welcome with a
+        short-lived signed cookie, which this reads: a new account to name
+        (`signUp`, with the email Google verified, a suggested username if
+        one is free, and whether it will be an admin) or why sign-in failed
+        (`failed`, shown once: reading it clears it). 404 when nothing is
+        waiting or Google sign-in is off. 60 per minute per address. Players
+        get 30-day sessions, renewed each day they're used, up to 90 days
+        from sign-in; admins (verified emails on the server's list) get 12
+        hours.
+      responses:
+        '200':
+          description: The pending sign-up or failure.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [kind, suggestedUsername, admin]
+                    properties:
+                      kind:
+                        type: string
+                        enum: [signUp]
+                      email:
+                        type: string
+                        description: Absent when Google didn't verify one.
+                      suggestedUsername:
+                        type: string
+                        description: Empty when none fits.
+                      admin:
+                        type: boolean
+                  - type: object
+                    additionalProperties: false
+                    required: [kind, message]
+                    properties:
+                      kind:
+                        type: string
+                        enum: [failed]
+                      message:
+                        type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auth/google/sign-up:
+    post:
+      operationId: signUpWithGoogle
+      security: []
+      summary: Create the account after a first Google sign-in
+      description: >-
+        Needs the pending sign-up cookie from Google sign-in (410
+        `sign_up_expired` without it, or after 10 minutes). The person picks
+        a username and confirms they're 18 or older and agree to the Terms
+        and Privacy Policy (`agreed`; 400 `terms_required` otherwise); the
+        account stores its Google id, verified email and the time they
+        agreed. Then it's signed in like a returning account. A repeat for
+        an account that already exists is refused (409 `already_signed_up`):
+        signing in again goes through Google. An admin email already held by
+        another Google account is refused (409 `admin_taken`). 30 per hour
+        per address.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, agreed]
+              properties:
+                username:
+                  type: string
+                agreed:
+                  type: boolean
+      responses:
+        '204':
+          description: Signed in; the server sets the session cookie.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: >-
+            Origin or CSRF rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            Someone already has that username (`username_taken`), this Google
+            account already has an account (`already_signed_up`), or another
+            Google account already holds this admin email (`admin_taken`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Nothing is pending, or it expired (code `sign_up_expired`).
           content:
             application/json:
               schema:

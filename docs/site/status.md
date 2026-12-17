@@ -21,8 +21,13 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 - Accounts from the admin: each player has a 4-character sign-in code shown
   as a QR code on their admin card (blurred until shown, rotatable, which
   signs them out). Players have no password; only the admin does. No
-  registration. In dev, production's Continue with Google button signs in the
-  demo admin, and the admin portal's Sign in as switches to any player (see
+  registration on LAN. Google sign-in for production is built: Continue with
+  Google, then a first-visit `/welcome` page to pick a username and confirm
+  18+ and the Terms; 30-day player sessions renewed while used, 12-hour admin
+  sessions, admins by verified email on the server's list
+  ([Backend](/backend#google-sign-in)). Draft Terms and Privacy Policy pages
+  are at `/terms` and `/privacy`, awaiting legal review. Without a Google
+  client, dev's Continue with Google button signs in the demo admin, and the admin portal's Sign in as switches to any player (see
   [Demo world](/demo-data)). The admin signs in at `/admin` and can delete a
   player outright (their open bets wash).
 - Three modes, dev, LAN and prod, read from the backend's profile and served
@@ -151,8 +156,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   downs; see [Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
-- Production: one server with backups and observability, Google sign-in for
-  players and 30-day sessions (the MVP milestone, with more security
+- Production: one server with backups and observability (the MVP milestone, with more security
   hardening and UI cleanup; designed in
   [ADR 0008](/adr/0008-production-hosting-and-sign-in), see the
   [roadmap](/roadmap)).

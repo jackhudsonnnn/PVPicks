@@ -48,6 +48,17 @@ Owner decisions, 2026-11-14:
 - **Feedback inbox.** Admins mark player feedback Done or New with a private
   note; Done records who and when.
 - **Frozen accounts can't sign in.** Freezing ends every session at once.
+- **Google accounts** (production; owner decisions, 2026-12-17, ADR 0008).
+  Anyone with a Google account can join. An account is linked to its Google
+  subject id, never its email. The account is created only after the person
+  picks a username and confirms "I'm 18 or older and agree to the Terms and
+  Privacy Policy"; the time is stored. The verified email is kept to contact
+  the account and is never shown to other players. Admins are the Google
+  accounts whose verified email is on the server's list, checked at every
+  sign-in, and an admin stays tied to the first Google account that claimed
+  the email. Player sessions last 30 days and renew while used, up to 90 days
+  from sign-in; admin sessions last 12 hours. Deleting the account removes its
+  Google id and email.
   After a correct code (or an admin's correct password), sign-in answers 403
   `account_frozen`. Bets, picks
   and receipts are untouched. Hosted tables follow host recovery.

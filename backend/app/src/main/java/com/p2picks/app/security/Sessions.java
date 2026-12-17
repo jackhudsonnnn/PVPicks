@@ -3,9 +3,11 @@ package com.p2picks.app.security;
 import com.p2picks.app.common.Usernames;
 import com.p2picks.app.common.AppMode;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -24,6 +26,32 @@ import org.springframework.transaction.annotation.Transactional;
 class Sessions {
     /** The password was right but the account is frozen; reported only after a correct password. */
     static class Frozen extends RuntimeException {}
+
+    /**
+     * How long a session lasts. Sign-in codes, admin passwords and the dev picker: 8 hours. A player signed in with
+     * Google: 30 days, renewed for another 30 each day it's used, up to {@link #MAX_AGE} from sign-in. An admin signed
+     * in with Google: 12 hours, never renewed (owner decision, 2026-12-17; ADR 0008).
+     */
+    enum Lifetime {
+        SHORT(Duration.ofHours(8), false), PLAYER(Duration.ofDays(30), true), ADMIN(Duration.ofHours(12), false);
+
+        final Duration duration;
+        final boolean renewable;
+
+        Lifetime(Duration duration, boolean renewable) {
+            this.duration = duration;
+            this.renewable = renewable;
+        }
+    }
+
+    /** A renewable session is renewed at most once a day, on its first request after that. */
+    static final Duration RENEW_AFTER = Duration.ofDays(1);
+
+    /** A renewing session ends this long after its sign-in however much it's used: then it's Google again. */
+    static final Duration MAX_AGE = Duration.ofDays(90);
+
+    /** A new session's cookie value and how long the browser should keep it. */
+    record Issued(String token, Duration maxAge) {}
 
     private final JdbcTemplate jdbc;
     private final PasswordEncoder passwords;
@@ -62,7 +90,7 @@ class Sessions {
             return null;
         }
         if (account.status().equals("FROZEN")) throw new Frozen();
-        return issue(account.id(), previousToken);
+        return issue(account.id(), previousToken, Lifetime.SHORT).token();
     }
 
     /**
@@ -76,7 +104,39 @@ class Sessions {
                 """, String.class, userId);
         if (status.isEmpty()) return null;
         if (status.getFirst().equals("FROZEN")) throw new Frozen();
-        return issue(userId, previousToken);
+        return issue(userId, previousToken, Lifetime.SHORT).token();
+    }
+
+    /**
+     * Signs in with Google as an account the caller has locked and found active: players for 30 days, renewed while
+     * used; admins for 12 hours.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    Issued signInWithGoogle(UUID accountId, boolean admin, String previousToken) {
+        return issue(accountId, previousToken, admin ? Lifetime.ADMIN : Lifetime.PLAYER);
+    }
+
+    /**
+     * Renews a renewable session issued more than {@link #RENEW_AFTER} ago: a full lifetime from now, under the same
+     * session id, but never past {@link #MAX_AGE} from its first sign-in. The database decides, so a session renews at
+     * most once a day whichever of its tokens is presented. Empty when it isn't due, isn't renewable, or ended.
+     */
+    Optional<Issued> renewIfDue(Jwt jwt) {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        if (jwt.getIssuedAt() == null || jwt.getIssuedAt().plus(RENEW_AFTER).isAfter(now)) return Optional.empty();
+        UUID account = UUID.fromString(jwt.getSubject());
+        UUID session = UUID.fromString(jwt.getId());
+        List<java.sql.Timestamp> renewed = jdbc.queryForList("""
+                UPDATE auth_sessions SET expires_at = least(?, created_at + ?::interval)
+                WHERE id = ? AND user_id = ? AND renewable AND revoked_at IS NULL AND expires_at > now()
+                  AND least(?, created_at + ?::interval) > expires_at + interval '1 day'
+                RETURNING expires_at
+                """, java.sql.Timestamp.class, java.sql.Timestamp.from(now.plus(Lifetime.PLAYER.duration)),
+                MAX_AGE.toDays() + " days", session, account,
+                java.sql.Timestamp.from(now.plus(Lifetime.PLAYER.duration)), MAX_AGE.toDays() + " days");
+        if (renewed.isEmpty()) return Optional.empty();
+        Instant expiresAt = renewed.getFirst().toInstant().truncatedTo(ChronoUnit.SECONDS);
+        return Optional.of(new Issued(token(account, session, now, expiresAt), Duration.between(now, expiresAt)));
     }
 
     /** Whether the password matches the account's (false for an account that has none yet). */
@@ -97,7 +157,7 @@ class Sessions {
                 accountId, currentSession);
     }
 
-    private String issue(UUID accountId, String previousToken) {
+    private Issued issue(UUID accountId, String previousToken, Lifetime lifetime) {
         if (previousToken != null) {
             try {
                 Jwt previous = decoder.decode(previousToken);
@@ -109,9 +169,15 @@ class Sessions {
 
         UUID sessionId = UUID.randomUUID();
         Instant issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        Instant expiresAt = issuedAt.plus(8, ChronoUnit.HOURS);
-        jdbc.update("INSERT INTO auth_sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                sessionId, accountId, java.sql.Timestamp.from(issuedAt), java.sql.Timestamp.from(expiresAt));
+        Instant expiresAt = issuedAt.plus(lifetime.duration);
+        jdbc.update("""
+                INSERT INTO auth_sessions (id, user_id, created_at, expires_at, renewable) VALUES (?, ?, ?, ?, ?)
+                """, sessionId, accountId, java.sql.Timestamp.from(issuedAt), java.sql.Timestamp.from(expiresAt),
+                lifetime.renewable);
+        return new Issued(token(accountId, sessionId, issuedAt, expiresAt), lifetime.duration);
+    }
+
+    private String token(UUID accountId, UUID sessionId, Instant issuedAt, Instant expiresAt) {
         JwtClaimsSet claims = JwtClaimsSet.builder().issuer(issuer)
                 .subject(accountId.toString()).id(sessionId.toString())
                 .issuedAt(issuedAt).expiresAt(expiresAt).build();

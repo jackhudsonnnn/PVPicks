@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BackendError, forgetCsrf, read, request, isUnauthorized, write } from "@/lib/api-client";
 import { userSchema } from "@/features/people";
+import type { AllParse, ParsesSpec, SpecResponse } from "@/lib/api-spec";
 
 const currentUserSchema = userSchema.extend({ role: z.enum(["PLAYER", "ADMIN"]) });
 
@@ -49,6 +50,47 @@ export async function signOut(): Promise<void> {
 /** Signs in as a demo account without a password, or as the demo admin without an id (dev demo only). */
 export async function signInAs(userId?: string): Promise<CurrentUser> {
   await write("/dev/demo/sign-in", "POST", userId ? { body: { userId } } : {});
+  return signedIn();
+}
+
+/**
+ * Where Continue with Google goes: the backend sends the browser to Google, and Google sends it back to the app
+ * (signed in, or at `/welcome`). A full page load, not a request.
+ */
+export const GOOGLE_SIGN_IN_PATH = "/api/auth/oauth2/google";
+
+export function continueWithGoogle() {
+  window.location.assign(GOOGLE_SIGN_IN_PATH);
+}
+
+const pendingSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("signUp"),
+    email: z.string().optional(),
+    suggestedUsername: z.string(),
+    admin: z.boolean(),
+  }),
+  z.object({ kind: z.literal("failed"), message: z.string() }),
+]);
+
+/** What's waiting after Google: a new account to name, or why sign-in failed (shown once). */
+export type PendingGoogleSignIn = z.infer<typeof pendingSchema>;
+
+export type AuthChecks = AllParse<
+  [ParsesSpec<SpecResponse<"getPendingGoogleSignIn">, typeof pendingSchema>]
+>;
+
+/** `GET /auth/google/pending`: throws the server's 404 when nothing is waiting. */
+export async function pendingGoogleSignIn(signal?: AbortSignal): Promise<PendingGoogleSignIn> {
+  return read(
+    await request("/auth/google/pending", signal ? { signal } : undefined),
+    pendingSchema,
+  );
+}
+
+/** Creates the account after a first Google sign-in, once the person agreed to the terms, and signs it in. */
+export async function signUpWithGoogle(username: string, agreed: boolean): Promise<CurrentUser> {
+  await write("/auth/google/sign-up", "POST", { body: { username, agreed } });
   return signedIn();
 }
 

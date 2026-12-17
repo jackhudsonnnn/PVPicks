@@ -15,6 +15,13 @@ pvpicks:
   # The largest request body accepted (common.RequestBodyLimit; 413 above it). Real requests stay under ~30 KB. Caddy
   # caps bodies at the same size (infra/caddy/Caddyfile): change both together.
   request-body-limit: 128KB
+  # Google sign-in (security.GoogleSignIn, ADR 0008): on when a client id is set (never on LAN). The client comes from
+  # the Google Cloud console, with <origin>/api/auth/oauth2/callback/google as its redirect URI. Admins are the Google
+  # accounts whose verified email is listed (comma-separated).
+  google:
+    client-id: ${PVPICKS_GOOGLE_CLIENT_ID:}
+    client-secret: ${PVPICKS_GOOGLE_CLIENT_SECRET:}
+    admins: ${PVPICKS_GOOGLE_ADMINS:}
 
 management:
   endpoints:

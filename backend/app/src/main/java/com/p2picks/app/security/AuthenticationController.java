@@ -8,11 +8,9 @@ import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AppMode;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
@@ -60,10 +58,7 @@ class AuthenticationController {
     @PostMapping("/auth/login")
     ResponseEntity<?> login(@RequestBody JsonNode input, HttpServletRequest request, HttpServletResponse response) {
         var body = JsonBodies.read(input, LoginBody.class);
-        Cookie[] cookies = request.getCookies();
-        String previousToken = cookies == null ? null : Arrays.stream(cookies)
-                .filter(cookie -> cookie.getName().equals("session"))
-                .map(Cookie::getValue).findFirst().orElse(null);
+        String previousToken = this.cookies.sessionToken(request);
         String username = body.username();
         String address = request.getRemoteAddr();
         // Counted before the password is checked, so simultaneous guesses can't all slip past; taken back below if right.
@@ -126,10 +121,7 @@ class AuthenticationController {
         if (player == null || !codes.matches(player, body.code())) {
             return error(401, "invalid_code", wrongCode);
         }
-        Cookie[] cookies = request.getCookies();
-        String previousToken = cookies == null ? null : Arrays.stream(cookies)
-                .filter(cookie -> cookie.getName().equals("session"))
-                .map(Cookie::getValue).findFirst().orElse(null);
+        String previousToken = this.cookies.sessionToken(request);
         String token;
         try {
             token = sessions.signInWithoutPassword(player, previousToken);

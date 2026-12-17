@@ -7,7 +7,6 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -27,9 +26,11 @@ final class JwtCookieFilter extends OncePerRequestFilter {
     private final JdbcTemplate jdbc;
     private final AuthenticationEntryPoint unauthorized;
     private final SessionCookies sessionCookies;
+    private final Sessions sessions;
 
     JwtCookieFilter(JwtDecoder decoder, JdbcTemplate jdbc, AuthenticationEntryPoint unauthorized,
-            SessionCookies sessionCookies) {
+            SessionCookies sessionCookies, Sessions sessions) {
+        this.sessions = sessions;
         this.decoder = decoder;
         this.jdbc = jdbc;
         this.unauthorized = unauthorized;
@@ -42,11 +43,12 @@ final class JwtCookieFilter extends OncePerRequestFilter {
      * served here; {@code JwtCookieFilterTest} pins the list, so adding a path means reviewing it there.
      */
     static final Set<String> SESSION_FREE = Set.of("/auth/login", "/auth/code", "/auth/csrf", "/actuator/health",
-            "/config");
-    static final String SESSION_FREE_PREFIX = "/dev/";
+            "/config", "/auth/google/pending", "/auth/google/sign-up");
+    /** The dev endpoints, and Google sign-in's start and return ({@code GoogleSignIn}). */
+    static final Set<String> SESSION_FREE_PREFIXES = Set.of("/dev/", "/auth/oauth2/");
 
     static boolean sessionFree(String path) {
-        return SESSION_FREE.contains(path) || path.startsWith(SESSION_FREE_PREFIX);
+        return SESSION_FREE.contains(path) || SESSION_FREE_PREFIXES.stream().anyMatch(path::startsWith);
     }
 
     @Override
@@ -60,10 +62,7 @@ final class JwtCookieFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        Cookie[] cookies = request.getCookies();
-        List<String> tokens = cookies == null ? List.of() : Arrays.stream(cookies)
-                .filter(cookie -> cookie.getName().equals("session"))
-                .map(Cookie::getValue).toList();
+        List<String> tokens = sessionCookies.sessionTokens(request);
         if (tokens.size() > 1) {
             unauthorized.commence(request, response, new InsufficientAuthenticationException("Ambiguous session"));
             return;
@@ -71,10 +70,13 @@ final class JwtCookieFilter extends OncePerRequestFilter {
         if (tokens.size() == 1) {
             try {
                 Jwt jwt = decoder.decode(tokens.getFirst());
-                String role = liveRole(jwt);
-                if (role == null) throw new JwtException("Session ended");
+                Live live = live(jwt);
+                if (live == null) throw new JwtException("Session ended");
                 SecurityContextHolder.getContext().setAuthentication(
-                        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+                        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + live.role()))));
+                // A player's Google session renews once a day while used, so it lasts 30 days from the last visit.
+                if (live.renewable()) sessions.renewIfDue(jwt).ifPresent(renewed -> response.addHeader("Set-Cookie",
+                        sessionCookies.session(renewed.token(), renewed.maxAge())));
             } catch (JwtException exception) {
                 // A dead session (expired, revoked, or wiped by a reset) is dropped from the browser, so the next
                 // request is plainly signed out instead of failing the same way again.
@@ -87,15 +89,18 @@ final class JwtCookieFilter extends OncePerRequestFilter {
     }
 
     /**
-     * The role of the token's account while its session is live (not revoked or expired, the account active), else
+     * The role of the token's account, and whether its session renews, while the session is live (not revoked or expired, the account active), else
      * null: one query per request, which the authorization rules then read as {@code ROLE_PLAYER} or {@code ROLE_ADMIN}.
      */
-    private String liveRole(Jwt jwt) {
-        List<String> roles = jdbc.queryForList("""
-                SELECT u.role FROM auth_sessions s JOIN users u ON u.id = s.user_id
+    private Live live(Jwt jwt) {
+        List<Live> sessions = jdbc.query("""
+                SELECT u.role, s.renewable FROM auth_sessions s JOIN users u ON u.id = s.user_id
                 WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL
                   AND s.expires_at > now() AND u.status = 'ACTIVE'
-                """, String.class, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        return roles.isEmpty() ? null : roles.getFirst();
+                """, (rs, row) -> new Live(rs.getString("role"), rs.getBoolean("renewable")),
+                UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
+        return sessions.isEmpty() ? null : sessions.getFirst();
     }
+
+    private record Live(String role, boolean renewable) {}
 }

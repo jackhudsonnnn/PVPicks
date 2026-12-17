@@ -211,7 +211,12 @@ answers 403 `bad_csrf` (a refused origin is `forbidden`), so the browser,
 which keeps one token, fetches a new one and resends once. A stale or revoked
 session cookie never blocks these ways in (`security.JwtCookieFilter`), so a
 player whose code was rotated can sign straight back in with the new one.
-Sessions are HttpOnly, SameSite=Strict cookies that expire after eight hours.
+Sessions are HttpOnly, SameSite=Strict cookies. Code, password and dev-picker
+sessions last eight hours. Google sessions (below) last 30 days for players,
+renewed once a day while used (`auth_sessions.renewable`; the filter re-issues
+the cookie under the same session id, and the database allows one renewal a
+day per session whichever token is presented) but never past 90 days from
+sign-in (`Sessions.MAX_AGE`), and 12 hours for admins, never renewed.
 Each signed-in request checks its session with one query: `JwtCookieFilter`
 confirms the session is live (not revoked or expired, the account active) and
 loads the account's role, which the authorization rules read as `ROLE_PLAYER`
@@ -219,19 +224,67 @@ or `ROLE_ADMIN`. Reads take that as settled and use the viewer's id as given;
 they don't check the session again. Writes lock it again
 (`MutationAuthentication`), and realtime subscriptions recheck it
 (`delivery.RealtimeAccess`), since a socket outlives the request that opened it.
-The paths that skip the filter (the ways in, health, `/config`, `/dev/*`) are
-`JwtCookieFilter.SESSION_FREE`, pinned by a test: nothing private may be served
+The paths that skip the filter (the ways in, health, `/config`, `/dev/*`, and
+Google sign-in's `/auth/oauth2/*` and `/auth/google/*`) are
+`JwtCookieFilter.SESSION_FREE` and `SESSION_FREE_PREFIXES`, pinned by a test: nothing private may be served
 there.
-They are `Secure` in the `lan` profile and not in dev, which uses HTTP. Failed
+They are `Secure` in the `lan` profile and not in dev, which uses HTTP. When
+secure, every cookie the server sets carries the `__Host-` prefix
+(`__Host-session`, `__Host-XSRF-TOKEN`, `__Host-known_device`, the Google
+cookies; `SessionCookies.name`), so a sibling subdomain can't plant one.
+Password and code sign-in (`/auth/login`, `/auth/password`, `/auth/code`) exist
+only in dev and LAN (`SessionSecurity.passwordSignIn`); `AdminBootstrap` refuses
+to run elsewhere. Failed
 password sign-ins are
 throttled (`common.Counters`): by default 10 per account name or 50 per client address in
 15 minutes (`PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT`,
 `PVPICKS_LOGIN_THROTTLE_PER_ADDRESS`, `PVPICKS_LOGIN_THROTTLE_WINDOW`). After
 that, attempts get 429 until the window ends. Wrong sign-in codes have their own
 budget ([Limits and events](/limits-and-events)). There are no refresh tokens.
-Production will sign players in with Google and keep sessions for 30 days,
-renewed while used ([ADR 0008](/adr/0008-production-hosting-and-sign-in), not
-yet implemented).
+
+#### Google sign-in
+
+Built for production ([ADR 0008](/adr/0008-production-hosting-and-sign-in));
+it's on when `PVPICKS_GOOGLE_CLIENT_ID` and `PVPICKS_GOOGLE_CLIENT_SECRET` are
+set, in any mode but LAN, and `GET /config` says `googleSignIn: true`. It's the
+OAuth 2 code flow with PKCE through Spring Security's client
+(`security.GoogleSignIn`):
+
+1. Continue with Google loads `/api/auth/oauth2/google`, which sends the
+   browser to Google. The request in progress (state, nonce, PKCE verifier)
+   rides in a signed, 10-minute `google_request` cookie, so nothing is kept on
+   the server.
+2. Google sends the browser back to `/api/auth/oauth2/callback/google`.
+   Spring checks the state, swaps the code for an ID token and checks its
+   signature, issuer, audience, expiry and nonce. Only the token's `sub`,
+   `email` and `email_verified` are used; Google's access token is dropped.
+3. `security.GoogleAccounts` looks the account up by Google subject id (never by
+   email). An active one is signed in and lands on `/`. A new person lands on
+   `/welcome` with a signed, 10-minute `google_pending` cookie; there they pick
+   a username and tick "I'm 18 or older and agree to the Terms and Privacy
+   Policy" (`POST /auth/google/sign-up`), which creates the account with its
+   Google id, verified email and `terms_accepted_at`. A repeat of that call
+   (409 `already_signed_up`) opens nothing. A frozen account, a cancelled
+   sign-in or a former admin also land on `/welcome`, with the reason. A return
+   that doesn't match the browser's own `google_request` cookie (a forged link)
+   never replaces a sign-up in progress.
+
+Admins are the Google accounts whose verified email is in
+`PVPICKS_GOOGLE_ADMINS` (comma-separated), checked at every sign-in, so
+removing an email stops that admin's next sign-in, and at startup, which ends
+the sessions of admins no longer listed. An admin is pinned to the first Google
+account that claimed the email: another Google account showing the same email
+is refused (409 `admin_taken`). Signing in with Google doesn't end the
+browser's earlier session (the return from Google can't see the SameSite=Strict
+session cookie); it stays valid until it expires or is signed out. Deleting an account clears
+its Google id and email. Google's console needs
+`<origin>/api/auth/oauth2/callback/google` as the redirect URI.
+
+To try real Google in dev, create a test OAuth client with
+`http://localhost:5173/api/auth/oauth2/callback/google` as its redirect URI,
+set `PVPICKS_DEV_ORIGIN=http://localhost:5173` and the two Google variables in
+`infra/compose/.env`, rebuild, and open the app at `http://localhost:5173`.
+Tests use `FakeGoogle`, a local stand-in that signs real ID tokens.
 
 The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
 

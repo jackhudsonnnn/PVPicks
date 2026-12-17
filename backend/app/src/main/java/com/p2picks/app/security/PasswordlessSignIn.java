@@ -1,10 +1,8 @@
 package com.p2picks.app.security;
 
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
@@ -50,10 +48,7 @@ public class PasswordlessSignIn {
 
     /** Starts a session for the account, replacing the caller's current one, and rotates the CSRF token. */
     public Result signIn(UUID userId, HttpServletRequest request, HttpServletResponse response) {
-        Cookie[] cookies = request.getCookies();
-        String previousToken = cookies == null ? null : Arrays.stream(cookies)
-                .filter(cookie -> cookie.getName().equals("session"))
-                .map(Cookie::getValue).findFirst().orElse(null);
+        String previousToken = this.cookies.sessionToken(request);
         String token;
         try {
             token = sessions.signInWithoutPassword(userId, previousToken);

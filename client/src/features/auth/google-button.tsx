@@ -3,7 +3,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * "Continue with Google" in Google's light style (white, the four-color G, dark text), as production's only sign-in.
- * Until Google sign-in is built, dev's stand-in opens the admin portal as the demo admin.
+ * With Google sign-in on it leaves for Google; on a dev backend without a Google client, the stand-in opens the admin
+ * portal as the demo admin.
  */
 export function GoogleButton({
   busy,

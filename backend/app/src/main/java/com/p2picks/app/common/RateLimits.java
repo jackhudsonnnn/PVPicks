@@ -59,6 +59,10 @@ public class RateLimits implements WebMvcConfigurer {
             new Rule("tables.create", Set.of("POST"), "/tables", 10, Duration.ofHours(1)),
             new Rule("tables.add", Set.of("POST"), "/tables/*/members", 30, Duration.ofHours(1)),
             new Rule("tables.member_search", Set.of("GET"), "/tables/*/members", 60, MINUTE),
+            // New accounts from Google sign-in, per address: a whole party signing up on one Wi-Fi fits.
+            new Rule("auth.sign-up", Set.of("POST"), "/auth/google/sign-up", 30, Duration.ofHours(1)),
+            // What's waiting after Google sign-in: read once or twice per sign-in.
+            new Rule("auth.pending", Set.of("GET"), "/auth/google/pending", 60, MINUTE),
             // Browsers send timings about once a minute and when the tab hides.
             new Rule("perf", Set.of("POST"), "/perf", 10, MINUTE));
 

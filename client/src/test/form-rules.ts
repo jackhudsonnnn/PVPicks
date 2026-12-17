@@ -77,4 +77,8 @@ export const testFormRules: FormRules = {
 };
 
 /** A `GET /config` answer for tests that mock `getConfig`. */
-export const testConfig = (mode: "dev" | "lan" | "prod") => ({ mode, forms: testFormRules });
+export const testConfig = (mode: "dev" | "lan" | "prod", googleSignIn = false) => ({
+  mode,
+  googleSignIn,
+  forms: testFormRules,
+});

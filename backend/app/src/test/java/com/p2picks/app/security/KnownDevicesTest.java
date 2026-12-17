@@ -28,9 +28,12 @@ class KnownDevicesTest {
     }
 
     private static MockHttpServletRequest carrying(String setCookie) {
+        String name = setCookie.substring(0, setCookie.indexOf('='));
         String value = setCookie.substring(setCookie.indexOf('=') + 1, setCookie.indexOf(';'));
+        // Secure (as in production and on the LAN), so host-only: __Host-known_device.
+        assertThat(name).isEqualTo("__Host-" + KnownDevices.COOKIE);
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setCookies(new Cookie(KnownDevices.COOKIE, value));
+        request.setCookies(new Cookie(name, value));
         return request;
     }
 

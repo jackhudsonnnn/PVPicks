@@ -16,8 +16,11 @@ import { Route as FriendsRouteImport } from './routes/friends'
 import { Route as GamesRouteImport } from './routes/games'
 import { Route as HowToPlayRouteImport } from './routes/how-to-play'
 import { Route as PreferencesRouteImport } from './routes/preferences'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SigninRouteImport } from './routes/signin'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TicketsRouteImport } from './routes/tickets'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ArchivesTableIdRouteImport } from './routes/archives.$tableId'
 import { Route as TablesTableIdRouteImport } from './routes/tables.$tableId'
 
@@ -56,14 +59,29 @@ const PreferencesRoute = PreferencesRouteImport.update({
   path: '/preferences',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SigninRoute = SigninRouteImport.update({
   id: '/signin',
   path: '/signin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TicketsRoute = TicketsRouteImport.update({
   id: '/tickets',
   path: '/tickets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArchivesTableIdRoute = ArchivesTableIdRouteImport.update({
@@ -85,8 +103,11 @@ export interface FileRoutesByFullPath {
   '/games': typeof GamesRoute
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
+  '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/terms': typeof TermsRoute
   '/tickets': typeof TicketsRoute
+  '/welcome': typeof WelcomeRoute
   '/archives/$tableId': typeof ArchivesTableIdRoute
   '/tables/$tableId': typeof TablesTableIdRoute
 }
@@ -98,8 +119,11 @@ export interface FileRoutesByTo {
   '/games': typeof GamesRoute
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
+  '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/terms': typeof TermsRoute
   '/tickets': typeof TicketsRoute
+  '/welcome': typeof WelcomeRoute
   '/archives/$tableId': typeof ArchivesTableIdRoute
   '/tables/$tableId': typeof TablesTableIdRoute
 }
@@ -112,8 +136,11 @@ export interface FileRoutesById {
   '/games': typeof GamesRoute
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
+  '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/terms': typeof TermsRoute
   '/tickets': typeof TicketsRoute
+  '/welcome': typeof WelcomeRoute
   '/archives/$tableId': typeof ArchivesTableIdRoute
   '/tables/$tableId': typeof TablesTableIdRoute
 }
@@ -127,8 +154,11 @@ export interface FileRouteTypes {
     | '/games'
     | '/how-to-play'
     | '/preferences'
+    | '/privacy'
     | '/signin'
+    | '/terms'
     | '/tickets'
+    | '/welcome'
     | '/archives/$tableId'
     | '/tables/$tableId'
   fileRoutesByTo: FileRoutesByTo
@@ -140,8 +170,11 @@ export interface FileRouteTypes {
     | '/games'
     | '/how-to-play'
     | '/preferences'
+    | '/privacy'
     | '/signin'
+    | '/terms'
     | '/tickets'
+    | '/welcome'
     | '/archives/$tableId'
     | '/tables/$tableId'
   id:
@@ -153,8 +186,11 @@ export interface FileRouteTypes {
     | '/games'
     | '/how-to-play'
     | '/preferences'
+    | '/privacy'
     | '/signin'
+    | '/terms'
     | '/tickets'
+    | '/welcome'
     | '/archives/$tableId'
     | '/tables/$tableId'
   fileRoutesById: FileRoutesById
@@ -167,8 +203,11 @@ export interface RootRouteChildren {
   GamesRoute: typeof GamesRoute
   HowToPlayRoute: typeof HowToPlayRoute
   PreferencesRoute: typeof PreferencesRoute
+  PrivacyRoute: typeof PrivacyRoute
   SigninRoute: typeof SigninRoute
+  TermsRoute: typeof TermsRoute
   TicketsRoute: typeof TicketsRoute
+  WelcomeRoute: typeof WelcomeRoute
   ArchivesTableIdRoute: typeof ArchivesTableIdRoute
   TablesTableIdRoute: typeof TablesTableIdRoute
 }
@@ -224,6 +263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PreferencesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signin': {
       id: '/signin'
       path: '/signin'
@@ -231,11 +277,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SigninRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tickets': {
       id: '/tickets'
       path: '/tickets'
       fullPath: '/tickets'
       preLoaderRoute: typeof TicketsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/archives/$tableId': {
@@ -263,8 +323,11 @@ const rootRouteChildren: RootRouteChildren = {
   GamesRoute: GamesRoute,
   HowToPlayRoute: HowToPlayRoute,
   PreferencesRoute: PreferencesRoute,
+  PrivacyRoute: PrivacyRoute,
   SigninRoute: SigninRoute,
+  TermsRoute: TermsRoute,
   TicketsRoute: TicketsRoute,
+  WelcomeRoute: WelcomeRoute,
   ArchivesTableIdRoute: ArchivesTableIdRoute,
   TablesTableIdRoute: TablesTableIdRoute,
 }
