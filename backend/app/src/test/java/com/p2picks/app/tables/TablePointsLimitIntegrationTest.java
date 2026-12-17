@@ -11,6 +11,7 @@ import com.p2picks.app.OpenApiSchemas;
 import com.p2picks.app.settlement.PointsLimits;
 import jakarta.servlet.http.Cookie;
 import java.security.SecureRandom;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -243,12 +244,12 @@ class TablePointsLimitIntegrationTest extends IntegrationTestSupport {
                 cents(300))).andExpect(status().isNoContent());
         mvc.perform(pointsLimitPut(s.memberCookie(), s.csrf(), "/tables/" + s.table() + "/my-points-limit", "o2",
                 cents(300))).andExpect(status().isNoContent());
-        assertThat(jdbc.queryForList("""
-                SELECT event_type || ':' || COALESCE(payload->>'own', '-') FROM outbox
-                WHERE aggregate_id = ? AND event_type IN ('table.settings.changed.v1',
-                    'table.member.points_limit.changed.v1')
-                ORDER BY created_at
-                """, String.class, s.table().toString())).containsExactly("table.settings.changed.v1:-",
+        assertThat(events(null, s.table()).stream()
+                .filter(event -> List.of("table.settings.changed.v1", "table.member.points_limit.changed.v1")
+                        .contains(event.path("eventType").asText()))
+                .map(event -> event.path("eventType").asText() + ":"
+                        + (event.path("payload").has("own") ? event.path("payload").path("own").asText() : "-"))
+                .toList()).containsExactly("table.settings.changed.v1:-",
                 "table.member.points_limit.changed.v1:false", "table.member.points_limit.changed.v1:true");
     }
 

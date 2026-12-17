@@ -399,7 +399,7 @@ function TableWorkspace({
 /**
  * Refreshes the table list, displayed profiles, your tickets and the chat previews when the personal
  * feed says they changed. The server also routes every one of your tables' bet and chat changes here, so Home
- * listens on one feed instead of two per table; those refetch at most about once a second (useInvalidateSoon).
+ * listens on one feed instead of two per table; those refetch at most once every 5 s (useInvalidateSoon).
  */
 function PersonalUpdates({ user }: { user: User }) {
   const queryClient = useQueryClient();

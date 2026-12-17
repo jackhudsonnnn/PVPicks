@@ -30,7 +30,7 @@ Two smaller costs rode along:
 | A. Join, sort and limit (before) | One simple query | Reads every bet at every table; grows with history |
 | B. Per-table page, then merge (chosen) | Each table reads at most one page from an index in page order, so the cost is about tables × page size whatever the history; no new state | 100 small index probes at the table cap; the query is more involved |
 | C. A per-user feed table (fan-out on write) | One index range per page | A write per member per bet (500 per bet at the cap); has to be rebuilt on join and leave; a second copy of visibility rules |
-| D. Cache pages in Redis | Fast repeats | Must be invalidated on every change at 100 tables, and Redis is a disposable cache (ADR 0003); realtime makes nearly every cached page stale at once |
+| D. Cache pages | Fast repeats | Must be invalidated on every change at 100 tables; realtime makes nearly every cached page stale at once |
 | E. Read replicas | More capacity | Doesn't reduce work per read; adds replication lag right after your own action |
 
 B is how fan-out-on-read timelines usually scale, and the per-table bound
@@ -62,7 +62,7 @@ refetches with `304 Not Modified` and no body.
 | Option | For | Against |
 |---|---|---|
 | F. Browser HTTP cache (`private, no-cache` plus ETag) | Standard; no client code | Stores bet history, balances and chat on disk, on borrowed phones at a watch party too; every per-user read is `no-store` for that reason |
-| G. Deep ETag from per-table versions (Redis or a column bumped on every change) | Skips the query too | A missed bump on any write path serves stale data even after a reconnect; a version row per table serializes writes at a busy table; Redis is disposable (ADR 0003) |
+| G. Deep ETag from per-table versions (a column bumped on every change) | Skips the query too | A missed bump on any write path serves stale data even after a reconnect; a version row per table serializes writes at a busy table; Redis is disposable (ADR 0003) |
 | H. Body-hash ETag, revalidated by the app (chosen) | Exact by construction (304 means identical bytes); keeps `no-store`; one filter and one client function; no write-path changes | The server still runs the query and renders the body; saves transfer, parsing and rendering, not database time |
 
 Chosen: **H**. `common.ConditionalReads` (a `ShallowEtagHeaderFilter` that
@@ -75,7 +75,7 @@ doesn't already hold the same bytes.
 
 G stays the upgrade path if database time per read becomes the bottleneck:
 version the few hottest reads in PostgreSQL, bumped in the same transaction
-as the outbox event that already marks each change.
+as the event that already marks each change.
 
 ## Consequences
 

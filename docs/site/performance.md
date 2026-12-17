@@ -101,8 +101,8 @@ no longer depend on how much history the tables hold.
 
 ## Background jobs
 
-Every backend instance schedules the same 17 `@Scheduled` jobs. Most are
-safe to run everywhere: the outbox relay, the lock worker and the card-game
+Every backend instance schedules the same 16 `@Scheduled` jobs. Most are
+safe to run everywhere: the lock worker and the card-game
 worker claim rows with `FOR UPDATE SKIP LOCKED` or row locks, so a second
 instance shares the work instead of repeating it, and the perf flush and
 socket sweep only touch their own instance's memory.
@@ -153,10 +153,10 @@ opened, like any older bet. The Host panel's "N resolved bets are waiting"
 count comes from `GET /tables/{id}/points-settlement`, which counts all of
 them from a partial index (`bets_awaiting_points_idx`).
 
-## Not done yet
+## Known limits
 
-- **No query statistics.** Turn on `pg_stat_statements` in prod so slow
-  queries show up by shape, next to the admin dashboard's per-route timings.
+- **No query statistics.** `pg_stat_statements` is off, so slow queries show
+  up only as the admin dashboard's per-route timings.
 - **Audience queries on every instance.** Each instance looks up a table's
   members for each event, even with none of them connected; see
-  [Kafka & Redis](/kafka-redis#realtime-fan-out-stays-a-broadcast).
+  [Limits and events](/limits-and-events#realtime-fan-out-stays-a-broadcast).

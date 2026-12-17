@@ -25,12 +25,10 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -44,10 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
-import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.kafka.KafkaContainer;
-import org.testcontainers.utility.DockerImageName;
 
 /**
  * Shared Spring context, containers and HTTP helpers for integration tests.
@@ -56,22 +51,14 @@ import org.testcontainers.utility.DockerImageName;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("dev")
 @AutoConfigureMockMvc
-@Import(IntegrationTestSupport.AdminProbeConfiguration.class)
+@Import({IntegrationTestSupport.AdminProbeConfiguration.class, IntegrationTestSupport.EventRecorder.class})
 public abstract class IntegrationTestSupport {
     public static final PostgreSQLContainer<?> postgres =
             new PostgreSQLContainer<>("postgres:16-alpine");
 
-    private static final GenericContainer<?> redis =
-            new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
-
-    private static final KafkaContainer kafka =
-            new KafkaContainer(DockerImageName.parse("apache/kafka:3.9.2"));
-
     static {
         // Started once per JVM so every subclass shares one cached Spring context.
         postgres.start();
-        redis.start();
-        kafka.start();
     }
 
     @DynamicPropertySource
@@ -90,20 +77,12 @@ public abstract class IntegrationTestSupport {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.data.redis.host", redis::getHost);
-        registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
-        registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         // Tests drive locking explicitly; a background worker would race their assertions.
         registry.add("pvpicks.bet-lock-worker.enabled", () -> "false");
         // Feature tests send many requests from one account; RateLimitsIntegrationTest covers the limits.
         registry.add("pvpicks.rate-limits.enabled", () -> "false");
-        // Tests publish the outbox explicitly through OutboxRelay; reading the topic from the start means
-        // the realtime consumer cannot miss an event published while it is still joining.
-        registry.add("pvpicks.outbox-relay.enabled", () -> "false");
-        registry.add("pvpicks.outbox-cleanup.enabled", () -> "false");
         // Never call the real sports provider from tests, even if a key is exported in the shell.
         registry.add("pvpicks.sports.balldontlie.api-key", () -> "");
-        registry.add("pvpicks.realtime.offset-reset", () -> "earliest");
         // Sports tests resolve bets the moment they lock; SportsBetIntegrationTest covers the window after lock.
         registry.add("pvpicks.sports.lock-delay-multiplier", () -> "0");
         registry.add("PVPICKS_SESSION_SECRET", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
@@ -121,10 +100,7 @@ public abstract class IntegrationTestSupport {
     protected JdbcTemplate jdbc;
 
     @Autowired
-    protected RedisConnectionFactory redisConnectionFactory;
-
-    @Autowired
-    protected KafkaAdmin kafkaAdmin;
+    private EventRecorder recorder;
 
     @Autowired
     protected Flyway flyway;
@@ -334,16 +310,15 @@ public abstract class IntegrationTestSupport {
     }
 
     protected org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder reactionPut(
-            UUID message, Cookie session, Csrf csrf, String key, String body) {
-        return reactionRequest(HttpMethod.PUT, message, session, csrf, key)
+            UUID message, Cookie session, Csrf csrf, String body) {
+        return reactionRequest(HttpMethod.PUT, message, session, csrf)
                 .contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
     protected org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder reactionRequest(
-            HttpMethod method, UUID message, Cookie session, Csrf csrf, String key) {
+            HttpMethod method, UUID message, Cookie session, Csrf csrf) {
         return request(method, "/messages/" + message + "/reaction").cookie(session, csrf.cookie())
-                .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
-                .header("Idempotency-Key", key);
+                .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token());
     }
 
     /**
@@ -372,14 +347,18 @@ public abstract class IntegrationTestSupport {
         return review.path("pendingReviewRevision").isNull() ? null : review.path("pendingReviewRevision").asText();
     }
 
-    protected void verifyMutationExpiry(Jwt validated, java.util.function.Function<Jwt, ?> mutation)
+    /**
+     * Runs the mutation with a token that expires while it waits on {@code table} (locked by this test; pick one the
+     * mutation writes after its session check), and checks it rolls back as an expired session.
+     */
+    protected void verifyMutationExpiry(Jwt validated, String table, java.util.function.Function<Jwt, ?> mutation)
             throws Exception {
         var locked = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
             var blocker = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.execute("LOCK TABLE outbox IN EXCLUSIVE MODE");
+                jdbc.execute("LOCK TABLE " + table + " IN EXCLUSIVE MODE");
                 locked.countDown();
                 try {
                     if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("Release timed out");
@@ -397,10 +376,7 @@ public abstract class IntegrationTestSupport {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500);
             boolean waiting = false;
             while (!waiting && System.nanoTime() < deadline) {
-                waiting = Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
-                            AND query LIKE 'INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)%')
-                        """, Boolean.class));
+                waiting = waitingOnLock();
                 if (!waiting) Thread.sleep(25);
             }
             assertThat(waiting).isTrue();
@@ -417,6 +393,67 @@ public abstract class IntegrationTestSupport {
     }
 
     protected record Csrf(Cookie cookie, String token) {}
+
+    /** Whether some statement in this database is waiting on a lock (a test's blocker holding it up). */
+    protected boolean waitingOnLock() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+                    AND datname = current_database())
+                """, Boolean.class));
+    }
+
+    /**
+     * Every event committed so far ({@link com.p2picks.app.common.Outbox}), as the listener heard them: envelopes with
+     * {@code eventType}, {@code aggregateId} and {@code payload}. It first sends a marker and waits to hear it;
+     * PostgreSQL delivers in commit order, so every event committed before the call is in the list.
+     */
+    protected List<JsonNode> committedEvents() {
+        String marker = UUID.randomUUID().toString();
+        jdbc.query("SELECT pg_notify(?, ?)", rs -> null, com.p2picks.app.common.Outbox.CHANNEL,
+                "{\"eventType\":\"test.marker\",\"id\":\"" + marker + "\"}");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (recorder.events.stream().noneMatch(event -> marker.equals(event.path("id").asText()))) {
+            if (System.nanoTime() > deadline) throw new AssertionError("The event listener didn't hear the marker");
+            try {
+                Thread.sleep(5);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(exception);
+            }
+        }
+        return recorder.events.stream().filter(event -> !"test.marker".equals(event.path("eventType").asText()))
+                .toList();
+    }
+
+    /** Committed events about the aggregate, of the type (any type when null). */
+    protected List<JsonNode> events(String eventType, Object aggregateId) {
+        return committedEvents().stream()
+                .filter(event -> aggregateId == null || aggregateId.toString().equals(event.path("aggregateId").asText()))
+                .filter(event -> eventType == null || eventType.equals(event.path("eventType").asText()))
+                .toList();
+    }
+
+    /** How many committed events are about the aggregate, of the type (any type when null). */
+    protected int eventCount(String eventType, Object aggregateId) {
+        return events(eventType, aggregateId).size();
+    }
+
+    /** How many committed events are about the aggregate, of the type, with exactly this payload. */
+    protected int eventCount(String eventType, Object aggregateId, Map<String, ?> payload) {
+        JsonNode expected = json.valueToTree(payload);
+        return (int) events(eventType, aggregateId).stream()
+                .filter(event -> expected.equals(event.path("payload"))).count();
+    }
+
+    /** Records every committed event this context hears, for {@link #committedEvents()}. */
+    static class EventRecorder {
+        final List<JsonNode> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @org.springframework.context.event.EventListener
+        void on(com.p2picks.app.common.CommittedEvent event) {
+            events.add(event.envelope());
+        }
+    }
 
     @TestConfiguration(proxyBeanMethods = false)
     static class AdminProbeConfiguration {

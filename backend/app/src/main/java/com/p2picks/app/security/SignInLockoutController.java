@@ -21,8 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Wrong sign-in codes, for admins: which players are close to (or in) their lockout, and clearing it. Ten wrong codes
  * against one player lock that player (QR included) for the window; anyone who knows a username can cause that, so
  * the admin can unlock them at once. The address backstop is shared by the whole party behind Docker Desktop (docs:
- * LAN watch party). Works while Redis is down too, from this server's outage counters ({@link LoginThrottle}). Admin
- * only, under {@code /admin/**}.
+ * LAN watch party). Admin only, under {@code /admin/**}.
  */
 @RestController
 class SignInLockoutController {

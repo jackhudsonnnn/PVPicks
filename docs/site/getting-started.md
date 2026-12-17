@@ -64,7 +64,7 @@ while a party is on: its data belongs to real players (see
 The root `README.md` is the quick start: `./scripts/provision-dev.sh --init`
 once (it creates `infra/compose/.env` from `.env.example` and the local keys),
 then `docker compose up -d --build` from the repository root. That runs
-PostgreSQL, Redis, Kafka, the backend (serving these docs at `/docs/`) and the
+PostgreSQL, the backend (serving these docs at `/docs/`) and the
 app at `http://127.0.0.1:5173`. Startup applies pending migrations and seeds
 an empty database with the [demo world](/demo-data); sign in by picking an
 account.
@@ -75,9 +75,9 @@ account.
   checks against `PVPICKS_DEV_ORIGIN` (default the app's address; `127.0.0.1` and
   `localhost` on that port both work). See
   [Frontend](/frontend) for running it outside Docker.
-- The lock worker locks bets at their deadline (and deals Jackblack games),
-  and the outbox relay publishes live updates; `PVPICKS_BET_LOCK_WORKER_ENABLED=false` or
-  `PVPICKS_OUTBOX_RELAY_ENABLED=false` turns either off.
+- The lock worker locks bets at their deadline (and deals Jackblack games);
+  `PVPICKS_BET_LOCK_WORKER_ENABLED=false` turns it off. Live updates go out on
+  every commit with no worker.
 - Live scores need `PVPICKS_BALLDONTLIE_API_KEY`; without it the ticker says
   they're unavailable, and the demo's DEV games still run.
 - Everything is published on 127.0.0.1 only. Don't expose the stack or the

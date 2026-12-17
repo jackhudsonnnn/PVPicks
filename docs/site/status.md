@@ -11,12 +11,12 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 **Accounts and social**
 
 - Sign-in with an eight-hour HttpOnly cookie session, CSRF and same-origin
-  checks. Failed sign-ins are throttled per account name and per address
-  (Redis), and wrong sign-in codes per address. Chat, bets, search, follows, feedback, reports, tables and
+  checks. Failed sign-ins are throttled per account name and per address,
+  and wrong sign-in codes per player. Chat, bets, search, follows, feedback, reports, tables and
   realtime subscriptions are rate limited, and every write counts toward a
   120-a-minute ceiling per account, every read toward 1,200. Request bodies
-  over 128 KB are refused. Rate limits and the sign-in throttle keep working
-  from memory if Redis goes down. A browser that signed in before can't be
+  over 128 KB are refused. Limit counters live in an unlogged PostgreSQL
+  table; there is no Redis. A browser that signed in before can't be
   locked out by strangers' wrong guesses (known-device cookies).
 - Accounts from the admin: each player has a 4-character sign-in code shown
   as a QR code on their admin card (blurred until shown, rotatable, which
@@ -99,7 +99,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 **Sports data**
 
 - The BallDontLie NBA and NFL feed: games, game history, players and
-  per-game player stats with history, the live ticker (cached in Redis), and raw-response
+  per-game player stats with history, the live ticker (cached in memory), and raw-response
   recordings for replay (see [Player stats](/player-stats)).
 - Dev sports data: live-edited scenario files and recorded chunks (full NBA
   and NFL games with live player stats), played as DEV games from the Dev
@@ -107,7 +107,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 
 **Delivery**
 
-- Transactional outbox to Kafka and a STOMP/WebSocket gateway. Members get
+- Committed events over PostgreSQL `NOTIFY` and a STOMP/WebSocket gateway. Members get
   table, bet and chat feeds, everyone gets settlement, personal and ticker
   feeds, and every delivery rechecks the session and membership. Table
   messages are coalesced to about one a second per feed, and Home hears every
@@ -151,12 +151,12 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   downs; see [Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
-- Scale work found but not done: `pg_stat_statements` is off, and every
-  instance looks up a table's audience for each realtime event (see
-  [Performance](/performance#not-done-yet)).
-- Production: hosting, backups, observability and Google sign-in for
-  players (the MVP milestone, with more security hardening and UI cleanup;
-  see the [roadmap](/roadmap)). LAN is done: real parties have run on
+- Production: one server with backups and observability, Google sign-in for
+  players and 30-day sessions (the MVP milestone, with more security
+  hardening and UI cleanup; designed in
+  [ADR 0008](/adr/0008-production-hosting-and-sign-in), see the
+  [roadmap](/roadmap)).
+- Usage metrics for the admin (the Traction milestone). LAN is done: real parties have run on
   `https://lan.p2picks.com` ([LAN watch party](/lan)).
 
 Picks are stored in plaintext. The [roadmap](/roadmap) tracks what's next.

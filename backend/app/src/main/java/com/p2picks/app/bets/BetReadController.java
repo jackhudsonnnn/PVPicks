@@ -228,7 +228,7 @@ class BetReadController {
                 AND (bet.question ILIKE ?::text ESCAPE '\\' OR EXISTS (
                      SELECT 1 FROM bet_participants searched JOIN users player ON player.id = searched.user_id
                      WHERE searched.bet_id = bet.id AND player.username::text ILIKE ?::text ESCAPE '\\'))""";
-        return jdbc.query("""
+        ReadResult read = jdbc.query("""
                 WITH viewer AS (SELECT ?::uuid AS id)
                 SELECT EXISTS (
                     SELECT 1 FROM table_members m JOIN tables t ON t.id = m.table_id
@@ -330,7 +330,7 @@ class BetReadController {
                         String value = rs.getString("bet");
                         if (value != null) bets.add(parseBet(value));
                     } while (rs.next());
-                    return new ReadResult(accessible, capabilities.add(userId, bets));
+                    return new ReadResult(accessible, bets);
                 }, Stream.of(Stream.of(userId, filter.tableId(), filter.betId(), filter.betId()),
                         Stream.ofNullable(filter.status()),
                         Stream.ofNullable(filter.search()), Stream.ofNullable(filter.search()),
@@ -338,6 +338,10 @@ class BetReadController {
                                 filter.afterCreatedAt(), filter.afterCreatedAt(), filter.afterId(), filter.limit(),
                                 filter.tableId(), filter.tableId(), filter.limit()))
                 .flatMap(args -> args).toArray());
+        // After the query has given its connection back: capabilities run queries of their own, and taking a second
+        // connection while holding the first deadlocks the pool under load (every request holding one, waiting for
+        // another).
+        return new ReadResult(read.tableAccessible(), capabilities.add(userId, read.bets()));
     }
 
     private JsonNode parseBet(String value) {

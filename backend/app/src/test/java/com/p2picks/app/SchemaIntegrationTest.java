@@ -4,13 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.Outbox;
+import com.p2picks.app.common.OutboxEvent;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class SchemaIntegrationTest extends IntegrationTestSupport {
+    @Autowired
+    private Outbox outbox;
+
     @Test
     void migratesAndEnforcesUserIdentityAndDeletionConstraints() {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
@@ -201,26 +208,22 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void outboxAndDomainChangesCommitOrRollBackTogether() {
+    void eventsAndDomainChangesCommitOrRollBackTogether() {
         UUID source = UUID.randomUUID();
         UUID subscriber = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code)
-                VALUES (?, 'Outbox source', 'T', 'S4R7QX'), (?, 'Outbox sub', 'T', 'T4R7QX')
+                VALUES (?, 'Event source', 'T', 'S4R7QX'), (?, 'Event sub', 'T', 'T4R7QX')
                 """, source, subscriber);
         TransactionTemplate transaction = new TransactionTemplate(transactions);
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
             jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
                     subscriber, source);
-            jdbc.update("""
-                    INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)
-                    VALUES (?, 'table', ?, 'example.v1', '{}'::jsonb)
-                    """, eventId, subscriber.toString());
+            outbox.append(OutboxEvent.TABLE_QUICKPICKS_CHANGED, subscriber,
+                    Map.of("tableId", subscriber.toString(), "version", 0));
             throw new IllegalStateException("rollback test");
         })).isInstanceOf(IllegalStateException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE id = ?", Integer.class, eventId))
-                .isZero();
+        assertThat(eventCount(null, subscriber)).isZero();
         assertThat(jdbc.queryForObject("""
                         SELECT count(*) FROM quickpick_subscriptions
                         WHERE subscriber_table_id = ? AND source_table_id = ?
@@ -230,25 +233,16 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         transaction.executeWithoutResult(status -> {
             jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
                     subscriber, source);
-            jdbc.update("""
-                    INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)
-                    VALUES (?, 'table', ?, 'example.v1', '{"version": 1}'::jsonb)
-                    """, eventId, subscriber.toString());
+            outbox.append(OutboxEvent.TABLE_QUICKPICKS_CHANGED, subscriber,
+                    Map.of("tableId", subscriber.toString(), "version", 1));
         });
-        assertThat(jdbc.queryForObject(
-                        "SELECT payload->>'version' FROM outbox WHERE id = ? AND published_at IS NULL",
-                        String.class, eventId))
-                .isEqualTo("1");
+        assertThat(events(null, subscriber)).singleElement()
+                .satisfies(event -> assertThat(event.path("payload").path("version").asInt()).isEqualTo(1));
         assertThat(jdbc.queryForObject("""
                         SELECT count(*) FROM quickpick_subscriptions
                         WHERE subscriber_table_id = ? AND source_table_id = ?
                         """, Integer.class, subscriber, source))
                 .isEqualTo(1);
-        assertThatThrownBy(() -> jdbc.update("""
-                        INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)
-                        VALUES (?, 'table', ?, 'example.v1', '{}'::jsonb)
-                        """, eventId, subscriber.toString()))
-                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

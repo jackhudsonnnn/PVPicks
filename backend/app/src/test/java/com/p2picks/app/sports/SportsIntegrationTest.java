@@ -115,6 +115,7 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         games.add(game(League.NBA, "now" + name, GameStatus.LIVE, now.minusSeconds(1800), 2, "8:00", 40, 38));
         sync.record(League.NBA, games, now);
         sync.record(League.NFL, List.of(), now);
+        committedEvents(); // As a client does: it refetches when told the games changed.
         JsonNode snapshot = json.readTree(mvc.perform(get("/ticker").cookie(session))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("TickerSnapshot").validate(snapshot)).isEmpty();
@@ -123,7 +124,7 @@ class SportsIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void tickerIsServedFromRedisUntilTheNextCommittedFeedChange() throws Exception {
+    void tickerIsServedFromTheCacheUntilTheNextCommittedFeedChange() throws Exception {
         UUID user = UUID.randomUUID();
         String name = "tc" + Long.toString(ThreadLocalRandom.current().nextLong(1L << 30), 36);
         jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 1, ?, 'PLAYER', 'ACTIVE')",
@@ -133,15 +134,18 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         FeedGame live = game(League.NBA, "cache" + name, GameStatus.LIVE, now.minusSeconds(1800), 2, "8:00", 40, 38);
         sync.record(League.NBA, List.of(live), now);
         sync.record(League.NFL, List.of(), now);
+        committedEvents(); // Clients refetch only after these are heard, so the entry below is the current one.
         assertThat(tickerScore(session, live.id())).isEqualTo(40);
 
-        // A write that bypasses GameSync is not seen while the entry lives: the read came from Redis.
+        // A write that bypasses GameSync is not seen while the entry lives: the read came from the cache.
         jdbc.update("UPDATE games SET home_score = 41 WHERE id = ?", live.id());
         assertThat(tickerScore(session, live.id())).isEqualTo(40);
 
-        // A committed feed change starts a new generation, so the next read is current.
+        // A committed feed change starts a new generation once it's heard (as before clients are told), so the
+        // next read is current.
         sync.record(League.NBA, List.of(game(League.NBA, "cache" + name, GameStatus.LIVE, now.minusSeconds(1800), 2,
                 "7:00", 44, 38)), now);
+        committedEvents();
         assertThat(tickerScore(session, live.id())).isEqualTo(44);
     }
 
@@ -272,9 +276,7 @@ class SportsIntegrationTest extends IntegrationTestSupport {
     }
 
     private int events() {
-        Integer count = jdbc.queryForObject("SELECT count(*) FROM outbox WHERE event_type = 'sports.games.changed.v1'",
-                Integer.class);
-        return count == null ? 0 : count;
+        return eventCount("sports.games.changed.v1", null);
     }
 
     private static FeedGame game(League league, String id, GameStatus status, Instant startsAt, Integer period,

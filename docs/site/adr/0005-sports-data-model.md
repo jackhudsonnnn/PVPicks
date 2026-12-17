@@ -101,7 +101,7 @@ recordings out of git for size and because the provider's terms on storing
 its data have not been checked.
 
 Add dev replay for the dev profile. It feeds games into the real game and
-stats sync, so everything after the feed (snapshots, history, outbox,
+stats sync, so everything after the feed (snapshots, history, events,
 realtime, ticker and bet resolution) runs the real code. This amends ADR 0004,
 which allows a scripted feed only in automated tests.
 

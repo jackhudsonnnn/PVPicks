@@ -99,10 +99,8 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         assertThat(settleGroups(p.hostCookie()).get(0).path("pendingSettles").get(0).path("canReject").asBoolean())
                 .isTrue();
         assertThat(debt(p)).as("a claimed payment frees no cap room yet").isEqualTo(400);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE event_type = 'settlement.group.changed.v1'
-                  AND payload->>'userId' = ?
-                """, Integer.class, p.player().toString())).isEqualTo(1);
+        assertThat(events("settlement.group.changed.v1", null).stream().filter(event ->
+                event.path("payload").path("userId").asText().equals(p.player().toString()))).hasSize(1);
 
         // Only the receiver can reject, once.
         assertThat(rejectHttp(p.playerCookie(), p.csrf(), settleId, "reject-own").getResponse().getStatus())

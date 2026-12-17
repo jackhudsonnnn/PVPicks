@@ -674,8 +674,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 String.class, table, recipient)).isEqualTo("MEMBER");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ? AND kind = 'system'",
                 Integer.class, table)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ?",
-                Integer.class, table.toString())).isEqualTo(2);
+        assertThat(eventCount(null, table)).isEqualTo(2);
         mvc.perform(invitationResponse(decline, session, csrf, "decline", false)).andExpect(status().isNoContent());
         mvc.perform(invitationResponse(decline, session, csrf, "decline", false)).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, decline))

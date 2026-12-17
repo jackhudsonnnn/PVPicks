@@ -14,6 +14,7 @@ import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -313,10 +314,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 "{\"username\":\"new_name\",\"hue\":5}")).andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(replay.getResponse().getContentAsString()).path("hue").asInt()).isEqualTo(3);
         mvc.perform(userProfilePatch(firstSession, csrf, "noop", "{\"hue\":3}")).andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'user.profile.changed.v1'
-                    AND payload = jsonb_build_object('userId', ?::text)
-                """, Integer.class, user.toString(), user.toString())).isEqualTo(2);
+        assertThat(eventCount("user.profile.changed.v1", user, Map.of("userId", user.toString()))).isEqualTo(2);
         Csrf loginCsrf = csrf();
         mvc.perform(post("/auth/login").cookie(loginCsrf.cookie()).header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", loginCsrf.token()).contentType(MediaType.APPLICATION_JSON)
@@ -420,13 +418,12 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 VALUES (?, 'profileexpiry', 1, ?, 'PLAYER', 'ACTIVE')
                 """, user, passwords.encode("a secure test password"));
         Jwt validated = decoder.decode(loginAs("profileexpiry").getValue());
-        verifyMutationExpiry(validated,
+        verifyMutationExpiry(validated, "users",
                 jwt -> userProfiles.update(jwt, new UserProfileService.Changes("afterexpiry", 5), "expiry"));
         assertThat(jdbc.queryForObject("SELECT username::text FROM users WHERE id = ?", String.class, user))
                 .isEqualTo("profileexpiry");
         assertThat(jdbc.queryForObject("SELECT hue FROM users WHERE id = ?", Integer.class, user)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ?", Integer.class, user.toString()))
-                .isZero();
+        assertThat(eventCount(null, user)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                 .isZero();
     }

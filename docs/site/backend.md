@@ -38,11 +38,11 @@ backend/
                           settlement and points-down calculators
       sports/             sports feed (BallDontLie), game history, players and
                           player stats, GET /ticker, the admin sports explorer
-      delivery/           outbox relay to Kafka and cleanup, realtime consumer and
-                          the STOMP WebSocket gateway (/ws) with its audience checks
+      delivery/           the event listener (PostgreSQL LISTEN) and the STOMP
+                          WebSocket gateway (/ws) with its audience checks
       feedback/           feedback submission and the admin inbox
       admin/              player audits and the audit log, request timings
-                          (/perf, /admin/perf), health and runtime gauges
+                          (/perf, /admin/perf) and runtime gauges
       moderation/         reports (POST /reports) and the admin moderation queue
       accounts/           freeze/unfreeze and account deletion across modules
       devdata/            dev sports data: scenario files and recorded chunks
@@ -50,11 +50,11 @@ backend/
       lan/                the LAN party table (lan profile only)
       config/             the mode (dev, LAN, prod) and GET /config, Flyway, developer docs
       common/  security/  shared infrastructure (open modules): IdempotencyGuard,
-                          Outbox/OutboxEvent, ApiErrors, PostgresText;
+                          Outbox/OutboxEvent, Counters, ApiErrors, PostgresText;
                           sessions, filters, MutationAuthentication
     src/main/resources/   application config and Flyway migrations (db/migration)
     src/test/java/        tests mirror the main packages; IntegrationTestSupport
-                          holds the shared containers, Spring context and helpers
+                          holds the shared container, Spring context and helpers
   shared/kernel/          Money: exact integer-cent value type (plain Java library)
   api/                    draft OpenAPI and realtime contracts
 ```
@@ -71,7 +71,7 @@ for example `tables` may use `chat`, `settlement`, `common` and `security`.
   acyclic, and `common` and `security` must not depend on feature modules.
 - Record events with `common.Outbox` and an `OutboxEvent` constant, and add chat
   messages from other modules with `chat.ChatMessageWriter`. A test fails if any
-  other class writes the `outbox` or `chat_messages` tables directly.
+  other class calls `pg_notify` or writes the `chat_messages` table directly.
 - The pot, U2Pick settler, points-down and table-settlement calculators are pure
   Java: no Spring, JDBC or other modules.
 - `ModuleArchitectureTest` enforces all of this; `MODULES.verify()` names the
@@ -150,7 +150,7 @@ pass `-PdocsPrebuilt=true` to reuse an existing `docs/site/.vitepress/dist`.
 
 The root `README.md` has the quick start. From the project root,
 `docker compose up -d --build` starts everything in `compose.yaml` (which
-includes `infra/compose/docker-compose.dev.yml`): PostgreSQL, Redis, Kafka, the
+includes `infra/compose/docker-compose.dev.yml`): PostgreSQL, the
 backend (serving these docs at `/docs/`) and the client. Run
 `./scripts/provision-dev.sh --init` once first.
 
@@ -179,10 +179,8 @@ backend (serving these docs at `/docs/`) and the client. Run
 - PostgreSQL is published on loopback at `PVPICKS_DB_PORT` (default 5433) for a
   local client such as pgAdmin: database and user `p2picks`, password
   `PVPICKS_DB_PASSWORD`.
-- Add `--profile tools` before `up` for Kafka UI on `PVPICKS_KAFKA_UI_PORT`
-  (default 8081). It is unauthenticated: use it only with disposable data.
 - `docker compose logs -f backend` follows the backend's log; `down` stops
-  everything and `down -v` also deletes the PostgreSQL and Kafka volumes.
+  everything and `down -v` also deletes the PostgreSQL volume.
 
 ### Reset
 
@@ -201,8 +199,7 @@ backend (serving these docs at `/docs/`) and the client. Run
 Run `./gradlew :app:bootRun --args='--spring.profiles.active=dev'` with
 `PVPICKS_SESSION_SECRET` and `PVPICKS_CODE_SECRET` (from `.env.auth`),
 `PVPICKS_IDEMPOTENCY_SECRET` (from `.env.idempotency`), `PVPICKS_DATASOURCE_URL`, `PVPICKS_DB_USER`,
-`PVPICKS_DB_PASSWORD`, `PVPICKS_REDIS_HOST` and
-`PVPICKS_KAFKA_BOOTSTRAP_SERVERS`. Compose does not publish the service ports.
+and `PVPICKS_DB_PASSWORD`. Compose does not publish the service ports.
 For a browser origin other than `http://127.0.0.1:8080`, set
 `PVPICKS_DEV_ORIGIN` to the exact loopback origin (the Vite client uses
 `http://127.0.0.1:5173`).
@@ -227,12 +224,14 @@ The paths that skip the filter (the ways in, health, `/config`, `/dev/*`) are
 there.
 They are `Secure` in the `lan` profile and not in dev, which uses HTTP. Failed
 password sign-ins are
-throttled in Redis: by default 10 per account name or 50 per client address in
+throttled (`common.Counters`): by default 10 per account name or 50 per client address in
 15 minutes (`PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT`,
 `PVPICKS_LOGIN_THROTTLE_PER_ADDRESS`, `PVPICKS_LOGIN_THROTTLE_WINDOW`). After
 that, attempts get 429 until the window ends. Wrong sign-in codes have their own
-budget ([Kafka & Redis](/kafka-redis)). If Redis is down the throttle allows
-every attempt. Refresh tokens are still to be designed (production).
+budget ([Limits and events](/limits-and-events)). There are no refresh tokens.
+Production will sign players in with Google and keep sessions for 30 days,
+renewed while used ([ADR 0008](/adr/0008-production-hosting-and-sign-in), not
+yet implemented).
 
 The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
 
@@ -262,13 +261,9 @@ keys. To try it on this Mac before the domain exists, set
   startup and then five seconds after each scan, locking overdue U2Pick bets
   in the connected database. Sports bets are not auto-locked.
   `PVPICKS_BET_LOCK_WORKER_ENABLED=false` turns it off.
-- The outbox relay is also on by default in dev: it publishes unpublished
-  outbox rows to Kafka and sets their `published_at`;
-  `PVPICKS_OUTBOX_RELAY_ENABLED=false` turns it off. Realtime delivery needs Kafka; without it the
-  app still runs and clients fall back to refreshing on demand. A daily job
-  also deletes published outbox rows older than `PVPICKS_OUTBOX_RETENTION`
-  (default `P7D`); `PVPICKS_OUTBOX_CLEANUP_ENABLED=false` turns it off. Daily
-  jobs also delete retry records older than 7 days
+- Realtime events need no worker: each instance's listener holds one extra
+  database connection (outside the pool) that `LISTEN`s for them. Expired
+  limit counters are deleted every five minutes; daily jobs delete retry records older than 7 days
   (`pvpicks.idempotency.retention`) and sign-in sessions that ended over 30
   days ago (`pvpicks.sessions.retention`), keeping each account's newest for
   the admin audit's "last sign-in".
@@ -293,10 +288,10 @@ keys. To try it on this Mac before the domain exists, set
   pauses this for a minute. Scores and player data share the plan's request
   budget. Dev's defaults use 5 a minute (2 for scores, 3 for player data); LAN
   polls at All-Star rates ([Player stats](/player-stats#source-and-plan)).
-- `GET /ticker` is cached in Redis. A poll that changes a game invalidates
-  it after commit; otherwise entries live `PVPICKS_TICKER_CACHE_TTL` (default
-  `PT5S`). Code or scripts that write `games` without `GameSync` must call
-  `TickerCache.invalidate()`. If Redis is down, it reads PostgreSQL.
+- `GET /ticker` is cached in each instance's memory. A poll that changes a
+  game invalidates it when its event arrives; otherwise entries live
+  `PVPICKS_TICKER_CACHE_TTL` (default `PT5S`). Code or scripts that write
+  `games` without `GameSync` must call `TickerCache.invalidate()`.
 - Dev sports data (dev profile): with `PVPICKS_DEV_SPORTS_DIR` set (Compose
   mounts `dev/sports` there), the `devdata` module plays scenario files and
   recorded chunks as `DEV-` games through the same game and stats sync, and the
@@ -320,9 +315,9 @@ The schema does not enforce every invariant; transactional writers must:
 - normalize usernames or cast parameters to `citext`, because JDBC binds
   strings as `varchar`;
 - write ledger entries as append-only, zero-sum rows per bet;
-- write outbox rows through `common.Outbox` in the same transaction. The relay
-  delivers at least once and not necessarily in commit order, so consumers
-  must tolerate duplicates and reordering. Never put picks, message content or
+- send events through `common.Outbox` in the same transaction. They go out on
+  commit, in commit order, at most once: an instance that was reconnecting
+  misses them and makes its clients refetch instead. Never put picks, message content or
   other private data in a payload that a realtime invalidation could expose;
   invalidations are built in `delivery.RealtimeConsumer`.
 
@@ -335,7 +330,7 @@ From `backend/`:
 ./gradlew :app:test            # application only
 ```
 
-Application integration tests share one Spring context and start PostgreSQL,
-Redis and Kafka Testcontainers once per run, so Docker is required. They never
+Application integration tests share one Spring context and start a PostgreSQL
+Testcontainer once per run, so Docker is required. They never
 use the dev database. See the [test guide](/reference/test-guide)
 for what each suite covers and how to run the opt-in frontend integration tests.

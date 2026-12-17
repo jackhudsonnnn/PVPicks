@@ -12,11 +12,6 @@ pvpicks:
   secure-cookies: true
   bet-lock-worker:
     enabled: true
-  outbox-relay:
-    enabled: true
-  outbox-cleanup:
-    enabled: true
-    retention: ${PVPICKS_OUTBOX_RETENTION:P7D}
   login-throttle:
     per-account: ${PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT:10}
     per-address: ${PVPICKS_LOGIN_THROTTLE_PER_ADDRESS:50}
@@ -70,10 +65,3 @@ spring:
       data-source-properties:
         connectTimeout: 3
         socketTimeout: 5
-  data:
-    redis:
-      host: ${PVPICKS_REDIS_HOST}
-      connect-timeout: 2s
-      timeout: 2s
-  kafka:
-    bootstrap-servers: ${PVPICKS_KAFKA_BOOTSTRAP_SERVERS}

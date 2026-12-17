@@ -3,23 +3,51 @@ package com.p2picks.app.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.p2picks.app.IntegrationTestSupport;
+import com.p2picks.app.common.Counters;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
- * The throttle's Redis scripts against the test Redis, with small limits (3 per player, 5 per address) and a fresh
- * address per test: an attempt is counted in the same atomic step that checks the limit, and settled afterwards.
+ * The throttle against the test database, with small limits (3 per player, 5 per address) and a fresh address per
+ * test: an attempt is counted in the same atomic step that checks the limit, and settled afterwards.
  */
 class LoginThrottleIntegrationTest extends IntegrationTestSupport {
     @Autowired
-    private StringRedisTemplate redis;
+    private Counters counters;
 
     private LoginThrottle throttle() {
-        return new LoginThrottle(redis, 3, 5, 3, 5, Duration.ofMinutes(15),
-                new LocalCounters(LoginThrottle.LOCAL_CAPACITY, System::nanoTime), System::nanoTime);
+        return new LoginThrottle(counters, 3, 5, 3, 5, Duration.ofMinutes(15));
+    }
+
+    /** Runs the call {@code attempts} times at once; returns how many returned true. */
+    static int race(int attempts, Callable<Boolean> call) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(32);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (int i = 0; i < attempts; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return call.call();
+                }));
+            }
+            start.countDown();
+            int passed = 0;
+            for (Future<Boolean> result : results) if (result.get(10, TimeUnit.SECONDS)) passed++;
+            return passed;
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private static String address() {
@@ -35,12 +63,9 @@ class LoginThrottleIntegrationTest extends IntegrationTestSupport {
         LoginThrottle throttle = throttle();
         LoginThrottle.CodeSubject subject = player();
         String address = address();
-        assertThat(LocalCountersTest.race(64, () -> {
-            LoginThrottle.Attempt attempt = throttle.attemptCode(subject, address);
-            assertThat(attempt.inRedis() || attempt.refused()).isTrue();
-            return !attempt.refused();
-        })).as("exactly the player's limit").isEqualTo(3);
-        assertThat(LocalCountersTest.race(64, () -> !throttle.attemptCode(player(), address).refused()))
+        assertThat(race(64, () -> !throttle.attemptCode(subject, address).refused()))
+                .as("exactly the player's limit").isEqualTo(3);
+        assertThat(race(64, () -> !throttle.attemptCode(player(), address).refused()))
                 .as("then only what's left of the address's").isEqualTo(2);
     }
 

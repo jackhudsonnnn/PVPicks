@@ -194,18 +194,17 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 """, Integer.class, host, loser, loser, host)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT status FROM settlement_lines WHERE id = ?", String.class, paid))
                 .isEqualTo("paid");
-        JsonNode change = json.readTree(jdbc.queryForObject("""
-                SELECT payload::text FROM outbox WHERE event_type = 'settlement.net.changed.v1'
-                  AND payload->>'userId' = ? AND payload->>'otherUserId' = ?
-                """, String.class, host.toString(), loser.toString()));
+        JsonNode change = events("settlement.net.changed.v1", null).stream().map(event -> event.path("payload"))
+                .filter(payload -> payload.path("userId").asText().equals(host.toString())
+                        && payload.path("otherUserId").asText().equals(loser.toString()))
+                .reduce((one, two) -> { throw new AssertionError("more than one change"); }).orElseThrow();
         assertThat(change.path("beforeCents").asLong()).isEqualTo(60);
         assertThat(change.path("afterCents").asLong()).isEqualTo(185);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE settlement_id = ? AND kind = 'settlement'",
                 Integer.class, result.settlementId())).isEqualTo(1);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE event_type = 'settlement.created.v1'
-                  AND payload->>'settlementId' = ?
-                """, Integer.class, result.settlementId().toString())).isEqualTo(1);
+        assertThat(events("settlement.created.v1", null).stream().filter(event ->
+                event.path("payload").path("settlementId").asText().equals(result.settlementId().toString())))
+                .hasSize(1);
         jdbc.update("UPDATE table_members SET role = 'MEMBER' WHERE table_id = ? AND user_id = ?", table, host);
         assertThatThrownBy(() -> pointsSettlement.settle(hostJwt, table, "points-key").outcome())
                 .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
@@ -407,10 +406,8 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
             jdbc.update("UPDATE settlement_lines SET status = 'paid', settle_id = ? WHERE table_id = ?", settle, table);
             settlementReconciliation.reconcile(beforeClose);
         });
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE event_type = 'settlement.net.changed.v1'
-                  AND payload->>'userId' = ?
-                """, Integer.class, host.toString())).isZero();
+        assertThat(events("settlement.net.changed.v1", null).stream().filter(event ->
+                event.path("payload").path("userId").asText().equals(host.toString()))).isEmpty();
     }
 
     @Test

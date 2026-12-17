@@ -70,20 +70,13 @@ class LedgerStorageTest {
     }
 
     @Test
-    void rejectsUnbalancedCommitAndRollsBackItsOutboxEvent() {
+    void rejectsUnbalancedCommit() {
         Fixture fixture = fixture("45BCDE");
-        UUID eventId = UUID.randomUUID();
-        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            entry(UUID.randomUUID(), fixture.bet(), fixture.table(), fixture.first(), 100);
-            jdbc.update("""
-                    INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)
-                    VALUES (?, 'bet', ?, 'example.v1', '{}'::jsonb)
-                    """, eventId, fixture.bet().toString());
-        })).hasStackTraceContaining("Ledger entries must sum to zero");
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
+                entry(UUID.randomUUID(), fixture.bet(), fixture.table(), fixture.first(), 100)))
+                .hasStackTraceContaining("Ledger entries must sum to zero");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id = ?",
                         Integer.class, fixture.bet())).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE id = ?",
-                        Integer.class, eventId)).isZero();
     }
 
     @Test

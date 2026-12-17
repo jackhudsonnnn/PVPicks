@@ -53,7 +53,7 @@ export function useChatActions(refresh: (intent: ChatIntent) => Promise<void>) {
           key,
         );
       else if (intent.kind === "vote") await setVote(intent.messageId, intent.option, key);
-      else await setReaction(intent.messageId, intent.emoji, key);
+      else await setReaction(intent.messageId, intent.emoji);
     },
   });
 }

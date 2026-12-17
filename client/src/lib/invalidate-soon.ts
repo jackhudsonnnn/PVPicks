@@ -5,8 +5,11 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
-/** How often a realtime burst may refetch one query (docs/site/adr/0006-realtime-fan-out.md). */
-const INVALIDATE_WINDOW_MS = 1000;
+/**
+ * How often other people's changes may refetch one of Home's queries (docs/site/adr/0006-realtime-fan-out.md). Your
+ * own actions refresh at once (they invalidate directly), so this only delays what others did, by up to 5 s.
+ */
+const INVALIDATE_WINDOW_MS = 5000;
 
 type Timer = (run: () => void, ms: number) => void;
 
@@ -49,8 +52,8 @@ const throttles = new WeakMap<QueryClient, KeyedThrottle>();
 
 /**
  * Invalidates queries for a realtime event, coalescing bursts per key. Home hears every table's changes on one
- * feed, so a busy evening can bring several events a second for the same list; this refetches it about once a
- * second instead.
+ * feed, so a busy evening can bring several events a second for the same list; this refetches it at most once every
+ * five seconds instead.
  */
 export function useInvalidateSoon(): (
   queryKey: QueryKey,

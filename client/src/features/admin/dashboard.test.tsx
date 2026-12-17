@@ -8,7 +8,6 @@ import { UserAuditView } from "./audit";
 import {
   getPerf,
   getPerfLive,
-  getAdminHealth,
   getSignInLockouts,
   getSportsGame,
   getUserAudit,
@@ -38,7 +37,6 @@ vi.mock("./dashboard-api", async (importOriginal) => ({
   updateFeedback: vi.fn(),
   getPerf: vi.fn(),
   getPerfLive: vi.fn(),
-  getAdminHealth: vi.fn(),
   getSignInLockouts: vi.fn(),
   listSportsLeagues: vi.fn(),
   listSportsDays: vi.fn(),
@@ -299,12 +297,6 @@ describe("perf", () => {
       address: { wrongCodes: 3, locked: false, resetsAt: null },
       players: [],
     });
-    vi.mocked(getAdminHealth).mockResolvedValue({
-      checkedAt: at,
-      postgres: "UP",
-      redis: "UP",
-      kafka: "NOT_CHECKED",
-    });
     vi.mocked(getPerfLive).mockResolvedValue({
       checkedAt: at,
       startedAt: "2026-11-17T10:00:00Z",
@@ -320,7 +312,6 @@ describe("perf", () => {
         processors: 8,
         javaVersion: "21",
       },
-      outbox: { pending: 0, oldestPendingSeconds: null },
       feeds: [{ league: "NBA", lastSuccessAt: at, lastFailureAt: null, lastFailure: null }],
     });
     const onChange = vi.fn();

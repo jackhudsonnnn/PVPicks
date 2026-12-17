@@ -117,8 +117,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 Long.class, bet, winner1, winner2)).containsExactlyInAnyOrder(50L, 51L);
         assertThat(jdbc.queryForObject("SELECT delta_cents FROM ledger_entries WHERE bet_id = ? AND user_id = ?",
                 Long.class, bet, loser)).isEqualTo(-101);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.resolved.v1'",
-                Integer.class, bet.toString())).isEqualTo(1);
+        assertThat(eventCount("bet.resolved.v1", bet)).isEqualTo(1);
         JsonNode view = json.readTree(mvc.perform(get("/bets/" + bet).cookie(hostCookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Bet").validate(view)).isEmpty();
@@ -200,9 +199,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, bet)).isEqualTo("PENDING");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id = ?", Integer.class, bet))
                 .isEqualTo(2);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.resolved.v1'
-                """, Integer.class, bet.toString())).isZero();
+        assertThat(eventCount("bet.resolved.v1", bet)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, host))
                 .isZero();
     }
@@ -314,9 +311,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                     .isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT sum(delta_cents) FROM ledger_entries WHERE bet_id = ?", Long.class, bet))
                     .isZero();
-            assertThat(jdbc.queryForObject("""
-                    SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.resolved.v1'
-                    """, Integer.class, bet.toString())).isEqualTo(1);
+            assertThat(eventCount("bet.resolved.v1", bet)).isEqualTo(1);
         } finally {
             start.countDown();
             executor.shutdownNow();

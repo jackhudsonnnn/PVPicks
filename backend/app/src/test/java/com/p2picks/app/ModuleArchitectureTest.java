@@ -77,7 +77,7 @@ class ModuleArchitectureTest {
     }
 
     @Test
-    void outboxAndChatMessagesHaveOneWriterEach() throws IOException {
+    void eventsAndChatMessagesHaveOneWriterEach() throws IOException {
         Path sources = Path.of("src/main/java/com/p2picks/app");
         List<String> violations;
         try (var files = Files.walk(sources)) {
@@ -86,8 +86,8 @@ class ModuleArchitectureTest {
                         String path = sources.relativize(file).toString().replace('\\', '/');
                         String code = read(file);
                         return Stream.of(
-                                code.contains("INSERT INTO outbox") && !path.equals("common/Outbox.java")
-                                        ? path + " writes the outbox; use common.Outbox" : null,
+                                code.contains("pg_notify") && !path.equals("common/Outbox.java")
+                                        ? path + " publishes events; use common.Outbox" : null,
                                 code.contains("INSERT INTO chat_messages") && !path.startsWith("chat/")
                                         ? path + " writes chat_messages; use chat.ChatMessageWriter" : null);
                     })

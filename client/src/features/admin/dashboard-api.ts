@@ -297,7 +297,6 @@ const perfLive = z.object({
     processors: z.number(),
     javaVersion: z.string(),
   }),
-  outbox: z.object({ pending: z.number(), oldestPendingSeconds: z.number().nullable() }),
   feeds: z.array(
     z.object({
       league: z.string(),
@@ -311,19 +310,6 @@ type PerfLive = z.infer<typeof perfLive>;
 
 export async function getPerfLive(signal?: AbortSignal): Promise<PerfLive> {
   return read(await request("/admin/perf/live", options(signal)), perfLive);
-}
-
-const dependency = z.enum(["UP", "DOWN", "OUT_OF_SERVICE", "UNKNOWN"]);
-const health = z.object({
-  checkedAt: at,
-  postgres: dependency,
-  redis: dependency,
-  kafka: z.literal("NOT_CHECKED"),
-});
-type AdminHealth = z.infer<typeof health>;
-
-export async function getAdminHealth(signal?: AbortSignal): Promise<AdminHealth> {
-  return read(await request("/admin/health", options(signal)), health);
 }
 
 // ---- Sports -----------------------------------------------------------------------------------

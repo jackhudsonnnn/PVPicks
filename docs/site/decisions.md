@@ -30,5 +30,6 @@ depend on a CDN.
   destructive operations need the owner's approval.
 
 In every mode, credentials stay out of source control and tests use
-disposable resources. The [roadmap](/roadmap) permits parallel work where
+disposable resources. Operating steps (deploy, backup, restore, key rotation)
+are written down so someone new can run the app from the docs alone. The [roadmap](/roadmap) permits parallel work where
 dependencies allow.

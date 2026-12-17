@@ -32,7 +32,7 @@ const config = withMermaid({
         text: "BUILD THE SYSTEM",
         items: [
           { text: "Architecture", link: "/architecture" },
-          { text: "Kafka & Redis opportunities", link: "/kafka-redis" },
+          { text: "Limits and events", link: "/limits-and-events" },
           { text: "Performance at the limits", link: "/performance" },
           { text: "Backend", link: "/backend" },
           { text: "Frontend", link: "/frontend" },
@@ -56,12 +56,13 @@ const config = withMermaid({
             collapsed: true,
             items: [
               { text: "0001 Modular monolith", link: "/adr/0001-modular-monolith" },
-              { text: "0002 Transactional outbox", link: "/adr/0002-transactional-outbox" },
-              { text: "0003 Redis as cache only", link: "/adr/0003-redis-cache-only" },
+              { text: "0002 Committed events (NOTIFY)", link: "/adr/0002-committed-events" },
+              { text: "0003 PostgreSQL only", link: "/adr/0003-postgres-only" },
               { text: "0004 Sports feed", link: "/adr/0004-sports-feed" },
               { text: "0005 Sports data model", link: "/adr/0005-sports-data-model" },
               { text: "0006 Realtime fan-out", link: "/adr/0006-realtime-fan-out" },
               { text: "0007 Bet list reads", link: "/adr/0007-home-feed-reads" },
+              { text: "0008 Production hosting and sign-in", link: "/adr/0008-production-hosting-and-sign-in" },
               { text: "Template", link: "/adr/0000-template" }
             ]
           },

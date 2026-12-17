@@ -206,7 +206,7 @@ seconds.
 
 1. pauses the bots;
 2. wipes app data: users, sessions, social, tables, bets, chat, ledger,
-   settlements, moderation, feedback, the LAN party record and the outbox, in one transaction that retries up to 5 times if it deadlocks with a background job;
+   settlements, moderation, feedback, the LAN party record and the limit counters, in one transaction that retries up to 5 times if it deadlocks with a background job;
 3. keeps sports data (real games, players and stats) so the ticker isn't
    empty, and request timings (`perf_minutes`);
 4. reseeds the world in one transaction, then the history through the

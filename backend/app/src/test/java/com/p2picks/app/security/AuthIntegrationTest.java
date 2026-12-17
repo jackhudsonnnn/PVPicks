@@ -265,13 +265,13 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                 """, userId, passwords.encode("a secure test password"),
                 adminId, passwords.encode("a secure test password"));
         mvc.perform(get("/admin")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/admin/health")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/admin/perf/live")).andExpect(status().isUnauthorized());
         mvc.perform(get("/admin/users/" + userId + "/audit")).andExpect(status().isUnauthorized());
 
         Cookie session = loginAs("roleplayer");
         mvc.perform(get("/admin").cookie(session)).andExpect(status().isForbidden());
         mvc.perform(get("/admin/").cookie(session)).andExpect(status().isForbidden());
-        mvc.perform(get("/admin/health").cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/perf/live").cookie(session)).andExpect(status().isForbidden());
         mvc.perform(get("/admin/users/" + userId + "/audit").cookie(session)).andExpect(status().isForbidden());
         mvc.perform(get("/admin/security-probe").cookie(session)).andExpect(status().isForbidden());
         Csrf actionCsrf = csrf();
@@ -293,14 +293,9 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                         .header("Idempotency-Key", "admin-create")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Blocked\",\"emoji\":\"🏈\"}"))
                 .andExpect(status().isForbidden());
-        MvcResult health = mvc.perform(get("/admin/health").cookie(session))
-                .andExpect(status().isOk()).andReturn();
-        assertThat(health.getResponse().getHeader("Cache-Control")).contains("no-store");
-        JsonNode snapshot = json.readTree(health.getResponse().getContentAsString());
-        assertThat(OpenApiSchemas.load("AdminHealthSnapshot").validate(snapshot)).isEmpty();
-        assertThat(snapshot.path("postgres").asText()).isEqualTo("UP");
-        assertThat(snapshot.path("redis").asText()).isEqualTo("UP");
-        assertThat(snapshot.path("kafka").asText()).isEqualTo("NOT_CHECKED");
+        JsonNode live = json.readTree(mvc.perform(get("/admin/perf/live").cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(OpenApiSchemas.load("PerfLive").validate(live)).isEmpty();
         mvc.perform(post("/admin/security-probe").cookie(session, actionCsrf.cookie())
                         .header("Origin", "http://127.0.0.1:8080"))
                 .andExpect(status().isForbidden());

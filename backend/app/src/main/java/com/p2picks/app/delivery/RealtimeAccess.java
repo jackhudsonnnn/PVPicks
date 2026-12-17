@@ -8,7 +8,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Database checks behind every realtime subscription and delivery; PostgreSQL is authoritative, not Redis. */
+/** Database checks behind every realtime subscription and delivery; PostgreSQL is authoritative. */
 @Component
 class RealtimeAccess implements Audiences {
     private final JdbcTemplate jdbc;

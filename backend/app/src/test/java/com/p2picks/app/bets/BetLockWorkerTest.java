@@ -28,6 +28,8 @@ class BetLockWorkerTest {
     private static JdbcTemplate jdbc;
     private static TransactionTemplate transaction;
     private static BetLockWorker worker;
+    /** Hears the events the worker publishes (it has no realtime listener of its own here). */
+    private static java.sql.Connection listener;
 
     @BeforeAll
     static void migrate() {
@@ -37,6 +39,13 @@ class BetLockWorkerTest {
         jdbc = new JdbcTemplate(source);
         var manager = new DataSourceTransactionManager(source);
         transaction = new TransactionTemplate(manager);
+        try {
+            listener = java.sql.DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
+                    postgres.getPassword());
+            listener.createStatement().execute("LISTEN " + Outbox.CHANNEL);
+        } catch (java.sql.SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
         worker = new BetLockWorker(jdbc,
                 new BetLockService(jdbc, new Outbox(jdbc, new ObjectMapper()),
                 new BetResolutionWriter(jdbc, new Outbox(jdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats()), manager);
@@ -83,6 +92,7 @@ class BetLockWorkerTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?", Integer.class, broken))
                 .isZero();
         UUID race = bet(table, host, "u2pick", "1 minute");
+        heard();
         var start = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(2);
         try {
@@ -104,9 +114,19 @@ class BetLockWorkerTest {
             executor.shutdownNow();
             assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.locked.v1'
-                """, Integer.class, race.toString())).isEqualTo(1);
+        assertThat(heard().stream().filter(event -> event.path("aggregateId").asText().equals(race.toString())
+                && event.path("eventType").asText().equals("bet.locked.v1"))).hasSize(1);
+    }
+
+    /** Every event published since the last call. */
+    private static java.util.List<com.fasterxml.jackson.databind.JsonNode> heard() throws Exception {
+        var events = new java.util.ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+        var mapper = new ObjectMapper();
+        while (true) {
+            var batch = listener.unwrap(org.postgresql.PGConnection.class).getNotifications(500);
+            if (batch == null || batch.length == 0) return events;
+            for (var notification : batch) events.add(mapper.readTree(notification.getParameter()));
+        }
     }
 
     @Test

@@ -52,8 +52,8 @@ export default defineConfig({
     },
   },
   tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
-    server: { entry: "server" },
+    // A static single-page app: the build renders one shell page (/_shell.html) and the browser renders every
+    // route, so production serves plain files (no Node server). The API is the backend's, through /api.
+    spa: { enabled: true },
   },
 });

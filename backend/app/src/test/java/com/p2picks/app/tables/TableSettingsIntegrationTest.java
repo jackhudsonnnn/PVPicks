@@ -18,6 +18,7 @@ import com.p2picks.app.chat.ChatSendService;
 import com.p2picks.app.security.MutationAuthentication;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -127,7 +128,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         }
         mvc.perform(chatSendPost(table, memberSession, csrf, "gif-blocked", "{\"kind\":\"gif\",\"gifId\":\"g1\"}"))
                 .andExpect(status().isForbidden());
-        mvc.perform(reactionPut(message, memberSession, csrf, "react-blocked", "{\"emoji\":\"😀\"}"))
+        mvc.perform(reactionPut(message, memberSession, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isForbidden());
         JsonNode hostTable = json.readTree(mvc.perform(get("/tables/" + table).cookie(hostSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -138,10 +139,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         assertThat(hostTable.path("disabledPermissions").path(member.toString()).size()).isEqualTo(3);
         assertThat(memberTable.path("disabledPermissions").path(member.toString()).size()).isEqualTo(3);
         assertThat(observerTable.path("disabledPermissions").has(member.toString())).isFalse();
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'table.member.permission.changed.v1'
-                    AND payload = jsonb_build_object('tableId', ?::text, 'userId', ?::text)
-                """, Integer.class, table.toString(), table.toString(), member.toString())).isEqualTo(5);
+        assertThat(eventCount("table.member.permission.changed.v1", table,
+                Map.of("tableId", table.toString(), "userId", member.toString()))).isEqualTo(5);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ? AND kind = 'system'",
                 Integer.class, table)).isZero();
         for (String permission : List.of("bets", "react", "gifs")) {
@@ -150,7 +149,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         }
         mvc.perform(chatSendPost(table, memberSession, csrf, "gif-allowed", "{\"kind\":\"gif\",\"gifId\":\"g1\"}"))
                 .andExpect(status().isCreated());
-        mvc.perform(reactionPut(message, memberSession, csrf, "react-allowed", "{\"emoji\":\"😀\"}"))
+        mvc.perform(reactionPut(message, memberSession, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNoContent());
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", observer);
         mvc.perform(permissionPut(table, observer, hostSession, csrf, "frozen-target", disableText))
@@ -247,7 +246,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
             var blocker = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.execute("LOCK TABLE outbox IN EXCLUSIVE MODE");
+                jdbc.execute("LOCK TABLE table_members IN EXCLUSIVE MODE");
                 locked.countDown();
                 try {
                     if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("Release timed out");
@@ -266,10 +265,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500);
             boolean waiting = false;
             while (!waiting && System.nanoTime() < deadline) {
-                waiting = Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
-                            AND query LIKE 'INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)%')
-                        """, Boolean.class));
+                waiting = waitingOnLock();
                 if (!waiting) Thread.sleep(25);
             }
             assertThat(waiting).isTrue();
@@ -282,8 +278,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                     Boolean.class, table, member)).isTrue();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?",
                     Integer.class, host)).isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ?",
-                    Integer.class, table.toString())).isZero();
+            assertThat(eventCount(null, table)).isZero();
         } finally {
             release.countDown();
             executor.shutdownNow();
@@ -345,10 +340,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         assertThat(first.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(jdbc.queryForObject("SELECT text FROM chat_messages WHERE table_id = ?", String.class, table))
                 .isEqualTo("Table details changed");
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'table.profile.changed.v1'
-                    AND payload = jsonb_build_object('tableId', ?::text)
-                """, Integer.class, table.toString(), table.toString())).isEqualTo(1);
+        assertThat(eventCount("table.profile.changed.v1", table, Map.of("tableId", table.toString()))).isEqualTo(1);
         MvcResult inbox = mvc.perform(get("/me/invites").cookie(inviteeSession)).andExpect(status().isOk()).andReturn();
         JsonNode inviteView = json.readTree(inbox.getResponse().getContentAsString()).get(0);
         assertThat(inviteView.path("tableName").asText()).isEqualTo("New title");
@@ -435,7 +427,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
             var blocker = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.execute("LOCK TABLE outbox IN EXCLUSIVE MODE");
+                jdbc.execute("LOCK TABLE chat_messages IN EXCLUSIVE MODE");
                 locked.countDown();
                 try {
                     if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("Release timed out");
@@ -454,10 +446,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500);
             boolean waiting = false;
             while (!waiting && System.nanoTime() < deadline) {
-                waiting = Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
-                            AND query LIKE 'INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)%')
-                        """, Boolean.class));
+                waiting = waitingOnLock();
                 if (!waiting) Thread.sleep(25);
             }
             assertThat(waiting).isTrue();
@@ -470,8 +459,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                     Boolean.class, table)).isTrue();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?",
                     Integer.class, table)).isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ?",
-                    Integer.class, table.toString())).isZero();
+            assertThat(eventCount(null, table)).isZero();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?",
                     Integer.class, host)).isZero();
         } finally {
@@ -533,10 +521,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM quickpick_subscriptions WHERE subscriber_table_id = ? AND source_table_id = ?
                 """, Integer.class, other, table)).isZero();
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'table.quickpicks.changed.v1'
-                    AND payload = jsonb_build_object('tableId', ?::text)
-                """, Integer.class, other.toString(), other.toString())).isEqualTo(1);
+        assertThat(eventCount("table.quickpicks.changed.v1", other, Map.of("tableId", other.toString()))).isEqualTo(1);
         mvc.perform(quickPickRequest(HttpMethod.POST, path + "/share", hostSession, csrf, "share", null))
                 .andExpect(status().isNoContent());
         jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
@@ -661,19 +646,18 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
                 subscriber, table);
         Jwt validated = decoder.decode(loginAs("qpexpiry").getValue());
-        verifyMutationExpiry(validated,
+        verifyMutationExpiry(validated, "quickpick_subscriptions",
                 jwt -> tableQuickPicks.change(jwt, table, TableQuickPickService.Action.DISABLE, "qp-expiry"));
         assertThat(jdbc.queryForObject("SELECT quickpicks_enabled AND quickpick_sharing FROM tables WHERE id = ?",
                 Boolean.class, table)).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM quickpick_subscriptions WHERE source_table_id = ?",
                 Integer.class, table)).isEqualTo(1);
-        verifyMutationExpiry(validated, jwt -> tableMemberRemovals.remove(jwt, table, target, "rm-expiry"));
+        verifyMutationExpiry(validated, "table_members", jwt -> tableMemberRemovals.remove(jwt, table, target, "rm-expiry"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, table, target)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id IN (?, ?)",
-                Integer.class, table.toString(), subscriber.toString())).isZero();
+        assertThat(eventCount(null, table) + eventCount(null, subscriber)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, host))
                 .isZero();
     }
@@ -727,9 +711,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, bet)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                 .isEqualTo(2);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'table.settings.changed.v1'
-                """, Integer.class, table.toString())).isEqualTo(1);
+        assertThat(eventCount("table.settings.changed.v1", table)).isEqualTo(1);
         mvc.perform(settingsPatch(table, hostSession, csrf, "first", both)).andExpect(status().isOk());
         mvc.perform(settingsPatch(table, hostSession, csrf, "first", "{\"hostsOnlyBets\":false}"))
                 .andExpect(status().isConflict());
@@ -850,7 +832,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
             var blocker = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.execute("LOCK TABLE outbox IN EXCLUSIVE MODE");
+                jdbc.execute("LOCK TABLE chat_messages IN EXCLUSIVE MODE");
                 locked.countDown();
                 try {
                     if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("Release timed out");
@@ -869,10 +851,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500);
             boolean waiting = false;
             while (!waiting && System.nanoTime() < deadline) {
-                waiting = Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
-                            AND query LIKE 'INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)%')
-                        """, Boolean.class));
+                waiting = waitingOnLock();
                 if (!waiting) Thread.sleep(25);
             }
             assertThat(waiting).isTrue();
@@ -885,8 +864,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                     Boolean.class, table)).isTrue();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?",
                     Integer.class, table)).isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ?",
-                    Integer.class, table.toString())).isZero();
+            assertThat(eventCount(null, table)).isZero();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?",
                     Integer.class, host)).isZero();
         } finally {

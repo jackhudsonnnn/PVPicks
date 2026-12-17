@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>For jobs whose duplicates cost something: calls to the sports provider (its request budget is per account, not
  * per instance), or sweeps over whole tables. Jobs that only touch their own instance's memory (perf flush, socket
- * sweep), or that already share work row by row and run every second or so (outbox relay, lock and card-game
+ * sweep), or that already share work row by row and run every second or so (lock and card-game
  * workers), don't need it: a lease would add a write per tick. Times come from PostgreSQL, so clock skew between
  * instances doesn't matter.
  *

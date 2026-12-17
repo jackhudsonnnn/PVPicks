@@ -13,8 +13,9 @@ It runs in one of three modes:
 - **LAN**: a watch party on one Wi-Fi network, served over HTTPS from the
   host's Mac. It has been used at real parties. See
   [Host a LAN party](#host-a-lan-party).
-- **prod**: not set up yet. Production is the next milestone, the MVP, after
-  more security hardening and UI cleanup.
+- **prod**: not set up yet. Production is the next milestone, the MVP: one
+  small server with Google sign-in, after more security hardening and UI
+  cleanup (ADR 0008 in the docs).
 
 All documentation lives in the docs site (source in `docs/site/`). In dev it's
 open at `/docs/`; on LAN (and later in production) it's for the admin only,
@@ -54,7 +55,7 @@ You need Docker with Compose. From the repository root:
    docker compose up -d --build
    ```
 
-   This starts PostgreSQL, Redis, Kafka, the backend (which also serves the
+   This starts PostgreSQL, the backend (which also serves the
    docs) and the app. The first build takes a few minutes. An empty database
    is seeded with the demo world on startup.
 

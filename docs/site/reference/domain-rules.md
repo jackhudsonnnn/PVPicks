@@ -401,7 +401,7 @@ does this, locking each affected table after the account's user lock.
 Host-change and leave system messages ("{name} is now the host", "{name} left")
 store a constrained event and subject ID, not a username; chat reads render the
 current username or `Deleted user` from the tombstone. Host and chat
-invalidations are internal outbox rows only.
+invalidations are internal events only.
 
 Bet creation and status writers must acquire their required user locks,
 then the same table lock before inspecting or writing bet state, using a fresh
@@ -578,8 +578,8 @@ membership and react permission are required. The caller's outgoing blocks hide
 the blocked author's text and GIF messages, but not bet cards. System and
 settlement messages are not reactable. PUT accepts exactly one RGI emoji
 sequence according to ICU4J 76.1 (Emoji 16.0), not arbitrary text or newer
-sequences. Matching retries recheck access without reapplying; changed rows
-write a table-only outbox invalidation, delivered as `chat.changed` on the
+sequences. Reactions keep no retry record: repeating a request leaves the same
+state and announces nothing. Changed rows write a table-only invalidation, delivered as `chat.changed` on the
 table's chat feed.
 
 Dev chat sending requires current table membership and the corresponding text
@@ -641,7 +641,7 @@ retries recheck access and visibility without reapplying the update.
 
 The per-user idempotency guard protects table creation and membership requests,
 table profile/host/permission/betting-setting changes, settings updates,
-feedback, invitation responses, reactions, chat sending, polls and votes, last-read,
+feedback, invitation responses, chat sending, polls and votes, last-read,
 and follow/block mutations. It rechecks active account and session, serializes
 the update and retry claim, and fingerprints canonical requests using a separate
 keyed HMAC. Matching retries do not reapply the update;
@@ -734,7 +734,7 @@ Social transactions lock both user rows in PostgreSQL UUID order before the
 session and relationship rows; future follow, block, invitation, deletion and
 moderation writers must use compatible ordering. Account deletion cleans up
 follows, blocks and invitations (`social/SocialAccountCleanup`), and other
-sessions learn of changes through the outbox relay and the personal feed (see
+sessions learn of changes through committed events and the personal feed (see
 the [realtime contract](/reference/realtime-contract)).
 
 The dev invitation read returns eligible pending invitations with the table
@@ -769,9 +769,8 @@ Transactions lock all existing requested users and the actor in PostgreSQL UUID
 order before the session and table. Matching add-member retries recheck host
 access and return original outcomes without repeating actions. Creation retries
 return the original outcomes and current authorized table view; lost table
-access returns 404. Retry records store the submitted IDs and outcomes;
-retention and account-deletion cleanup remain unresolved, as with other retry
-records. The outbox relay delivers the events as realtime invalidations
+access returns 404. Retry records store the submitted IDs and outcomes
+and are deleted after 7 days, like other retry records. The committed events arrive as realtime invalidations
 (`invitations.changed` to the invitee); clients refetch, so an invitation
 cancelled after its event was written is simply absent from the next read.
 
@@ -1147,8 +1146,8 @@ the member count, never whole member lists), and `GET /me/invites` at most
 the full table (up to 500 member ids). The client mounts long lists 20 at a
 time as you scroll (tables, requests, peers, members, followers to add).
 
-The pace is limited too, per account (Redis rate limits, see
-[Kafka & Redis](/kafka-redis)): 10 new tables an hour, 30 add-member calls an
+The pace is limited too, per account (rate limits, see
+[Limits and events](/limits-and-events)): 10 new tables an hour, 30 add-member calls an
 hour (each up to 100 people), and 30 follows or unfollows a minute. Followers
 have no cap: a follow is the follower's own choice, and following is already
 rate limited. A table's members can be searched by username on the server

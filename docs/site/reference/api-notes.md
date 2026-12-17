@@ -51,8 +51,10 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   only; production answers it 404. A right password or code also sets the
   HttpOnly `known_device` cookie, so that browser's later attempts count on
   their own budget. Showing or rotating a code is written to the admin
-  audit log. Production sign-up (probably Google
-  sign-in) and refresh tokens are still to be designed; LAN TLS is Caddy's
+  audit log. Production sign-in with Google, which
+  creates the account on first use, and 30-day sliding sessions are designed
+  but not yet implemented
+  ([ADR 0008](/adr/0008-production-hosting-and-sign-in)); LAN TLS is Caddy's
   (see [LAN watch party](/lan#accounts-and-sign-in-codes)).
 - Initial state and read APIs for tables, users, bets, games, follows, blocks,
   invitations and permissions; paginated history and chat.
@@ -77,7 +79,7 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   live first, and 503 `feed_unavailable` unless every league polled
   successfully within the freshness window (default three minutes).
   `ticker.changed` on `/user/queue/ticker` invalidates it. Responses are
-  cached in Redis for up to five seconds between feed changes. The ticker contains
+  cached in each server's memory for up to five seconds between feed changes. The ticker contains
   no bet activity.
   Feed freshness and partial-feed handling still require review.
 - Dev `GET`/`PUT /tables/{id}/last-read` supplies filtered unread count and
@@ -94,8 +96,9 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   Chat changes publish a `chat.changed` invalidation on the table's chat feed.
 - Dev reaction PUT and DELETE require current membership and react permission,
   filter blocked text and GIF authors, and permit bet cards. PUT accepts one
-  ICU4J 76.1 RGI emoji sequence. A matching retry rechecks access without
-  reapplying. Reaction changes invalidate the table's chat feed.
+  ICU4J 76.1 RGI emoji sequence. They take no `Idempotency-Key`: a repeat
+  leaves the same state, so they keep no retry record. Reaction changes
+  invalidate the table's chat feed.
 - Chat sending validates the current text/GIF permission, trims text to
   1–2000 Unicode code points, refuses slurs (400 `abusive_language`, like
   polls, U2Pick text, table names and usernames) and restricts GIF IDs to
@@ -133,7 +136,8 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   changes hue. Renames release the old username and affect future logins;
   existing sessions remain active. Matching retries return the current profile.
   Attributed host-change messages resolve the new name, but legacy free-text
-  messages are not rewritten. Profile outbox events are not delivered.
+  messages are not rewritten. Profile changes reach the user's followers and
+  table-mates as `profile.changed`.
 - Dev `GET /users` searches literal username substrings, excludes the caller,
   deleted users and blocks in either direction, and includes frozen users
   without exposing status. It uses 50-item username-keyset pages, not a
@@ -171,8 +175,7 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   admins read it in an inbox (`GET /admin/feedback`, New or Done with a
   private note through the idempotent `PUT /admin/feedback/{id}`). A deleted
   account's feedback is removed.
-  `GET /admin/health` reports PostgreSQL and Redis without connection details
-  (Kafka is `NOT_CHECKED`); `GET /admin/perf/live` adds runtime gauges.
+  `GET /admin/perf/live` reports runtime gauges and feed health.
 - Admin audits: `GET /admin/users/{id}/audit` and
   `GET /admin/users/{id}/activity` leave bets still Active out of every pick
   and participation count, and record each open and search in
@@ -217,16 +220,16 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
 - HTTP idempotency has a draft minimum 24-hour per-user guarantee, independent
   of event-consumer markers. The dev invite-preference PUT, points-limit PUTs,
   feedback POST, invitation response
-  POST, follow/block POST/DELETE, reaction PUT/DELETE, chat POST, last-read PUT
+  POST, follow/block POST/DELETE, chat POST, last-read PUT
   member-permission PUT, host PUT/DELETE, bet proposal,
   pick/clear and result POSTs, points-settlement POST, and receipt, group and
   review-acknowledgment POSTs implement it
   using a PostgreSQL transaction, keyed fingerprints and bodyless 201 or 204
   outcomes, plus a resource reference for the original chat-creation response.
   The guard checks the current account and session before
-  replay and fails closed if its key changes. It never prunes records; safe
-  commit-relative pruning, account-deletion behavior, response retention for
-  other operations, and key rotation/recovery remain to be designed. Other
+  replay and fails closed if its key changes. Records are deleted after 7 days
+  (`common.IdempotencyCleanup`); account-deletion behavior, response retention
+  for other operations, and key rotation/recovery are not designed. Other
   mutations do not have this protection. After the guarantee, clients must
   reconcile state instead of retrying an uncertain operation blindly. The
   frontend keeps an uncertain action's key in per-user local storage, shared by
@@ -250,8 +253,8 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
 - Realtime: STOMP at `/ws` with per-user destinations
   `/user/queue/tables/{id}`, `/user/queue/tables/{id}/bets`,
   `/user/queue/tables/{id}/chat`, `/user/queue/settlements`, `/user/queue/me`
-  and `/user/queue/ticker`. Ordering, replay and gap detection beyond
-  refetch-on-reconnect remain open.
+  and `/user/queue/ticker`. There is no replay or gap detection; clients
+  refetch on (re)connect.
 
 - `GET /tables` orders by the later of `lastBetAt` and `joinedAt` (index
   `bets_table_created_idx`), and the client sorts the same way. The list

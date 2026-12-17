@@ -21,7 +21,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.util.UrlPathHelper;
 
 /**
- * Per-account limits on the endpoints people could spam (Kafka & Redis, item 4): chat, reactions, polls,
+ * Per-account limits on the endpoints people could spam (Limits and events, item 4): chat, reactions, polls,
  * proposals, picks, search, follows, blocks, feedback, reports, creating tables, adding members and member search.
  * On top of those, every write (POST, PUT, PATCH, DELETE) counts toward one {@link #WRITES_PER_MINUTE} budget per
  * account ({@link #BACKSTOP}), and every read toward {@link #READ_BACKSTOP}. Write endpoints without a rule of their own are listed in {@link #EXEMPT} with the

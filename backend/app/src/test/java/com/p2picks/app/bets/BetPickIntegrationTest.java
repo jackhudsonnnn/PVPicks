@@ -61,9 +61,8 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         assertThat(betPicks.change(jwt, bet, "Yes", "pick-rejoin")).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("SELECT participation_order FROM bet_participants WHERE bet_id = ? AND user_id = ?",
                 Long.class, bet, player)).isEqualTo(order);
-        List<String> payloads = jdbc.queryForList("""
-                SELECT payload::text FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.pick_count.changed.v1'
-                """, String.class, bet.toString());
+        List<String> payloads = events("bet.pick_count.changed.v1", bet).stream()
+                .map(event -> event.path("payload").toString()).toList();
         assertThat(payloads).hasSize(3);
         for (String payload : payloads) {
             JsonNode event = json.readTree(payload);

@@ -284,17 +284,13 @@ describe("table chat", () => {
     });
     renderChat();
     fireEvent.click(await screen.findByRole("button", { name: "🔥 1, including you" }));
-    await waitFor(() =>
-      expect(setReaction).toHaveBeenCalledWith(message(1).id, null, expect.any(String)),
-    );
+    await waitFor(() => expect(setReaction).toHaveBeenCalledWith(message(1).id, null));
     await waitFor(() =>
       expect(getChatWindow).toHaveBeenCalledWith(table.id, { around: message(1).id }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Add a reaction" }));
     fireEvent.click(screen.getByRole("button", { name: "React 😂" }));
-    await waitFor(() =>
-      expect(setReaction).toHaveBeenLastCalledWith(message(1).id, "😂", expect.any(String)),
-    );
+    await waitFor(() => expect(setReaction).toHaveBeenLastCalledWith(message(1).id, "😂"));
   });
 
   it("shows a new reaction without a reload", async () => {

@@ -6,6 +6,7 @@ import {
   idSchema,
   idSegment,
   unexpectedResponse,
+  write,
 } from "@/lib/api-client";
 import { exactCents, readExact } from "@/features/settlements";
 
@@ -159,10 +160,11 @@ export async function setVote(messageId: string, option: number | null, key: str
   else await mutationRequest(path, "PUT", key, { option });
 }
 
-export async function setReaction(messageId: string, emoji: string | null, key: string) {
+/** Sets or (with null) removes your reaction. A repeat leaves the same state, so it takes no retry key. */
+export async function setReaction(messageId: string, emoji: string | null) {
   const path = `/messages/${idSegment(messageId, "Message not found.")}/reaction`;
-  if (emoji === null) await mutationRequest(path, "DELETE", key);
-  else await mutationRequest(path, "PUT", key, { emoji });
+  if (emoji === null) await write(path, "DELETE");
+  else await write(path, "PUT", { body: { emoji } });
 }
 
 export async function markRead(tableId: string, messageId: string, key: string) {

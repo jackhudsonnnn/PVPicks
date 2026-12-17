@@ -44,9 +44,8 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
         assertThat(state(contested)).isEqualTo("PENDING:");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id IN (?, ?)", Integer.class,
                 nobody, oneSide)).as("a wash moves no points").isZero();
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE event_type = 'bet.resolved.v1' AND aggregate_id IN (?, ?)
-                """, Integer.class, nobody.toString(), oneSide.toString())).as("announced like any wash").isEqualTo(2);
+        assertThat(eventCount("bet.resolved.v1", nobody) + eventCount("bet.resolved.v1", oneSide))
+                .as("announced like any wash").isEqualTo(2);
     }
 
     private String state(UUID bet) {
@@ -96,9 +95,7 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForList("SELECT user_id FROM bet_participants WHERE bet_id = ?", UUID.class, bet))
                 .containsExactlyInAnyOrder(exact, over);
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.ALREADY_LOCKED);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.locked.v1'
-                """, Integer.class, bet.toString())).isEqualTo(1);
+        assertThat(eventCount("bet.locked.v1", bet)).isEqualTo(1);
 
         UUID fun = insertDebtBet(table, over, host, "ACTIVE", true, true, false, 100, 0);
         assertThat(betLocks.lock(fun)).isEqualTo(BetLockService.Outcome.LOCKED);

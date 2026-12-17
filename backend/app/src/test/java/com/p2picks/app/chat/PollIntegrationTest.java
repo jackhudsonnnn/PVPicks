@@ -77,9 +77,7 @@ class PollIntegrationTest extends IntegrationTestSupport {
         mvc.perform(withKey(delete("/messages/" + poll + "/vote"), hostSession, csrf, "unvote"))
                 .andExpect(status().isNoContent());
         assertThat(votes(table, memberSession, poll)).containsExactly(member + "=2");
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'chat.poll.voted.v1'
-                """, Integer.class, table.toString())).isEqualTo(4);
+        assertThat(eventCount("chat.poll.voted.v1", table)).isEqualTo(4);
 
         // Taking the permission or turning polls off stops new polls, not voting.
         mvc.perform(withKey(put("/tables/" + table + "/members/" + member + "/permissions"), hostSession, csrf, "perm")

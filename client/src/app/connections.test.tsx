@@ -95,13 +95,6 @@ describe("admin accounts", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes("/admin/health"))
-          return Response.json({
-            checkedAt: "2026-11-13T12:00:00Z",
-            postgres: "UP",
-            redis: "DOWN",
-            kafka: "NOT_CHECKED",
-          });
         if (url.includes("/admin/perf/live"))
           return Response.json({
             checkedAt: "2026-11-13T12:00:00Z",
@@ -118,8 +111,14 @@ describe("admin accounts", () => {
               processors: 8,
               javaVersion: "21",
             },
-            outbox: { pending: 0, oldestPendingSeconds: null },
-            feeds: [],
+            feeds: [
+              {
+                league: "NBA",
+                lastSuccessAt: "2026-11-13T11:00:00Z",
+                lastFailureAt: "2026-11-13T11:30:00Z",
+                lastFailure: "timeout",
+              },
+            ],
           });
         if (url.includes("/admin/perf"))
           return Response.json({
@@ -140,9 +139,8 @@ describe("admin accounts", () => {
     wrap(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Perf" }));
     expect(await screen.findByRole("tablist", { name: "Source" })).toBeInTheDocument();
-    const postgres = await screen.findByText("PostgreSQL");
-    expect(postgres.parentElement).toHaveTextContent("Up");
-    expect(screen.getByText("Redis").parentElement).toHaveTextContent("Down");
+    const feed = await screen.findByText("NBA feed");
+    expect(feed.parentElement).toHaveTextContent("Down");
     expect(listTables).not.toHaveBeenCalled();
   });
 });

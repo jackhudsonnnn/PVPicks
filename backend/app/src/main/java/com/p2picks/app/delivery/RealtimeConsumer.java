@@ -1,7 +1,6 @@
 package com.p2picks.app.delivery;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.common.OutboxEvent;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,13 +13,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Turns published outbox events into realtime invalidations. Each instance consumes every event with its own
- * consumer group and serves only its own WebSocket sessions; it starts from the latest offset because clients
- * refetch on (re)connect. Invalidations are idempotent, so no processed-event marker is needed.
+ * Turns committed events into realtime invalidations. Every instance hears every event ({@link RealtimeListener})
+ * and serves only its own WebSocket sessions. Invalidations are idempotent, so no processed-event marker is needed.
  */
 @Component
 class RealtimeConsumer {
@@ -28,24 +25,19 @@ class RealtimeConsumer {
     private static final Map<String, OutboxEvent> EVENTS = Arrays.stream(OutboxEvent.values())
             .collect(Collectors.toMap(OutboxEvent::eventType, Function.identity()));
 
-    private final ObjectMapper json;
     private final RealtimeGateway gateway;
     private final RealtimeAccess access;
     private final RealtimeCoalescer coalescer;
 
-    RealtimeConsumer(ObjectMapper json, RealtimeGateway gateway, RealtimeAccess access, RealtimeCoalescer coalescer) {
-        this.json = json;
+    RealtimeConsumer(RealtimeGateway gateway, RealtimeAccess access, RealtimeCoalescer coalescer) {
         this.gateway = gateway;
         this.access = access;
         this.coalescer = coalescer;
     }
 
-    @KafkaListener(id = "realtime-invalidations", topics = OutboxRelay.TOPIC,
-            groupId = "p2picks-realtime-#{T(java.util.UUID).randomUUID()}",
-            properties = "auto.offset.reset=${pvpicks.realtime.offset-reset:latest}")
-    void onEvent(String value) {
+    void onEvent(JsonNode event) {
         try {
-            for (Route route : routes(json.readTree(value), access)) {
+            for (Route route : routes(event, access)) {
                 if (route.tableFeed() != null && route.onlyUsers() == null) {
                     // Fan-out to a whole table is bounded per feed; see RealtimeCoalescer.
                     coalescer.submit(route.tableId(), route.tableFeed(), route.invalidation(),
@@ -65,7 +57,7 @@ class RealtimeConsumer {
     }
 
     /**
-     * Where an outbox event is delivered. Audiences are looked up at delivery time, so they reflect current
+     * Where an event is delivered. Audiences are looked up at delivery time, so they reflect current
      * membership, invitations and blocks. Invalidations name at most a table and one resource; they never carry
      * picks, message content, names or amounts.
      */

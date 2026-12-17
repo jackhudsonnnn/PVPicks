@@ -95,12 +95,10 @@ Built for spotting a slow or failing endpoint and handing it to an engineer as a
 
 **Live** refreshes every 10 seconds and shows:
 
-- **Dependencies:** PostgreSQL, Redis, and Kafka (not checked yet), plus each league's feed. A feed shows Up,
-  Stale (no success for 15 minutes) or Down with the last error.
+- **Feeds:** each league's feed: Up, Stale (no success for 15 minutes) or Down with the last error.
 - **Sign-in codes:** how many players are locked out or have wrong codes this window, the shared network
   backstop (x of 100), and **Clear all**.
-- **Runtime:** uptime, database pool (active of max, idle, waiting), heap, CPU, threads, and the outbox backlog
-  with its oldest row's age.
+- **Runtime:** uptime, database pool (active of max, idle, waiting), heap, CPU and threads.
 - **Build:** host, version and Java version, with the time read.
 
 The top row has **Source** on the left and **Window** (1h, 6h, 24h or 7d) on the right. **Source** is either:
@@ -130,7 +128,8 @@ How the numbers are kept:
   buffer to `POST /perf` about once a minute and when the tab hides, only while someone is signed in. The server maps each
   path to the server route it matches and drops paths it doesn't know. No response counts as a 5xx.
 - **Storage.** `admin.PerfRecorder` adds samples up per minute, source, method and route. It writes finished
-  minutes to `perf_minutes` (adding to a row another instance wrote) and deletes rows older than 7 days. Each row
+  minutes to `perf_minutes` (adding to a row another instance wrote) and deletes rows older than 7 days. The table
+  is unlogged: writing it skips the write-ahead log, and a database crash empties it. Each row
   holds a latency histogram (bounds 5 ms to 10 s), so percentiles are estimates accurate to the bucket.
 - **Bounds.** Each minute keeps at most 300 routes per source, so junk reports can't grow the table. Browser page
   and LCP routes are free text, so they get their own 60 a minute, and each player can add at most 10 of them a
@@ -181,7 +180,7 @@ All `/admin/**` endpoints are admin-only (`security.SessionSecurity`). Full shap
 | `GET /admin/audit-log?cursor=` | `admin` | The admin audit log |
 | `GET /admin/feedback?status=&kind=&cursor=`, `PUT /admin/feedback/{id}` | `feedback` | The feedback inbox |
 | `GET /admin/perf?window=&source=&method=&route=` | `admin` | Stored request performance |
-| `GET /admin/perf/live`, `GET /admin/health` | `admin` | Runtime gauges, dependency health |
+| `GET /admin/perf/live` | `admin` | Runtime gauges and feed health |
 | `POST /perf` | `admin` | Browser timings (any signed-in account, 10 calls a minute) |
 | `GET /admin/sports/leagues`, `/days`, `/games`, `/games/{id}`, `/games/{id}/snapshots`, `/games/{id}/players/{playerId}/snapshots` | `sports` | The sports explorer |
 | `GET /admin/reports`, `GET /admin/users/flagged`, and the moderation actions | `moderation` | The moderation queue |

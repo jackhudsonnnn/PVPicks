@@ -9,31 +9,27 @@ in with `signInForTests(user)` (`src/test/signed-in.ts`); components read that
 user through `useUser()` as they do in the app.
 
 Run backend tests from `backend/` with `./gradlew test` (all projects) or
-`./gradlew :app:test`. Integration tests use disposable PostgreSQL, Redis and
-Kafka containers, started once per run; they do not target the shared
+`./gradlew :app:test`. Integration tests use a disposable PostgreSQL
+container, started once per run; they do not target the shared
 development database. Test classes live in the same package as the code they
 cover.
 
 - Feature integration tests extend `IntegrationTestSupport`, which owns the
-  containers, the single shared Spring context and common HTTP helpers
-  (`loginAs`, `csrf` and request builders). Do not change the context
+  container, the single shared Spring context and common helpers
+  (`loginAs`, `csrf`, request builders, and `committedEvents()`,
+  `events(type, aggregate)` and `eventCount(…)`, which wait until every
+  earlier commit's events have arrived and return them). Do not change the context
   configuration in a subclass; that would start a second context.
   - `security.AuthIntegrationTest`: login, CSRF/origin, session expiry,
     role-based route access and the failed sign-in throttle.
     `security.LanSecurityTest`: the lan profile's HTTPS origin and Secure
-    cookies. `security.LoginThrottleIntegrationTest` runs the throttle's
-    Redis scripts with small limits: 64 simultaneous attempts get exactly
+    cookies. `security.LoginThrottleIntegrationTest` runs the throttle on its
+    `counters` rows with small limits: 64 simultaneous attempts get exactly
     the limit through, and right attempts are taken back.
-    `security.LoginThrottleOutageTest` points the throttle at a Redis port
-    nothing listens on, or one that times out: attempts still count and
-    block, and the admin can still list and unlock.
-    `security.LocalCountersTest` covers those in-memory counters on a
-    hand-moved clock, simultaneous attempts included.
     `security.KnownDevicesTest` covers known-device cookies and that only dev
     and LAN take sign-in codes; `AuthIntegrationTest` and
     `accounts.SignInCodeIntegrationTest` show a known device getting in while
-    strangers' wrong guesses lock the name. `common.RateLimiterOutageTest`
-    keeps request limits counting in memory while Redis times out.
+    strangers' wrong guesses lock the name.
     `common.IdempotencyCleanupIntegrationTest` and
     `security.SessionCleanupIntegrationTest` cover the daily retention jobs.
   - `admin.AdminDashboardIntegrationTest`: player audits (Active bets left
@@ -47,7 +43,7 @@ cover.
     the new code; frozen accounts; the per-player lockout and the admin's
     unlock), and that only admins have passwords. `loginAs` signs players in
     with their id and code, and admins with the test password.
-  - `common.RateLimitsIntegrationTest`: the Redis limiter, the per-route
+  - `common.RateLimitsIntegrationTest`: the limiter on `counters`, the per-route
     interceptor (including encoded spellings of a route) and the write
     backstop. `common.RequestBodyLimitIntegrationTest` sends real HTTP to
     the test server: bodies over the cap get 413, declared or chunked, and a
@@ -128,11 +124,9 @@ cover.
   schema; API key, date and rate-limit handling against a local HTTP server)
   and `SportsIntegrationTest` (scripted-feed polling, one event per changing
   poll, failure recording, ticker scope across a daylight-saving date, 503 when
-  stale, `GET /ticker` against the OpenAPI schema, the Redis ticker cache and
-  its invalidation).
-- `delivery`: `OutboxCleanupIntegrationTest` (only old published rows are
-  deleted), `OutboxRelayIntegrationTest` (publish after broker
-  acknowledgement, retry after a broker failure), `RealtimeConsumerTest` (which
+  stale, `GET /ticker` against the OpenAPI schema, the in-memory ticker
+  cache and its invalidation by the committed event).
+- `delivery`: `RealtimeConsumerTest` (which
   events reach which feeds, amount-free envelopes, stable event IDs) and
   `RealtimeIntegrationTest` (a real STOMP client: CSRF on CONNECT, origin,
   member-only and own-feed subscriptions, rejected SEND, delivery rechecks after
@@ -140,9 +134,10 @@ cover.
   mirrored to members' personal feed with a burst arriving as one or two),
   `RealtimeCoalescerTest` (the one-second leading and trailing window per table
   feed; changes to different bets fold into `bets.changed`) and
-  `SubscriptionLimitTest` (the subscription cap). Integration tests
-  turn off the scheduled relay and call it directly, and read the topic from the
-  earliest offset so the consumer cannot miss an event while joining.
+  `SubscriptionLimitTest` (the subscription cap). Events arrive by
+  `NOTIFY` after each commit, so integration tests just wait for them.
+  `common.SchemaIntegrationTest` checks that an event is heard only when its
+  transaction commits.
 - Contract tests validate draft OpenAPI and realtime shapes; they do not imply
   that every drafted operation is implemented.
 - Storage tests cover database invariants.

@@ -72,9 +72,10 @@ tables per person, 500 members per table), measured on the dev stack with
   this instance. It sends to those subscribed to the table feed, and mirrors
   bet and chat changes to every member's `/user/queue/me` with `tableId`. The
   sessions are validated once per send.
-- The client throttles realtime refetches per query key, leading and trailing
-  over one second (`useInvalidateSoon`), because Home now hears up to 100
-  tables on one feed. It de-duplicates per destination, because the same
+- The client throttles Home's realtime refetches (tickets and chat previews)
+  per query key, leading and trailing over 5 seconds (`useInvalidateSoon`),
+  because Home now hears up to 100 tables on one feed. Your own actions and
+  card-game tickets refetch at once. It de-duplicates per destination, because the same
   event can arrive on a table feed and on the personal feed.
 - A live card game's ticket listens on the personal feed for its own bet. It
   polls every 4 seconds only while realtime is down; a reconnect refetches
@@ -93,8 +94,7 @@ tables per person, 500 members per table), measured on the dev stack with
 - Windows live in memory per instance. A restart can drop one pending
   invalidation, which the client covers by refetching on reconnect. With
   several instances, each coalesces the events it delivers. Every instance
-  sees every event (its own consumer group), so each socket still gets one
-  per window.
+  hears every event (`NOTIFY`), so each socket still gets one per window.
 - The membership lookup runs on every instance for every table event, even
   where no member is connected. It returns early when the instance has no
   users. Next step if it shows up in profiles: check local sessions first.

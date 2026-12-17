@@ -115,12 +115,21 @@ class RealtimeSessions {
         }
     }
 
+    /** Closes every socket on this instance, so its clients reconnect and refetch what they may have missed. */
+    void closeAll() {
+        List.copyOf(sockets.keySet()).forEach(id -> close(id, CloseStatus.SERVICE_RESTARTED.withReason("Reconnect")));
+    }
+
     private void close(String socketId) {
+        close(socketId, CloseStatus.POLICY_VIOLATION.withReason("Session ended"));
+    }
+
+    private void close(String socketId, CloseStatus status) {
         logins.remove(socketId);
         WebSocketSession socket = sockets.remove(socketId);
         if (socket == null || !socket.isOpen()) return;
         try {
-            socket.close(CloseStatus.POLICY_VIOLATION.withReason("Session ended"));
+            socket.close(status);
         } catch (IOException exception) {
             log.debug("Could not close realtime session {}", socketId, exception);
         }

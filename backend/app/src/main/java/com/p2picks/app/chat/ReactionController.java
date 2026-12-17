@@ -3,8 +3,6 @@ package com.p2picks.app.chat;
 import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.p2picks.app.common.JsonBodies;
-
-import com.p2picks.app.common.RetryKey;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ibm.icu.lang.UCharacter;
 import com.ibm.icu.lang.UProperty;
@@ -28,19 +26,17 @@ class ReactionController {
 
     @PutMapping("/messages/{messageId}/reaction")
     ResponseEntity<?> put(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID messageId,
-            @RetryKey String key,
             @RequestBody JsonNode input) {
-        return change(jwt, messageId, JsonBodies.read(input, ReactionBody.class).emoji(), key);
+        return change(jwt, messageId, JsonBodies.read(input, ReactionBody.class).emoji());
     }
 
     @DeleteMapping("/messages/{messageId}/reaction")
-    ResponseEntity<?> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID messageId,
-            @RetryKey String key) {
-        return change(jwt, messageId, null, key);
+    ResponseEntity<?> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID messageId) {
+        return change(jwt, messageId, null);
     }
 
-    private ResponseEntity<?> change(Jwt jwt, UUID messageId, String emoji, String key) {
-        reactions.change(jwt, messageId, emoji, key);
+    private ResponseEntity<?> change(Jwt jwt, UUID messageId, String emoji) {
+        reactions.change(jwt, messageId, emoji);
         return ResponseEntity.noContent().build();
     }
 

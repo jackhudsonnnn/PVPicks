@@ -1,9 +1,8 @@
 package com.p2picks.app.common;
 
 /**
- * Every event the application records in the transactional outbox, with the aggregate type it is
- * keyed by. Event names are versioned; change a payload by adding a new version, not by editing one.
- * Nothing relays these events yet (see ADR 0002).
+ * Every event the application publishes ({@link Outbox}), with the aggregate type it is about. Event names are
+ * versioned; change a payload by adding a new version, not by editing one.
  */
 public enum OutboxEvent {
     USER_PROFILE_CHANGED("user", "user.profile.changed.v1"),

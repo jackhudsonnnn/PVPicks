@@ -1129,7 +1129,7 @@ paths:
       description: >-
         Only a current host may change these switches. Changes affect future
         proposals and Quick Pick fan-out, not existing bets. Actual changes
-        create neutral system chat notices and internal outbox events. An
+        create neutral system chat notices and realtime events. An
         unchanged value is a no-op. A change that turns every bet type (U2Pick,
         Jackblack and Hold'em for everyone, every sports mode and league) on or
         off at once posts one notice instead of one per type. A matching retry rechecks host access and
@@ -1541,7 +1541,7 @@ paths:
       description: >-
         Requires a current host and Quick Picks enabled.
         Matching retries recheck access and do not reapply. Changes write
-        neutral chat and internal outbox events; no event delivery exists.
+        neutral chat and realtime events.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1758,9 +1758,8 @@ paths:
         201 representation without creating another message. It does not
         include later reactions. A removed or changed message, missing table
         or lost membership returns 404; a disabled permission returns 403. Reusing the
-        key for a different request returns 409. This stores an internal outbox
-        event but does not deliver chat. Rate limiting is not
-        implemented in dev.
+        key for a different request returns 409. Members' clients hear about
+        the message through a realtime event.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1926,11 +1925,9 @@ paths:
         non-archived table with react permission. Only visible text, GIF,
         poll and bet messages can be reacted to. Text and GIF messages from authors
         blocked by the caller are hidden; bet cards remain visible. Missing,
-        inaccessible and non-reactable messages return the same 404. A matching
-        retry returns 204 without reapplying, after rechecking current access;
-        reusing the key for a different request returns 409.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        inaccessible and non-reactable messages return the same 404. Repeating
+        a request leaves the same state, so it takes no Idempotency-Key and
+        keeps no retry record.
       requestBody:
         required: true
         content:
@@ -1955,16 +1952,13 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
     delete:
       operationId: removeMyReaction
       summary: Remove the current user's reaction
       description: >-
-        Dev removes only the caller's reaction, if present. The same access,
-        visibility and retry rules as PUT apply. No request body is accepted.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        Dev removes only the caller's reaction, if present. The same access and
+        visibility rules as PUT apply, and a repeat is harmless. No request body
+        is accepted.
       responses:
         '204':
           description: Reaction removed.
@@ -1976,8 +1970,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /tables/{tableId}/settle-points:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -2293,7 +2285,7 @@ paths:
         removes this table's subscriptions to other sources. It does not
         remove existing copies or the table's persistent code. A matching
         retry rechecks host access without reapplying; actual changes write
-        neutral system chat and internal outbox events, not deliveries.
+        neutral system chat and realtime events.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -3778,35 +3770,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /admin/health:
-    get:
-      operationId: getAdminHealth
-      summary: Get the dev admin dependency health snapshot
-      description: >-
-        Active administrators only. Reports PostgreSQL and Redis indicator
-        statuses without connection details. Kafka is explicitly NOT_CHECKED;
-        this is not an overall application status or a latency/error metrics
-        feed. A failed dependency can be reported in a successful snapshot.
-        Authentication and admin authorization require PostgreSQL, so this
-        endpoint may be unavailable when PostgreSQL is down.
-      responses:
-        '200':
-          description: A non-cacheable dependency snapshot.
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-                description: Includes no-store; browsers never keep the response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminHealthSnapshot'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          description: Health snapshot could not be collected.
   /admin/users/{userId}/audit:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -4168,8 +4131,7 @@ paths:
       summary: Live runtime gauges
       description: >-
         Admin only. This server instance: uptime, version, database pool,
-        JVM memory, threads and CPU, the outbox backlog and the sports feed
-        status per league.
+        JVM memory, threads and CPU, and the sports feed status per league.
       responses:
         '200':
           description: The gauges.
@@ -4356,7 +4318,7 @@ components:
         checks the JWT and its server-side session and account status.
         Logout revokes the current session immediately; frozen or deleted
         accounts and revoked or expired sessions cannot authenticate. Session
-        state is authoritative in PostgreSQL, not Redis.
+        state is authoritative in PostgreSQL.
   parameters:
     CsrfHeader:
       name: X-CSRF-TOKEN
@@ -4542,23 +4504,6 @@ components:
               wrongCodes: {type: integer, minimum: 1}
               locked: {type: boolean}
               resetsAt: {type: [string, 'null'], format: date-time}
-    AdminHealthSnapshot:
-      type: object
-      additionalProperties: false
-      required: [checkedAt, postgres, redis, kafka]
-      properties:
-        checkedAt:
-          type: string
-          format: date-time
-        postgres:
-          $ref: '#/components/schemas/DependencyCheckStatus'
-        redis:
-          $ref: '#/components/schemas/DependencyCheckStatus'
-        kafka:
-          const: NOT_CHECKED
-    DependencyCheckStatus:
-      type: string
-      enum: [UP, DOWN, OUT_OF_SERVICE, UNKNOWN]
     FeedbackSubmission:
       type: object
       additionalProperties: false
@@ -6780,7 +6725,7 @@ components:
     PerfLive:
       type: object
       additionalProperties: false
-      required: [checkedAt, startedAt, uptimeSeconds, host, version, database, jvm, outbox, feeds]
+      required: [checkedAt, startedAt, uptimeSeconds, host, version, database, jvm, feeds]
       properties:
         checkedAt: {type: string, format: date-time}
         startedAt: {type: string, format: date-time}
@@ -6807,13 +6752,6 @@ components:
             processCpu: {type: [number, 'null']}
             processors: {type: integer}
             javaVersion: {type: string}
-        outbox:
-          type: object
-          additionalProperties: false
-          required: [pending, oldestPendingSeconds]
-          properties:
-            pending: {type: integer}
-            oldestPendingSeconds: {type: [integer, 'null']}
         feeds:
           type: array
           items:

@@ -633,10 +633,12 @@ connection to the backend's `/ws` (through `/api/ws`), sends the CSRF token on
 CONNECT, and refreshes a table's bets or your receipts when the server says
 they changed. Home, the Tickets page and card-game tickets hear every one of
 your tables on the personal feed (`PersonalUpdates` in `app/app.tsx`); only an
-open table page subscribes to that table's own feeds. Realtime refetches of one
-query run at most about once a second (`lib/invalidate-soon.ts`, leading and
-trailing), because a busy evening can bring several events a second for the
-same list (ADR 0006). `request()` (`lib/api-client.ts`) revalidates GETs:
+open table page subscribes to that table's own feeds. Other people's changes
+refetch Home's tickets and chat previews at most once every 5 seconds
+(`lib/invalidate-soon.ts`, leading and trailing), because a busy evening can
+bring several events a second for the same list (ADR 0006). Your own actions
+refresh at once, and card-game tickets and the open table listen on their own
+and refetch at once. `request()` (`lib/api-client.ts`) revalidates GETs:
 it remembers each recent response's body and ETag in memory, sends
 `If-None-Match`, and reuses the body on a `304` (ADR 0007); sign-out clears
 it. It refetches everything after each (re)connect,
@@ -832,6 +834,13 @@ To run the dev server on your machine instead, stop the container
 proxies to `http://127.0.0.1:8080`. For a backend on another port, set
 `PVPICKS_DEV_BACKEND_URL` to its loopback origin, in the shell or in a
 git-ignored `client/.env.local` (`PVPICKS_DEV_BACKEND_URL=http://127.0.0.1:8090`).
+
+`npm run build` makes a single-page app: TanStack Start in SPA mode writes
+static files to `.output/public`, with `_shell.html` as the page for every
+route. Nothing renders on a server, so any static file host can serve it as
+long as unknown paths fall back to the shell (the LAN's Caddy does; see
+[LAN](/lan)). Build with the default Nitro preset: `NITRO_PRESET=node-server`
+hangs the shell prerender.
 
 Tap Continue with Google on the sign-in page to open the admin portal as the
 demo admin, then Sign in as on any player's card; there are no dev passwords

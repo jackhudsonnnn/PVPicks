@@ -265,21 +265,17 @@ CREATE TABLE quickpick_subscriptions (
 );
 CREATE INDEX quickpick_subscriptions_source_idx ON quickpick_subscriptions USING btree (source_table_id);
 
--- outbox
-CREATE TABLE outbox (
-    id uuid NOT NULL,
-    aggregate_type text NOT NULL,
-    aggregate_id text NOT NULL,
-    event_type text NOT NULL,
-    payload jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    published_at timestamp with time zone,
-    CONSTRAINT outbox_aggregate_id_check CHECK ((btrim(aggregate_id) <> ''::text)),
-    CONSTRAINT outbox_aggregate_type_check CHECK ((btrim(aggregate_type) <> ''::text)),
-    CONSTRAINT outbox_event_type_check CHECK ((btrim(event_type) <> ''::text)),
-    CONSTRAINT outbox_pkey PRIMARY KEY (id)
+-- counters: fixed-window counts for rate limits and the sign-in throttle (common.Counters). Disposable, so UNLOGGED:
+-- no WAL, emptied after a crash, which only resets open windows. Expired rows are deleted daily.
+CREATE UNLOGGED TABLE counters (
+    key text NOT NULL,
+    count integer NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT counters_count_check CHECK ((count >= 0)),
+    CONSTRAINT counters_key_check CHECK ((btrim(key) <> ''::text)),
+    CONSTRAINT counters_pkey PRIMARY KEY (key)
 );
-CREATE INDEX outbox_unpublished_idx ON outbox USING btree (created_at, id) WHERE (published_at IS NULL);
+CREATE INDEX counters_expires_idx ON counters USING btree (expires_at);
 
 -- job_leases: background jobs that must run on one instance at a time and at most once per interval across all of
 -- them (common.JobLeases): the sports pollers, sweeps and cleanups.
@@ -857,8 +853,9 @@ CREATE TABLE admin_audit_log (
 CREATE INDEX admin_audit_log_created_idx ON admin_audit_log USING btree (created_at DESC, id DESC);
 CREATE INDEX admin_audit_log_subject_idx ON admin_audit_log USING btree (subject_id, created_at DESC);
 
--- perf_minutes
-CREATE TABLE perf_minutes (
+-- perf_minutes: request timings for the admin Perf tab. UNLOGGED (no write-ahead log): monitoring data, rewritten
+-- every minute, that a crash may lose (PostgreSQL empties it on crash recovery).
+CREATE UNLOGGED TABLE perf_minutes (
     minute timestamp with time zone NOT NULL,
     source text NOT NULL,
     method text NOT NULL,

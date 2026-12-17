@@ -2,7 +2,6 @@ package com.p2picks.app.chat;
 
 import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.WriteOutcome;
-import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.security.MutationAuthentication;
@@ -19,19 +18,20 @@ public class ReactionService {
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
-    private final IdempotencyGuard idempotency;
     private final Outbox outbox;
 
-    ReactionService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            Outbox outbox) {
+    ReactionService(JdbcTemplate jdbc, MutationAuthentication authentication, Outbox outbox) {
         this.jdbc = jdbc;
         this.authentication = authentication;
-        this.idempotency = idempotency;
         this.outbox = outbox;
     }
 
+    /**
+     * Sets (or with a null emoji removes) the caller's reaction. Repeating a request leaves the same state, so a
+     * retry needs no retry key: reactions keep no retry record, which made up most of them.
+     */
     @Transactional
-    public WriteOutcome change(Jwt jwt, UUID messageId, String emoji, String key) {
+    public WriteOutcome change(Jwt jwt, UUID messageId, String emoji) {
         UUID userId = UUID.fromString(jwt.getSubject());
         authentication.lockActive(jwt);
         List<UUID> hints = jdbc.query("SELECT table_id FROM chat_messages WHERE id = ?",
@@ -55,10 +55,6 @@ public class ReactionService {
                 (rs, row) -> rs.getObject("id", UUID.class), userId, messageId, tableId);
         if (messages.isEmpty()) throw Refusal.notFound("Message not found.");
         if (!permissions.getFirst()) throw Refusal.forbidden("The host has turned off reactions for you at this table.");
-        String operation = emoji == null ? "reaction.remove.v1" : "reaction.put.v1";
-        String request = emoji == null ? messageId.toString() : messageId + "|" + emoji;
-        IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation, request);
-        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         int changed;
         if (emoji == null) {
             changed = jdbc.update("DELETE FROM reactions WHERE message_id = ? AND user_id = ?", messageId, userId);

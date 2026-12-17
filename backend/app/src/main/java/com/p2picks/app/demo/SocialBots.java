@@ -89,7 +89,7 @@ final class SocialBots extends BotPlanner {
                         }
                         String emoji = DemoLines.any(random(), DemoLines.REACTIONS);
                         plan(now.plus(BotMind.delay(random(), bot.profile(), null)), "react",
-                                () -> act(bot.id(), jwt -> reactions.change(jwt, message, emoji, key()).name()));
+                                () -> act(bot.id(), jwt -> reactions.change(jwt, message, emoji).name()));
                     }
                 }, array(world.tables().keySet()), Timestamp.from(now.minus(Duration.ofMinutes(10))));
     }

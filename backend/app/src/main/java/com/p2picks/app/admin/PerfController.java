@@ -47,14 +47,12 @@ class PerfController {
     record Samples(List<Sample> samples) {}
 
     record Live(Instant checkedAt, Instant startedAt, long uptimeSeconds, String host, String version,
-            Database database, Jvm jvm, Outbox outbox, List<Feed> feeds) {}
+            Database database, Jvm jvm, List<Feed> feeds) {}
 
     record Database(Integer active, Integer idle, Integer waiting, Integer max) {}
 
     record Jvm(long heapUsedBytes, long heapMaxBytes, int threads, Double processCpu, int processors,
             String javaVersion) {}
-
-    record Outbox(long pending, Long oldestPendingSeconds) {}
 
     record Feed(String league, Instant lastSuccessAt, Instant lastFailureAt, String lastFailure) {}
 
@@ -142,10 +140,6 @@ class PerfController {
             database = new Database(pool.getActiveConnections(), pool.getIdleConnections(),
                     pool.getThreadsAwaitingConnection(), hikari.getMaximumPoolSize());
         }
-        Outbox outbox = jdbc.queryForObject("""
-                SELECT count(*) AS pending, extract(epoch FROM now() - min(created_at))::bigint AS oldest
-                FROM outbox WHERE published_at IS NULL
-                """, (rs, row) -> new Outbox(rs.getLong("pending"), (Long) rs.getObject("oldest", Long.class)));
         List<Feed> feeds = jdbc.query("""
                 SELECT league, last_success_at, last_failure_at, last_failure FROM sports_feed_status ORDER BY league
                 """, (rs, row) -> new Feed(rs.getString("league"), instant(rs.getTimestamp("last_success_at")),
@@ -155,7 +149,7 @@ class PerfController {
                 PerfController.class.getPackage().getImplementationVersion(), database,
                 new Jvm(memory.getUsed(), memory.getMax(), ManagementFactory.getThreadMXBean().getThreadCount(), cpu,
                         Runtime.getRuntime().availableProcessors(), Runtime.version().toString()),
-                outbox, feeds);
+                feeds);
         return ResponseEntity.ok().body(live);
     }
 

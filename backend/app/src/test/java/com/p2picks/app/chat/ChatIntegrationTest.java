@@ -15,6 +15,7 @@ import com.p2picks.app.OpenApiSchemas;
 import com.p2picks.app.security.MutationAuthentication;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
     private ReactionService reactions;
 
     @Test
-    void reactionsValidateReplaceRemoveAndRecheckAccessOnRetry() throws Exception {
+    void reactionsValidateReplaceRemoveAndRepeatSafely() throws Exception {
         UUID actor = UUID.randomUUID();
         UUID author = UUID.randomUUID();
         UUID outsider = UUID.randomUUID();
@@ -74,79 +75,66 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
         mvc.perform(put("/messages/" + text + "/reaction").cookie(csrf.cookie())
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
-                        .header("Idempotency-Key", "anonymous").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"emoji\":\"😀\"}"))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(put("/messages/" + text + "/reaction").cookie(session, csrf.cookie())
-                        .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"emoji\":\"😀\"}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnauthorized());
         for (String invalid : List.of("{}", "{\"emoji\":\"\"}", "{\"emoji\":\"hello\"}",
                 "{\"emoji\":\"😀😀\"}", "{\"emoji\":\"😀 \"}", "{\"emoji\":1}", "{\"emoji\":\"😀\",\"x\":1}")) {
-            mvc.perform(reactionPut(text, session, csrf, "bad-reaction", invalid)).andExpect(status().isBadRequest());
+            mvc.perform(reactionPut(text, session, csrf, invalid)).andExpect(status().isBadRequest());
         }
-        mvc.perform(reactionPut(text, outsideSession, csrf, "outside", "{\"emoji\":\"😀\"}"))
+        mvc.perform(reactionPut(text, outsideSession, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNotFound());
-        mvc.perform(reactionPut(system, session, csrf, "system", "{\"emoji\":\"😀\"}"))
+        mvc.perform(reactionPut(system, session, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNotFound());
-        MvcResult result = mvc.perform(reactionPut(text, session, csrf, "first", "{\"emoji\":\"😀\"}"))
+        MvcResult result = mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNoContent()).andReturn();
         assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
-        mvc.perform(reactionPut(text, authorSession, csrf, "first", "{\"emoji\":\"👍🏽\"}"))
+        mvc.perform(reactionPut(text, authorSession, csrf, "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(reactionPut(text, session, csrf, "replace", "{\"emoji\":\"👨‍👩‍👧‍👦\"}"))
+        mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👨‍👩‍👧‍👦\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(reactionPut(text, session, csrf, "first", "{\"emoji\":\"😀\"}"))
+        // A repeat (a retry, or a double tap) leaves the same state and announces nothing.
+        mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👨‍👩‍👧‍👦\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(reactionPut(text, session, csrf, "first", "{\"emoji\":\"👍🏽\"}"))
-                .andExpect(status().isConflict());
-        mvc.perform(reactionPut(gif, session, csrf, "first", "{\"emoji\":\"😀\"}"))
-                .andExpect(status().isConflict());
-        mvc.perform(reactionRequest(HttpMethod.DELETE, text, session, csrf, "first"))
-                .andExpect(status().isConflict());
         assertThat(jdbc.queryForObject("SELECT emoji FROM reactions WHERE message_id = ? AND user_id = ?",
                 String.class, text, actor)).isEqualTo("👨‍👩‍👧‍👦");
-        mvc.perform(reactionRequest(HttpMethod.DELETE, text, session, csrf, "remove"))
+        mvc.perform(reactionRequest(HttpMethod.DELETE, text, session, csrf))
                 .andExpect(status().isNoContent());
-        mvc.perform(reactionRequest(HttpMethod.DELETE, text, session, csrf, "remove-again"))
+        mvc.perform(reactionRequest(HttpMethod.DELETE, text, session, csrf))
                 .andExpect(status().isNoContent());
-        mvc.perform(reactionPut(text, session, csrf, "later", "{\"emoji\":\"👍🏽\"}"))
+        mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(reactionPut(text, session, csrf, "same-value", "{\"emoji\":\"👍🏽\"}"))
-                .andExpect(status().isNoContent());
-        mvc.perform(reactionRequest(HttpMethod.DELETE, text, session, csrf, "remove"))
+        mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM reactions WHERE message_id = ?", Integer.class, text))
                 .isEqualTo(2);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'chat.reaction.changed.v1'
-                    AND payload = jsonb_build_object('tableId', ?::text)
-                """, Integer.class, table.toString(), table.toString())).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class,
+                actor)).as("reactions keep no retry records").isZero();
+        assertThat(eventCount("chat.reaction.changed.v1", table, Map.of("tableId", table.toString()))).isEqualTo(5);
         jdbc.update("UPDATE table_members SET can_react = false WHERE table_id = ? AND user_id = ?", table, actor);
-        mvc.perform(reactionPut(text, session, csrf, "later", "{\"emoji\":\"👍🏽\"}"))
+        mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isForbidden());
         jdbc.update("UPDATE table_members SET can_react = true WHERE table_id = ? AND user_id = ?", table, actor);
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", actor, author);
-        mvc.perform(reactionPut(text, session, csrf, "later", "{\"emoji\":\"👍🏽\"}"))
+        mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isNotFound());
-        mvc.perform(reactionPut(gif, session, csrf, "gif", "{\"emoji\":\"😀\"}"))
+        mvc.perform(reactionPut(gif, session, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNotFound());
-        mvc.perform(reactionPut(betMessage, session, csrf, "bet", "{\"emoji\":\"😀\"}"))
+        mvc.perform(reactionPut(betMessage, session, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNoContent());
         jdbc.update("DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?", actor, author);
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", author, actor);
-        mvc.perform(reactionPut(gif, session, csrf, "gif", "{\"emoji\":\"😀\"}"))
+        mvc.perform(reactionPut(gif, session, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNoContent());
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, actor);
-        mvc.perform(reactionPut(text, session, csrf, "later", "{\"emoji\":\"👍🏽\"}"))
+        mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE tables SET archived_at = now() WHERE id = ?", table);
-        mvc.perform(reactionPut(text, authorSession, csrf, "first", "{\"emoji\":\"👍🏽\"}"))
+        mvc.perform(reactionPut(text, authorSession, csrf, "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void reactionExpiryRollsBackClaimAndWrite() throws Exception {
+    void reactionExpiryRollsBackTheWrite() throws Exception {
         UUID user = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID message = UUID.randomUUID();
@@ -180,7 +168,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
             Jwt expiring = Jwt.withTokenValue("expiring").header("alg", "HS256")
                     .subject(user.toString()).claim("jti", validated.getId())
                     .issuedAt(java.time.Instant.now().minusSeconds(1)).expiresAt(expiry).build();
-            var update = executor.submit(() -> reactions.change(expiring, message, "👍", "reaction-expiry"));
+            var update = executor.submit(() -> reactions.change(expiring, message, "👍"));
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500);
             boolean waiting = false;
             while (!waiting && System.nanoTime() < deadline) {
@@ -200,8 +188,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                     String.class, message, user)).isEqualTo("😀");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?",
                     Integer.class, user)).isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ?",
-                    Integer.class, table.toString())).isZero();
+            assertThat(eventCount(null, table)).isZero();
         } finally {
             release.countDown();
             executor.shutdownNow();
@@ -617,10 +604,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isCreated());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                 .isEqualTo(2);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'chat.message.created.v1'
-                    AND payload = jsonb_build_object('tableId', ?::text, 'messageId', ?::text, 'kind', 'text')
-                """, Integer.class, table.toString(), table.toString(), message.toString())).isEqualTo(1);
+        assertThat(eventCount("chat.message.created.v1", table,
+                Map.of("tableId", table.toString(), "messageId", message.toString(), "kind", "text"))).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM http_idempotency WHERE user_id = ? AND response_resource_id = ?
                 """, Integer.class, user, message)).isEqualTo(1);
@@ -686,7 +671,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                     .isEqualTo(1);
             var blocker = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.execute("LOCK TABLE outbox IN EXCLUSIVE MODE");
+                jdbc.execute("LOCK TABLE chat_messages IN EXCLUSIVE MODE");
                 locked.countDown();
                 try {
                     if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("Release timed out");
@@ -705,10 +690,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500);
             boolean waiting = false;
             while (!waiting && System.nanoTime() < deadline) {
-                waiting = Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
-                            AND query LIKE 'INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)%')
-                        """, Boolean.class));
+                waiting = waitingOnLock();
                 if (!waiting) Thread.sleep(25);
             }
             assertThat(waiting).isTrue();
@@ -721,8 +703,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                     .isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                     .isEqualTo(1);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ?",
-                    Integer.class, table.toString())).isEqualTo(1);
+            assertThat(eventCount(null, table)).isEqualTo(1);
         } finally {
             start.countDown();
             release.countDown();

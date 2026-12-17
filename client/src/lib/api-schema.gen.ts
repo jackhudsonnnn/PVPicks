@@ -584,7 +584,7 @@ export interface paths {
         head?: never;
         /**
          * Change table-wide betting settings
-         * @description Only a current host may change these switches. Changes affect future proposals and Quick Pick fan-out, not existing bets. Actual changes create neutral system chat notices and internal outbox events. An unchanged value is a no-op. A change that turns every bet type (U2Pick, Jackblack and Hold'em for everyone, every sports mode and league) on or off at once posts one notice instead of one per type. A matching retry rechecks host access and returns the current table without reapplying earlier values. Quick Pick fan-out (subscriptions) is not implemented yet.
+         * @description Only a current host may change these switches. Changes affect future proposals and Quick Pick fan-out, not existing bets. Actual changes create neutral system chat notices and realtime events. An unchanged value is a no-op. A change that turns every bet type (U2Pick, Jackblack and Hold'em for everyone, every sports mode and league) on or off at once posts one notice instead of one per type. A matching retry rechecks host access and returns the current table without reapplying earlier values. Quick Pick fan-out (subscriptions) is not implemented yet.
          */
         patch: operations["updateTableSettings"];
         trace?: never;
@@ -784,7 +784,7 @@ export interface paths {
         put?: never;
         /**
          * Enable sharing using the table's existing code
-         * @description Requires a current host and Quick Picks enabled. Matching retries recheck access and do not reapply. Changes write neutral chat and internal outbox events; no event delivery exists.
+         * @description Requires a current host and Quick Picks enabled. Matching retries recheck access and do not reapply. Changes write neutral chat and realtime events.
          */
         post: operations["enableQuickPickSharing"];
         /**
@@ -877,7 +877,7 @@ export interface paths {
         put?: never;
         /**
          * Send a text or GIF to a table
-         * @description Requires current membership in a non-archived table and the relevant text or GIF permission. Text is trimmed of JavaScript whitespace (as String.prototype.trim does), must be valid PostgreSQL text and contain 1–2000 Unicode code points after trimming. GIF IDs must be in the server's GIF catalog (GET /gifs). A matching retry rechecks authentication, membership, permission and unchanged message content, then returns the original 201 representation without creating another message. It does not include later reactions. A removed or changed message, missing table or lost membership returns 404; a disabled permission returns 403. Reusing the key for a different request returns 409. This stores an internal outbox event but does not deliver chat. Rate limiting is not implemented in dev.
+         * @description Requires current membership in a non-archived table and the relevant text or GIF permission. Text is trimmed of JavaScript whitespace (as String.prototype.trim does), must be valid PostgreSQL text and contain 1–2000 Unicode code points after trimming. GIF IDs must be in the server's GIF catalog (GET /gifs). A matching retry rechecks authentication, membership, permission and unchanged message content, then returns the original 201 representation without creating another message. It does not include later reactions. A removed or changed message, missing table or lost membership returns 404; a disabled permission returns 403. Reusing the key for a different request returns 409. Members' clients hear about the message through a realtime event.
          */
         post: operations["sendChatMessage"];
         delete?: never;
@@ -946,13 +946,13 @@ export interface paths {
         get?: never;
         /**
          * Set or replace the current user's reaction
-         * @description Dev accepts exactly one Unicode RGI emoji sequence as defined by ICU4J 76.1 (Emoji 16.0). The caller must be a current member of a non-archived table with react permission. Only visible text, GIF, poll and bet messages can be reacted to. Text and GIF messages from authors blocked by the caller are hidden; bet cards remain visible. Missing, inaccessible and non-reactable messages return the same 404. A matching retry returns 204 without reapplying, after rechecking current access; reusing the key for a different request returns 409.
+         * @description Dev accepts exactly one Unicode RGI emoji sequence as defined by ICU4J 76.1 (Emoji 16.0). The caller must be a current member of a non-archived table with react permission. Only visible text, GIF, poll and bet messages can be reacted to. Text and GIF messages from authors blocked by the caller are hidden; bet cards remain visible. Missing, inaccessible and non-reactable messages return the same 404. Repeating a request leaves the same state, so it takes no Idempotency-Key and keeps no retry record.
          */
         put: operations["putMyReaction"];
         post?: never;
         /**
          * Remove the current user's reaction
-         * @description Dev removes only the caller's reaction, if present. The same access, visibility and retry rules as PUT apply. No request body is accepted.
+         * @description Dev removes only the caller's reaction, if present. The same access and visibility rules as PUT apply, and a repeat is harmless. No request body is accepted.
          */
         delete: operations["removeMyReaction"];
         options?: never;
@@ -1128,7 +1128,7 @@ export interface paths {
         get?: never;
         /**
          * Enable or disable Quick Picks at a table
-         * @description A current host can enable or disable Quick Picks. Enabling also enables sharing with the existing code. Disabling stops sharing, disconnects subscribers to this table, and removes this table's subscriptions to other sources. It does not remove existing copies or the table's persistent code. A matching retry rechecks host access without reapplying; actual changes write neutral system chat and internal outbox events, not deliveries.
+         * @description A current host can enable or disable Quick Picks. Enabling also enables sharing with the existing code. Disabling stops sharing, disconnects subscribers to this table, and removes this table's subscriptions to other sources. It does not remove existing copies or the table's persistent code. A matching retry rechecks host access without reapplying; actual changes write neutral system chat and realtime events.
          */
         put: operations["setQuickPicksEnabled"];
         post?: never;
@@ -1967,26 +1967,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get the dev admin dependency health snapshot
-         * @description Active administrators only. Reports PostgreSQL and Redis indicator statuses without connection details. Kafka is explicitly NOT_CHECKED; this is not an overall application status or a latency/error metrics feed. A failed dependency can be reported in a successful snapshot. Authentication and admin authorization require PostgreSQL, so this endpoint may be unavailable when PostgreSQL is down.
-         */
-        get: operations["getAdminHealth"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/users/{userId}/audit": {
         parameters: {
             query?: never;
@@ -2186,7 +2166,7 @@ export interface paths {
         };
         /**
          * Live runtime gauges
-         * @description Admin only. This server instance: uptime, version, database pool, JVM memory, threads and CPU, the outbox backlog and the sports feed status per league.
+         * @description Admin only. This server instance: uptime, version, database pool, JVM memory, threads and CPU, and the sports feed status per league.
          */
         get: operations["getPerfLive"];
         put?: never;
@@ -2389,16 +2369,6 @@ export interface components {
                 resetsAt: string | null;
             }[];
         };
-        AdminHealthSnapshot: {
-            /** Format: date-time */
-            checkedAt: string;
-            postgres: components["schemas"]["DependencyCheckStatus"];
-            redis: components["schemas"]["DependencyCheckStatus"];
-            /** @constant */
-            kafka: "NOT_CHECKED";
-        };
-        /** @enum {string} */
-        DependencyCheckStatus: "UP" | "DOWN" | "OUT_OF_SERVICE" | "UNKNOWN";
         FeedbackSubmission: {
             /** @enum {string} */
             kind: "mode" | "perk" | "gif" | "bug" | "other";
@@ -3723,10 +3693,6 @@ export interface components {
                 processCpu: number | null;
                 processors: number;
                 javaVersion: string;
-            };
-            outbox: {
-                pending: number;
-                oldestPendingSeconds: number | null;
             };
             feeds: {
                 league: string;
@@ -5550,10 +5516,7 @@ export interface operations {
     putMyReaction: {
         parameters: {
             query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
+            header?: never;
             path: {
                 messageId: components["parameters"]["MessageId"];
             };
@@ -5579,16 +5542,12 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
         };
     };
     removeMyReaction: {
         parameters: {
             query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
+            header?: never;
             path: {
                 messageId: components["parameters"]["MessageId"];
             };
@@ -5607,7 +5566,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
         };
     };
     settleTablePoints: {
@@ -7265,36 +7223,6 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    getAdminHealth: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A non-cacheable dependency snapshot. */
-            200: {
-                headers: {
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminHealthSnapshot"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description Health snapshot could not be collected. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     getUserAudit: {

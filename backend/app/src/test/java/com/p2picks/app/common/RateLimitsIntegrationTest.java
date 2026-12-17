@@ -18,7 +18,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-/** The Redis limiter against the test Redis, and the interceptor's matching, keys and 429 response. */
+/** The limiter against the test database, and the interceptor's matching, keys and 429 response. */
 class RateLimitsIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private RateLimiter limiter;

@@ -22,7 +22,6 @@ import { cn } from "@/lib/utils";
 import { Chart, Stat } from "./charts";
 import {
   PERF_WINDOWS,
-  getAdminHealth,
   getPerf,
   getPerfLive,
   type PerfReport,
@@ -41,7 +40,7 @@ const errorRate = (stats: PerfStats) =>
   stats.requests === 0 ? 0 : stats.serverErrors / stats.requests;
 
 /**
- * Performance: live runtime gauges and dependency health on top, then request volume, latency percentiles and
+ * Performance: live runtime gauges and feed health on top, then request volume, latency percentiles and
  * errors over a window from the stored minutes, and every route as a sortable table. Clicking a route narrows
  * the charts to it. Server numbers time the backend alone; Browsers is what players' browsers measured (the
  * network included) plus page loads. Everything a screenshot needs is on screen: window, source, route, range,
@@ -144,11 +143,6 @@ function LivePanel() {
     queryFn: ({ signal }) => getPerfLive(signal),
     refetchInterval: 10_000,
   });
-  const health = useQuery({
-    queryKey: userKey(user.id, "admin-health"),
-    queryFn: ({ signal }) => getAdminHealth(signal),
-    refetchInterval: 10_000,
-  });
   return (
     <section aria-labelledby="live-heading" className={cn(PANEL, "space-y-2")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -160,12 +154,9 @@ function LivePanel() {
           </p>
         )}
       </div>
-      {health.data && (
+      {live.data && (
         <div className="flex flex-wrap gap-2">
-          <Dependency name="PostgreSQL" status={health.data.postgres} />
-          <Dependency name="Redis" status={health.data.redis} />
-          <Dependency name="Kafka" status="NOT_CHECKED" />
-          {live.data?.feeds.map((feed) => (
+          {live.data.feeds.map((feed) => (
             <Dependency
               key={feed.league}
               name={`${feed.league} feed`}
@@ -180,7 +171,6 @@ function LivePanel() {
           ))}
         </div>
       )}
-      {health.isError && <p role="alert">{backendErrorMessage(health.error)}</p>}
       <LockoutRow />
       {live.isPending ? (
         <LoadingList label="Loading live gauges" rows={1} rowClassName="h-20" />
@@ -213,16 +203,6 @@ function LivePanel() {
             tone={(live.data.jvm.processCpu ?? 0) > 0.8 ? "warn" : undefined}
             hint={`${live.data.jvm.processors} cores, ${live.data.jvm.threads} threads`}
           />
-          <Stat
-            label="Outbox backlog"
-            value={count(live.data.outbox.pending)}
-            tone={(live.data.outbox.oldestPendingSeconds ?? 0) > 60 ? "bad" : undefined}
-            hint={
-              live.data.outbox.oldestPendingSeconds === null
-                ? "nothing waiting"
-                : `oldest ${duration(live.data.outbox.oldestPendingSeconds)}`
-            }
-          />
           <Stat label="Threads" value={count(live.data.jvm.threads)} hint="live JVM threads" />
         </dl>
       )}
@@ -250,15 +230,7 @@ function Dependency({
   const down = status === "DOWN" || status === "OUT_OF_SERVICE";
   const Icon = up ? CircleCheck : down ? CircleX : AlertTriangle;
   const label =
-    status === "UP"
-      ? "Up"
-      : status === "NOT_CHECKED"
-        ? "Not checked"
-        : status === "STALE"
-          ? "Stale"
-          : status === "DOWN"
-            ? "Down"
-            : status;
+    status === "UP" ? "Up" : status === "STALE" ? "Stale" : status === "DOWN" ? "Down" : status;
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"

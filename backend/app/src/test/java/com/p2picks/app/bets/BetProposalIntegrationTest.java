@@ -57,9 +57,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 Long.class, bet)).isEqualTo(45);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?", Integer.class, bet))
                 .isZero();
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.created.v1'
-                """, Integer.class, bet.toString())).isEqualTo(1);
+        assertThat(eventCount("bet.created.v1", bet)).isEqualTo(1);
         JsonNode view = json.readTree(mvc.perform(get("/bets/" + bet).cookie(cookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Bet").validate(view)).isEmpty();
@@ -79,9 +77,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 false, U2PickSettler.Rule.HOSTS);
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, changed, "proposal-key").outcome())
                 .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(409));
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.created.v1'
-                """, Integer.class, bet.toString())).isEqualTo(1);
+        assertThat(eventCount("bet.created.v1", bet)).isEqualTo(1);
         jdbc.update("UPDATE tables SET u2pick_enabled = false, hosts_only_bets = true WHERE id = ?", table);
         assertThat(u2PickProposals.create(jwt, table, reordered, "proposal-key").outcome())
                 .isEqualTo(WriteOutcome.REPLAYED);
