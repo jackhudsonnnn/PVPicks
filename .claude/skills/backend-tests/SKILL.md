@@ -18,8 +18,8 @@ cd backend && export JAVA_HOME="$PWD/.tools/jdk-21/Contents/Home" PATH="$PWD/.to
 ```
 
 If `backend/.tools/jdk-21` is missing, follow the setup in
-`docs/site/backend.md`. Don't fall back to a Dockerized JDK: the Kafka
-Testcontainers hang there.
+`docs/site/backend.md`. Don't fall back to a Dockerized JDK: the
+Testcontainers need the host's Docker.
 
 ## Picking the scope
 

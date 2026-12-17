@@ -21,7 +21,7 @@ paths:
   make them tighter for expensive, other-people-reaching or irreversible
   actions. Every list that can grow pages on the server (cursor, 50 at a time
   for admin). Every limit answers with a clear message and a retry time.
-  Numbers: `docs/site/kafka-redis.md`.
+  Numbers: `docs/site/limits-and-events.md`.
 - **Visibility.** Never send another player's pick before lock, their pending
   choice, unturned or hole cards, shoe seeds or sign-in codes. List endpoints
   return summaries, not member lists.

@@ -13,7 +13,7 @@ The app is pre-MVP and heading to production (see `docs/site/roadmap.md`,
 Read what applies before judging. Don't guess how it works.
 
 - `docs/site/architecture.md` ("Three modes", the role boundary),
-  `docs/site/lan.md`, `docs/site/kafka-redis.md` (rate-limit numbers).
+  `docs/site/lan.md`, `docs/site/limits-and-events.md` (rate-limit numbers).
 - `backend/app/src/main/java/com/p2picks/app/security/`: `SessionSecurity`
   (route rules per mode), `OriginFilter` (CSRF via Origin; a missing Origin is
   refused), `JwtCookieFilter`/`SessionCookies`/`Sessions` (session cookies,

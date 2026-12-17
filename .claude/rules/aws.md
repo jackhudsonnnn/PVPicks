@@ -51,6 +51,13 @@ Where this guidance conflicts with the project's own instructions, the project's
 
 You CAN update this rule file to save a user's help_level.
 
+**Saved help_level (2026-12-17): between MEDIUM and HIGH.** The owner said
+"medium high" and likes refinement Q&A (AskUserQuestion) in which every option
+states its trade-off. So: flag best practices and suggest alternatives as HIGH
+does, but as Q&A options with trade-offs, not long step-by-step narration.
+Explain a step before running it only when it creates, changes or costs
+something in AWS. Don't ask the help level again.
+
 Constraints for each level:
 
 **LOW:**
