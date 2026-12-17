@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Ban, Flag } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,60 +17,47 @@ import { LoadMore } from "@/components/load-more";
 import { formatCents } from "@/lib/money";
 import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { BackendError, backendErrorMessage } from "@/lib/api-client";
-import { type Table, throwTomato } from "@/features/tables";
-import { type User, PersonAvatar, usePerson } from "@/features/people";
+import { backendErrorMessage } from "@/lib/api-client";
+import { type Table } from "@/features/tables";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { BlockDialog, ReportDialog, type SocialActions } from "./safety";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { listSettlementGroups, receiptHistory } from "@/features/settlements";
 import { useRelationships } from "./queries";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { LoadingList } from "@/components/loading";
 
 type Tab = "bets" | "settlements";
 
 /**
- * Someone at this table: their record here, your receipts with them, and Report, Block or a tomato. Bets you can't
- * see yet (their Active picks) never show.
+ * Someone at this table: their record here, your receipts with them, and Report or Block. Bets you can't see yet
+ * (their Active picks) never show.
  */
 export function ProfileDialog({
   userId,
   table,
-  user,
-  expire,
-  peopleKey,
   social,
-  canThrow,
-  onThrown,
   onOpenBet,
   onOpenChange,
 }: {
   userId: string | null;
   table: Table;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
   social: SocialActions;
-  /** Whether a tomato can fly at them right now: the felt is on screen and they're seated around it. */
-  canThrow: boolean;
-  /** After a throw: close whatever covers the felt, so you see it land. */
-  onThrown: () => void;
   onOpenBet: (betId: string) => void;
   onOpenChange: (open: boolean) => void;
 }) {
+  const user = useUser();
   const [tab, setTab] = useState<Tab>("bets");
   const id = userId ?? user.id;
   const self = id === user.id;
-  const person = usePerson(id, user, expire, peopleKey);
+  const person = usePerson(id);
   const name = person?.name ?? "…";
-  const record = useMemberRecord(user.id, table.id, id, expire);
-  const history = useMemberBets(user.id, table.id, id, expire);
+  const record = useMemberRecord(user.id, table.id, id);
+  const history = useMemberBets(user.id, table.id, id);
   const theirs = history.data?.pages.flatMap((page) => page.items) ?? [];
   const stats = record.data ?? { played: 0, won: 0, lost: 0, netCents: 0 };
   const groups = useQuery({
-    queryKey: [...userKey(user.id, "settlements"), "groups"],
+    queryKey: [...keys.settlements(user.id), "groups"],
     queryFn: ({ signal }) => listSettlementGroups(user.id, signal),
-    retry: false,
     enabled: !!userId && !self,
   });
   const net = groups.data?.find((group) => group.otherUserId === id)?.netCents;
@@ -86,30 +72,26 @@ export function ProfileDialog({
     >
       <DialogContent className="flex max-h-[85dvh] flex-col gap-4">
         <DialogHeader className="flex-row items-center gap-4 space-y-0 text-left">
-          <PersonAvatar
-            id={id}
-            size="lg"
-            className="ring-0"
-            user={user}
-            expire={expire}
-            queryKey={peopleKey}
-          />
+          <PersonAvatar id={id} size="lg" className="ring-0" />
           <div className="min-w-0">
             <DialogTitle className="break-words font-display text-3xl font-black uppercase leading-none">
               {name}
             </DialogTitle>
-            <DialogDescription className="mt-1 font-mono text-xs">
+            <DialogDescription className="mt-1 flex flex-wrap gap-x-3 font-mono text-xs">
               {!self && net !== undefined && (
                 <span
                   className={
                     net > 0n ? "text-win" : net < 0n ? "text-loss" : "text-muted-foreground"
                   }
                 >
-                  {formatCents(net, true)} settle-ups ·{" "}
+                  {formatCents(net, true)} settle-ups
                 </span>
               )}
+              <span className="text-muted-foreground">{stats.played} played</span>
               <span className="text-muted-foreground">
-                {stats.played} played · {stats.won}W {stats.lost}L ·{" "}
+                {stats.won}W {stats.lost}L
+              </span>
+              <span className="text-muted-foreground">
                 <span
                   className={
                     stats.netCents > 0 ? "text-win" : stats.netCents < 0 ? "text-loss" : ""
@@ -123,17 +105,7 @@ export function ProfileDialog({
           </div>
         </DialogHeader>
 
-        {!self && userId && (
-          <SafetyButtons
-            userId={id}
-            name={name}
-            table={table}
-            user={user}
-            social={social}
-            canThrow={canThrow}
-            onThrown={onThrown}
-          />
-        )}
+        {!self && userId && <SafetyButtons userId={id} name={name} table={table} social={social} />}
 
         <SegmentedTabs
           size="sm"
@@ -152,7 +124,7 @@ export function ProfileDialog({
 
         <ScrollContainer isVisible={false} className="-mx-1 min-h-0 flex-1 px-1">
           {tab === "settlements" && !self && userId ? (
-            <Receipts otherId={id} tableId={table.id} user={user} expire={expire} />
+            <Receipts otherId={id} tableId={table.id} />
           ) : history.isPending ? (
             <LoadingList label="Loading bets" rows={3} rowClassName="h-20" className="py-4" />
           ) : history.isError ? (
@@ -177,9 +149,13 @@ export function ProfileDialog({
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                          {mode.name}
-                          {bet.proposerId === id && " · Proposed"}
-                          {pick && ` · Picked ${pick}`}
+                          {[
+                            mode.name,
+                            bet.proposerId === id && "Proposed",
+                            pick && `Picked ${pick}`,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
                         </span>
                         <span className="line-clamp-2 break-words text-sm font-semibold">
                           {bet.question}
@@ -188,7 +164,7 @@ export function ProfileDialog({
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         <StatusBadge
                           status={ticketStatus(bet)}
-                          className="px-1.5 py-0.5 text-[8px]"
+                          className="px-1.5 py-0.5 text-[10px]"
                         />
                         {delta !== undefined && (
                           <span
@@ -225,42 +201,18 @@ function SafetyButtons({
   userId,
   name,
   table,
-  user,
   social,
-  canThrow,
-  onThrown,
 }: {
   userId: string;
   name: string;
   table: Table;
-  user: User;
   social: SocialActions;
-  canThrow: boolean;
-  onThrown: () => void;
 }) {
+  const user = useUser();
   const [report, setReport] = useState(false);
   const [block, setBlock] = useState(false);
-  const [throwing, setThrowing] = useState(false);
   const relationships = useRelationships(user.id);
   const blocked = relationships.data?.blockedIds.includes(userId) ?? false;
-  const canReact = !table.disabledPermissions[user.id]?.includes("react");
-
-  async function throwOne() {
-    setThrowing(true);
-    try {
-      // A lost response just means one less tomato; a fresh key per tap is fine.
-      await throwTomato(table.id, userId, crypto.randomUUID());
-      onThrown();
-    } catch (error) {
-      toast.error(
-        error instanceof BackendError && error.status === 429
-          ? "One tomato every few seconds."
-          : backendErrorMessage(error),
-      );
-    } finally {
-      setThrowing(false);
-    }
-  }
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -270,21 +222,6 @@ function SafetyButtons({
       <Button size="sm" variant="outline" onClick={() => setBlock(true)}>
         <Ban /> {blocked ? "Unblock" : "Block"}
       </Button>
-      {canThrow && (
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`Throw a tomato at ${name}`}
-          title={canReact ? `Throw a tomato at ${name}` : "A host turned off reactions for you"}
-          disabled={!canReact || blocked || throwing}
-          onClick={() => void throwOne()}
-        >
-          <span aria-hidden="true" className="text-base leading-none">
-            🍅
-          </span>{" "}
-          Throw
-        </Button>
-      )}
       <ReportDialog
         userId={userId}
         name={name}
@@ -307,26 +244,15 @@ function SafetyButtons({
 }
 
 /** Your receipts with this person from this table: open ones first, then closed ones, newest first and paged. */
-function Receipts({
-  otherId,
-  tableId,
-  user,
-  expire,
-}: {
-  otherId: string;
-  tableId: string;
-  user: User;
-  expire: () => void;
-}) {
+function Receipts({ otherId, tableId }: { otherId: string; tableId: string }) {
+  const user = useUser();
   const query = useInfiniteQuery({
-    queryKey: [...userKey(user.id, "settlements"), "history", otherId, tableId],
+    queryKey: [...keys.settlements(user.id), "history", otherId, tableId],
     queryFn: ({ pageParam, signal }) =>
       receiptHistory(user.id, otherId, { tableId, cursor: pageParam }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
-  useExpireOnUnauthorized([query.error], expire);
   if (query.isPending)
     return <LoadingList label="Loading receipts" rows={2} rowClassName="h-14" className="py-4" />;
   if (query.isError) return <p role="alert">{backendErrorMessage(query.error)}</p>;
@@ -342,7 +268,7 @@ function Receipts({
             <span className="min-w-0">
               <span className="block font-semibold">{youreDown ? "You're down" : "You're up"}</span>
               <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                {line.status === "paid" ? "settled" : "open"} · {dateTimeLabel(line.createdAt)}
+                {line.status === "paid" ? "Settled" : "Open"} {dateTimeLabel(line.createdAt)}
               </span>
             </span>
             <span className={cn("scoreboard text-lg", youreDown ? "text-loss" : "text-win")}>

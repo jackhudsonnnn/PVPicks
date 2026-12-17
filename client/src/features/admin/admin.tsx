@@ -1,3 +1,4 @@
+import { oneOf } from "@/lib/one-of";
 import { useState } from "react";
 import {
   BarChart3,
@@ -14,9 +15,9 @@ import { Logo } from "@/components/logo";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ChangePasswordSection } from "@/features/auth";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
-import { PERF_WINDOWS, type League, type PerfWindow } from "./dashboard-api";
+import { PERF_WINDOWS, type League } from "./dashboard-api";
 import { FeedbackInbox } from "./feedback";
 import { Moderation } from "./moderation";
 import { PerfTab } from "./perf";
@@ -32,13 +33,15 @@ const TABS = [
 ] as const;
 
 const PANELS: SportsPanel[] = ["score", "timeline", "players", "json"];
+const LEAGUES: League[] = ["NBA", "NFL"];
 
 /**
  * The admin workspace. Admin accounts can't use player APIs (tables, bets, chat, friends), so they see admin tools
  * only: Users (players and their audits), Reports (moderation and feedback), Perf (API and app performance) and
  * Sports (the stored feed data). The URL holds where they are, so links and screenshots point at the exact view.
  */
-export function AdminWorkspace({ user, logout }: { user: User; logout: () => Promise<void> }) {
+export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
+  const user = useUser();
   const [view, go] = useAdminView();
   const [password, setPassword] = useState(false);
   const setTab = (tab: AdminTab) => go({ tab }, true);
@@ -72,7 +75,7 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
                 <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
                 <span className="min-w-0">
                   <span className="block">{label}</span>
-                  <span className="block truncate text-[11px] font-normal text-muted-foreground">
+                  <span className="block truncate text-xs font-normal text-muted-foreground">
                     {hint}
                   </span>
                 </span>
@@ -90,7 +93,7 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
             <BookOpen className="size-4 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="block">Handbook</span>
-              <span className="block truncate text-[11px] font-normal text-muted-foreground">
+              <span className="block truncate text-xs font-normal text-muted-foreground">
                 Architecture, rules and runbooks
               </span>
             </span>
@@ -101,7 +104,7 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
           <Button variant="outline" size="sm" className="w-full" onClick={() => setPassword(true)}>
             <KeyRound /> Change password
           </Button>
-          <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
+          <p className="mt-2 text-xs leading-snug text-muted-foreground">
             Admin accounts manage the platform and can't play. Create yourself a player account
             under Users to play.
           </p>
@@ -156,26 +159,19 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
         <div className="mx-auto max-w-[1600px]">
           {view.tab === "users" ? (
             <UsersTab
-              user={user}
               playerId={view.user ?? null}
               openPlayer={(id) => go({ tab: "users", ...(id ? { user: id } : {}) }, true)}
               openReports={() => go({ tab: "reports" }, true)}
             />
           ) : view.tab === "reports" ? (
             <ReportsTab
-              user={user}
               section={view.section === "feedback" ? "feedback" : "moderation"}
               onSection={(section) => go({ tab: "reports", section }, false)}
               openPlayer={(id) => go({ tab: "users", user: id }, true)}
             />
           ) : view.tab === "perf" ? (
             <PerfTab
-              user={user}
-              window={
-                PERF_WINDOWS.includes(view.window as PerfWindow)
-                  ? (view.window as PerfWindow)
-                  : "1h"
-              }
+              window={oneOf(PERF_WINDOWS, view.window) ? view.window : "1h"}
               source={view.source === "client" ? "client" : "server"}
               route={view.route ?? null}
               onChange={(next) =>
@@ -192,15 +188,11 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
             />
           ) : (
             <SportsTab
-              user={user}
               selection={{
-                league:
-                  view.league === "NBA" || view.league === "NFL" ? (view.league as League) : null,
+                league: oneOf(LEAGUES, view.league) ? view.league : null,
                 day: view.day ?? null,
                 game: view.game ?? null,
-                panel: PANELS.includes(view.panel as SportsPanel)
-                  ? (view.panel as SportsPanel)
-                  : "score",
+                panel: oneOf(PANELS, view.panel) ? view.panel : "score",
                 player: view.player ?? null,
               }}
               onSelect={(next, push) =>
@@ -226,7 +218,7 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
           <DialogDescription className="sr-only">
             Change this admin account's password.
           </DialogDescription>
-          <ChangePasswordSection username={user.username} />
+          <ChangePasswordSection />
         </DialogContent>
       </Dialog>
     </div>
@@ -234,12 +226,10 @@ export function AdminWorkspace({ user, logout }: { user: User; logout: () => Pro
 }
 
 function ReportsTab({
-  user,
   section,
   onSection,
   openPlayer,
 }: {
-  user: User;
   section: "moderation" | "feedback";
   onSection: (section: "moderation" | "feedback") => void;
   openPlayer: (id: string) => void;
@@ -257,9 +247,9 @@ function ReportsTab({
         onChange={onSection}
       />
       {section === "moderation" ? (
-        <Moderation user={user} onOpenPlayer={openPlayer} />
+        <Moderation onOpenPlayer={openPlayer} />
       ) : (
-        <FeedbackInbox user={user} onOpenPlayer={openPlayer} />
+        <FeedbackInbox onOpenPlayer={openPlayer} />
       )}
     </div>
   );

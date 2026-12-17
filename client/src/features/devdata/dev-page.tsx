@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { backendErrorMessage } from "@/lib/api-client";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { devAction, type DemoWorld, type DevKind, type DevSource, type DevSports } from "./api";
 import { devKey, useDemo, useDevSports } from "./use-dev-sports";
@@ -108,7 +108,7 @@ function BotActivity({ bots }: { bots: DemoWorld["bots"] }) {
       <p className="text-sm">
         <span className="font-semibold">Bots</span>{" "}
         <span className="text-muted-foreground">
-          {bots.lastTick ? "running" : "starting"} · {bots.queued} planned
+          {bots.lastTick ? "running" : "starting"}, {bots.queued} planned
         </span>
       </p>
       {done.length === 0 ? (
@@ -137,8 +137,7 @@ function SportsSections({ scope, sports }: { scope: string; sports: DevSports })
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: devKey(scope, "dev-sports") });
       // Signed out there's no ticker to refresh.
-      if (scope !== "guest")
-        void queryClient.invalidateQueries({ queryKey: userKey(scope, "ticker") });
+      if (scope !== "guest") void queryClient.invalidateQueries({ queryKey: keys.ticker(scope) });
     },
   });
   const { scenarios, chunks, speeds } = sports;
@@ -267,7 +266,7 @@ function SourceCard({
           {source.games ?? 0} {source.games === 1 ? "game" : "games"}, {source.players ?? 0} players
           {kind === "chunks" &&
             source.positionSeconds !== undefined &&
-            ` · ${minutes(source.positionSeconds)} of ${minutes(source.lengthSeconds ?? 0)}`}
+            `, ${minutes(source.positionSeconds)} of ${minutes(source.lengthSeconds ?? 0)}`}
         </p>
       )}
       {source.running && kind === "chunks" && speeds && (

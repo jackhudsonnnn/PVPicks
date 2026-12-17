@@ -33,8 +33,10 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         String file = "src/features/bets/betting-integration.test.tsx";
+        String codes = "betuihost:" + signInCodes.ensure(host) + ",betuiplayer:" + signInCodes.ensure(player);
 
-        runFrontendTest(file, Map.of("PVPICKS_TEST_TABLE_ID", table.toString(), "PVPICKS_TEST_PHASE", "pick"));
+        runFrontendTest(file, Map.of("PVPICKS_TEST_TABLE_ID", table.toString(), "PVPICKS_TEST_PHASE", "pick",
+                "PVPICKS_TEST_CODES", codes));
         UUID bet = jdbc.queryForObject("SELECT id FROM bets WHERE table_id = ?", UUID.class, table);
         assertThat(bet).isNotNull();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, bet)).isEqualTo(2);
@@ -49,7 +51,8 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
 
         jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", bet);
         assertThat(locks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
-        runFrontendTest(file, Map.of("PVPICKS_TEST_TABLE_ID", table.toString(), "PVPICKS_TEST_PHASE", "result"));
+        runFrontendTest(file, Map.of("PVPICKS_TEST_TABLE_ID", table.toString(), "PVPICKS_TEST_PHASE", "result",
+                "PVPICKS_TEST_CODES", codes));
         assertThat(jdbc.queryForMap("""
                 SELECT status, winning_choice, points_settled_at IS NOT NULL AS settled FROM bets WHERE id = ?
                 """, bet)).containsEntry("status", "SETTLED").containsEntry("winning_choice", "Cats")

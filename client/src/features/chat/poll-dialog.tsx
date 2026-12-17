@@ -12,7 +12,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { POLL_MAX_OPTIONS, POLL_OPTION_LIMIT, POLL_QUESTION_LIMIT, pollDraft } from "./model";
+import { useFormRules } from "@/lib/app-mode";
+import { pollDraft } from "./model";
 
 export function PollDialog({
   disabled,
@@ -22,6 +23,7 @@ export function PollDialog({
   onCreate: (poll: { question: string; options: string[] }) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const rules = useFormRules();
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState(["", ""]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export function PollDialog({
     event.preventDefault();
     // The dialog renders inside the composer's form in React's tree, so its submit would bubble there too.
     event.stopPropagation();
-    const draft = pollDraft(question, options);
+    const draft = pollDraft(rules, question, options);
     if ("problem" in draft) {
       setProblem(draft.problem);
       return;
@@ -73,7 +75,7 @@ export function PollDialog({
             aria-label="Question"
             placeholder="Ask a question"
             value={question}
-            maxLength={POLL_QUESTION_LIMIT * 2}
+            maxLength={rules ? rules.pollQuestion.max * 2 : undefined}
             onChange={(event) => setQuestion(event.target.value)}
             className="h-11 bg-surface"
           />
@@ -84,13 +86,13 @@ export function PollDialog({
                   aria-label={`Option ${index + 1}`}
                   placeholder={`Option ${index + 1}`}
                   value={option}
-                  maxLength={POLL_OPTION_LIMIT * 2}
+                  maxLength={rules ? rules.pollOptions.each.max * 2 : undefined}
                   onChange={(event) =>
                     setOptions(options.map((o, i) => (i === index ? event.target.value : o)))
                   }
                   className="h-10 bg-surface"
                 />
-                {options.length > 2 && (
+                {rules && options.length > rules.pollOptions.count.min && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -104,7 +106,7 @@ export function PollDialog({
               </li>
             ))}
           </ol>
-          {options.length < POLL_MAX_OPTIONS && (
+          {rules && options.length < rules.pollOptions.count.max && (
             <Button
               type="button"
               variant="outline"

@@ -1,6 +1,5 @@
 package com.p2picks.app.social;
 
-import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.MembershipLimits;
 import java.sql.Array;
@@ -10,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -68,18 +66,13 @@ class SocialReadController {
                     WHERE b.blocker_id = viewer.id AND other_user.status <> 'DELETED'
                     ORDER BY b.created_at DESC, b.blocked_id
                 ) AS blocked_ids
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
+                FROM users viewer
+                WHERE viewer.id = ?
                 """, (rs, row) -> new Relationships(
                         ids(rs.getArray("following_ids")), ids(rs.getArray("follower_ids")),
                         ids(rs.getArray("friend_ids")), ids(rs.getArray("blocked_ids"))),
-                UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        if (result.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.getFirst());
+                UUID.fromString(jwt.getSubject()));
+        return ResponseEntity.ok().body(result.getFirst());
     }
 
     @GetMapping("/me/invites")
@@ -88,8 +81,7 @@ class SocialReadController {
                 SELECT invitation.id, invitation.table_id, invitation.table_name, invitation.table_emoji,
                        invitation.from_id, invitation.user_id, invitation.created_at, invitation.member_preview,
                        invitation.member_count
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
+                FROM users viewer
                 LEFT JOIN LATERAL (
                     SELECT i.id, i.table_id, t.name AS table_name, t.emoji AS table_emoji,
                            i.from_id, i.user_id, i.created_at,
@@ -123,8 +115,7 @@ class SocialReadController {
                           SELECT 1 FROM table_members m
                           WHERE m.table_id = i.table_id AND m.user_id = viewer.id)
                 ) invitation ON true
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
+                WHERE viewer.id = ?
                 ORDER BY invitation.created_at DESC NULLS LAST, invitation.id
                 """.formatted(MembershipLimits.WAITING), (rs, row) -> {
                     UUID id = rs.getObject("id", UUID.class);
@@ -133,17 +124,14 @@ class SocialReadController {
                             rs.getString("table_emoji"), rs.getObject("from_id", UUID.class),
                             rs.getObject("user_id", UUID.class), rs.getObject("created_at", OffsetDateTime.class),
                             ids(rs.getArray("member_preview")), rs.getInt("member_count")));
-                }, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        if (rows.isEmpty()) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
-        }
+                }, UUID.fromString(jwt.getSubject()));
         List<TableInvite> invitations = new ArrayList<>();
         for (InvitationRow row : rows) {
             if (row.invite() != null) {
                 invitations.add(row.invite());
             }
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitations);
+        return ResponseEntity.ok().body(invitations);
     }
 
     private static List<UUID> ids(Array values) throws SQLException {

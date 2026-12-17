@@ -139,7 +139,7 @@ public class DemoGames {
                 int minute = scored[side][m];
                 points += minute;
                 // A minute's points are a touchdown with its extra point (7), a field goal (3) and/or a safety (2),
-                // so the kicker's line explains the score the way Scorcerer reads it.
+                // so the kicker's line explains the score the way Next Score reads it.
                 if (minute >= 6) {
                     touchdowns++;
                     minute -= 7;

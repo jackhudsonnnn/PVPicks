@@ -1,10 +1,14 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.ProposeRules;
+import com.p2picks.app.common.BetTypes;
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.DebtQuery;
+import com.p2picks.app.settlement.PointsLimits;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -20,17 +24,39 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The proposal steps every bet mode shares (domain rules, "Propose"): lock and recheck the account, session, table
- * and membership; claim the retry key; check betting settings and the debt cap; insert the Active bet with a
+ * and membership; claim the retry key; check betting settings and the points limit; insert the Active bet with a
  * database-assigned deadline and its outbox event. Modes supply only the validated bet row.
  */
 @Component
 public class BetProposalWriter {
-    public enum Outcome { CREATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
+    /** {@code betId} is the new bet (or the replayed one) when the write succeeded. */
+    public record Result(WriteOutcome outcome, UUID betId) {}
 
-    public record Result(Outcome outcome, UUID betId) {}
+    /**
+     * The mode being proposed and, for a sports bet, its game's league: what {@link ProposeRules} checks beyond "hosts
+     * only bets" (U2Pick, a card game's access, the Bet types setting).
+     */
+    record Gate(String mode, String league) {
+        /** What the proposer is told when the limit that applies to them can't cover what the bet holds against it. */
+        String debtCapMessage(PointsLimits.Source source) {
+            return switch (mode) {
+                case BetTypes.JACKBLACK -> source.sentenceNoun()
+                        + " can't cover this game's worst case. Lower the ante or choose safer rules.";
+                case BetTypes.HOLDEM -> source.sentenceNoun()
+                        + " can't cover losing your 10-big-blind stack every hand. Lower the big blind.";
+                default -> "This proposal would put you past " + source.noun() + ".";
+            };
+        }
 
-    /** Which table switch, if any, the mode answers to beyond "hosts only bets". */
-    enum Gate { NONE, U2PICK, JACKBLACK, HOLDEM }
+        static final Gate U2PICK = new Gate(BetTypes.U2PICK, null);
+        static final Gate JACKBLACK = new Gate(BetTypes.JACKBLACK, null);
+        static final Gate HOLDEM = new Gate(BetTypes.HOLDEM, null);
+
+        /** A sports bet in {@code mode} on a game in {@code league} (NBA, NFL). */
+        static Gate sports(String mode, String league) {
+            return new Gate(mode, league);
+        }
+    }
 
     /**
      * A validated bet to insert. {@code lockBy} is the latest moment picks may lock (a game's start); the deadline
@@ -41,11 +67,11 @@ public class BetProposalWriter {
                   Instant lockBy, long riskCents) {
         NewBet {
             Objects.requireNonNull(mode, "mode");
-            if (wagerCents < 0 || (!forFun && (wagerCents < 10 || wagerCents > 1000))) {
+            if (wagerCents < 0 || (!forFun && !ProposalLimits.wagerAllowed(wagerCents))) {
                 throw new IllegalArgumentException("Invalid wager");
             }
             if (riskCents < 0) throw new IllegalArgumentException("Invalid risk");
-            if (durationSec < 30 || durationSec > 600) throw new IllegalArgumentException("Invalid pick window");
+            if (!ProposalLimits.windowAllowed(durationSec)) throw new IllegalArgumentException("Invalid pick window");
         }
 
         /** A bet whose proposer risks its wager (every mode but Jackblack, where each player risks their worst case). */
@@ -56,22 +82,26 @@ public class BetProposalWriter {
         }
     }
 
-    static class DebtCapExceeded extends RuntimeException {}
+    static class DebtCapExceeded extends Refusal {
+        DebtCapExceeded(String message) {
+            super(409, "debt_cap_exceeded", message);
+        }
+    }
 
     private final BetLiveStats liveStats;
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final DebtQuery debt;
+    private final PointsLimits limits;
     private final Outbox outbox;
 
     BetProposalWriter(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            DebtQuery debt, Outbox outbox, BetLiveStats liveStats) {
+            PointsLimits limits, Outbox outbox, BetLiveStats liveStats) {
         this.liveStats = liveStats;
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.debt = debt;
+        this.limits = limits;
         this.outbox = outbox;
     }
 
@@ -86,55 +116,47 @@ public class BetProposalWriter {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         Objects.requireNonNull(tableId, "tableId");
         UUID actor = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return failure(Outcome.UNAUTHORIZED);
-        authentication.requireUnexpired(jwt);
+        authentication.lockActive(jwt);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return failure(Outcome.FORBIDDEN);
+            throw BetRefusals.forbidden();
         }
-        List<Settings> tables = jdbc.query("""
-                SELECT hosts_only_bets, u2pick_enabled, jackblack_access, holdem_access FROM tables
-                WHERE id = ? AND archived_at IS NULL FOR UPDATE
-                """, (rs, row) -> new Settings(rs.getBoolean("hosts_only_bets"),
-                        rs.getBoolean("u2pick_enabled"), rs.getString("jackblack_access"),
-                        rs.getString("holdem_access")), tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return failure(Outcome.NOT_FOUND);
-        }
+        List<ProposeRules.Settings> tables = jdbc.query("""
+                SELECT hosts_only_bets, u2pick_enabled, jackblack_enabled, holdem_enabled, sports_modes_off, leagues_off
+                FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE
+                """, (rs, row) -> new ProposeRules.Settings(rs.getBoolean("hosts_only_bets"),
+                        rs.getBoolean("u2pick_enabled"), rs.getBoolean("jackblack_enabled"),
+                        rs.getBoolean("holdem_enabled"), List.of((String[]) rs.getArray("sports_modes_off").getArray()),
+                        List.of((String[]) rs.getArray("leagues_off").getArray())), tableId);
+        if (tables.isEmpty()) throw BetRefusals.notFound();
         List<Member> members = jdbc.query("""
                 SELECT role, can_bet FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> new Member(rs.getString("role"), rs.getBoolean("can_bet")), tableId, actor);
-        authentication.requireUnexpired(jwt);
-        if (members.isEmpty()) return failure(Outcome.NOT_FOUND);
+        if (members.isEmpty()) throw BetRefusals.notFound();
         Member member = members.getFirst();
-        if (!member.canBet()) return failure(Outcome.FORBIDDEN);
+        ProposeRules.Viewer viewer = new ProposeRules.Viewer(member.role().equals("HOST"), member.canBet());
+        ProposeRules.pickBlock(viewer).ifPresent(reason -> {
+            throw Refusal.forbidden(reason);
+        });
 
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, operation, fingerprint,
                 IdempotencyGuard.SuccessStatus.CREATED);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return failure(Outcome.CONFLICT);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             UUID betId = idempotency.responseReference(actor, key, operation);
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.REPLAYED, betId);
+            return new Result(WriteOutcome.REPLAYED, betId);
         }
-        Settings settings = tables.getFirst();
-        boolean host = member.role().equals("HOST");
-        boolean gated = switch (gate) {
-            case NONE -> false;
-            case U2PICK -> !settings.u2pickEnabled();
-            case JACKBLACK -> settings.jackblackAccess().equals("off")
-                    || (settings.jackblackAccess().equals("hosts") && !host);
-            case HOLDEM -> settings.holdemAccess().equals("off")
-                    || (settings.holdemAccess().equals("hosts") && !host);
-        };
-        if (gated || (settings.hostsOnlyBets() && !host)) {
-            idempotency.discardNewClaim(actor, key);
-            authentication.requireUnexpired(jwt);
-            return failure(Outcome.FORBIDDEN);
-        }
+        // After the replay check, so a retry of a bet that went through still answers with it after a host turns its
+        // mode off.
+        ProposeRules.Settings settings = tables.getFirst();
+        ProposeRules.modeBlock(gate.mode(), settings, viewer)
+                .or(() -> gate.league() == null ? java.util.Optional.empty()
+                        : ProposeRules.leagueBlock(gate.league(), settings, viewer))
+                .ifPresent(reason -> {
+                    throw Refusal.forbidden(reason);
+                });
         NewBet row = bet.get();
-        if (!debt.canRiskForLockedUser(actor, row.riskCents(), row.forFun())) throw new DebtCapExceeded();
+        limits.blocked(actor, tableId, null, row.riskCents(), row.forFun()).ifPresent(source -> {
+            throw new DebtCapExceeded(gate.debtCapMessage(source));
+        });
         UUID betId = UUID.randomUUID();
         jdbc.update("""
                 WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS at)
@@ -154,23 +176,20 @@ public class BetProposalWriter {
         if (row.gameId() != null) liveStats.capture(betId, "proposed");
         outbox.append(OutboxEvent.BET_CREATED, betId, Map.of("tableId", tableId, "betId", betId));
         idempotency.saveResponseReference(actor, key, operation, betId);
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.CREATED, betId);
+        return new Result(WriteOutcome.DONE, betId);
     }
 
-    /** A mode can't be proposed right now (for example its game is over); rolls the proposal back. */
-    static class ModeUnavailable extends RuntimeException {
-        ModeUnavailable(String message) {
-            super(message);
+    /** A mode can't be proposed right now (its game is over or unknown); rolls the proposal back. */
+    static class ModeUnavailable extends Refusal {
+        ModeUnavailable() {
+            super(409, "game_unavailable", "That game is over, so it can't take new bets.");
         }
     }
 
-    private static Result failure(Outcome outcome) {
+    private static Result failure(WriteOutcome outcome) {
         return new Result(outcome, null);
     }
 
-    private record Settings(boolean hostsOnlyBets, boolean u2pickEnabled, String jackblackAccess,
-            String holdemAccess) {}
 
     private record Member(String role, boolean canBet) {}
 }

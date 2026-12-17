@@ -17,8 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Washes Pending U2Pick bets that nobody called within seven days of locking (domain rules, "Wash triggers"), so a
  * forgotten bet can't stay open forever. Runs on the lock worker's schedule; each bet washes in its own transaction,
- * locking users, then table, then bet, and failures are retried on later runs. Quick Pick originals with copies and
- * the copies themselves are skipped until result propagation exists.
+ * locking users, then table, then bet, and failures are retried on later runs.
  */
 @Component
 class U2PickExpiry {
@@ -45,8 +44,7 @@ class U2PickExpiry {
         Instant now = clock.instant();
         List<UUID> overdue = jdbc.query("""
                 SELECT b.id FROM bets b
-                WHERE b.mode = 'u2pick' AND b.status = 'PENDING' AND b.source_bet_id IS NULL AND b.locked_at <= ?
-                  AND NOT EXISTS (SELECT 1 FROM bets copy WHERE copy.source_bet_id = b.id)
+                WHERE b.mode = 'u2pick' AND b.status = 'PENDING' AND b.locked_at <= ?
                 ORDER BY b.locked_at, b.id LIMIT 500
                 """, (rs, row) -> rs.getObject("id", UUID.class), java.sql.Timestamp.from(now.minus(LIMIT)));
         for (UUID bet : overdue) {
@@ -70,11 +68,6 @@ class U2PickExpiry {
             if (bet == null || !bet.mode().equals("u2pick") || !bet.status().equals("PENDING")) return false;
             Instant lockedAt = bet.terms().lockedAt();
             if (lockedAt == null || now.isBefore(lockedAt.plus(LIMIT))) return false;
-            Boolean copied = jdbc.queryForObject("""
-                    SELECT source_bet_id IS NOT NULL OR EXISTS (SELECT 1 FROM bets c WHERE c.source_bet_id = b.id)
-                    FROM bets b WHERE b.id = ?
-                    """, Boolean.class, betId);
-            if (Boolean.TRUE.equals(copied)) return false;
             writer.apply(bet.bet(), null, REASON, null, false);
             return true;
         }));

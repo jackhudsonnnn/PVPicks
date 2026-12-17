@@ -1,7 +1,6 @@
 package com.p2picks.app.delivery;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.common.OutboxEvent;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,13 +13,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Turns published outbox events into realtime invalidations. Each instance consumes every event with its own
- * consumer group and serves only its own WebSocket sessions; it starts from the latest offset because clients
- * refetch on (re)connect. Invalidations are idempotent, so no processed-event marker is needed.
+ * Turns committed events into realtime invalidations. Every instance hears every event ({@link RealtimeListener})
+ * and serves only its own WebSocket sessions. Invalidations are idempotent, so no processed-event marker is needed.
  */
 @Component
 class RealtimeConsumer {
@@ -28,23 +25,24 @@ class RealtimeConsumer {
     private static final Map<String, OutboxEvent> EVENTS = Arrays.stream(OutboxEvent.values())
             .collect(Collectors.toMap(OutboxEvent::eventType, Function.identity()));
 
-    private final ObjectMapper json;
     private final RealtimeGateway gateway;
     private final RealtimeAccess access;
+    private final RealtimeCoalescer coalescer;
 
-    RealtimeConsumer(ObjectMapper json, RealtimeGateway gateway, RealtimeAccess access) {
-        this.json = json;
+    RealtimeConsumer(RealtimeGateway gateway, RealtimeAccess access, RealtimeCoalescer coalescer) {
         this.gateway = gateway;
         this.access = access;
+        this.coalescer = coalescer;
     }
 
-    @KafkaListener(id = "realtime-invalidations", topics = OutboxRelay.TOPIC,
-            groupId = "p2picks-realtime-#{T(java.util.UUID).randomUUID()}",
-            properties = "auto.offset.reset=${pvpicks.realtime.offset-reset:latest}")
-    void onEvent(String value) {
+    void onEvent(JsonNode event) {
         try {
-            for (Route route : routes(json.readTree(value), access)) {
-                if (route.tableFeed() != null) {
+            for (Route route : routes(event, access)) {
+                if (route.tableFeed() != null && route.onlyUsers() == null) {
+                    // Fan-out to a whole table is bounded per feed; see RealtimeCoalescer.
+                    coalescer.submit(route.tableId(), route.tableFeed(), route.invalidation(),
+                            invalidation -> gateway.toTable(route.tableId(), route.tableFeed(), invalidation, null));
+                } else if (route.tableFeed() != null) {
                     gateway.toTable(route.tableId(), route.tableFeed(), route.invalidation(), route.onlyUsers());
                 } else if (route.userId() != null) {
                     gateway.toUser(route.userId(), route.destination(), route.invalidation());
@@ -59,7 +57,7 @@ class RealtimeConsumer {
     }
 
     /**
-     * Where an outbox event is delivered. Audiences are looked up at delivery time, so they reflect current
+     * Where an event is delivered. Audiences are looked up at delivery time, so they reflect current
      * membership, invitations and blocks. Invalidations name at most a table and one resource; they never carry
      * picks, message content, names or amounts.
      */
@@ -69,15 +67,9 @@ class RealtimeConsumer {
         Routes routes = new Routes(UUID.fromString(event.path("id").asText()), event.path("createdAt").asText());
         JsonNode payload = event.path("payload");
         switch (type) {
-            case BET_CREATED, BET_PICK_COUNT_CHANGED, BET_CARD_GAME_CHANGED -> routes.table(uuid(payload, "tableId"),
-                    RealtimeGateway.TableFeed.BETS, Invalidation.BET_CHANGED, uuid(payload, "betId"), null);
-            case BET_LOCKED, BET_RESOLVED -> {
-                UUID bet = uuid(payload, "betId");
-                routes.table(uuid(payload, "tableId"), RealtimeGateway.TableFeed.BETS, Invalidation.BET_CHANGED,
-                        bet, null);
-                // Locking puts points in play and resolving moves them, so each player's points pill refetches.
-                routes.personal(audiences.betPlayers(bet), Invalidation.BALANCE_CHANGED, null);
-            }
+            case BET_CREATED, BET_PICK_COUNT_CHANGED, BET_CARD_GAME_CHANGED, BET_LOCKED, BET_RESOLVED ->
+                    routes.table(uuid(payload, "tableId"), RealtimeGateway.TableFeed.BETS, Invalidation.BET_CHANGED,
+                            uuid(payload, "betId"), null);
             case SETTLEMENT_CREATED -> {
                 routes.table(uuid(payload, "tableId"), RealtimeGateway.TableFeed.BETS, Invalidation.BETS_CHANGED,
                         null, null);
@@ -121,9 +113,14 @@ class RealtimeConsumer {
                 audience.add(uuid(payload, "userId"));
                 routes.tableView(table, audience);
             }
-            // Names only the table: who threw at whom comes from the block-filtered HTTP read.
-            case TABLE_TOMATO_THROWN -> routes.table(uuid(payload, "tableId"), RealtimeGateway.TableFeed.VIEW,
-                    Invalidation.TOMATOES_CHANGED, null, null);
+            case TABLE_MEMBER_POINTS_LIMIT_CHANGED -> {
+                // A host-set limit: hosts and the member see it. Your own limit: only you (domain rules).
+                UUID table = uuid(payload, "tableId");
+                Set<UUID> audience = new HashSet<>();
+                if (!payload.path("own").asBoolean()) audience.addAll(audiences.tableHosts(table));
+                audience.add(uuid(payload, "userId"));
+                routes.tableView(table, audience);
+            }
             case TABLE_ARCHIVED -> routes.personal(audiences.archiveMembers(uuid(payload, "tableId")),
                     Invalidation.TABLES_CHANGED, null);
             case TABLE_INVITATION_CREATED -> routes.personal(

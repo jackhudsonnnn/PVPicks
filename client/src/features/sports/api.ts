@@ -32,16 +32,19 @@ export async function getTicker(signal?: AbortSignal): Promise<TickerGame[] | nu
     if (error instanceof BackendError && error.status === 503) return null;
     throw error;
   }
-  const result = snapshotSchema.safeParse(await response.json().catch(() => null));
-  if (!result.success) throw new BackendError("The backend returned an unexpected response.");
-  return result.data.games;
+  return (await read(response, snapshotSchema)).games;
 }
 
-/** The status text shown beside a game's score. */
+/** Whether a game can take new bets: not yet over, canceled or postponed. The server rechecks. */
+export function canTakeBets(game: TickerGame): boolean {
+  return game.status === "SCHEDULED" || game.status === "LIVE";
+}
+
+/** The status text shown beside a game's score. A live game's clock comes from the server with its quarter ("Q3 5:32"). */
 export function tickerStatus(game: TickerGame): string {
   switch (game.status) {
     case "LIVE":
-      return game.clock ?? (game.period ? `Period ${game.period}` : "Live");
+      return game.clock ?? "Live";
     case "FINAL":
       return "Final";
     case "POSTPONED":

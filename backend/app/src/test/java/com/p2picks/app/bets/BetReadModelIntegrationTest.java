@@ -105,6 +105,24 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aLockedBetSaysWhatTheViewersSideWinningWouldDo() throws Exception {
+        seed("iw");
+        UUID pending = bet("PENDING", 30, false, false);
+        UUID active = bet("ACTIVE", 20, false, false);
+        Cookie aliceSession = loginAs("iwa");
+
+        JsonNode mine = read("/bets/" + pending, aliceSession);
+        assertThat(OpenApiSchemas.load("Bet").validate(mine)).isEmpty();
+        assertThat(mine.path("viewerIfWin").path("upCents").asLong()).as("Bob's 1.00 if Yes wins").isEqualTo(100);
+        assertThat(read("/bets/" + pending, loginAs("iwh")).has("viewerIfWin")).as("the host didn't pick").isFalse();
+        assertThat(read("/bets/" + active, aliceSession).has("viewerIfWin")).as("not before lock").isFalse();
+
+        jdbc.update("UPDATE picks SET choice = 'Yes' WHERE bet_id = ? AND user_id = ?", pending, bob);
+        assertThat(read("/bets/" + pending, aliceSession).path("viewerIfWin").path("washes").asBoolean())
+                .as("everyone on one side washes").isTrue();
+    }
+
+    @Test
     void membersBetsArePagedNewestFirstAndActivePicksStayPrivate() throws Exception {
         seed("mb");
         UUID active = bet("ACTIVE", 40, false, false);
@@ -148,16 +166,41 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
     @Test
     void modesSayWhichCanBeProposed() throws Exception {
         seed("md");
-        JsonNode modes = read("/modes", loginAs("mdh"));
+        Cookie session = loginAs("mdh");
+        JsonNode options = read("/modes", session);
+        assertThat(OpenApiSchemas.load("ProposalOptions").validate(options)).isEmpty();
+        assertThat(options.path("wagerCents").toString()).isEqualTo("{\"min\":10,\"max\":1000,\"start\":100}");
+        // Every mode's join or pick window starts at a minute (owner decision, 2026-12-14).
+        assertThat(options.path("pickWindowSec").path("start").asInt()).isEqualTo(60);
+        JsonNode modes = options.path("modes");
         List<String> available = new ArrayList<>();
-        var modeSchema = OpenApiSchemas.load("ModeAvailability");
         modes.forEach(mode -> {
-            assertThat(modeSchema.validate(mode)).isEmpty();
             if (mode.path("available").asBoolean()) available.add(mode.path("id").asText());
         });
-        assertThat(modes.size()).isEqualTo(10);
-        // Every mode but Choose Their Fate, which needs GOAT play-by-play.
-        assertThat(available).containsExactly("u2pick", "total_disaster", "give_and_take", "either_or", "prop_hunt",
-                "king_of_the_hill", "scorcerer", "jackblack", "holdem");
+        assertThat(modes.size()).isEqualTo(8);
+        assertThat(available).containsExactly("u2pick", "spreads", "totals", "player_props",
+                "king_of_the_hill", "next_score", "jackblack", "holdem");
+        JsonNode holdem = modes.get(7).path("settings");
+        assertThat(holdem.path("players").toString()).isEqualTo("{\"min\":2,\"max\":9}");
+        assertThat(holdem.path("stackBigBlinds").asInt()).isEqualTo(10);
+        assertThat(modes.get(0).has("settings")).isFalse();
+    }
+
+    @Test
+    void cardGameQuotesTheWorstCaseTheServerHolds() throws Exception {
+        seed("mq");
+        Cookie session = loginAs("mqh");
+        // Doubling and splitting on: 4.00 a seat plus 4.00 dealing, against each other player. Off, a seat risks
+        // the ante and dealing risks paying a natural (1.50).
+        assertThat(read("/modes/jackblack/quote?wagerCents=100", session).toString())
+                .isEqualTo("{\"fewestCents\":800,\"mostCents\":4800}");
+        assertThat(read("/modes/jackblack/quote?wagerCents=100&doubling=false&splitting=false&maxPlayers=3",
+                session).toString()).isEqualTo("{\"fewestCents\":250,\"mostCents\":500}");
+        assertThat(read("/modes/holdem/quote?wagerCents=100&players=4", session).toString())
+                .isEqualTo("{\"fewestCents\":4000,\"mostCents\":4000}");
+        JsonNode refused = json.readTree(mvc.perform(get("/modes/holdem/quote?wagerCents=100&decisionSec=5")
+                        .cookie(session))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString());
+        assertThat(refused.path("message").asText()).isEqualTo("The decision timer is 10 to 60 seconds.");
     }
 }

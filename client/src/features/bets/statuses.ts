@@ -13,7 +13,7 @@ interface StatusInfo {
 }
 
 /**
- * Every bet status's name and wording, in lifecycle order. The badge, Tickets tabs, bet details, seat chips,
+ * Every bet status's name and wording, in lifecycle order. The badge, Tickets tabs, bet details,
  * chat cards and the guide all read from here, so a status reads the same everywhere.
  */
 export const STATUSES: Record<Bet["status"], StatusInfo> = {
@@ -36,7 +36,7 @@ export const STATUSES: Record<Bet["status"], StatusInfo> = {
     label: "Resolved",
     hint: "A winning choice was called and results are in.",
     explainer:
-      "A winning choice emerges. Losers' pot is split evenly among the winners when a host settles the table's points.",
+      "A winning choice emerges. Losers' pot is split evenly among the winners when the host settles the table's points.",
   },
   WASHED: {
     id: "washed",

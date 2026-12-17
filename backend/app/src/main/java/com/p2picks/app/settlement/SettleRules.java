@@ -52,20 +52,32 @@ public final class SettleRules {
         return net;
     }
 
+    /** The action a selection takes from its net's sign: the person down settles, up or even marks as settled. */
+    static Kind kindFor(int netSignum) {
+        return netSignum < 0 ? Kind.SENT : Kind.RECEIVED;
+    }
+
+    /** {@link #kindFor} for each side of the net, as the app reads it ({@code actionByNet}). */
+    record Actions(String down, String up, String even) {}
+
+    static final Actions ACTIONS =
+            new Actions(kindFor(-1).value(), kindFor(1).value(), kindFor(0).value());
+
     /** Why {@code actor} can't settle {@code selection} this way, or null when they can. */
     static String problem(Kind kind, List<Line> selection, UUID actor) {
         if (selection.isEmpty()) return "Choose at least one receipt.";
-        int net = net(selection, actor).signum();
-        return switch (kind) {
-            case SENT -> net < 0 ? null
-                    : "You're not down on these receipts. Mark them as settled instead.";
-            case RECEIVED -> net >= 0 ? null
-                    : "You're down on these receipts. Settle them instead.";
-        };
+        if (kind == kindFor(net(selection, actor).signum())) return null;
+        return kind == Kind.SENT ? "You're not down on these receipts. Mark them as settled instead."
+                : "You're down on these receipts. Settle them instead.";
     }
 
-    /** Whether the receiver can still reject a settle at {@code now}. */
-    static boolean rejectable(String kind, OffsetDateTime rejectBy, OffsetDateTime rejectedAt, OffsetDateTime now) {
-        return kind.equals("sent") && rejectedAt == null && rejectBy != null && now.isBefore(rejectBy);
+    /**
+     * Whether the receiver can still reject a settle at {@code now}, or accept it early. Accepting makes it final at
+     * once, so friends can start fresh without waiting out the window.
+     */
+    static boolean rejectable(String kind, OffsetDateTime rejectBy, OffsetDateTime rejectedAt,
+            OffsetDateTime acceptedAt, OffsetDateTime now) {
+        return kind.equals("sent") && rejectedAt == null && acceptedAt == null && rejectBy != null
+                && now.isBefore(rejectBy);
     }
 }

@@ -1,11 +1,13 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetCsrf } from "@/lib/api-client";
 import { json, user } from "@/test/api-fixtures";
 import { currentUser, signIn, signOut } from "./api";
 
+beforeEach(() => forgetCsrf());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("session API", () => {
-  it("uses a fresh CSRF token for login and verifies the session", async () => {
+  it("sends the CSRF token with login, verifies the session, then drops the rotated token", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(json({ token: "login-token" }))
@@ -26,7 +28,7 @@ describe("session API", () => {
     });
   });
 
-  it("uses a new token to revoke the session", async () => {
+  it("sends the CSRF token to revoke the session", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(json({ token: "logout-token" }))
@@ -45,7 +47,7 @@ describe("session API", () => {
       .fn()
       .mockResolvedValueOnce(json({ token: "login-token" }))
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
-      .mockResolvedValueOnce(json({ token: "next-token" }))
+      // A refused sign-in rotates nothing, so the second one reuses the token.
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 401 }));
     vi.stubGlobal("fetch", fetch);

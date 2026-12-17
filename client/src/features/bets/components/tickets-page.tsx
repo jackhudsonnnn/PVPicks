@@ -1,65 +1,85 @@
-import { useState } from "react";
-import { ArrowUp } from "lucide-react";
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { plural } from "@/lib/plural";
+import { ArrowUp, Search } from "lucide-react";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useDebounced } from "@/lib/use-debounced";
+import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/empty-state";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
 import { backendErrorMessage } from "@/lib/api-client";
-import { listMyBets, type Bet } from "@/features/bets/api";
+import { getBet, listMyBets, type Bet } from "@/features/bets/api";
 import { STATUS_ORDER, STATUSES } from "@/features/bets/statuses";
 import { listTables } from "@/features/tables";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { BetTicket } from "./ticket";
 import { ticketTab } from "@/features/bets/ticket-tabs";
 import { useHeldFeed } from "@/features/bets/held-feed";
 import { useBetActions } from "@/features/bets/actions";
-import { userKey } from "@/lib/query-keys";
-import { useRealtimeFeed } from "@/lib/realtime";
-import { tableBetsFeed } from "@/lib/realtime-connection";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
+import { keys } from "@/lib/query-keys";
 import { LoadingList, Spinner } from "@/components/loading";
 
 type Status = Bet["status"];
 
 const TABS = STATUS_ORDER.map((id) => ({ ...STATUSES[id], id }));
 
-/** Refreshes the ticket list when a table's bets change. One listener per table you're at. */
-function TableBetsListener({ tableId, onChange }: { tableId: string; onChange: () => void }) {
-  useRealtimeFeed(tableBetsFeed(tableId), onChange);
-  return null;
-}
-
-/** Every bet at your tables by status, newest first; `?table=` narrows it to one table. */
-export function TicketsPage({ user, expire }: { user: User; expire: () => void }) {
-  const queryClient = useQueryClient();
+/**
+ * Every bet at your tables by status, newest first; `?table=` narrows it to one table, and `?bet=` opens that ticket's
+ * tab (`?status=`, or looked up when the link doesn't say) scrolled to it: the table's Open ticket, chat and profiles
+ * link here. The search box keeps the tab's tickets whose question or players match, searched on the server and paged
+ * like the rest.
+ */
+export function TicketsPage() {
+  const user = useUser();
   const navigate = useNavigate();
   const requested = useRouterState({
     select: (state) => (state.location.search as { table?: string } | undefined)?.table,
   });
   const tables = useQuery({
-    queryKey: userKey(user.id, "list"),
+    queryKey: keys.tables(user.id),
     queryFn: ({ signal }) => listTables(signal),
-    retry: false,
   });
   const tableId = tables.data?.some((t) => t.id === requested) ? requested : undefined;
-  const [picked, setTab] = useState<Status>("ACTIVE");
+  const target = useRouterState({
+    select: (state) => (state.location.search as { bet?: string } | undefined)?.bet,
+  });
+  const requestedStatus = useRouterState({
+    select: (state) => (state.location.search as { status?: Status } | undefined)?.status,
+  });
+  const [picked, setTab] = useState<Status>(requestedStatus ?? "ACTIVE");
+  // A link without a status (a bet named in chat): its tab is the bet's status, read once.
+  const linked = useQuery({
+    queryKey: [...keys.tableBets(user.id, requested ?? ""), "bet", target ?? ""],
+    queryFn: ({ signal }) => getBet(requested!, target!, signal),
+    enabled: !!target && !!requested && !requestedStatus,
+  });
+  const linkedStatus = linked.data?.status;
+  const opened = useRef<string | null>(null);
+  if (linkedStatus && target && opened.current !== target) {
+    opened.current = target;
+    setTab(linkedStatus);
+  }
+  const [query, setQuery] = useState("");
+  const q = useDebounced(query.trim(), 300);
   // One ticket per status says which tabs have any; empty ones are disabled, and if yours empties (your last
   // Active ticket locks) you move to the next one with tickets. Refreshed with the list (same "my-bets" prefix).
   const probes = useQueries({
     queries: STATUS_ORDER.map((status) => ({
-      queryKey: userKey(user.id, "my-bets", tableId ?? "all", status, "any"),
+      queryKey: keys.myBets(user.id, tableId ?? "all", status, "any"),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         listMyBets({ status, limit: 1, ...(tableId ? { tableId } : {}) }, signal),
-      retry: false,
     })),
   });
   const empty = new Set(STATUS_ORDER.filter((_, i) => probes[i]!.data?.items.length === 0));
   const tab = ticketTab(STATUS_ORDER, picked, empty);
   if (tab !== picked) setTab(tab);
-  const key = userKey(user.id, "my-bets", tableId ?? "all", tab);
+  const key = q
+    ? keys.myBets(user.id, tableId ?? "all", tab, "search", q)
+    : keys.myBets(user.id, tableId ?? "all", tab);
   const bets = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam, signal }) =>
@@ -67,35 +87,27 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
         {
           status: tab,
           ...(tableId ? { tableId } : {}),
+          ...(q ? { q } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
         },
         signal,
       ),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
-  const actions = useBetActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
-  );
-  useExpireOnUnauthorized([tables.error, bets.error], expire);
-  const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: userKey(user.id, "my-bets") });
-  const peopleKey = userKey(user.id, "people");
+  const actions = useBetActions();
   const all = bets.data?.pages.flatMap((page) => page.items) ?? [];
   // Scrolled down, the list holds still: new tickets wait behind a pill instead of pushing everything down.
   const { shown, held, showNew } = useHeldFeed(all, key.join(":"));
   const byId = new Map((tables.data ?? []).map((t) => [t.id, t]));
+  const flash = useScrollToTicket(
+    target,
+    shown.map((b) => b.id),
+    bets,
+  );
 
   return (
     <div className="space-y-6">
-      {(tables.data ?? []).map((t) => (
-        <TableBetsListener key={t.id} tableId={t.id} onChange={refresh} />
-      ))}
       <div className="space-y-6">
         <h1 className="sr-only">Tickets</h1>
         <SegmentedTabs
@@ -110,6 +122,21 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
           value={tab}
           onChange={setTab}
         />
+        <div className="relative">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label="Search tickets"
+            placeholder="Search questions or players"
+            maxLength={100}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="pl-9"
+          />
+        </div>
         {/* The tab's hint and which table: stacked on phones (filter first, full width), one row on bigger
             screens with the hint on the left and a fixed-width filter on the right. */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
@@ -153,7 +180,7 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
           </Button>
         </div>
       ) : shown.length === 0 ? (
-        <EmptyState boxed>Nothing here yet.</EmptyState>
+        <EmptyState boxed>{q ? "No tickets match." : "Nothing here yet."}</EmptyState>
       ) : (
         <div className="space-y-4">
           {held > 0 && (
@@ -164,7 +191,7 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
                 className="pointer-events-auto rounded-full shadow-lg"
                 onClick={showNew}
               >
-                <ArrowUp /> {held} new ticket{held === 1 ? "" : "s"}
+                <ArrowUp /> {plural(held, "new ticket")}
               </Button>
             </div>
           )}
@@ -173,16 +200,18 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
               {shown.map((bet) => {
                 const table = byId.get(bet.tableId);
                 return table ? (
-                  <AnimatedItem key={bet.id} className="mb-4 min-w-0 break-inside-avoid">
-                    <BetTicket
-                      bet={bet}
-                      table={table}
-                      user={user}
-                      expire={expire}
-                      peopleKey={peopleKey}
-                      actions={actions}
-                      className="max-w-none"
-                    />
+                  <AnimatedItem
+                    key={bet.id}
+                    // Tickets are heavy: no gliding neighbours (measuring them all on each change).
+                    layout={false}
+                    data-ticket-id={bet.id}
+                    className={cn(
+                      "mb-4 min-w-0 break-inside-avoid rounded-2xl transition-shadow duration-500",
+                      flash === bet.id &&
+                        "ring-4 ring-primary ring-offset-2 ring-offset-background",
+                    )}
+                  >
+                    <BetTicket bet={bet} table={table} actions={actions} className="max-w-none" />
                   </AnimatedItem>
                 ) : null;
               })}
@@ -202,4 +231,49 @@ export function TicketsPage({ user, expire }: { user: User; expire: () => void }
       )}
     </div>
   );
+}
+
+/** How many more pages of a tab are read looking for a linked ticket before giving up (it's left at the top). */
+const FIND_PAGES = 5;
+
+/**
+ * The ticket `?bet=` points at: once it's in the list it's scrolled to the middle of the screen and highlighted for a
+ * moment (the id returned). Older tickets are found by loading a few more pages, as Load more would.
+ */
+function useScrollToTicket(
+  target: string | undefined,
+  ids: string[],
+  pages: {
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    fetchNextPage: () => Promise<unknown>;
+  },
+) {
+  const [flash, setFlash] = useState<string | null>(null);
+  const found = useRef<string | null>(null);
+  const loaded = useRef(0);
+  const here = !!target && ids.includes(target);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
+  useEffect(() => {
+    if (!target || found.current === target) return;
+    if (here) {
+      found.current = target;
+      const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      requestAnimationFrame(() =>
+        document
+          .querySelector(`[data-ticket-id="${target}"]`)
+          ?.scrollIntoView?.({ block: "center", behavior: smooth ? "smooth" : "auto" }),
+      );
+      setFlash(target);
+    } else if (hasNextPage && !isFetchingNextPage && loaded.current < FIND_PAGES) {
+      loaded.current += 1;
+      void fetchNextPage();
+    }
+  }, [target, here, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), 2500);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  return flash;
 }

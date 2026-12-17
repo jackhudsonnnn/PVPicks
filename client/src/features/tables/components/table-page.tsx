@@ -1,41 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ArrowLeft, Crown, Info, MessageCircle, Plus, Spade, Ticket, Users } from "lucide-react";
+import { Crown, Info, MessageCircle, Spade, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { cn } from "@/lib/utils";
-import { TABLE_SPLIT, useMediaQuery } from "@/lib/use-media-query";
-import { backendErrorMessage } from "@/lib/api-client";
+import { backendErrorMessage, isUnauthorized } from "@/lib/api-client";
 import { getTable, type Table, listTableBalances } from "@/features/tables/api";
 import { BalanceDialog } from "./balance-dialog";
 import { OthersDialog } from "./others-dialog";
 import {
   listTableBets,
   ProposeBetSheet,
-  BetTicket,
+  PickConfirm,
   useBetActions,
-  proposeBlock,
+  type Bet,
   rematchToFollow,
   useBet,
-  useHasTickets,
   BetDetailsDialog,
+  useCanJoin,
+  useFeltGameControls,
+  joinIntent,
+  withSentPick,
 } from "@/features/bets";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { AboutPanel, HostPanel } from "./host-panel";
+import { myPointsLimitKey } from "@/features/tables/points-limit";
 import { ProfileDialog, useSocialActions } from "@/features/social";
-import { TomatoLayer } from "./tomatoes";
 import { TableChat } from "@/features/chat";
 import { Felt } from "./felt";
 import { PeersPanel } from "./peers";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { useRealtimeFeed } from "@/lib/realtime";
 import { tableBetsFeed, tableViewFeed } from "@/lib/realtime-connection";
-import { arrangeSeats, canThrowAt, openBets } from "@/features/tables/seating";
+import { leavesFeltAt, openBets } from "@/features/tables/seating";
+import { useFeltFocus } from "@/features/tables/felt-focus";
 import { useTableActions } from "@/features/tables/actions";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { LoadingPage } from "@/components/loading";
 
 type TabId = "table" | "chat" | "peers" | "host" | "about";
@@ -49,28 +50,22 @@ const TABS = [
 ] as const;
 
 /** Loads the table, then lays out the felt and its side panel. */
-export function TablePage({
-  user,
-  tableId,
-  expire,
-}: {
-  user: User;
-  tableId: string;
-  expire: () => void;
-}) {
+export function TablePage({ tableId }: { tableId: string }) {
+  const user = useUser();
   const queryClient = useQueryClient();
-  const key = userKey(user.id, tableId);
+  const key = keys.table(user.id, tableId);
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => getTable(tableId, signal),
-    retry: false,
   });
   // Only the table itself; its bets and chat have their own feeds.
   useRealtimeFeed(tableViewFeed(tableId), (event) => {
-    if (event.type === "table.changed")
+    if (event.type === "table.changed") {
       void queryClient.invalidateQueries({ queryKey: key, exact: true });
+      // A limit change reaches the table; your limits here sit under its bets.
+      void queryClient.invalidateQueries({ queryKey: myPointsLimitKey(user.id, tableId) });
+    }
   });
-  useExpireOnUnauthorized([query.error], expire);
 
   if (query.isPending) return <LoadingPage label="Loading table" />;
   if (query.isError) {
@@ -89,47 +84,52 @@ export function TablePage({
       </div>
     );
   }
-  return <TableLayout user={user} table={query.data} expire={expire} />;
+  return <TableLayout table={query.data} />;
 }
 
-function TableLayout({ user, table, expire }: { user: User; table: Table; expire: () => void }) {
+function TableLayout({ table }: { table: Table }) {
+  const user = useUser();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const peopleKey = userKey(user.id, "people");
-  const betsKey = userKey(user.id, table.id, "bets");
+  const betsKey = keys.tableBets(user.id, table.id);
+  // Only this page's own search: leaving for another page with a search of its own (Open ticket's /tickets?bet=)
+  // renders this one last time, and must not take that ?bet= for its own and navigate back here.
   const search = useRouterState({
     select: (state) =>
-      state.location.search as { tab?: string; profile?: string; resend?: string } | undefined,
+      state.location.pathname === `/tables/${table.id}`
+        ? (state.location.search as
+            | { tab?: string; profile?: string; resend?: string; game?: string; bet?: string }
+            | undefined)
+        : undefined,
   });
   const requestedTab = search?.tab;
   const requestedProfile = search?.profile;
   // "Resend" on a finished ticket (here, on Home or on Tickets) links here with ?resend=<betId>.
   const requestedResend = search?.resend ?? null;
+  // A table on the game page links here with ?game=<game id>: propose on that game.
+  const requestedGame = search?.game ?? null;
+  // A ticket's table name links here with ?bet=<betId>: that bet on the felt.
+  const requestedBet = search?.bet ?? null;
   const [tab, setTab] = useState<TabId>(requestedTab === "peers" ? "peers" : "table");
-  const [focusId, setFocusId] = useState<string | undefined>();
-  const [openId, setOpenId] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
-  const [othersOpen, setOthersOpen] = useState(false);
-  const split = useMediaQuery(TABLE_SPLIT);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [balanceId, setBalanceId] = useState<string | null>(null);
-  // A ticket's player avatars link here with ?tab=peers, even from this page's own ticket dialog.
+  // A ticket's player avatars link here with ?tab=peers.
   useEffect(() => {
     if (requestedTab !== "peers") return;
     setTab("peers");
-    setOpenId(null);
   }, [requestedTab]);
-  // A ticket's proposer avatar links here with ?profile=<id>, even from this page's own ticket dialog.
-  // (also from a player's picture in Details, so the profile isn't stacked under a ticket or its Details).
+  // A ticket's proposer avatar links here with ?profile=<id> (also a player's picture in Details, so the profile isn't
+  // stacked under Details).
   useEffect(() => {
     if (!requestedProfile) return;
     setProfileId(requestedProfile);
-    setOpenId(null);
-    setOthersOpen(false);
+    setDetailsOpen(false);
   }, [requestedProfile]);
   // Switching tabs or closing the profile yourself drops the search, so the same link works again next time.
   const clearSearch = () => {
-    if (requestedTab || requestedProfile || requestedResend)
+    if (requestedTab || requestedProfile || requestedResend || requestedGame || requestedBet)
       void navigate({ to: "/tables/$tableId", params: { tableId: table.id }, replace: true });
   };
   const chooseTab = (next: TabId) => {
@@ -140,132 +140,115 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
   const bets = useQuery({
     queryKey: betsKey,
     queryFn: ({ signal }) => listTableBets(table.id, signal),
-    retry: false,
   });
   // Under the bets key, so every bet change (lock, result, points settlement) refreshes balances too.
   const balances = useQuery({
     queryKey: [...betsKey, "balances"],
     queryFn: ({ signal }) => listTableBalances(table.id, signal),
-    retry: false,
   });
   useRealtimeFeed(tableBetsFeed(table.id), () => {
     void queryClient.invalidateQueries({ queryKey: betsKey });
   });
-  const unauthorized = useExpireOnUnauthorized([bets.error, balances.error], expire);
+  const unauthorized = [bets.error, balances.error].some(isUnauthorized);
 
-  const betActions = useBetActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
-  );
+  const betActions = useBetActions();
   // One instance per table page, so every members and settings control shares its pending state.
-  const tableActions = useTableActions(
-    user.id,
-    async (intent) => {
-      if (intent?.kind === "delete") {
-        await queryClient.invalidateQueries({ queryKey: userKey(user.id, "list") });
-        void navigate({ to: "/" });
-        return;
-      }
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
-  );
+  const tableActions = useTableActions(() => void navigate({ to: "/" }));
 
   // One social-actions instance for the page: reports and blocks from chat and profiles share its retry state.
-  const socialActions = useSocialActions(
+  const socialActions = useSocialActions();
+  // Re-render when a finished bet's result beat ends, so it leaves the felt.
+  const feltNow = useFeltClock(bets.data);
+  const deck = openBets(bets.data ?? [], feltNow);
+  // The felt's bet: steady while others come and go, remembered across visits, yours when you propose one.
+  const { focused: focusedBet, setFocusId } = useFeltFocus(
+    table.id,
     user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
+    deck,
+    bets.data !== undefined,
   );
+  // A pick or clear on its way shows at once (the server's answer, or its refusal, replaces it).
+  const sending = betActions.sending;
+  const shownDeck = useMemo(() => deck.map((bet) => withSentPick(bet, sending)), [deck, sending]);
+  const focused = focusedBet && withSentPick(focusedBet, sending);
+  // A ticket lives on the Tickets page: this one, its table's tickets, its status's tab (the page looks the status up
+  // when it isn't known here).
+  const openTicket = (betId: string, status?: Bet["status"]) =>
+    void navigate({
+      to: "/tickets",
+      search: { table: table.id, bet: betId, ...(status ? { status } : {}) },
+    });
+  // A bet opened from chat or a profile: one still on the felt comes to the front there, any other opens its ticket.
   const openBet = (id: string) => {
-    const bet = bets.data?.find((b) => b.id === id);
-    // Open bets are focused on the felt as well, so closing the ticket leaves you on it.
-    if (bet && (bet.status === "ACTIVE" || bet.status === "PENDING")) setFocusId(id);
-    setOpenId(id);
+    if (deck.some((b) => b.id === id)) {
+      setFocusId(id);
+      setTab("table");
+      setProfileId(null);
+      return;
+    }
+    openTicket(id, bets.data?.find((b) => b.id === id)?.status);
   };
-  const hosting = table.hostIds.includes(user.id);
-  const block = proposeBlock(table, user.id);
-  const hasTickets = useHasTickets(user.id);
-  const deck = openBets(bets.data ?? []);
-  const focused = deck.find((bet) => bet.id === focusId) ?? deck[0];
-  // Live bets come from the list; older ones (opened from chat or a profile) are fetched.
-  const opened = useBet(user.id, table.id, openId, bets.data, expire);
-  // Run it back: the open ticket (and the felt) moves on to a rematch you're in, without closing anything.
-  const follow = rematchToFollow(opened);
+  // ?bet=<id> brings that bet to the felt once the bets are in (a bet no longer on the felt leaves the felt as it was),
+  // then drops the search so the felt can move on and the same link works again.
+  const betsLoaded = bets.data !== undefined;
+  const handledBet = useRef<string | null>(null);
   useEffect(() => {
-    if (!follow) return;
-    setOpenId(follow);
-    setFocusId(follow);
-  }, [follow]);
-  const resending = useBet(user.id, table.id, requestedResend, bets.data, expire);
+    if (!requestedBet) handledBet.current = null;
+    if (!requestedBet || !betsLoaded || handledBet.current === requestedBet) return;
+    handledBet.current = requestedBet;
+    if (deck.some((b) => b.id === requestedBet)) {
+      setFocusId(requestedBet);
+      setTab("table");
+    }
+    void navigate({ to: "/tables/$tableId", params: { tableId: table.id }, replace: true });
+  }, [requestedBet, betsLoaded, deck, setFocusId, navigate, table.id]);
+  const hosting = table.hostId === user.id;
+  const block = table.betting.proposeReason;
+  // Run it back: the felt moves on to a rematch you're in.
+  const follow = rematchToFollow(focusedBet);
   useEffect(() => {
-    if (!resending) return;
-    setOpenId(null);
-    setProposing(true);
+    if (follow) setFocusId(follow);
+  }, [follow, setFocusId]);
+  const resending = useBet(user.id, table.id, requestedResend, bets.data);
+  useEffect(() => {
+    if (resending) setProposing(true);
   }, [resending]);
+  useEffect(() => {
+    if (requestedGame) setProposing(true);
+  }, [requestedGame]);
+  // You sit at the focused bet while you can still join it. A card game's Join bet takes your seat right there; a pick
+  // bet has no Join button, since tapping a side on the felt is the join (owner decisions, 2026-12-08, 2026-12-14).
+  const joining = useCanJoin(focused);
+  // A side tapped on the felt asks to confirm it right there, without the ticket (owner decisions, 2026-12-09).
+  // Offered while you can join, or switch, clear or retake your side while picks are open.
+  const [feltPick, setFeltPick] = useState<string | null>(null);
+  const pickable =
+    !!focused &&
+    !joinIntent(focused) &&
+    // In the bet (a pick, or none after clearing one): your sides stay while picks are open.
+    (joining || (focused.status === "ACTIVE" && focused.myParticipation !== "not_joined"));
+  const pickBusy = betActions.busy || !!betActions.pending || !!betActions.storageError;
+  // Your side again clears it at once, like on the ticket; another side asks to confirm first.
+  const pickOnFelt = (choice: string) => {
+    if (pickBusy || !focused) return;
+    if (choice === focused.myPick)
+      betActions.start({ kind: "clear", tableId: table.id, betId: focused.id });
+    else setFeltPick(choice);
+  };
+  const seat = focused ? joinIntent(focused) : null;
+  // While you're playing the focused card game, its ticket's buttons take the felt's bottom row.
+  const game = useFeltGameControls(focused, table, betActions);
   // "+N others" on the felt: the focused ticket's Details when the felt shows its players, else who didn't fit.
-  const { rail, fromBet } = arrangeSeats(table.memberIds, user.id, focused);
-  const [railOpen, setRailOpen] = useState(false);
+  const [othersIds, setOthersIds] = useState<string[] | null>(null);
   const tabs = TABS.filter((t) => (t.id === "host" ? hosting : t.id === "about" ? !hosting : true));
   const sideTabs = tabs.filter((t) => t.id !== "table");
   // Falls back to chat if your host role changes while its tab is open.
   const view: TabId = (tab === "host" && !hosting) || (tab === "about" && hosting) ? "chat" : tab;
-  // The felt is on screen in the Table tab, and always beside the side panel on wide screens.
-  const canThrow =
-    !!profileId &&
-    canThrowAt(profileId, table.memberIds, user.id, focused, view === "table" || split);
 
   return (
     <div className="flex h-[calc(100dvh-var(--app-top-height)-var(--app-bottom-height))] min-h-0 flex-col overflow-hidden">
-      <div className="glass-bar grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b px-3 py-2 md:gap-3 md:px-6 md:py-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Button asChild variant="ghost" size="icon" className="-ml-2 shrink-0 nav:hidden">
-            <Link to="/" aria-label="Back">
-              <ArrowLeft />
-            </Link>
-          </Button>
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-lg md:size-10 md:text-xl">
-            {table.emoji}
-          </span>
-          <h1 className="line-clamp-2 min-w-0 break-words text-lg font-black uppercase leading-none sm:text-2xl">
-            {table.name}
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {hasTickets ? (
-            <Button asChild variant="outline" className="h-10 px-3">
-              <Link to="/tickets" search={{ table: table.id }} aria-label="This table's tickets">
-                <Ticket /> <span className="hidden sm:inline">Tickets</span>
-              </Link>
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              className="h-10 px-3"
-              disabled
-              aria-label="This table's tickets"
-              title="Tickets show up once a bet starts at one of your tables."
-            >
-              <Ticket /> <span className="hidden sm:inline">Tickets</span>
-            </Button>
-          )}
-          <Button
-            variant="hero"
-            className="h-10 shrink-0 px-4"
-            disabled={!!block}
-            title={block ?? undefined}
-            onClick={() => setProposing(true)}
-          >
-            <Plus /> Bet
-          </Button>
-        </div>
-      </div>
-
+      {/* No header bar here (the felt gets the height); the name stays as the page's heading for screen readers. */}
+      <h1 className="sr-only">{table.name}</h1>
       <SegmentedTabs
         ariaLabel="Table sections"
         className="shrink-0 rounded-none border-b split:hidden"
@@ -279,7 +262,7 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
           role="region"
           aria-label="Table"
           className={cn(
-            "relative min-h-0 min-w-0 flex-1 overflow-hidden px-2 split:block md:px-8",
+            "relative min-h-0 min-w-0 flex-1 overflow-hidden px-2 split:block md:px-6",
             view === "table" ? "block" : "hidden",
           )}
         >
@@ -305,17 +288,24 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
           </div>
           <Felt
             table={table}
-            bets={deck}
+            bets={shownDeck}
             focused={focused}
             onFocus={setFocusId}
-            onOpenBet={openBet}
-            // With a ticket's players around the felt, "+n" opens that ticket's Details (everyone in it).
-            onOpenOthers={() => (fromBet && focused ? setOthersOpen(true) : setRailOpen(true))}
+            onOpenTicket={() => focused && openTicket(focused.id, focused.status)}
+            onPick={pickable ? pickOnFelt : undefined}
+            onDetails={() => setDetailsOpen(true)}
+            joining={joining}
+            onJoin={seat ? () => betActions.start(seat) : undefined}
+            joinDisabled={betActions.busy || !!betActions.pending || !!betActions.storageError}
+            gameControls={game.node}
+            raisePanel={game.raise}
+            // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
+            onOpenOthers={(rail, fromBet) =>
+              fromBet && focused ? setDetailsOpen(true) : setOthersIds(rail)
+            }
             onSelectUser={setProfileId}
-            onPropose={block ? undefined : () => setProposing(true)}
-            user={user}
-            expire={expire}
-            peopleKey={peopleKey}
+            onPropose={() => setProposing(true)}
+            proposeBlock={block}
           />
         </div>
 
@@ -340,9 +330,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
               onSelectUser={setProfileId}
               onSelectBalance={setBalanceId}
               className="flex-1"
-              user={user}
-              expire={expire}
-              peopleKey={peopleKey}
             />
           ) : view === "host" ? (
             <HostPanel
@@ -351,9 +338,6 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
               balances={balances.data}
               tableActions={tableActions}
               betActions={betActions}
-              user={user}
-              expire={expire}
-              peopleKey={peopleKey}
               className="min-h-0 flex-1"
             />
           ) : view === "about" ? (
@@ -363,16 +347,11 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
               balances={balances.data}
               tableActions={tableActions}
               betActions={betActions}
-              user={user}
-              expire={expire}
-              peopleKey={peopleKey}
               className="min-h-0 flex-1"
             />
           ) : (
             <TableChat
-              user={user}
               table={table}
-              expire={expire}
               fill
               onOpenBet={openBet}
               onSelectUser={setProfileId}
@@ -389,27 +368,14 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
           if (!next) clearSearch();
         }}
         from={resending}
+        forGame={requestedGame}
         table={table}
-        user={user}
-        expire={expire}
-        peopleKey={peopleKey}
         actions={betActions}
       />
       <ProfileDialog
         userId={profileId}
         table={table}
-        user={user}
-        expire={expire}
-        peopleKey={peopleKey}
         social={socialActions}
-        canThrow={canThrow}
-        onThrown={() => {
-          setProfileId(null);
-          setOpenId(null);
-          setOthersOpen(false);
-          setRailOpen(false);
-          clearSearch();
-        }}
         onOpenBet={openBet}
         onOpenChange={(open) => {
           if (open) return;
@@ -418,26 +384,20 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
         }}
       />
       <OthersDialog
-        ids={rail}
-        open={railOpen}
-        onOpenChange={setRailOpen}
+        ids={othersIds ?? []}
+        open={othersIds !== null}
+        onOpenChange={(open) => !open && setOthersIds(null)}
         onSelectUser={(id) => {
-          setRailOpen(false);
+          setOthersIds(null);
           setProfileId(id);
         }}
-        user={user}
-        expire={expire}
-        peopleKey={peopleKey}
       />
       {focused && (
         <BetDetailsDialog
           bet={focused}
           table={table}
-          user={user}
-          expire={expire}
-          peopleKey={peopleKey}
-          open={othersOpen}
-          onOpenChange={setOthersOpen}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
         />
       )}
       <BalanceDialog
@@ -445,27 +405,37 @@ function TableLayout({ user, table, expire }: { user: User; table: Table; expire
         memberId={balanceId}
         betsKey={betsKey}
         onOpenChange={(open) => !open && setBalanceId(null)}
-        user={user}
-        expire={expire}
-        peopleKey={peopleKey}
       />
-      <TomatoLayer tableId={table.id} user={user} expire={expire} peopleKey={peopleKey} />
-      <Dialog open={!!opened} onOpenChange={(open) => !open && setOpenId(null)}>
-        <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto border-0 bg-transparent p-0 shadow-none">
-          <DialogTitle className="sr-only">{opened?.question ?? "Ticket"}</DialogTitle>
-          {opened && (
-            <BetTicket
-              bet={opened}
-              table={table}
-              user={user}
-              expire={expire}
-              peopleKey={peopleKey}
-              actions={betActions}
-              className="max-w-none"
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {focused && (
+        <PickConfirm
+          bet={focused}
+          tableId={table.id}
+          choice={feltPick}
+          actions={betActions}
+          onClose={() => setFeltPick(null)}
+        />
+      )}
     </div>
   );
+}
+
+/**
+ * The time the felt's bets are read at: re-reads when the next finished bet's result beat ends, so it leaves the felt
+ * without a ticking clock.
+ */
+function useFeltClock(bets: Bet[] | undefined) {
+  const [now, setNow] = useState(() => Date.now());
+  const next = (bets ?? [])
+    .map(leavesFeltAt)
+    .filter((at): at is number => at !== null && at > now)
+    .sort((a, b) => a - b)[0];
+  useEffect(() => {
+    setNow(Date.now());
+  }, [bets]);
+  useEffect(() => {
+    if (next === undefined) return;
+    const id = setTimeout(() => setNow(Date.now()), next - Date.now() + 50);
+    return () => clearTimeout(id);
+  }, [next]);
+  return now;
 }

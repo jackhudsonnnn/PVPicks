@@ -13,10 +13,26 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
+/**
+ * Makes a mutation safe to retry. The client sends an {@code Idempotency-Key}; inside the mutation's own transaction
+ * the service calls {@link #claim} before doing anything:
+ * <ul>
+ *   <li>{@link Claim#NEW}: first use of the key; do the work (and {@link #saveResponseReference} or
+ *       {@link #saveResponseData} if a replay must return what was created).</li>
+ *   <li>{@link Claim#REPLAY}: the same user already sent this exact request with this key; answer as before, without
+ *       doing it again ({@link #responseReference} / {@link #responseData}).</li>
+ * </ul>
+ * The claim commits or rolls back with the work, so a failed attempt leaves the key free; a service that refuses a
+ * NEW request but still commits calls {@link #discardNewClaim}. Keys and requests are stored only as HMACs under
+ * {@code PVPICKS_IDEMPOTENCY_SECRET}; a verifier row refuses every claim if that secret changes (rotation is
+ * unresolved, see Architecture). Records are deleted after 7 days ({@link IdempotencyCleanup}).
+ */
 public class IdempotencyGuard {
-    public enum Claim { NEW, REPLAY, CONFLICT }
+    public enum Claim { NEW, REPLAY }
     public enum SuccessStatus {
         OK(200), CREATED(201), NO_CONTENT(204);
 
@@ -27,12 +43,17 @@ public class IdempotencyGuard {
         }
     }
 
+    /** A key is 1–255 characters; controllers answer 400 otherwise. */
     public static boolean validKey(String key) {
         return key != null && !key.isEmpty() && key.codePointCount(0, key.length()) <= 255;
     }
 
     private final JdbcTemplate jdbc;
     private final SecretKeySpec secret;
+    /** Re-check the secret this often, so a restored or rewritten guard row is caught within a minute. */
+    private static final long RECHECK_MILLIS = 60_000;
+    /** When the next claim checks the secret again; 0 until a check has committed. */
+    private volatile long recheckAt;
 
     public IdempotencyGuard(JdbcTemplate jdbc, @Value("${PVPICKS_IDEMPOTENCY_SECRET}") String encoded) {
         this.jdbc = jdbc;
@@ -48,20 +69,16 @@ public class IdempotencyGuard {
         return claim(userId, key, operation, canonicalRequest, SuccessStatus.NO_CONTENT);
     }
 
+    /**
+     * Claims {@code key} for this user. {@code operation} names the action (versioned, e.g. {@code
+     * "table.quickpicks.change.v1"}) and {@code canonicalRequest} is everything that makes two requests the same one;
+     * both must match for a REPLAY; the same key with a different request throws a 409 {@link Refusal}.
+     * {@code responseStatus} is the success status a replay answers with.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public Claim claim(
             UUID userId, String key, String operation, String canonicalRequest, SuccessStatus responseStatus) {
-        byte[] verifier = digest("p2picks-dev-idempotency-key-verifier-v1");
-        jdbc.update("""
-                INSERT INTO http_idempotency_key_guard (singleton, key_verifier)
-                VALUES (true, ?) ON CONFLICT (singleton) DO NOTHING
-                """, verifier);
-        byte[] storedVerifier = jdbc.queryForObject("""
-                SELECT key_verifier FROM http_idempotency_key_guard WHERE singleton = true
-                """, byte[].class);
-        if (storedVerifier == null || !MessageDigest.isEqual(verifier, storedVerifier)) {
-            throw new IllegalStateException("Idempotency key changed; restore the original key");
-        }
+        if (System.currentTimeMillis() >= recheckAt) verifySecret();
         byte[] keyDigest = digest("key\0" + key);
         byte[] requestDigest = digest("request\0" + operation + "\0" + canonicalRequest);
         int inserted = jdbc.update("""
@@ -82,7 +99,7 @@ public class IdempotencyGuard {
         }
         StoredRequest prior = stored.getFirst();
         if (!prior.operation().equals(operation) || !MessageDigest.isEqual(prior.digest(), requestDigest)) {
-            return Claim.CONFLICT;
+            throw Refusal.keyReused();
         }
         if (prior.status() != responseStatus.code) {
             throw new IllegalStateException("Idempotency response status changed for an existing operation");
@@ -140,6 +157,32 @@ public class IdempotencyGuard {
             throw new IllegalStateException("Idempotency response data is missing");
         }
         return data.getFirst();
+    }
+
+    /**
+     * Refuses every claim if {@code PVPICKS_IDEMPOTENCY_SECRET} differs from the one the stored keys were made with
+     * (their digests would no longer match, so retries would run twice). A passing check that commits holds for a
+     * minute; the guard row could be restored or rewritten under a running server, so it is checked again after.
+     */
+    private void verifySecret() {
+        byte[] verifier = digest("p2picks-dev-idempotency-key-verifier-v1");
+        jdbc.update("""
+                INSERT INTO http_idempotency_key_guard (singleton, key_verifier)
+                VALUES (true, ?) ON CONFLICT (singleton) DO NOTHING
+                """, verifier);
+        byte[] storedVerifier = jdbc.queryForObject("""
+                SELECT key_verifier FROM http_idempotency_key_guard WHERE singleton = true
+                """, byte[].class);
+        if (storedVerifier == null || !MessageDigest.isEqual(verifier, storedVerifier)) {
+            throw new IllegalStateException("Idempotency key changed; restore the original key");
+        }
+        // Only once the guard row has committed: a rolled-back first claim must not leave the server unchecked.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                recheckAt = System.currentTimeMillis() + RECHECK_MILLIS;
+            }
+        });
     }
 
     private byte[] digest(String value) {

@@ -1,11 +1,14 @@
 package com.p2picks.app.settlement;
 
+import com.p2picks.app.common.Refusal;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
@@ -16,7 +19,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,9 +70,6 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isUnauthorized());
         mvc.perform(post(path).cookie(hostCookie, csrf.cookie()).header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", csrf.token())).andExpect(status().isBadRequest());
-        mvc.perform(post(path).cookie(hostCookie, csrf.cookie()).header("Origin", "http://127.0.0.1:8080")
-                        .header("X-CSRF-TOKEN", csrf.token()).header("Idempotency-Key", "points-http-body")
-                        .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
         mvc.perform(post(path).cookie(playerCookie, csrf.cookie()).header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", csrf.token()).header("Idempotency-Key", "points-http-member"))
                 .andExpect(status().isForbidden());
@@ -81,7 +80,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                         .header("Idempotency-Key", "points-http"))
                 .andExpect(status().isCreated()).andReturn();
-        assertThat(created.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(created.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode settlement = json.readTree(created.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Settlement").validate(settlement)).isEmpty();
         assertThat(settlement.path("tableId").asText()).isEqualTo(table.toString());
@@ -92,9 +91,9 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         assertThat(line.path("payeeId").asText()).isEqualTo(host.toString());
         assertThat(line.path("amountCents").asLong()).isEqualTo(125);
         UUID settlementId = UUID.fromString(settlement.path("id").asText());
-        assertThat(pointsSettlement.readForHost(decoder.decode(playerCookie.getValue()), settlementId).settlement())
+        assertThat(pointsSettlement.readForHost(decoder.decode(playerCookie.getValue()), settlementId))
                 .isNull();
-        assertThat(pointsSettlement.readForHost(decoder.decode(outsideCookie.getValue()), settlementId).settlement())
+        assertThat(pointsSettlement.readForHost(decoder.decode(outsideCookie.getValue()), settlementId))
                 .isNull();
         assertThat(jdbc.queryForObject("SELECT settlement_id FROM settlement_bets WHERE bet_id = ?",
                 UUID.class, bet)).isEqualTo(settlementId);
@@ -159,15 +158,15 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         UUID paid = insertDebtReceipt(oldTable, host, loser, host, 1000, "paid");
         Jwt hostJwt = decoder.decode(loginAs("pointshost").getValue());
         Jwt loserJwt = decoder.decode(loginAs("pointsloser").getValue());
-        assertThat(pointsSettlement.settle(loserJwt, table, "not-host").outcome())
-                .isEqualTo(TablePointsSettlementService.Outcome.FORBIDDEN);
+        assertThatThrownBy(() -> pointsSettlement.settle(loserJwt, table, "not-host").outcome())
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
         var result = pointsSettlement.settle(hostJwt, table, "points-key");
-        assertThat(result.outcome()).isEqualTo(TablePointsSettlementService.Outcome.CREATED);
+        assertThat(result.outcome()).isEqualTo(WriteOutcome.DONE);
         assertThat(pointsSettlement.settle(hostJwt, table, "points-key"))
                 .isEqualTo(new TablePointsSettlementService.Result(
-                        TablePointsSettlementService.Outcome.REPLAYED, result.settlementId()));
-        assertThat(pointsSettlement.settle(hostJwt, oldTable, "points-key").outcome())
-                .isEqualTo(TablePointsSettlementService.Outcome.NOT_FOUND);
+                        WriteOutcome.REPLAYED, result.settlementId()));
+        assertThatThrownBy(() -> pointsSettlement.settle(hostJwt, oldTable, "points-key").outcome())
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(404));
         assertThatThrownBy(() -> pointsSettlement.settle(hostJwt, table, "points-new"))
                 .isInstanceOf(TablePointsSettlementService.NoEligibleBets.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM settlement_bets WHERE settlement_id = ?",
@@ -195,21 +194,20 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 """, Integer.class, host, loser, loser, host)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT status FROM settlement_lines WHERE id = ?", String.class, paid))
                 .isEqualTo("paid");
-        JsonNode change = json.readTree(jdbc.queryForObject("""
-                SELECT payload::text FROM outbox WHERE event_type = 'settlement.net.changed.v1'
-                  AND payload->>'userId' = ? AND payload->>'otherUserId' = ?
-                """, String.class, host.toString(), loser.toString()));
+        JsonNode change = events("settlement.net.changed.v1", null).stream().map(event -> event.path("payload"))
+                .filter(payload -> payload.path("userId").asText().equals(host.toString())
+                        && payload.path("otherUserId").asText().equals(loser.toString()))
+                .reduce((one, two) -> { throw new AssertionError("more than one change"); }).orElseThrow();
         assertThat(change.path("beforeCents").asLong()).isEqualTo(60);
         assertThat(change.path("afterCents").asLong()).isEqualTo(185);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE settlement_id = ? AND kind = 'settlement'",
                 Integer.class, result.settlementId())).isEqualTo(1);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE event_type = 'settlement.created.v1'
-                  AND payload->>'settlementId' = ?
-                """, Integer.class, result.settlementId().toString())).isEqualTo(1);
+        assertThat(events("settlement.created.v1", null).stream().filter(event ->
+                event.path("payload").path("settlementId").asText().equals(result.settlementId().toString())))
+                .hasSize(1);
         jdbc.update("UPDATE table_members SET role = 'MEMBER' WHERE table_id = ? AND user_id = ?", table, host);
-        assertThat(pointsSettlement.settle(hostJwt, table, "points-key").outcome())
-                .isEqualTo(TablePointsSettlementService.Outcome.FORBIDDEN);
+        assertThatThrownBy(() -> pointsSettlement.settle(hostJwt, table, "points-key").outcome())
+                .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
     }
 
     @Test
@@ -302,7 +300,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, host))
                 .isZero();
         assertThat(pointsSettlement.settle(jwt, table, "rollback-points").outcome())
-                .isEqualTo(TablePointsSettlementService.Outcome.CREATED);
+                .isEqualTo(WriteOutcome.DONE);
     }
 
     @Test
@@ -408,10 +406,8 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
             jdbc.update("UPDATE settlement_lines SET status = 'paid', settle_id = ? WHERE table_id = ?", settle, table);
             settlementReconciliation.reconcile(beforeClose);
         });
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE event_type = 'settlement.net.changed.v1'
-                  AND payload->>'userId' = ?
-                """, Integer.class, host.toString())).isZero();
+        assertThat(events("settlement.net.changed.v1", null).stream().filter(event ->
+                event.path("payload").path("userId").asText().equals(host.toString()))).isEmpty();
     }
 
     @Test
@@ -444,7 +440,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
             var a = first.get(10, TimeUnit.SECONDS);
             var b = second.get(10, TimeUnit.SECONDS);
             assertThat(List.of(a.outcome(), b.outcome())).containsExactlyInAnyOrder(
-                    TablePointsSettlementService.Outcome.CREATED, TablePointsSettlementService.Outcome.REPLAYED);
+                    WriteOutcome.DONE, WriteOutcome.REPLAYED);
             assertThat(a.settlementId()).isEqualTo(b.settlementId());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM settlements WHERE table_id = ?", Integer.class, table))
                     .isEqualTo(1);

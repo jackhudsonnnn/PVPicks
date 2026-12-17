@@ -1,11 +1,19 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MotionConfig } from "motion/react";
 import { SHARED_KEYS } from "@/lib/storage-keys";
-import { isRecord, readJson, writeJson } from "@/lib/storage";
-import { setClock24h } from "@/lib/time";
-import { DEFAULT_DISPLAY, MOTION_CONFIG, TEXT_SIZE_PX, type DisplayPrefs } from "./display";
+import { z } from "zod";
+import { readJson, writeJson } from "@/lib/storage";
+import { DEFAULT_DISPLAY, MOTION_CONFIG, type DisplayPrefs } from "./display";
+import { feltFor } from "./felts";
 
-// Display settings stay with the device (theme, text size, motion, clock), signed in or not.
+// Display settings stay with the device (theme, motion, felt color), signed in or not.
+
+/** What may be saved: each setting on its own, so one unknown value (an old theme, say) only resets that one. */
+const savedDisplay = z.object({
+  theme: z.enum(["dark", "light", "device"]).optional().catch(undefined),
+  motion: z.enum(["device", "reduced", "full"]).optional().catch(undefined),
+  felt: z.string().optional().catch(undefined),
+});
 
 interface SettingsValue {
   display: DisplayPrefs;
@@ -22,12 +30,20 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   // Read saved settings after hydration so server and client render the same first frame.
   useEffect(() => {
-    setDisplay({ ...DEFAULT_DISPLAY, ...readJson(SHARED_KEYS.display, {}, isRecord) });
+    const saved = readJson(SHARED_KEYS.display, savedDisplay, {});
+    setDisplay({
+      theme: saved.theme ?? DEFAULT_DISPLAY.theme,
+      motion: saved.motion ?? DEFAULT_DISPLAY.motion,
+      felt: saved.felt ?? DEFAULT_DISPLAY.felt,
+    });
   }, []);
 
   useEffect(() => {
-    document.documentElement.style.fontSize = `${TEXT_SIZE_PX[display.textSize]}px`;
-    setClock24h(display.clock24h);
+    // The felt color; the theme's CSS sets its lightness.
+    const felt = feltFor(display.felt);
+    document.documentElement.style.setProperty("--felt-h", String(felt.hue));
+    document.documentElement.style.setProperty("--felt-c", String(felt.chroma));
+    document.documentElement.style.setProperty("--felt-lift", String(felt.lift));
     const mq = window.matchMedia("(prefers-color-scheme: light)");
     const rm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const apply = () => {

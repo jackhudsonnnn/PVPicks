@@ -1,16 +1,19 @@
 import type { ComponentType, ReactNode } from "react";
+import { InfoTip } from "@/components/info-tip";
 import { cn } from "@/lib/utils";
 
-/** A titled card that groups related settings rows. */
+/** A titled card that groups related settings rows. `info` goes behind an (i) beside the title. */
 export function SettingsSection({
   title,
   description,
+  info,
   action,
   children,
   className,
 }: {
   title: string;
   description?: string;
+  info?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -19,7 +22,10 @@ export function SettingsSection({
     <section className={cn("rounded-2xl border bg-surface", className)}>
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b px-4 py-3 sm:px-5">
         <div className="min-w-0">
-          <h2 className="font-display text-xl font-black uppercase leading-none">{title}</h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="font-display text-xl font-black uppercase leading-none">{title}</h2>
+            {info && <InfoTip label={`About ${title.toLowerCase()}`}>{info}</InfoTip>}
+          </div>
           {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
         </div>
         {action}

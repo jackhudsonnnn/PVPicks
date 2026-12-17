@@ -29,8 +29,12 @@ const settle = (canReject: boolean): Settle => ({
   createdAt: "2026-11-16T12:00:00Z",
   rejectBy: "2026-11-18T12:00:00Z",
   rejectedAt: null,
+  acceptedAt: null,
   canReject,
+  canAccept: canReject,
   lines: [],
+  note: null,
+  rejectNote: null,
 });
 const group = (net: bigint, extra: Partial<SettlementGroup> = {}): SettlementGroup => ({
   otherUserId: them,
@@ -38,6 +42,8 @@ const group = (net: bigint, extra: Partial<SettlementGroup> = {}): SettlementGro
   lines: [],
   pendingReviewRevision: null,
   pendingSettles: [],
+  latestNote: null,
+  actionByNet: { down: "sent" as const, up: "received" as const, even: "received" as const },
   ...extra,
 });
 
@@ -67,18 +73,20 @@ describe("settle-up cards", () => {
   });
 });
 
+const ACTIONS = { down: "sent", up: "received", even: "received" } as const;
+
 describe("a selection", () => {
   it("is settled by the person down and marked settled by the person up or when even", () => {
     const iOwe = line(me, them, 500n);
     const theyOwe = line(them, me, 300n);
     expect(selectionNet([iOwe, theyOwe], me)).toBe(-200n);
-    expect(selectionActions([iOwe, theyOwe], me)).toEqual(["sent"]);
-    expect(selectionActions([iOwe, theyOwe], them)).toEqual(["received"]);
-    expect(selectionActions([theyOwe], me)).toEqual(["received"]);
-    expect(selectionActions([line(me, them, 300n), line(them, me, 300n)], me)).toEqual([
+    expect(selectionActions([iOwe, theyOwe], me, ACTIONS)).toEqual(["sent"]);
+    expect(selectionActions([iOwe, theyOwe], them, ACTIONS)).toEqual(["received"]);
+    expect(selectionActions([theyOwe], me, ACTIONS)).toEqual(["received"]);
+    expect(selectionActions([line(me, them, 300n), line(them, me, 300n)], me, ACTIONS)).toEqual([
       "received",
     ]);
-    expect(selectionActions([], me)).toEqual([]);
+    expect(selectionActions([], me, ACTIONS)).toEqual([]);
   });
 
   it("counts reject hours up", () => {

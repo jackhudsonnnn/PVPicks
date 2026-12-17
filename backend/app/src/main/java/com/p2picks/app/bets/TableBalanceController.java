@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -41,13 +40,12 @@ class TableBalanceController {
         this.json = json;
     }
 
-    /** The viewer's session and their access to the table; {@code ?} order: session, user, table. */
+    /**
+     * Whether the viewer is at the table; {@code ?} order: user, table. The session was checked for this request
+     * ({@code JwtCookieFilter}), so a read takes the viewer's id as given.
+     */
     private static final String ACCESS = """
-            WITH viewer AS (
-                SELECT u.id FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                WHERE s.id = ? AND u.id = ? AND s.revoked_at IS NULL
-                  AND s.expires_at > now() AND u.status = 'ACTIVE' AND u.role = 'PLAYER'
-            ), access AS (
+            WITH viewer AS (SELECT ?::uuid AS id), access AS (
                 SELECT EXISTS (
                     SELECT 1 FROM table_members m JOIN tables t ON t.id = m.table_id
                     WHERE m.user_id = viewer.id AND t.id = ? AND t.archived_at IS NULL
@@ -73,10 +71,27 @@ class TableBalanceController {
                         AND b.status = 'PENDING' AND NOT b.is_4fun), 0) AS staked
             """;
 
+    /**
+     * How many resolved bets at the table wait for points settlement: the host's Settle panel. The live bet list
+     * carries only the newest of them (BetReadController.LIVE_RESOLVED), so the count comes from here.
+     */
+    @GetMapping("/tables/{tableId}/points-settlement")
+    ResponseEntity<?> pointsSettlement(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
+        List<Long> waiting = jdbc.query(ACCESS + """
+                SELECT CASE WHEN access.ok THEN (
+                    SELECT count(*) FROM bets b
+                    WHERE b.table_id = ? AND b.status = 'SETTLED' AND NOT b.is_4fun AND b.points_settled_at IS NULL
+                ) END AS waiting
+                FROM access
+                """, (rs, row) -> rs.getObject("waiting", Long.class),
+                UUID.fromString(jwt.getSubject()), tableId, tableId);
+        if (waiting.getFirst() == null) return error(404, "not_found", "Table not found.");
+        return ResponseEntity.ok().body(Map.of("waitingBets", waiting.getFirst()));
+    }
+
     @GetMapping("/tables/{tableId}/balances")
     ResponseEntity<?> balances(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        UUID sessionId = UUID.fromString(jwt.getId());
         Result result = jdbc.query(ACCESS + """
                 SELECT access.ok, member.user_id, member.unsettled, member.staked
                 FROM access
@@ -85,10 +100,10 @@ class TableBalanceController {
                 """ + MEMBER_POINTS + """
                     FROM table_members m
                     WHERE m.table_id = ? AND access.ok
-                    ORDER BY m.user_id
                 ) member ON true
+                ORDER BY member.user_id
                 """, rs -> {
-            if (!rs.next()) return new Result(false, false, List.of());
+            if (!rs.next()) return new Result(false, List.of());
             boolean ok = rs.getBoolean("ok");
             List<Row> rows = new ArrayList<>();
             do {
@@ -96,17 +111,16 @@ class TableBalanceController {
                 if (id != null) rows.add(new Row(UUID.fromString(id), rs.getBigDecimal("unsettled"),
                         rs.getBigDecimal("staked")));
             } while (rs.next());
-            return new Result(true, ok, rows);
-        }, sessionId, userId, tableId, tableId);
-        if (result == null || !result.authenticated()) return unauthorized();
-        if (!result.accessible()) return notFound();
+            return new Result(ok, rows);
+        }, userId, tableId, tableId);
+        if (result == null || !result.accessible()) return notFound();
         List<Map<String, Object>> body = new ArrayList<>();
         try {
             for (Row row : result.rows()) body.add(view(row));
         } catch (ArithmeticException outOfRange) {
             return outOfRange();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     /**
@@ -122,7 +136,6 @@ class TableBalanceController {
     ResponseEntity<?> memberBalance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
                                     @PathVariable UUID memberId) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        UUID sessionId = UUID.fromString(jwt.getId());
         Result result = jdbc.query(ACCESS + """
                 SELECT access.ok, member.user_id, member.unsettled, member.staked
                 FROM access
@@ -133,15 +146,14 @@ class TableBalanceController {
                     WHERE m.table_id = ? AND m.user_id = ? AND access.ok
                 ) member ON true
                 """, rs -> {
-            if (!rs.next()) return new Result(false, false, List.of());
+            if (!rs.next()) return new Result(false, List.of());
             boolean ok = rs.getBoolean("ok");
             String id = rs.getString("user_id");
             List<Row> rows = id == null ? List.of() : List.of(new Row(UUID.fromString(id),
                     rs.getBigDecimal("unsettled"), rs.getBigDecimal("staked")));
-            return new Result(true, ok, rows);
-        }, sessionId, userId, tableId, tableId, memberId);
-        if (result == null || !result.authenticated()) return unauthorized();
-        if (!result.accessible() || result.rows().isEmpty()) return notFound();
+            return new Result(ok, rows);
+        }, userId, tableId, tableId, memberId);
+        if (result == null || !result.accessible() || result.rows().isEmpty()) return notFound();
         Row member = result.rows().getFirst();
         List<Map<String, Object>> tickets = new ArrayList<>();
         Map<String, Object> body = new LinkedHashMap<>();
@@ -165,7 +177,7 @@ class TableBalanceController {
             return outOfRange();
         }
         body.put("tickets", tickets);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     /** The member's tickets in play at the table, oldest lock first: the same set the balance subtracts. */
@@ -243,10 +255,6 @@ class TableBalanceController {
         return balance;
     }
 
-    private static ResponseEntity<?> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
-    }
-
     private static ResponseEntity<?> notFound() {
         return error(404, "not_found", "Table not found.");
     }
@@ -259,5 +267,5 @@ class TableBalanceController {
 
     private record Ticket(UUID betId, String mode, String question, String choice, long loseCents, long winCents) {}
 
-    private record Result(boolean authenticated, boolean accessible, List<Row> rows) {}
+    private record Result(boolean accessible, List<Row> rows) {}
 }

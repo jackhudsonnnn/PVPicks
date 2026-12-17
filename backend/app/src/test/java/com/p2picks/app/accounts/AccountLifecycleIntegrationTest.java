@@ -114,8 +114,9 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(refused.path("code").asText()).isEqualTo("account_frozen");
         assertThat(role(early)).isEqualTo("HOST");
         assertThat(role(late)).isEqualTo("MEMBER");
+        assertThat(role(host)).as("the frozen host stays a member").isEqualTo("MEMBER");
         assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM chat_messages WHERE table_id = ? AND system_event = 'host_promoted'
+                SELECT count(*) FROM chat_messages WHERE table_id = ? AND system_event = 'host_changed'
                   AND system_subject_id = ?
                 """, Integer.class, table, early)).isEqualTo(1);
         JsonNode flagged = json.readTree(mvc.perform(get("/admin/users/flagged").cookie(adminSession))
@@ -138,7 +139,7 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         mvc.perform(mutate(post("/admin/users/" + host + "/unfreeze"), adminSession, csrf))
                 .andExpect(status().isNoContent());
         loginAs("mlhost");
-        assertThat(role(host)).isEqualTo("HOST");
+        assertThat(role(host)).isEqualTo("MEMBER");
         // Each decision is in the admin audit log; the refused second strike on a dismissed report isn't.
         assertThat(jdbc.queryForList("SELECT action FROM admin_audit_log WHERE subject_id = ? ORDER BY created_at",
                 String.class, host)).containsExactly("dismiss_report", "strike_report", "strike_report",
@@ -160,7 +161,7 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         JsonNode blocked = json.readTree(mvc.perform(mutate(post("/me/delete"), hostSession, csrf)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"DLHOST\"}"))
                 .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
-        assertThat(blocked.path("blockers").toString()).contains("open_bets");
+        assertThat(blocked.path("message").textValue()).isEqualTo("Settle your points first: you're in an Active or Pending bet.");
 
         jdbc.update("UPDATE bets SET status = 'WASHED', closed_at = now() WHERE id = ?", bet);
         mvc.perform(mutate(post("/me/delete"), hostSession, csrf).contentType(MediaType.APPLICATION_JSON)

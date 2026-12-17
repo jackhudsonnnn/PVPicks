@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { clearSignInLockout, getSignInLockouts, type PlayerLockout } from "./dashboard-api";
 
 /**
@@ -10,14 +10,14 @@ import { clearSignInLockout, getSignInLockouts, type PlayerLockout } from "./das
  * window; anyone who knows a username can cause that, so the admin unlocks them here. One query serves the Users
  * banner, each player's card and the Perf row.
  */
-export function useLockouts(user: User) {
+export function useLockouts() {
+  const user = useUser();
   const queryClient = useQueryClient();
   const key = userKey(user.id, "admin-sign-in-lockout");
   const lockouts = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => getSignInLockouts(signal),
     refetchInterval: 10_000,
-    retry: false,
   });
   const clear = useMutation({
     mutationFn: (playerId?: string) => clearSignInLockout(playerId),

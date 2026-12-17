@@ -1,5 +1,7 @@
 import { QUICK_REACTIONS, summarize, type ReactionSummary } from "./reactions";
 import type { ChatMessage } from "./api";
+import type { FormRules } from "@/lib/config-api";
+import { filledOptions, optionsProblem, textProblem } from "@/lib/form-rules";
 
 /**
  * Pure helpers for the loaded chat history. The server orders messages by an internal sequence that clients
@@ -7,10 +9,6 @@ import type { ChatMessage } from "./api";
  * refreshed window replaces the range it overlaps.
  */
 
-const TEXT_LIMIT = 2000;
-export const POLL_QUESTION_LIMIT = 200;
-export const POLL_OPTION_LIMIT = 80;
-export const POLL_MAX_OPTIONS = 6;
 export { QUICK_REACTIONS };
 
 /** Appends a newer window, skipping messages already loaded. */
@@ -94,15 +92,6 @@ export function nextReaction(message: ChatMessage, me: string, emoji: string): s
   return mine === emoji ? null : emoji;
 }
 
-/** The text to send, or why it cannot be sent. */
-export function textProblem(text: string): string | null {
-  const trimmed = text.trim();
-  if (!trimmed) return "Write a message first.";
-  if ([...trimmed].length > TEXT_LIMIT)
-    return `Keep messages to ${TEXT_LIMIT} characters or fewer.`;
-  return null;
-}
-
 type Poll = Extract<ChatMessage, { kind: "poll" }>;
 
 /** Each option with its voters (oldest vote first), plus the viewer's own choice. */
@@ -118,22 +107,13 @@ export function nextVote(message: Poll, me: string, option: number): number | nu
   return pollResults(message, me).mine === option ? null : option;
 }
 
-/** The trimmed poll to send, or why it can't be sent. Blank option rows are ignored. */
+/** The trimmed poll to send, or the server's sentence for why it can't be sent. Blank option rows are ignored. */
 export function pollDraft(
+  rules: FormRules | undefined,
   question: string,
   options: string[],
 ): { question: string; options: string[] } | { problem: string } {
-  const q = question.trim();
-  if (!q) return { problem: "Ask a question first." };
-  if ([...q].length > POLL_QUESTION_LIMIT)
-    return { problem: `Keep the question to ${POLL_QUESTION_LIMIT} characters or fewer.` };
-  const filled = options.map((o) => o.trim()).filter(Boolean);
-  if (filled.length < 2) return { problem: "Add at least two options." };
-  if (filled.length > POLL_MAX_OPTIONS)
-    return { problem: `A poll has at most ${POLL_MAX_OPTIONS} options.` };
-  if (filled.some((o) => [...o].length > POLL_OPTION_LIMIT))
-    return { problem: `Keep each option to ${POLL_OPTION_LIMIT} characters or fewer.` };
-  if (new Set(filled.map((o) => o.toLowerCase())).size !== filled.length)
-    return { problem: "Each option has to be different." };
-  return { question: q, options: filled };
+  const problem =
+    textProblem(rules?.pollQuestion, question) ?? optionsProblem(rules?.pollOptions, options);
+  return problem ? { problem } : { question: question.trim(), options: filledOptions(options) };
 }

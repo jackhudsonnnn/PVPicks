@@ -8,7 +8,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Database checks behind every realtime subscription and delivery; PostgreSQL is authoritative, not Redis. */
+/** Database checks behind every realtime subscription and delivery; PostgreSQL is authoritative. */
 @Component
 class RealtimeAccess implements Audiences {
     private final JdbcTemplate jdbc;
@@ -77,19 +77,6 @@ class RealtimeAccess implements Audiences {
                 SELECT m.user_id FROM table_members m JOIN tables t ON t.id = m.table_id
                 WHERE m.table_id = ? AND t.archived_at IS NULL AND m.role = 'HOST'
                 """, tableId);
-    }
-
-    @Override
-    public Set<UUID> betPlayers(UUID betId) {
-        return ids("""
-                SELECT player.user_id FROM (
-                    SELECT user_id FROM bet_participants WHERE bet_id = ?
-                    UNION SELECT user_id FROM card_players WHERE bet_id = ?
-                ) player
-                JOIN bets b ON b.id = ?
-                JOIN tables t ON t.id = b.table_id AND t.archived_at IS NULL
-                JOIN table_members m ON m.table_id = t.id AND m.user_id = player.user_id
-                """, betId, betId, betId);
     }
 
     @Override

@@ -9,6 +9,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    // The full suite runs a worker per core, and the screen tests render the whole app: under that load a few of
+    // them take longer than the 5-second default even though each passes in about a second alone.
+    testTimeout: 15_000,
   },
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/logo";
 import { Spinner } from "@/components/loading";
-import { BackendError, backendErrorMessage, isUnauthorized } from "@/lib/api-client";
+import { backendErrorMessage } from "@/lib/api-client";
 
 /**
  * The admin's username and password form, at `/admin` in every mode. Nothing links here: on the LAN the admin opens
@@ -32,13 +32,7 @@ export function AdminSignIn({
       await login(username, password);
       setPassword("");
     } catch (failure) {
-      setError(
-        failure instanceof BackendError && failure.code === "account_frozen"
-          ? "This account is frozen."
-          : isUnauthorized(failure)
-            ? "That username and password don't match an admin account."
-            : backendErrorMessage(failure),
-      );
+      setError(backendErrorMessage(failure));
     } finally {
       setBusy(false);
     }

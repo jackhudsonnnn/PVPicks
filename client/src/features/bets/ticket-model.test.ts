@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Bet } from "./api";
-import type { Table } from "@/features/tables/api";
 import {
   activeHint,
   choiceTallies,
   formatClock,
   myResultCents,
-  potCents,
-  proposeBlock,
-  u2pickBlock,
   secondsLeft,
   ticketStatus,
+  windowLeft,
 } from "./ticket-model";
 
 const me = "123e4567-e89b-42d3-a456-426614174000";
@@ -36,6 +33,8 @@ const active: Bet = {
   myParticipation: "picked",
   viewerCanCall: false,
   viewerCanOverride: false,
+  viewerCanJoin: false,
+  viewerCanRematch: false,
   participantIds: [],
 };
 
@@ -66,19 +65,26 @@ describe("ticket model", () => {
     expect(secondsLeft(active, Date.parse("2026-11-13T12:05:00Z"))).toBe(0);
   });
 
-  it("keeps picks and the pot private until lock", () => {
-    expect(choiceTallies(active)).toBeNull();
-    expect(potCents(active)).toBeNull();
+  it("measures the share of the pick window still to run, for the fuse", () => {
+    const opened = Date.parse(active.createdAt);
+    const locks = Date.parse(active.locksAt);
+    expect(windowLeft(active, opened)).toBe(1);
+    expect(windowLeft(active, opened + (locks - opened) / 4)).toBeCloseTo(0.75);
+    expect(windowLeft(active, locks + 1000)).toBe(0);
+    expect(windowLeft(active, opened - 5000)).toBe(1);
+    expect(windowLeft({ ...active, createdAt: active.locksAt }, opened)).toBe(0);
   });
 
-  it("tallies revealed picks into the pot", () => {
+  it("keeps picks private until lock", () => {
+    expect(choiceTallies(active)).toBeNull();
+  });
+
+  it("tallies revealed picks", () => {
     expect(choiceTallies(locked)).toEqual([
       { choice: "Yes", count: 2, pct: 67 },
       { choice: "No", count: 1, pct: 33 },
       { choice: "Maybe", count: 0, pct: 0 },
     ]);
-    expect(potCents(locked)).toBe(450);
-    expect(potCents({ ...locked, forFun: true })).toBe(0);
   });
 
   it("shows your result only on a resolved bet you picked", () => {
@@ -93,45 +99,12 @@ describe("ticket model", () => {
 
   it("explains what tapping a choice does", () => {
     expect(
-      activeHint({ ...active, myPick: null, myParticipation: "not_joined" }, true, "1.50"),
+      activeHint({ ...active, myPick: null, myParticipation: "not_joined" }, null, "1.50"),
     ).toBe("1.50 pts goes in the pot when picks lock.");
-    expect(activeHint(active, false, "1.50")).toMatch(/turned off betting/);
-    expect(activeHint({ ...active, myPick: null, myParticipation: "no_guess" }, true, "1.50")).toBe(
+    expect(activeHint(active, "The server's reason.", "1.50")).toBe("The server's reason.");
+    expect(activeHint({ ...active, myPick: null, myParticipation: "no_guess" }, null, "1.50")).toBe(
       "Tap a choice to get in the pot.",
     );
-    expect(activeHint(active, true, "1.50")).toBe("Tap again to clear your guess.");
-  });
-});
-
-describe("who can propose", () => {
-  const table: Table = {
-    id: active.tableId,
-    name: "T",
-    emoji: "🍺",
-    memberIds: [me, a],
-    hostIds: [a],
-    hostsOnlyBets: false,
-    u2pickEnabled: true,
-    pollsEnabled: true,
-    jackblackAccess: "everyone" as const,
-    holdemAccess: "everyone" as const,
-    quickPicksEnabled: false,
-    quickPickSharing: false,
-    disabledPermissions: {},
-  };
-
-  it("allows members with betting on", () => {
-    expect(proposeBlock(table, me)).toBeNull();
-  });
-
-  it("explains each block", () => {
-    expect(proposeBlock({ ...table, disabledPermissions: { [me]: ["bets"] } }, me)).toMatch(
-      /turned off betting/,
-    );
-    expect(proposeBlock({ ...table, hostsOnlyBets: true }, me)).toMatch(/Only hosts/);
-    expect(proposeBlock({ ...table, hostsOnlyBets: true }, a)).toBeNull();
-    expect(proposeBlock({ ...table, u2pickEnabled: false }, a)).toBeNull();
-    expect(u2pickBlock({ ...table, u2pickEnabled: false })).toMatch(/U2Pick/);
-    expect(u2pickBlock(table)).toBeNull();
+    expect(activeHint(active, null, "1.50")).toBe("Tap again to clear your guess.");
   });
 });

@@ -2,19 +2,13 @@ server:
   address: 127.0.0.1
 
 pvpicks:
-  # Failed password sign-ins per account name and per client address before 429 (Redis; counted in memory while
-  # Redis is down).
+  # Failed password sign-ins per account name and per client address before 429.
   login-throttle:
     per-account: ${PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT:10}
     per-address: ${PVPICKS_LOGIN_THROTTLE_PER_ADDRESS:50}
     window: ${PVPICKS_LOGIN_THROTTLE_WINDOW:PT15M}
   bet-lock-worker:
     enabled: ${PVPICKS_BET_LOCK_WORKER_ENABLED:true}
-  outbox-relay:
-    enabled: ${PVPICKS_OUTBOX_RELAY_ENABLED:true}
-  outbox-cleanup:
-    enabled: ${PVPICKS_OUTBOX_CLEANUP_ENABLED:true}
-    retention: ${PVPICKS_OUTBOX_RETENTION:P7D}
   sports:
     # Sports bets count from a moment after lock: the slower of the score and stats polls times this (security audit
     # P2-CR1). The feed trails the game, so a score made just before lock can arrive just after it; raise this if
@@ -28,7 +22,7 @@ pvpicks:
     # Raw provider responses are appended here as JSON lines when set (for replay and debugging).
     recording-dir: ${PVPICKS_SPORTS_RECORDING_DIR:}
     freshness: ${PVPICKS_SPORTS_FRESHNESS:PT3M}
-    # The ticker is cached in Redis per feed change; this bounds staleness from time alone (freshness, date).
+    # The ticker is cached in memory per feed change; this bounds staleness from time alone (freshness, date).
     ticker-cache-ttl: ${PVPICKS_TICKER_CACHE_TTL:PT5S}
     # Each league's active-player list is re-fetched (and recorded) this often; every page is one request.
     players:
@@ -54,10 +48,3 @@ spring:
       data-source-properties:
         connectTimeout: 3
         socketTimeout: 5
-  data:
-    redis:
-      host: ${PVPICKS_REDIS_HOST}
-      connect-timeout: 2s
-      timeout: 2s
-  kafka:
-    bootstrap-servers: ${PVPICKS_KAFKA_BOOTSTRAP_SERVERS}

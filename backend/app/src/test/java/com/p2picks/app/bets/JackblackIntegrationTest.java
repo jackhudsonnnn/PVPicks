@@ -81,11 +81,11 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     }
 
     private int join(Player who, UUID bet) throws Exception {
-        return send(put("/bets/{id}/jackblack/seat", bet), who, null).getStatus();
+        return send(put("/bets/{id}/game/seat", bet), who, null).getStatus();
     }
 
     private JsonNode game(Player who, UUID bet) throws Exception {
-        MockHttpServletResponse response = mvc.perform(get("/bets/{id}/jackblack", bet).cookie(who.session()))
+        MockHttpServletResponse response = mvc.perform(get("/bets/{id}/game", bet).cookie(who.session()))
                 .andReturn().getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode game = json.readTree(response.getContentAsString());
@@ -94,7 +94,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     }
 
     private MockHttpServletResponse act(Player who, UUID bet, String action) throws Exception {
-        return send(post("/bets/{id}/jackblack/actions", bet), who, Map.of("action", action));
+        return send(post("/bets/{id}/game/actions", bet), who, Map.of("action", action));
     }
 
     /** Hands out the given shoes in order (top card first), then shuffled ones. */
@@ -159,7 +159,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         // The proposer is in already but may leave like anyone; leaving takes them out completely (it's not one of
         // their bets any more), and everyone can see who's in. Ann joins (twice is fine); it's played, not picked.
         assertThat(proposedBet.path("participantIds")).extracting(JsonNode::asText).containsExactly(pat.id().toString());
-        assertThat(send(delete("/bets/{id}/jackblack/seat", bet), pat, null).getStatus()).isEqualTo(204);
+        assertThat(send(delete("/bets/{id}/game/seat", bet), pat, null).getStatus()).isEqualTo(204);
         JsonNode left = json.readTree(mvc.perform(get("/bets/{id}", bet).cookie(pat.session()))
                 .andReturn().getResponse().getContentAsString());
         assertThat(left.path("myParticipation").asText()).isEqualTo("not_joined");
@@ -188,10 +188,11 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
 
         JsonNode dealerTurn = game(seat, bet);
         assertThat(dealerTurn.path("phase").asText()).isEqualTo("dealer");
-        assertThat(dealerTurn.path("dealerMove").asText()).isEqualTo("flip");
+        assertThat(dealerTurn.has("moves")).as("the seat has nothing left to do").isFalse();
+        assertThat(game(dealer, bet).path("moves").path("options").get(0).path("as").asText()).isEqualTo("flip");
         assertThat(act(seat, bet, "deal").getStatus()).isEqualTo(409);
         assertThat(act(dealer, bet, "deal").getStatus()).isEqualTo(204);
-        assertThat(game(seat, bet).path("dealerMove").asText()).isEqualTo("stand");
+        assertThat(game(dealer, bet).path("moves").path("options").get(0).path("as").asText()).isEqualTo("stand");
         assertThat(act(dealer, bet, "deal").getStatus()).isEqualTo(204);
 
         // A short pause shows how round 1 went: the round's number, no seats, nobody can move.
@@ -242,10 +243,17 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         Player dealer = who(dealt.path("dealerId"), pat, ann, bob);
         assertThat(dealt.path("turnId").asText()).isEqualTo(one.id().toString());
 
-        // The second seat waits its turn; only the acting player is told what their hand allows.
+        // The second seat waits its turn, its buttons there but not allowed; the acting player's hit is.
         assertThat(act(two, bet, "hit").getStatus()).isEqualTo(409);
-        assertThat(game(one, bet).path("seats").get(0).has("canDouble")).isTrue();
-        assertThat(game(two, bet).path("seats").get(1).has("canDouble")).isFalse();
+        JsonNode first = game(one, bet).path("moves");
+        assertThat(first.path("yourMove").asBoolean()).isTrue();
+        assertThat(first.path("options").get(0).path("enabled").asBoolean()).isTrue();
+        JsonNode second = game(two, bet).path("moves");
+        assertThat(second.path("yourMove").asBoolean()).isFalse();
+        assertThat(second.path("options")).extracting(o -> o.path("action").asText())
+                .containsExactly("hit", "stand", "double", "split");
+        assertThat(second.path("options")).allMatch(o -> !o.path("enabled").asBoolean());
+        assertThat(game(dealer, bet).has("moves")).isFalse();
 
         // A hit is dealt at once and everyone sees it, the current hand marked.
         assertThat(act(one, bet, "hit").getStatus()).isEqualTo(204);
@@ -314,7 +322,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         assertThat(rematch.path("participantIds")).extracting(JsonNode::asText).containsExactly(ann.id().toString());
         assertThat(jdbc.queryForObject("""
                 SELECT extract(epoch FROM locks_at - created_at)::int FROM bets WHERE id = ?
-                """, Integer.class, UUID.fromString(rematch.path("id").asText()))).isEqualTo(30);
+                """, Integer.class, UUID.fromString(rematch.path("id").asText()))).as("the default join window").isEqualTo(60);
         // Pat's tap joins that one rather than starting another; tapping again changes nothing.
         MockHttpServletResponse second = send(post("/bets/{id}/rematch", bet), pat, null);
         assertThat(second.getStatus()).isEqualTo(200);
@@ -327,6 +335,37 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
                 .andReturn().getResponse().getContentAsString());
         assertThat(finished.path("rematch").path("id")).isEqualTo(rematch.path("id"));
         assertThat(finished.path("rematch").path("joined").asBoolean()).isTrue();
+    }
+
+    @Test
+    void someoneNotAtTheTableLearnsNothingFromARematch() throws Exception {
+        Player pat = player("pat"), ann = player("ann"), outsider = player("out");
+        UUID table = table(pat, ann);
+        table(outsider, player("own"));
+        UUID bet = proposed(propose(pat, table, Map.of()));
+        // Running, finished, then already run back: always the 404 an unknown bet gets.
+        assertThat(send(post("/bets/{id}/rematch", bet), outsider, null).getStatus()).isEqualTo(404);
+        deal(bet, stacked());
+        assertThat(send(post("/bets/{id}/rematch", bet), outsider, null).getStatus()).isEqualTo(404);
+        assertThat(send(post("/bets/{id}/rematch", bet), ann, null).getStatus()).isEqualTo(201);
+        assertThat(send(post("/bets/{id}/rematch", bet), outsider, null).getStatus()).isEqualTo(404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bets WHERE rematch_of = ?", Integer.class, bet))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void onlyTheTableLearnsAGameExistsFromAMove() throws Exception {
+        Player pat = player("pat"), watcher = player("wat"), outsider = player("out");
+        UUID table = table(pat, watcher);
+        table(outsider);
+        UUID bet = proposed(propose(pat, table, Map.of()));
+        // Watching at the table isn't playing; to anyone else the game is the 404 an unknown bet gets.
+        assertThat(act(watcher, bet, "stand").getStatus()).isEqualTo(403);
+        assertThat(act(outsider, bet, "stand").getStatus()).isEqualTo(404);
+        assertThat(act(outsider, UUID.randomUUID(), "stand").getStatus()).isEqualTo(404);
+        // Even a move no game knows: the outsider can't tell a card game from a missing bet by its 400.
+        assertThat(act(outsider, bet, "raise").getStatus()).isEqualTo(404);
+        assertThat(act(watcher, bet, "raise").getStatus()).isEqualTo(400);
     }
 
     @Test
@@ -354,13 +393,13 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         Player bob = player("bob");
         Player cat = player("cat");
         UUID table = table(pat, ann, bob, cat);
-        UUID bet = proposed(propose(pat, table, Map.of("maxSplits", 1)));
+        UUID bet = proposed(propose(pat, table, Map.of("splitting", true)));
         // Two players: 8.00 each; three: 16.00.
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 1000)", ann.id());
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 1000)", cat.id());
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 1000 WHERE user_id = ?", ann.id());
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 1000 WHERE user_id = ?", cat.id());
         assertThat(join(ann, bet)).isEqualTo(204);
         assertThat(join(bob, bet)).isEqualTo(204);
-        MockHttpServletResponse refused = send(put("/bets/{id}/jackblack/seat", bet), cat, null);
+        MockHttpServletResponse refused = send(put("/bets/{id}/game/seat", bet), cat, null);
         assertThat(refused.getStatus()).isEqualTo(409);
         assertThat(refused.getContentAsString()).contains("debt_cap_exceeded");
         assertThat(jdbc.queryForList("SELECT risk_cents FROM card_players WHERE bet_id = ?", Long.class, bet))
@@ -376,20 +415,17 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void hostsChooseWhoCanPropose() throws Exception {
+    void offStopsMembersButHostsCanAlwaysPropose() throws Exception {
         Player host = player("hst");
         Player ann = player("ann");
         UUID table = table(host, ann);
-        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackAccess", "hosts"))
+        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackEnabled", false))
                 .getStatus()).isEqualTo(200);
         assertThat(propose(ann, table, Map.of()).getStatus()).isEqualTo(403);
         proposed(propose(host, table, Map.of()));
-        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackAccess", "off")).getStatus())
-                .isEqualTo(200);
-        assertThat(propose(host, table, Map.of()).getStatus()).isEqualTo(403);
-        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackAccess", "nobody"))
+        assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("jackblackEnabled", "nobody"))
                 .getStatus()).isEqualTo(400);
-        assertThat(send(patch("/tables/{id}/settings", table), ann, Map.of("jackblackAccess", "everyone"))
+        assertThat(send(patch("/tables/{id}/settings", table), ann, Map.of("jackblackEnabled", true))
                 .getStatus()).isEqualTo(403);
         // Rotations aren't a rule any more (one each; "Run it back" plays another).
         assertThat(propose(host, table, Map.of("rotations", 2)).getStatus()).isEqualTo(400);
@@ -399,12 +435,12 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     void theProposersWorstCaseMustFitTheirLimit() throws Exception {
         Player pat = player("pat");
         UUID table = table(pat, player("ann"));
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 500)", pat.id());
+        jdbc.update("UPDATE table_members SET own_points_limit_cents = 500 WHERE user_id = ?", pat.id());
         MockHttpServletResponse full = propose(pat, table, Map.of());
         assertThat(full.getStatus()).isEqualTo(409);
         assertThat(full.getContentAsString()).contains("debt_cap_exceeded");
         // No doubling or splits: (1.00 + 1.50 for a natural) = 2.50 fits 5.00.
-        proposed(propose(pat, table, Map.of("doubling", false, "maxSplits", 0)));
+        proposed(propose(pat, table, Map.of("doubling", false, "splitting", false)));
     }
 
     @Test

@@ -1,10 +1,10 @@
 package com.p2picks.app.settlement;
 
+import com.p2picks.app.common.ApiErrors;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -43,22 +43,13 @@ class SettlementReceiptController {
         try {
             result = receipts.history(jwt, userId, tableId, parameters.getFirst("cursor"));
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
-        if (!result.authenticated()) return unauthorized();
-        if (!result.player()) return forbidden();
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("open", result.open());
         body.put("closed", result.closed());
         body.put("nextCursor", result.nextCursor());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
-    private static ResponseEntity<Map<String, String>> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
-    }
-
-    private static ResponseEntity<Map<String, String>> forbidden() {
-        return error(403, "forbidden", "The operation is not permitted.");
-    }
 }

@@ -9,20 +9,18 @@ import org.springframework.stereotype.Component;
 
 /**
  * Moves the card games (Jackblack, Hold'em) along every second: deals a game once its join window closes, and
- * applies lapsed timers (a turn, a decision, the pause between rounds or hands). Each bet goes to its mode's service.
+ * applies lapsed timers (a turn, a decision, the pause between rounds or hands). Each bet goes to its mode.
  */
 @Component
 class CardGameWorker {
     private static final Logger log = LoggerFactory.getLogger(CardGameWorker.class);
     private static final int PAGE_SIZE = 50;
     private final JdbcTemplate jdbc;
-    private final JackblackService jackblack;
-    private final HoldemService holdem;
+    private final CardGameModes modes;
 
-    CardGameWorker(JdbcTemplate jdbc, JackblackService jackblack, HoldemService holdem) {
+    CardGameWorker(JdbcTemplate jdbc, CardGameModes modes) {
         this.jdbc = jdbc;
-        this.jackblack = jackblack;
-        this.holdem = holdem;
+        this.modes = modes;
     }
 
     private record Due(UUID betId, String mode) {}
@@ -35,8 +33,7 @@ class CardGameWorker {
                 """, (rs, row) -> new Due(rs.getObject("id", UUID.class), rs.getString("mode")), PAGE_SIZE);
         for (Due bet : due) {
             try {
-                if (bet.mode().equals(HoldemService.MODE)) holdem.deal(bet.betId());
-                else jackblack.deal(bet.betId());
+                modes.of(bet.mode()).deal(bet.betId());
             } catch (CardGames.PlayersChanged exception) {
                 log.debug("{} {} players changed while dealing; will retry", bet.mode(), bet.betId());
             } catch (RuntimeException exception) {
@@ -50,8 +47,7 @@ class CardGameWorker {
                 """, (rs, row) -> new Due(rs.getObject("bet_id", UUID.class), rs.getString("mode")), PAGE_SIZE);
         for (Due bet : lapsed) {
             try {
-                if (bet.mode().equals(HoldemService.MODE)) holdem.expire(bet.betId());
-                else jackblack.expire(bet.betId());
+                modes.of(bet.mode()).expire(bet.betId());
             } catch (RuntimeException exception) {
                 log.error("Failed to time out {} {}; will retry", bet.mode(), bet.betId(), exception);
             }

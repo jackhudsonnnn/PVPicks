@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { Bet } from "@/features/bets/api";
 import type { TableRef } from "@/features/tables";
-import { type User, PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson } from "@/features/people";
 import { BetDetailsDialog } from "./bet-details";
 import { ResendButton } from "./resend-button";
 
@@ -12,28 +12,16 @@ import { ResendButton } from "./resend-button";
 export function TicketByline({
   bet,
   table,
-  user,
-  expire,
-  peopleKey,
   preview,
 }: {
   bet: Bet;
   table: TableRef;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
   preview: boolean;
 }) {
-  const proposer = usePerson(bet.proposerId, user, expire, peopleKey);
+  const proposer = usePerson(bet.proposerId);
   const name = (
     <>
-      <PersonAvatar
-        id={bet.proposerId}
-        size="xs"
-        user={user}
-        expire={expire}
-        queryKey={peopleKey}
-      />
+      <PersonAvatar id={bet.proposerId} size="xs" />
       <span className="truncate">{proposer?.name ?? "…"}</span>
     </>
   );
@@ -59,14 +47,7 @@ export function TicketByline({
       </p>
       <span className="flex shrink-0 items-center">
         {!preview && <ResendButton bet={bet} tableId={table.id} />}
-        <BetDetailsDialog
-          bet={bet}
-          table={table}
-          user={user}
-          expire={expire}
-          peopleKey={peopleKey}
-          disabled={preview}
-        />
+        <BetDetailsDialog bet={bet} table={table} disabled={preview} />
       </span>
     </div>
   );

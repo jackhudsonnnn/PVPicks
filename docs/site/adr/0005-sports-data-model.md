@@ -3,7 +3,7 @@
 - Status: accepted; partly implemented: raw recordings, saved provider specs
   with contract tests, game history, players and player stats (2026-11-14);
   dev replay (scenario files and recorded chunks); the player modes and
-  Scorcerer reading the stored stats and score history (2026-11-15). Not yet:
+  Next Score reading the stored stats and score history (2026-11-15). Not yet:
   the per-league plan setting.
 - Date: 2026-11-13
 
@@ -101,7 +101,7 @@ recordings out of git for size and because the provider's terms on storing
 its data have not been checked.
 
 Add dev replay for the dev profile. It feeds games into the real game and
-stats sync, so everything after the feed (snapshots, history, outbox,
+stats sync, so everything after the feed (snapshots, history, events,
 realtime, ticker and bet resolution) runs the real code. This amends ADR 0004,
 which allows a scripted feed only in automated tests.
 

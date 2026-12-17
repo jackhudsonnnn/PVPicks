@@ -5,7 +5,7 @@ import {
   type StompSubscription,
 } from "@stomp/stompjs";
 import { z } from "zod";
-import { csrf } from "./api-client";
+import { csrf, forgetCsrf } from "./api-client";
 
 /**
  * Realtime invalidations (backend/api/realtime.schema.json). They only say what changed; views refetch the
@@ -23,8 +23,6 @@ const invalidationSchema = z.object({
     "profile.changed",
     "settlements.changed",
     "ticker.changed",
-    "tomatoes.changed",
-    "balance.changed",
   ]),
   schemaVersion: z.literal(1),
   occurredAt: z.string(),
@@ -47,6 +45,19 @@ export const personalFeed = "/user/queue/me";
 export const tickerFeed = "/user/queue/ticker";
 
 const recentLimit = 200;
+/** A connection that ends sooner than this after CONNECTED counts as a quick drop. */
+const stableAfterMs = 30_000;
+const maxBackoffMs = 30_000;
+
+/**
+ * Extra wait before the next connect after `quickDrops` connections in a row ended soon after connecting. The STOMP
+ * client resets its own backoff on every CONNECTED, so a server that accepts the connect and then refuses a
+ * subscription would otherwise be retried every second, each retry refetching every view. One drop (a deploy, a
+ * network blip) reconnects at once; repeated drops wait 2, 4, 8… seconds, up to 30.
+ */
+export function quickDropBackoff(quickDrops: number): number {
+  return quickDrops < 2 ? 0 : Math.min(1000 * 2 ** (quickDrops - 1), maxBackoffMs);
+}
 
 export class RealtimeConnection {
   private readonly client: Client;
@@ -54,6 +65,10 @@ export class RealtimeConnection {
   private readonly recent = new Set<string>();
   private readonly statusListeners = new Set<() => void>();
   private currentStatus: RealtimeStatus = "connecting";
+  private connectedAt: number | null = null;
+  private quickDrops = 0;
+  /** When the server's last ERROR said a retry may succeed (its `retry-after`), in epoch ms. */
+  private retryAt = 0;
 
   constructor(
     private readonly options: {
@@ -62,26 +77,46 @@ export class RealtimeConnection {
       /** Called whenever the socket closes, for example to check whether the session ended. */
       onClosed: () => void;
       createClient?: (config: StompConfig) => Client;
+      /** Waits before a connect attempt; injectable for tests. */
+      wait?: (ms: number) => Promise<void>;
     },
   ) {
     const create = options.createClient ?? ((config: StompConfig) => new Client(config));
+    const wait =
+      options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
     this.client = create({
       reconnectDelay: 1000,
-      maxReconnectDelay: 30_000,
+      maxReconnectDelay: maxBackoffMs,
       reconnectTimeMode: ReconnectionTimeMode.EXPONENTIAL,
       heartbeatIncoming: 10_000,
       heartbeatOutgoing: 10_000,
       beforeConnect: async (client) => {
-        // The CONNECT frame must carry the CSRF token matching the cookie sent with the handshake.
+        const delay = Math.max(this.retryAt - Date.now(), quickDropBackoff(this.quickDrops));
+        // The client skips the connect if it was stopped meanwhile.
+        if (delay > 0) await wait(delay);
+        // The CONNECT frame must carry the CSRF token matching the cookie sent with the handshake. Connects are rare
+        // and a refused one would repeat, so each fetches a fresh token (which later writes then reuse).
+        forgetCsrf();
         client.connectHeaders = { "X-CSRF-TOKEN": await csrf() };
       },
       onConnect: () => {
+        this.connectedAt = Date.now();
         for (const [destination, feed] of this.feeds)
           feed.subscription = this.subscribe(destination);
         this.setStatus("live");
         this.options.onConnected();
       },
+      onStompError: (frame) => {
+        // A refusal under a limit says when to come back.
+        const seconds = Number(frame.headers["retry-after"]);
+        if (Number.isFinite(seconds) && seconds > 0)
+          this.retryAt = Date.now() + Math.min(seconds, 300) * 1000;
+      },
       onWebSocketClose: () => {
+        if (this.connectedAt !== null) {
+          this.quickDrops = Date.now() - this.connectedAt < stableAfterMs ? this.quickDrops + 1 : 0;
+          this.connectedAt = null;
+        }
         for (const feed of this.feeds.values()) feed.subscription = null;
         this.setStatus("connecting");
         this.options.onClosed();
@@ -137,9 +172,11 @@ export class RealtimeConnection {
       } catch {
         return;
       }
-      // Invalidations may be redelivered; acting twice is harmless but wasteful.
-      if (this.recent.has(parsed.eventId)) return;
-      this.recent.add(parsed.eventId);
+      // Invalidations may be redelivered; acting twice is harmless but wasteful. The same change can arrive on
+      // two feeds (a table's own and the personal one), and each feed's listeners need it, so dedupe per feed.
+      const seen = `${destination} ${parsed.eventId}`;
+      if (this.recent.has(seen)) return;
+      this.recent.add(seen);
       if (this.recent.size > recentLimit) this.recent.delete(this.recent.values().next().value!);
       for (const listener of this.feeds.get(destination)?.listeners ?? []) listener(parsed);
     });

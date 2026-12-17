@@ -30,8 +30,6 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
     private static final String ORIGIN = "http://127.0.0.1:8080";
 
     @Autowired
-    private OutboxRelay relay;
-    @Autowired
     private Outbox outbox;
     @Autowired
     private SimpUserRegistry registry;
@@ -83,7 +81,6 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"choice\":\"Yes\"}"))
                 .andExpect(status().isNoContent());
-        relay.publishPending();
 
         for (BlockingQueue<JsonNode> feed : List.of(hostFeed, memberFeed)) {
             JsonNode message = next(feed);
@@ -107,6 +104,17 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
         StompTestClient sender = connect("rm" + suffix);
         sender.send("/queue/tables/" + table + "/bets", "{}");
         assertThat(sender.ended.get(10, TimeUnit.SECONDS)).contains("error");
+    }
+
+    @Test
+    void aRefusedFrameSaysWhyInItsError() throws Exception {
+        StompTestClient outsiderClient = connect("ro" + suffix);
+        outsiderClient.subscribe(tableFeed("bets"));
+        assertThat(outsiderClient.ended.get(10, TimeUnit.SECONDS)).isEqualTo("error: Subscription not permitted.");
+
+        StompTestClient sender = connect("rm" + suffix);
+        sender.send("/queue/tables/" + table + "/bets", "{}");
+        assertThat(sender.ended.get(10, TimeUnit.SECONDS)).isEqualTo("error: Clients cannot publish messages.");
     }
 
     @Test
@@ -148,7 +156,6 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
 
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, member);
         append(OutboxEvent.CHAT_REACTION_CHANGED, table, Map.of("tableId", table));
-        relay.publishPending();
         assertThat(next(hostFeed).path("type").asText()).isEqualTo("chat.changed");
         assertThat(memberFeed.poll(1, TimeUnit.SECONDS)).as("removed member").isNull();
 
@@ -167,7 +174,6 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
 
         append(OutboxEvent.SETTLEMENT_NET_CHANGED, host + ":" + member,
                 Map.of("userId", host, "otherUserId", member, "beforeCents", 100, "afterCents", 25));
-        relay.publishPending();
         for (BlockingQueue<JsonNode> feed : List.of(hostFeed, memberFeed)) {
             JsonNode message = next(feed);
             assertThat(message.path("type").asText()).isEqualTo("settlements.changed");
@@ -186,7 +192,6 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
         awaitSubscribers(view, 3);
 
         append(OutboxEvent.TABLE_MEMBER_PERMISSION_CHANGED, table, Map.of("tableId", table, "userId", member));
-        relay.publishPending();
         for (BlockingQueue<JsonNode> feed : List.of(hostFeed, memberFeed)) {
             JsonNode message = next(feed);
             assertThat(message.path("type").asText()).isEqualTo("table.changed");
@@ -202,7 +207,6 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
         awaitSubscribers("/user/queue/me", 2);
 
         append(OutboxEvent.USER_PROFILE_CHANGED, member, Map.of("userId", member));
-        relay.publishPending();
         JsonNode message = next(hostFeed);
         assertThat(message.path("type").asText()).isEqualTo("profile.changed");
         assertThat(message.path("resourceId").asText()).isEqualTo(member.toString());
@@ -211,8 +215,31 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
 
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", member, host);
         append(OutboxEvent.USER_PROFILE_CHANGED, member, Map.of("userId", member));
-        relay.publishPending();
         assertThat(hostFeed.poll(2, TimeUnit.SECONDS)).as("blocked by the member").isNull();
+    }
+
+    @Test
+    void homeHearsItsTablesOnThePersonalFeedAndABurstArrivesAsOneOrTwo() throws Exception {
+        BlockingQueue<JsonNode> memberHome = connect("rm" + suffix).subscribe("/user/queue/me");
+        BlockingQueue<JsonNode> outsiderHome = connect("ro" + suffix).subscribe("/user/queue/me");
+        awaitSubscribers("/user/queue/me", 2);
+
+        UUID bet = UUID.randomUUID();
+        append(OutboxEvent.BET_PICK_COUNT_CHANGED, bet, Map.of("tableId", table, "betId", bet));
+        JsonNode betChanged = next(memberHome);
+        assertThat(betChanged.path("type").asText()).isEqualTo("bet.changed");
+        assertThat(betChanged.path("tableId").asText()).isEqualTo(table.toString());
+        assertThat(RealtimeSchema.SCHEMA.validate(betChanged)).isEmpty();
+
+        for (int i = 0; i < 20; i++) {
+            append(OutboxEvent.CHAT_MESSAGE_CREATED, UUID.randomUUID(),
+                    Map.of("tableId", table, "messageId", UUID.randomUUID(), "kind", "text"));
+        }
+        JsonNode chatChanged = next(memberHome);
+        assertThat(chatChanged.path("type").asText()).isEqualTo("chat.changed");
+        Thread.sleep(RealtimeCoalescer.WINDOW.toMillis() * 3);
+        assertThat(memberHome.size()).as("20 messages in a burst arrive as the first and one trailing").isLessThanOrEqualTo(1);
+        assertThat(outsiderHome.poll(1, TimeUnit.SECONDS)).as("not a member").isNull();
     }
 
     @Test
@@ -221,12 +248,30 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
         BlockingQueue<JsonNode> outsiderFeed = connect("ro" + suffix).subscribe("/user/queue/ticker");
         awaitSubscribers("/user/queue/ticker", 2);
         append(OutboxEvent.SPORTS_GAMES_CHANGED, "NBA", Map.of("league", "NBA", "changed", 1));
-        relay.publishPending();
         for (BlockingQueue<JsonNode> feed : List.of(hostFeed, outsiderFeed)) {
             JsonNode message = next(feed);
             assertThat(message.path("type").asText()).isEqualTo("ticker.changed");
             assertThat(RealtimeSchema.SCHEMA.validate(message)).isEmpty();
         }
+    }
+
+    @Test
+    void aLostListenerConnectionReconnectsAndSendsClientsBackToRefetch() throws Exception {
+        StompTestClient before = connect("rh" + suffix);
+        before.subscribe("/user/queue/ticker");
+        awaitSubscribers("/user/queue/ticker", 1);
+
+        assertThat(jdbc.queryForObject("""
+                SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name = 'p2picks-realtime'
+                """, Integer.class)).isEqualTo(1);
+        // Whatever was sent while it was away is lost, so its sockets are closed and clients refetch on reconnect.
+        assertThat(before.ended.get(30, TimeUnit.SECONDS)).isNotNull();
+
+        BlockingQueue<JsonNode> after = connect("ro" + suffix).subscribe("/user/queue/ticker");
+        awaitSubscribers("/user/queue/ticker", 1);
+        committedEvents(); // The listener is back.
+        append(OutboxEvent.SPORTS_GAMES_CHANGED, "NBA", Map.of("league", "NBA", "changed", 1));
+        assertThat(next(after).path("type").asText()).isEqualTo("ticker.changed");
     }
 
     private String tableFeed(String feed) {

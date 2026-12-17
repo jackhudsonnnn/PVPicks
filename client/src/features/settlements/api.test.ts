@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { BackendError } from "@/lib/api-client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BackendError, forgetCsrf } from "@/lib/api-client";
 import {
   acknowledgeReview,
   createSettle,
@@ -38,7 +38,11 @@ const settle = {
   createdAt: "2026-11-16T12:00:00Z",
   rejectBy: "2026-11-18T12:00:00Z",
   rejectedAt: null,
+  acceptedAt: null,
   canReject: false,
+  canAccept: false,
+  note: null,
+  rejectNote: null,
   lines: [
     {
       id: lineId,
@@ -52,6 +56,7 @@ const settle = {
 };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
+beforeEach(() => forgetCsrf());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("settlement API", () => {
@@ -60,7 +65,7 @@ describe("settlement API", () => {
       '"amountCents":100',
       '"amountCents":9223372036854775807',
     );
-    const groups = `[{"otherUserId":"${other}","netCents":-9223372036854775808,"pendingReviewRevision":null,"pendingSettles":[],"lines":[${hugeLine}]}]`;
+    const groups = `[{"otherUserId":"${other}","netCents":-9223372036854775808,"pendingReviewRevision":null,"pendingSettles":[],"latestNote":null,"actionByNet":{"down":"sent","up":"received","even":"received"},"lines":[${hugeLine}]}]`;
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(new Response(groups))
@@ -104,19 +109,19 @@ describe("settlement API", () => {
     await expect(receiptHistory(actor, other)).rejects.toThrow("unexpected response");
   });
 
-  it("settles and rejects with fresh CSRF and the supplied retry keys", async () => {
+  it("settles and rejects with one CSRF token and the supplied retry keys", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(json({ token: "one" }))
       .mockResolvedValueOnce(json(settle, 201))
-      .mockResolvedValueOnce(json({ token: "two" }))
       .mockResolvedValueOnce(json({ ...settle, rejectedAt: "2026-11-16T13:00:00Z" }))
-      .mockResolvedValueOnce(json({ token: "three" }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(json({ items: [settle], nextCursor: "next" }));
     vi.stubGlobal("fetch", fetch);
-    expect((await createSettle(other, "sent", [lineId], "settle-key")).amountCents).toBe(100n);
-    await rejectSettle(settleId, "reject-key");
+    expect((await createSettle(other, "sent", [lineId], undefined, "settle-key")).amountCents).toBe(
+      100n,
+    );
+    await rejectSettle(settleId, undefined, "reject-key");
     await acknowledgeReview(other, revision, "review-key");
     const page = await listSettles(actor, other, "abc");
     expect(page.nextCursor).toBe("next");
@@ -128,12 +133,12 @@ describe("settlement API", () => {
         body: JSON.stringify({ kind: "sent", lineIds: [lineId] }),
       },
     ]);
-    expect(fetch.mock.calls[3]).toMatchObject([
+    expect(fetch.mock.calls[2]).toMatchObject([
       `/api/settles/${settleId}/reject`,
-      { method: "POST", headers: { "X-CSRF-TOKEN": "two", "Idempotency-Key": "reject-key" } },
+      { method: "POST", headers: { "X-CSRF-TOKEN": "one", "Idempotency-Key": "reject-key" } },
     ]);
-    expect(fetch.mock.calls[5]?.[0]).toBe(`/api/users/${other}/settlement-review/acknowledge`);
-    expect(fetch.mock.calls[6]?.[0]).toBe(`/api/people/${other}/settles?cursor=abc`);
+    expect(fetch.mock.calls[3]?.[0]).toBe(`/api/users/${other}/settlement-review/acknowledge`);
+    expect(fetch.mock.calls[4]?.[0]).toBe(`/api/people/${other}/settles?cursor=abc`);
   });
 
   it("keeps limit and conflict codes and rejects invalid identities before a request", async () => {
@@ -144,11 +149,15 @@ describe("settlement API", () => {
         new Response('{"code":"settle_limit","message":"Try again later."}', { status: 429 }),
       );
     vi.stubGlobal("fetch", fetch);
-    await expect(createSettle(other, "sent", [lineId], "same-key")).rejects.toMatchObject({
+    await expect(
+      createSettle(other, "sent", [lineId], undefined, "same-key"),
+    ).rejects.toMatchObject({
       status: 429,
       code: "settle_limit",
     });
-    await expect(createSettle(other, "sent", ["../bad"], "k")).rejects.toBeInstanceOf(BackendError);
+    await expect(createSettle(other, "sent", ["../bad"], undefined, "k")).rejects.toBeInstanceOf(
+      BackendError,
+    );
     await expect(receiptHistory(actor, "../bad")).rejects.toBeInstanceOf(BackendError);
     expect(fetch).toHaveBeenCalledTimes(2);
   });

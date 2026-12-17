@@ -1,5 +1,7 @@
+import { useLatest } from "@/lib/use-latest";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Eye, Info, Send } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -11,104 +13,133 @@ import {
 import { ScrollContainer } from "@/components/scroll-container";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { Section, ValueSlider } from "./form-parts";
-import { U2PickEditor } from "./u2pick-editor";
-import { JackblackSetup, JackblackWorstCase } from "./jackblack-setup";
-import { HoldemSetup, HoldemWorstCase } from "./holdem-setup";
+import { U2PickEditor } from "@/features/bets/components/pick/u2pick-editor";
 import {
-  DEFAULT_HOLDEM_RULES,
-  holdemRulesFromConfig,
-  holdemRulesProblem,
-  type HoldemRules,
-} from "@/features/bets/holdem";
+  JackblackSetup,
+  JackblackWorstCase,
+} from "@/features/bets/components/jackblack/jackblack-setup";
+import { HoldemSetup, HoldemWorstCase } from "@/features/bets/components/holdem/holdem-setup";
+import { holdemRulesFromConfig, holdemRulesSchema, type HoldemRules } from "@/features/bets/holdem";
 import {
-  DEFAULT_RULES,
+  jackblackRulesSchema,
   rulesFromConfig,
-  rulesProblem,
   type JackblackRules,
 } from "@/features/bets/jackblack";
-import { MODES, type ModeDef, useModeAvailability } from "@/features/bets/modes";
+import {
+  MODES,
+  type ModeDef,
+  availabilityOf,
+  cardSettingsOf,
+  useCardGameQuote,
+  useProposalOptions,
+} from "@/features/bets/modes";
 import { ModeGrid } from "./mode-grid";
 import { ModeInfo } from "./mode-info";
-import { GameNow } from "./game-now";
-import { SportsSetup } from "./sports-setup";
+import { SportsSetup } from "@/features/bets/components/sports/sports-setup";
 import { useSportsDraft } from "@/features/bets/use-sports-draft";
 import type { SettlerRule } from "@/features/bets/types";
-import { cleanOptions, customBetProblem } from "@/features/bets/u2pick";
-import {
-  PICK_WINDOW_DEFAULT,
-  PICK_WINDOWS,
-  WAGER_DEFAULT_CENTS,
-  WAGER_MAX_CENTS,
-} from "@/features/bets/wager";
+import { useFormRules } from "@/lib/app-mode";
+import { filledOptions, optionsProblem, textProblem } from "@/lib/form-rules";
 import { formatCents } from "@/lib/money";
+import { backendErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
-import type { Table } from "@/features/tables";
-import type { User } from "@/features/people";
-import { BetFacts } from "./bet-details";
+import { modeReason, type Table } from "@/features/tables";
+import { useUser } from "@/features/people";
+import { BetDetailsBody } from "./bet-details";
 import type { BetActions } from "./bet-controls";
-import { BetTicket } from "./ticket";
-import {
-  holdemBlock,
-  jackblackBlock,
-  proposeBlock,
-  u2pickBlock,
-} from "@/features/bets/ticket-model";
+
+/** The modes that are bets on a game, the only ones offered when the sheet opens for one. */
+const GAME_MODES = MODES.filter((m) => !m.custom && !m.cardGame);
+
+/** A pick window's tab label: "30s", "2m". */
+const windowLabel = (sec: number) => (sec < 60 ? `${sec}s` : `${Math.round(sec / 60)}m`);
 
 /**
- * Propose a bet: choose a mode (`ModeGrid`), set it up, preview the ticket, send. The server says which modes can
- * be proposed; the rest show "Coming soon".
+ * Propose a bet: choose a mode (`ModeGrid`), set it up, preview its Details, send. The server says which modes can
+ * be proposed; the rest show "Coming soon". Opened for a game (`forGame`, from the game page), it offers only the
+ * sports modes and starts each on that game; the game can still be changed in the setup. A resent bet (`from`) opens
+ * on its preview (owner decision, 2026-12-10); a card game, which has no preview, on its filled-in setup. Terms that no
+ * longer work (its game stopped taking bets, a player left the roster) say so in a toast and start the mode's setup
+ * over.
  */
 export function ProposeBetSheet({
   open,
   onOpenChange,
   table,
-  user,
-  expire,
-  peopleKey,
   actions,
   from,
+  forGame,
 }: {
   /** Resend: a finished bet whose terms fill the form (the proposer can change them before sending). */
   from?: Bet | undefined;
+  /** A game id from the game page: only the sports modes, each starting on this game. */
+  forGame?: string | null | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   table: Table;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
   actions: BetActions;
 }) {
+  const user = useUser();
   const [mode, setMode] = useState<ModeDef | null>(null);
   const [question, setQuestion] = useState("");
+  const forms = useFormRules();
   const [options, setOptions] = useState(["Yes", "No"]);
   const [settledBy, setSettledBy] = useState<SettlerRule>("hosts");
-  const [wager, setWager] = useState(WAGER_DEFAULT_CENTS);
+  // The limits, starting values and card game setups are the server's (`GET /modes`); until the proposer
+  // changes them (or a resend fills them), these stay null and the server's starting values show.
+  const offer = useProposalOptions();
+  const [wagerChoice, setWager] = useState<number | null>(null);
+  const wager = wagerChoice ?? offer?.wagerCents.start ?? 0;
   // The slider's 0 is a 4fun bet: no points at stake and nothing tracked.
   const forFun = wager === 0;
-  const [timer, setTimer] = useState(PICK_WINDOW_DEFAULT);
+  const [timerChoice, setTimer] = useState<number | null>(null);
+  const windows = offer?.pickWindowSec.choices ?? [];
+  // The offered window nearest the one chosen (a resend's may not be on offer).
+  const timer = windows.reduce(
+    (best, w) => {
+      const want = timerChoice ?? offer?.pickWindowSec.start ?? w;
+      return best === null || Math.abs(w - want) < Math.abs(best - want) ? w : best;
+    },
+    null as number | null,
+  );
   const [previewing, setPreviewing] = useState(false);
   // The mode's info (the (i) beside its name), shown in place of the setup.
   const [about, setAbout] = useState(false);
-  const [rules, setRules] = useState<JackblackRules>(DEFAULT_RULES);
-  const [holdemRules, setHoldemRules] = useState<HoldemRules>(DEFAULT_HOLDEM_RULES);
-  const sports = useSportsDraft(user, mode, open, from);
+  const jackblackSettings = cardSettingsOf(offer, "jackblack");
+  const holdemSettings = cardSettingsOf(offer, "holdem");
+  const [rulesChoice, setRules] = useState<JackblackRules | null>(null);
+  const rules = rulesChoice ?? jackblackRulesSchema.safeParse(jackblackSettings?.defaults).data;
+  const [holdemChoice, setHoldemRules] = useState<HoldemRules | null>(null);
+  const holdemRules = holdemChoice ?? holdemRulesSchema.safeParse(holdemSettings?.defaults).data;
+  const cardMode = mode?.cardGame;
+  const cardRules = cardMode === "holdem" ? holdemRules : rules;
+  const quote = useCardGameQuote(
+    cardMode ?? "jackblack",
+    { wagerCents: wager, ...cardRules },
+    !!cardMode && !!cardRules,
+  );
+  const closedLeagues = table.betting.leagues
+    .filter((league) => !league.available)
+    .map((league) => league.id);
+  const sports = useSportsDraft(mode, open, from, closedLeagues);
+  // Resend: the bet whose filled-in terms still need checking before the preview opens.
+  const [checking, setChecking] = useState<string | null>(null);
 
-  // Resend: fill the form with a finished bet's terms once the sheet opens with it.
+  // Resend: fill the form with a finished bet's terms once the sheet opens with it (only when a new bet is handed
+  // over, not as it changes).
+  const handed = useLatest(from);
+  const handedId = from?.id;
   useEffect(() => {
-    if (!open || !from) return;
+    const from = handed.current;
+    if (!open || !handedId || !from) return;
     const def = MODES.find((m) => m.id === from.modeId);
     if (!def) return;
     setMode(def);
     setAbout(false);
     setPreviewing(false);
     setWager(from.forFun ? 0 : from.wagerCents);
-    const window = (Date.parse(from.locksAt) - Date.parse(from.createdAt)) / 1000;
-    setTimer(
-      PICK_WINDOWS.reduce((best, w) =>
-        Math.abs(w.sec - window) < Math.abs(best.sec - window) ? w : best,
-      ).sec,
-    );
+    setTimer((Date.parse(from.locksAt) - Date.parse(from.createdAt)) / 1000);
     if (def.custom) {
       setQuestion(from.question);
       setOptions(from.choices);
@@ -116,30 +147,66 @@ export function ProposeBetSheet({
     }
     if (def.cardGame === "jackblack") setRules(rulesFromConfig(from.config));
     if (def.cardGame === "holdem") setHoldemRules(holdemRulesFromConfig(from.config));
-    // Only when a new bet is handed over.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, from?.id]);
-  const block = proposeBlock(table, user.id);
-  const availability = useModeAvailability();
+    setChecking(def.cardGame ? null : from.id);
+  }, [open, handedId, handed]);
+  // The server's reason this mode (or, before one is chosen, any bet) can't be proposed here.
+  const block = mode ? modeReason(table, mode.id) : table.betting.proposeReason;
+  const askedGame = forGame ? sports.ticker.data?.find((g) => g.id === forGame) : undefined;
+  const availability = availabilityOf(offer);
   const busy = actions.busy || !!actions.pending || !!actions.storageError;
+  // The server's word on a card game's settings: its refusal of the quote says what's wrong.
+  const quoteProblem = quote.error ? backendErrorMessage(quote.error) : null;
+  const customProblem =
+    textProblem(forms?.u2pickQuestion, question) ?? optionsProblem(forms?.u2pickOptions, options);
   const problem = !mode
     ? null
-    : mode.cardGame === "jackblack"
-      ? (jackblackBlock(table, user.id) ?? rulesProblem(rules))
-      : mode.cardGame === "holdem"
-        ? (holdemBlock(table, user.id) ?? holdemRulesProblem(holdemRules))
+    : !offer || timer === null || (cardMode && !cardRules)
+      ? "Loading the setup…"
+      : mode.cardGame
+        ? quoteProblem
         : mode.custom
-          ? (u2pickBlock(table) ?? customBetProblem(question, options))
+          ? customProblem
           : sports.problem;
 
   function pickMode(next: ModeDef) {
     setMode(next);
     setAbout(false);
-    sports.startMode(next);
+    sports.startMode(next, forGame);
   }
 
+  // Resend: once the setup and the game's data have loaded, the filled-in terms open on the preview if they still
+  // work; if not, a toast says so and the mode starts over with an empty setup. (The table's own blocks aren't the
+  // terms' fault: the preview shows those.)
+  const termsProblem = mode?.custom ? customProblem : sports.problem;
+  const checkLoading =
+    !offer || timer === null || sports.ticker.isLoading || sports.roster.isLoading;
+  // Only once the check can be made; everything else is read as it is then.
+  const check = useLatest({ mode, termsProblem, lostGame: sports.lostGame, reset, pickMode });
+  useEffect(() => {
+    const { mode, termsProblem, lostGame, reset, pickMode } = check.current;
+    if (!checking || !mode || checkLoading) return;
+    setChecking(null);
+    if (!termsProblem) {
+      setPreviewing(true);
+      return;
+    }
+    toast.error(
+      lostGame
+        ? "That game isn't taking bets anymore. Set the bet up again."
+        : "That bet's setup isn't available anymore. Set it up again.",
+    );
+    reset();
+    pickMode(mode);
+  }, [checking, checkLoading, check]);
+
+  // When the preview opened: its clock starts fresh each time.
+  const [previewedAt, setPreviewedAt] = useState(0);
+  useEffect(() => {
+    if (previewing) setPreviewedAt(Date.now());
+  }, [previewing]);
+
   const previewBet: Bet = useMemo(() => {
-    const now = Date.now();
+    const now = previewedAt;
     return {
       id: "00000000-0000-4000-8000-000000000000",
       tableId: table.id,
@@ -148,12 +215,12 @@ export function ProposeBetSheet({
         modeId: "u2pick" as const,
         config: {},
         question: question.trim() || "Your question shows up here",
-        choices: cleanOptions(options),
+        choices: filledOptions(options),
       }),
       wagerCents: wager,
       forFun,
       status: "ACTIVE",
-      locksAt: new Date(now + timer * 1000).toISOString(),
+      locksAt: new Date(now + (timer ?? 0) * 1000).toISOString(),
       createdAt: new Date(now).toISOString(),
       pointsSettled: false,
       pickCount: 0,
@@ -162,48 +229,48 @@ export function ProposeBetSheet({
       participantIds: [],
       viewerCanCall: false,
       viewerCanOverride: false,
+      viewerCanJoin: false,
+      viewerCanRematch: false,
       settledBy,
     };
-    // Rebuilt whenever the preview opens, so its clock starts fresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewing, table.id, user.id, question, options, forFun, wager, timer, settledBy, sports]);
+  }, [previewedAt, table.id, user.id, question, options, forFun, wager, timer, settledBy, sports]);
 
   function reset() {
     setMode(null);
     setQuestion("");
     setOptions(["Yes", "No"]);
     setSettledBy("hosts");
-    setWager(WAGER_DEFAULT_CENTS);
-    setTimer(PICK_WINDOW_DEFAULT);
+    setWager(null);
+    setTimer(null);
     setPreviewing(false);
     setAbout(false);
     sports.reset();
-    setRules(DEFAULT_RULES);
-    setHoldemRules(DEFAULT_HOLDEM_RULES);
+    setRules(null);
+    setHoldemRules(null);
+    setChecking(null);
   }
 
   function submit() {
-    if (!mode || problem || block || busy) return;
+    if (!mode || problem || block || busy || timer === null) return;
     if (mode.cardGame) {
-      actions.start(
-        mode.cardGame === "holdem"
-          ? {
-              kind: "propose-holdem",
-              tableId: table.id,
-              rules: holdemRules,
-              wagerCents: wager,
-              durationSec: timer,
-              forFun,
-            }
-          : {
-              kind: "propose-jackblack",
-              tableId: table.id,
-              rules,
-              wagerCents: wager,
-              durationSec: timer,
-              forFun,
-            },
-      );
+      if (mode.cardGame === "holdem" && holdemRules)
+        actions.start({
+          kind: "propose-holdem",
+          tableId: table.id,
+          rules: holdemRules,
+          wagerCents: wager,
+          durationSec: timer,
+          forFun,
+        });
+      else if (mode.cardGame === "jackblack" && rules)
+        actions.start({
+          kind: "propose-jackblack",
+          tableId: table.id,
+          rules,
+          wagerCents: wager,
+          durationSec: timer,
+          forFun,
+        });
       onOpenChange(false);
       reset();
       return;
@@ -220,7 +287,7 @@ export function ProposeBetSheet({
       tableId: table.id,
       proposal: {
         question: question.trim(),
-        choices: cleanOptions(options),
+        choices: filledOptions(options),
         wagerCents: wager,
         durationSec: timer,
         forFun,
@@ -240,8 +307,9 @@ export function ProposeBetSheet({
       }}
     >
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
-        <SheetHeader className="border-b px-5 py-4">
-          <div className="flex items-center gap-2">
+        <SheetHeader className="border-b px-5 py-4 text-left">
+          {/* The back arrow in its own column, so the line under the title starts where the title does, left-aligned. */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
             {mode && (
               <Button
                 variant="ghost"
@@ -255,25 +323,35 @@ export function ProposeBetSheet({
                 <ArrowLeft />
               </Button>
             )}
-            <SheetTitle className="font-display text-2xl font-extrabold uppercase">
-              {previewing ? "Preview ticket" : mode ? mode.name : "Propose a bet"}
-            </SheetTitle>
-            {mode && !previewing && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className={cn("size-8", about ? "text-primary" : "text-muted-foreground")}
-                onClick={() => setAbout((open) => !open)}
-                aria-label={`How ${mode.name} works`}
-                aria-pressed={about}
-              >
-                <Info />
-              </Button>
-            )}
+            <div
+              className={cn("flex min-w-0 items-center gap-2", mode ? "col-start-2" : "col-span-2")}
+            >
+              <SheetTitle className="font-display text-2xl font-extrabold uppercase">
+                {previewing ? "Preview" : mode ? mode.name : "Propose a bet"}
+              </SheetTitle>
+              {mode && !previewing && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={cn("size-8", about ? "text-primary" : "text-muted-foreground")}
+                  onClick={() => setAbout((open) => !open)}
+                  aria-label={`How ${mode.name} works`}
+                  aria-pressed={about}
+                >
+                  <Info />
+                </Button>
+              )}
+            </div>
+            <SheetDescription
+              className={cn(mode ? "col-start-2" : "col-span-2", !mode && !askedGame && "sr-only")}
+            >
+              {mode
+                ? mode.tagline
+                : askedGame
+                  ? `Choose a mode for ${askedGame.away.abbreviation} @ ${askedGame.home.abbreviation}.`
+                  : "Choose a mode to set up a bet."}
+            </SheetDescription>
           </div>
-          <SheetDescription className={cn(!mode && "sr-only")}>
-            {mode ? mode.tagline : "Choose a mode to set up a bet."}
-          </SheetDescription>
         </SheetHeader>
 
         <ScrollContainer
@@ -281,49 +359,40 @@ export function ProposeBetSheet({
           isVisible={false}
           className="min-h-0 flex-1 px-5 py-5"
         >
-          {mode && about ? (
+          {checking ? null : mode && about ? (
             <ModeInfo mode={mode} />
           ) : previewing ? (
+            // Exactly what Details will show once it's sent, minus who's joined (owner decision, 2026-12-09).
             <div className="space-y-4">
-              <BetTicket
+              <BetDetailsBody
                 bet={previewBet}
                 table={table}
-                user={user}
-                expire={expire}
-                peopleKey={peopleKey}
-                className="max-w-none"
-              />
-              {sports.sportsMode && sports.game && (
-                <GameNow
-                  game={sports.game}
-                  mode={sports.sportsMode}
-                  players={sports.picked}
-                  stat={sports.playerMode ? sports.statKey : null}
-                  statLabel={sports.statLabel}
-                />
-              )}
-              <BetFacts
-                bet={previewBet}
-                table={table}
-                user={user}
-                expire={expire}
-                peopleKey={peopleKey}
+                preview={{ live: sports.previewLiveStats() }}
               />
             </div>
           ) : !mode ? (
             <ModeGrid
+              modes={forGame ? GAME_MODES : MODES}
               table={table}
-              userId={user.id}
               availability={availability}
-              block={block}
               onPick={pickMode}
             />
           ) : (
             <div className="space-y-6">
               {mode.cardGame === "jackblack" ? (
-                <JackblackSetup rules={rules} onChange={setRules} />
+                rules &&
+                jackblackSettings && (
+                  <JackblackSetup rules={rules} settings={jackblackSettings} onChange={setRules} />
+                )
               ) : mode.cardGame === "holdem" ? (
-                <HoldemSetup rules={holdemRules} onChange={setHoldemRules} />
+                holdemRules &&
+                holdemSettings && (
+                  <HoldemSetup
+                    rules={holdemRules}
+                    settings={holdemSettings}
+                    onChange={setHoldemRules}
+                  />
+                )
               ) : sports.sportsMode ? (
                 <SportsSetup draft={sports} />
               ) : (
@@ -350,18 +419,23 @@ export function ProposeBetSheet({
                   <ValueSlider
                     value={wager}
                     min={0}
-                    max={WAGER_MAX_CENTS}
+                    max={offer?.wagerCents.max ?? 0}
                     step={10}
                     format={(v) => formatCents(v)}
                     sliderLabel="Wager in points"
                     note={wager === 0 ? "(4fun)" : undefined}
                     onChange={setWager}
                   />
-                  {mode.cardGame === "jackblack" && !forFun && (
-                    <JackblackWorstCase rules={rules} anteCents={wager} />
+                  {mode.cardGame === "jackblack" && !forFun && rules && (
+                    <JackblackWorstCase rules={rules} quote={quote.data} />
                   )}
-                  {mode.cardGame === "holdem" && !forFun && (
-                    <HoldemWorstCase rules={holdemRules} bigBlindCents={wager} />
+                  {mode.cardGame === "holdem" && !forFun && holdemRules && holdemSettings && (
+                    <HoldemWorstCase
+                      rules={holdemRules}
+                      settings={holdemSettings}
+                      bigBlindCents={wager}
+                      quote={quote.data}
+                    />
                   )}
                 </div>
               </Section>
@@ -370,7 +444,7 @@ export function ProposeBetSheet({
                 <SegmentedTabs<string>
                   size="sm"
                   ariaLabel={mode.cardGame ? "Join window" : "Pick window"}
-                  tabs={PICK_WINDOWS.map((t) => ({ id: String(t.sec), label: t.label }))}
+                  tabs={windows.map((sec) => ({ id: String(sec), label: windowLabel(sec) }))}
                   value={String(timer)}
                   onChange={(v) => setTimer(Number(v))}
                 />
@@ -386,7 +460,7 @@ export function ProposeBetSheet({
             </Button>
           </div>
         )}
-        {mode && !about && (
+        {mode && !about && !checking && (
           <div className="space-y-2 border-t bg-sidebar p-4">
             {(problem ?? block) && (
               <p className="text-center text-xs text-muted-foreground">{problem ?? block}</p>
@@ -404,11 +478,11 @@ export function ProposeBetSheet({
                 </>
               ) : previewing ? (
                 <>
-                  <Send /> Send · {forFun ? "4fun" : `${formatCents(wager)} pts`}
+                  <Send /> Send {forFun ? "4fun" : `${formatCents(wager)} pts`}
                 </>
               ) : (
                 <>
-                  <Eye /> Preview ticket
+                  <Eye /> Preview
                 </>
               )}
             </Button>

@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,14 +41,14 @@ class PartyController {
             body.put("table", null);
         } else {
             Map<String, Object> table = tables.getFirst();
-            table.put("hostIds", jdbc.queryForList("""
-                    SELECT user_id FROM table_members WHERE table_id = ? AND role = 'HOST' ORDER BY joined_at
-                    """, UUID.class, table.get("id")));
+            table.put("hostId", jdbc.queryForList("""
+                    SELECT user_id FROM table_members WHERE table_id = ? AND role = 'HOST'
+                    """, UUID.class, table.get("id")).stream().findFirst().orElse(null));
             table.put("memberIds", jdbc.queryForList("""
                     SELECT user_id FROM table_members WHERE table_id = ? ORDER BY joined_at
                     """, UUID.class, table.get("id")));
             body.put("table", table);
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 }

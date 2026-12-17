@@ -1,92 +1,55 @@
 package com.p2picks.app.sports;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.p2picks.app.common.CommittedEvent;
+import com.p2picks.app.common.OutboxEvent;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Caches the ticker in Redis. Every signed-in client refetches it on each {@code ticker.changed} invalidation, so
- * without a cache one feed change becomes one identical query per connected client.
+ * Caches the ticker in this server's memory. Every signed-in client refetches it on each {@code ticker.changed}
+ * invalidation, so without a cache one feed change becomes one identical query per connected client.
  *
- * <p>Entries live under a generation number that {@link GameSync} bumps after each committed change. A reader that
- * raced a commit can only write under the old generation, which nobody reads again, so a client that refetches after
- * an invalidation never gets the previous ticker. The short TTL covers what changes with time alone: feed freshness
- * (the 503) and the New York date. Redis is disposable (ADR 0003): any Redis error falls back to PostgreSQL.
+ * <p>The entry belongs to a generation that moves on with every committed games change, which every instance hears
+ * ({@link CommittedEvent}) before its clients are told to refetch, so a refetch never gets the previous ticker. An
+ * entry read while a change committed is stored under the old generation and never served. The short TTL covers what
+ * changes with time alone: feed freshness (the 503) and the New York date.
  */
 @Component
 class TickerCache {
-    private static final Logger log = LoggerFactory.getLogger(TickerCache.class);
-    private static final String GENERATION = "ticker:v1:generation";
-    private static final TypeReference<List<TickerService.TickerGame>> GAMES = new TypeReference<>() {};
-    /** Stored for an unavailable feed, which isn't a valid games list. */
-    private static final String UNAVAILABLE = "unavailable";
+    private record Entry(long generation, Optional<List<TickerService.TickerGame>> games, long expiresAt) {}
 
     private final TickerService ticker;
-    private final StringRedisTemplate redis;
-    private final ObjectMapper json;
-    private final Duration ttl;
+    private final long ttlNanos;
+    private final AtomicLong generation = new AtomicLong();
+    private volatile Entry entry;
 
-    TickerCache(TickerService ticker, StringRedisTemplate redis, ObjectMapper json,
-            @Value("${pvpicks.sports.ticker-cache-ttl:PT5S}") Duration ttl) {
+    TickerCache(TickerService ticker, @Value("${pvpicks.sports.ticker-cache-ttl:PT5S}") Duration ttl) {
         this.ticker = ticker;
-        this.redis = redis;
-        this.json = json;
-        this.ttl = ttl;
+        this.ttlNanos = ttl.toNanos();
     }
 
     Optional<List<TickerService.TickerGame>> ticker() {
-        String key;
-        try {
-            String generation = redis.opsForValue().get(GENERATION);
-            key = "ticker:v1:" + (generation == null ? "0" : generation);
-            String cached = redis.opsForValue().get(key);
-            if (cached != null) {
-                return cached.equals(UNAVAILABLE) ? Optional.empty() : Optional.of(json.readValue(cached, GAMES));
-            }
-        } catch (DataAccessException | JsonProcessingException exception) {
-            log.debug("Ticker cache unavailable; reading PostgreSQL", exception);
-            return ticker.ticker();
-        }
+        long current = generation.get();
+        long now = System.nanoTime();
+        Entry cached = entry;
+        if (cached != null && cached.generation() == current && cached.expiresAt() - now > 0) return cached.games();
         Optional<List<TickerService.TickerGame>> fresh = ticker.ticker();
-        try {
-            redis.opsForValue().set(key, fresh.isEmpty() ? UNAVAILABLE : json.writeValueAsString(fresh.get()), ttl);
-        } catch (DataAccessException | JsonProcessingException exception) {
-            log.debug("Could not cache the ticker", exception);
-        }
+        entry = new Entry(current, fresh, now + ttlNanos);
         return fresh;
     }
 
-    /** Starts a new generation once the current transaction commits (immediately when there is none). */
-    void invalidateAfterCommit() {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    invalidate();
-                }
-            });
-        } else {
-            invalidate();
-        }
+    @EventListener
+    void on(CommittedEvent event) {
+        if (OutboxEvent.SPORTS_GAMES_CHANGED.eventType().equals(event.eventType())) invalidate();
     }
 
+    /** Drops the cached ticker (a games change, or a test's raw write). */
     void invalidate() {
-        try {
-            redis.opsForValue().increment(GENERATION);
-        } catch (DataAccessException exception) {
-            // Entries expire on their own, so the ticker is at most one TTL behind.
-            log.warn("Could not invalidate the ticker cache: {}", exception.getMessage());
-        }
+        generation.incrementAndGet();
     }
 }

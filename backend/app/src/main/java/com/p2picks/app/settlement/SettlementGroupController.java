@@ -1,16 +1,16 @@
 package com.p2picks.app.settlement;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 
+import com.p2picks.app.common.RetryKey;
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.IdempotencyGuard;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -19,15 +19,20 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class SettlementGroupController {
+    /**
+     * {@code actionByNet} is which settle a selection takes from its net, seen from the viewer (down, up or even):
+     * the app adds up the chosen receipts and reads the action here.
+     */
     private record GroupView(UUID otherUserId, long netCents, List<SettlementReceiptService.Line> lines,
                              @JsonInclude(JsonInclude.Include.ALWAYS) UUID pendingReviewRevision,
-                             List<SettleService.SettleView> pendingSettles) {}
+                             List<SettleService.SettleView> pendingSettles,
+                             @JsonInclude(JsonInclude.Include.ALWAYS) SettleService.SettleView latestNote,
+                             SettleRules.Actions actionByNet) {}
     private record ReviewView(@JsonInclude(JsonInclude.Include.ALWAYS) UUID pendingReviewRevision) {}
     private record SettlePage(List<SettleService.SettleView> items,
                               @JsonInclude(JsonInclude.Include.ALWAYS) String nextCursor) {}
@@ -45,8 +50,6 @@ class SettlementGroupController {
     @GetMapping("/people/settle-groups")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt) {
         var result = groups.read(jwt);
-        if (!result.authenticated()) return unauthorized();
-        if (!result.player()) return forbidden();
         List<GroupView> views = new ArrayList<>();
         for (var group : result.groups()) {
             long net;
@@ -56,81 +59,44 @@ class SettlementGroupController {
                 return error(409, "group_net_out_of_range", "A receipt group total exceeds the supported range.");
             }
             views.add(new GroupView(group.otherUserId(), net, group.lines(), group.pendingReviewRevision(),
-                    group.pendingSettles()));
+                    group.pendingSettles(), group.latestNote(), SettleRules.ACTIONS));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(List.copyOf(views));
+        return ResponseEntity.ok().body(List.copyOf(views));
     }
 
     /** Settle chosen open receipts with one person: {"kind": "sent"|"received", "lineIds": [...]}. */
     @PostMapping("/people/{userId}/settles")
     ResponseEntity<?> settle(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
-        SettleRules.Kind kind = input.isObject() && input.size() == 2 && input.path("kind").isTextual()
-                ? SettleRules.Kind.of(input.path("kind").textValue()) : null;
+            @RetryKey String key, @RequestBody JsonNode input) {
+        var body = JsonBodies.read(input, SettleBody.class);
+        SettleRules.Kind kind = SettleRules.Kind.of(body.kind());
         List<UUID> lineIds = new ArrayList<>();
-        JsonNode ids = input.path("lineIds");
-        if (kind == null || !ids.isArray() || ids.isEmpty() || ids.size() > SettleRules.MAX_LINES) {
+        if (kind == null || body.lineIds().isEmpty() || body.lineIds().size() > SettleRules.MAX_LINES) {
             return error(400, "bad_request", "A settle kind and 1 to 500 receipt IDs are required.");
         }
-        for (JsonNode id : ids) {
-            try {
-                UUID parsed = UUID.fromString(id.textValue());
-                if (!id.isTextual() || !parsed.toString().equalsIgnoreCase(id.textValue()) || lineIds.contains(parsed)) {
-                    throw new IllegalArgumentException("Invalid receipt ID");
-                }
-                lineIds.add(parsed);
-            } catch (RuntimeException exception) {
-                return error(400, "bad_request", "A settle kind and 1 to 500 receipt IDs are required.");
-            }
+        for (String id : body.lineIds()) {
+            UUID parsed = JsonBodies.uuid(id);
+            if (lineIds.contains(parsed)) throw new JsonBodies.Unreadable();
+            lineIds.add(parsed);
         }
-        try {
-            var result = settles.create(jwt, userId, kind, lineIds, key);
-            return switch (result.outcome()) {
-                case CREATED, REPLAYED -> ResponseEntity.status(201).cacheControl(CacheControl.noStore())
-                        .body(result.settle());
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> forbidden();
-                case NOT_FOUND -> error(404, "not_found", "No receipts with this person.");
-                case BAD_REQUEST -> error(400, "bad_request", "A settle needs two different people.");
-                case REJECTED -> throw new IllegalStateException("Creating a settle can't reject one");
-            };
-        } catch (SettleService.StaleSelection exception) {
-            return error(409, "stale_selection", "Some of those receipts changed. Refresh and choose again.");
-        } catch (SettleService.InvalidSettle exception) {
-            return error(409, "invalid_settle", exception.getMessage());
-        } catch (SettleService.SendLimit exception) {
-            return error(429, "settle_limit", "You two have settled " + SettleRules.SENDS_PER_DAY
-                    + " times in the last 24 hours. Try again later.");
-        } catch (SettlementReviewService.ReviewRequired exception) {
-            return error(409, "settlement_review_required", "Review the balance change before settling.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+        var result = settles.create(jwt, userId, kind, lineIds, SettleForms.note(body.note()), key);
+        return ResponseEntity.status(201).body(result.settle());
     }
 
     /** The receiver rejects a sent settle within its window; its receipts reopen. */
     @PostMapping("/settles/{settleId}/reject")
     ResponseEntity<?> reject(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID settleId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
-        try {
-            var result = settles.reject(jwt, settleId, key);
-            return switch (result.outcome()) {
-                case REJECTED, REPLAYED -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                        .body(result.settle());
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> forbidden();
-                case NOT_FOUND -> error(404, "not_found", "Settle not found.");
-                case CREATED, BAD_REQUEST -> throw new IllegalStateException("Rejecting can't create a settle");
-            };
-        } catch (SettleService.NotRejectable exception) {
-            return error(409, "not_rejectable", "This settle can't be rejected any more.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+            @RetryKey String key, @RequestBody(required = false) JsonNode input) {
+        String note = input == null ? null : SettleForms.note(JsonBodies.read(input, RejectBody.class).note());
+        var result = settles.reject(jwt, settleId, note, key);
+        return ResponseEntity.ok().body(result.settle());
+    }
+
+    /** The receiver accepts a sent settle within its window, making it final at once. */
+    @PostMapping("/settles/{settleId}/accept")
+    ResponseEntity<?> accept(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID settleId, @RetryKey String key) {
+        var result = settles.accept(jwt, settleId, key);
+        return ResponseEntity.ok().body(result.settle());
     }
 
     /** Every settle with one person, newest first, a page at a time. */
@@ -145,60 +111,34 @@ class SettlementGroupController {
         try {
             page = settles.history(jwt, userId, parameters.getFirst("cursor"));
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException exception) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
-        if (!page.authenticated()) return unauthorized();
-        if (!page.player()) return forbidden();
         if (!page.accessible()) return error(404, "not_found", "No receipts with this person.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok()
                 .body(new SettlePage(page.items(), page.nextCursor()));
     }
 
     @GetMapping("/users/{userId}/settlement-review")
     ResponseEntity<?> review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
         var result = reviews.read(jwt, userId);
-        if (!result.authenticated()) return unauthorized();
-        if (!result.player()) return forbidden();
         if (!result.accessible()) return error(404, "not_found", "Settlement review not found.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ReviewView(result.pendingReviewRevision()));
+        return ResponseEntity.ok().body(new ReviewView(result.pendingReviewRevision()));
     }
 
     @PostMapping("/users/{userId}/settlement-review/acknowledge")
     ResponseEntity<?> acknowledge(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody JsonNode input) {
-        if (!IdempotencyGuard.validKey(key)) return error(400, "bad_request", "A valid Idempotency-Key is required.");
-        UUID revision;
-        try {
-            if (!input.isObject() || input.size() != 1 || !input.path("revision").isTextual()) {
-                throw new IllegalArgumentException("Invalid revision");
-            }
-            String value = input.path("revision").textValue();
-            revision = UUID.fromString(value);
-            if (!revision.toString().equalsIgnoreCase(value)) throw new IllegalArgumentException("Invalid revision");
-        } catch (IllegalArgumentException exception) {
-            return error(400, "bad_request", "A valid review revision is required.");
-        }
-        try {
-            return switch (reviews.acknowledge(jwt, userId, revision, key)) {
-                case UPDATED, REPLAYED -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-                case CONFLICT -> error(409, "conflict", "Idempotency key was used for a different request.");
-                case UNAUTHORIZED -> unauthorized();
-                case FORBIDDEN -> forbidden();
-                case NOT_FOUND -> error(404, "not_found", "Settlement review not found.");
-                case BAD_REQUEST -> error(400, "bad_request", "A settlement review requires two different users.");
-            };
-        } catch (SettlementReviewService.StaleReview exception) {
-            return error(409, "stale_review", "The balance-change warning has changed; refresh and review it.");
-        } catch (MutationAuthentication.ExpiredSession exception) {
-            return unauthorized();
-        }
+            @RetryKey String key, @RequestBody JsonNode input) {
+        UUID revision = JsonBodies.uuid(JsonBodies.read(input, AcknowledgeBody.class).revision());
+        reviews.acknowledge(jwt, userId, revision, key);
+        return ResponseEntity.noContent().build();
     }
 
-    private static ResponseEntity<Map<String, String>> unauthorized() {
-        return error(401, "unauthorized", "Authentication required or credentials invalid.");
-    }
 
-    private static ResponseEntity<Map<String, String>> forbidden() {
-        return error(403, "forbidden", "The operation is not permitted.");
-    }
+    record SettleBody(@JsonProperty(required = true) String kind, @JsonProperty(required = true) List<String> lineIds,
+            String note) {}
+
+    /** Optional: why the receiver doesn't agree, for the sender to see. */
+    record RejectBody(String note) {}
+
+    record AcknowledgeBody(@JsonProperty(required = true) String revision) {}
 }

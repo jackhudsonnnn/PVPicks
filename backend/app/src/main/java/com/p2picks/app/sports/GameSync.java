@@ -13,19 +13,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Stores feed snapshots and feed health, and records one outbox event per poll that changed a game. */
+/** Stores feed snapshots and feed health, and publishes one event per poll that changed a game. */
 @Component
 public class GameSync {
     static final String NEW_YORK = "America/New_York";
 
     private final JdbcTemplate jdbc;
     private final Outbox outbox;
-    private final TickerCache tickerCache;
 
-    GameSync(JdbcTemplate jdbc, Outbox outbox, TickerCache tickerCache) {
+    GameSync(JdbcTemplate jdbc, Outbox outbox) {
         this.jdbc = jdbc;
         this.outbox = outbox;
-        this.tickerCache = tickerCache;
     }
 
     /**
@@ -59,7 +57,6 @@ public class GameSync {
 
     private void announce(League league, int changed) {
         if (changed > 0) {
-            tickerCache.invalidateAfterCommit();
             outbox.append(OutboxEvent.SPORTS_GAMES_CHANGED, league.name(),
                     Map.of("league", league.name(), "changed", changed));
         }

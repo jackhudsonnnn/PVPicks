@@ -1,6 +1,6 @@
 /** The Host panel's table name and icon, switches, Quick Picks and deletion. */
 import { useEffect, useState } from "react";
-import { Check, Club, Copy, Radio, RefreshCw, Spade, Trash2, Zap } from "lucide-react";
+import { Check, Copy, LogOut, Radio, RefreshCw, Trash2, Zap } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,13 +18,16 @@ import { Switch } from "@/components/ui/switch";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { TABLE_EMOJIS } from "@/features/tables/emojis";
 import { cn } from "@/lib/utils";
-import type { HoldemAccess, JackblackAccess } from "@/features/tables/api";
-import { SegmentedTabs } from "@/components/segmented-tabs";
-import { tableNameProblem } from "@/features/tables/rules";
-import { JACKBLACK_ACCESS, PanelProps, SWITCHES, busy, hasOpenBets } from "./host-shared";
+import { useFormRules } from "@/lib/app-mode";
+import { textProblem } from "@/lib/form-rules";
+import { BetTypesSetting } from "./bet-types-setting";
+import { usePerson, useUser } from "@/features/people";
+import { PanelProps, SWITCHES, busy, hasOpenBets } from "./host-shared";
 
-export function TableDetailsSection({ table, tableActions }: PanelProps) {
+export function TableDetailsSection(props: PanelProps) {
+  const { table, tableActions } = props;
   const [name, setName] = useState(table.name);
+  const nameRule = useFormRules()?.tableName;
   const [emoji, setEmoji] = useState(table.emoji);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -35,8 +38,9 @@ export function TableDetailsSection({ table, tableActions }: PanelProps) {
   const disabled = busy(tableActions);
   const emojis = TABLE_EMOJIS.includes(table.emoji) ? TABLE_EMOJIS : [table.emoji, ...TABLE_EMOJIS];
   return (
-    <SettingsSection title="Table details" description="Only hosts can change these.">
-      {SWITCHES.map((sw) => (
+    <SettingsSection title="Table details">
+      {/* U2Pick lives in Allowed bet types with the other bet types. */}
+      {SWITCHES.filter((sw) => sw.id !== "u2pickEnabled").map((sw) => (
         <SettingRow
           key={sw.id}
           icon={sw.icon}
@@ -55,43 +59,12 @@ export function TableDetailsSection({ table, tableActions }: PanelProps) {
           }
         />
       ))}
-      <SettingRow
-        icon={Spade}
-        label="Who can propose Jackblack"
-        description="Everyone who joins a Jackblack game takes a turn dealing."
-      >
-        <SegmentedTabs<JackblackAccess>
-          size="sm"
-          className="mt-3"
-          ariaLabel="Who can propose Jackblack"
-          tabs={JACKBLACK_ACCESS.map((a) => ({ id: a.id, label: a.label, disabled }))}
-          value={table.jackblackAccess}
-          onChange={(access) =>
-            tableActions.start({ kind: "settings", tableId: table.id, jackblackAccess: access })
-          }
-        />
-      </SettingRow>
-      <SettingRow
-        icon={Club}
-        label="Who can propose Hold'em"
-        description="No-limit poker, one hand each with the button going round."
-      >
-        <SegmentedTabs<HoldemAccess>
-          size="sm"
-          className="mt-3"
-          ariaLabel="Who can propose Hold'em"
-          tabs={JACKBLACK_ACCESS.map((a) => ({ id: a.id, label: a.label, disabled }))}
-          value={table.holdemAccess}
-          onChange={(access) =>
-            tableActions.start({ kind: "settings", tableId: table.id, holdemAccess: access })
-          }
-        />
-      </SettingRow>
+      <BetTypesSetting {...props} />
       <form
         className="space-y-3 px-4 py-3.5 sm:px-5"
         onSubmit={(event) => {
           event.preventDefault();
-          const invalid = tableNameProblem(name);
+          const invalid = textProblem(nameRule, name);
           setProblem(invalid);
           if (invalid || !dirty) return;
           tableActions.start({
@@ -148,13 +121,23 @@ export function QuickPicksSection({ table, tableActions }: PanelProps) {
   return (
     <SettingsSection
       title="Quick Picks"
-      description="Advanced. Share this table's bets with other tables. Every table still only bets among itself; points never move between tables."
+      info={
+        <>
+          <p>
+            Advanced. Share this table's bets with other tables. Every table still only bets among
+            itself; points never move between tables.
+          </p>
+          <p>
+            Other hosts with your code get copies of bets started here. Turning Quick Picks off
+            stops sharing and disconnects subscribers.
+          </p>
+        </>
+      }
     >
       <SettingRow
         icon={Zap}
         htmlFor="switch-quick-picks"
         label="Turn on Quick Picks"
-        description="Turning it off stops sharing and disconnects subscribers."
         control={
           <Switch
             id="switch-quick-picks"
@@ -172,7 +155,6 @@ export function QuickPicksSection({ table, tableActions }: PanelProps) {
             icon={Radio}
             htmlFor="switch-sharing"
             label="Share this table's bets"
-            description="Other hosts with your code get copies of bets started here."
             control={
               <Switch
                 id="switch-sharing"
@@ -241,6 +223,58 @@ export function QuickPicksSection({ table, tableActions }: PanelProps) {
 }
 
 /** Deleting is final; the chat stays readable for 90 days. */
+/**
+ * Leaving the table (owner decision, 2026-12-13): once no bet here is open or awaiting points settlement, like
+ * removal. The host's confirm names who takes over, the most senior player (`nextHostId`, the server's pick); with
+ * nobody to, the host deletes the table instead.
+ */
+export function LeaveTableSection({ table, bets, tableActions }: PanelProps) {
+  const user = useUser();
+  const hosting = table.hostId === user.id;
+  const next = usePerson(table.nextHostId ?? "")?.name ?? "…";
+  const stuck = hosting && !table.nextHostId;
+  const allowed = !hasOpenBets(bets) && !stuck;
+  return (
+    <SettingsSection
+      title="Leave table"
+      description={
+        stuck
+          ? "Nobody else here could host, so delete the table instead."
+          : allowed
+            ? "Your bets, ledger and receipts stay. The host can add you back."
+            : "Finish every active and pending bet and settle points before leaving."
+      }
+    >
+      <div className="px-4 py-3.5 sm:px-5">
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button size="sm" variant="outline" disabled={!allowed || busy(tableActions)}>
+              <LogOut /> Leave table
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Leave {table.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {hosting ? `${next} becomes the host, as the longest-standing player here. ` : ""}
+                Your bets, ledger and receipts stay.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => tableActions.start({ kind: "leave", tableId: table.id })}
+              >
+                Leave
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </SettingsSection>
+  );
+}
+
 export function DeleteTableSection({ table, bets, tableActions }: PanelProps) {
   const allowed = !hasOpenBets(bets);
   return (

@@ -1,9 +1,9 @@
 package com.p2picks.app.accounts;
 
+import com.p2picks.app.common.Usernames;
 import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.PageCursor;
-import com.p2picks.app.common.PostgresText;
 import com.p2picks.app.security.SignInCodes;
 import com.p2picks.app.security.MutationAuthentication;
 import java.time.OffsetDateTime;
@@ -43,8 +43,6 @@ class PlayerProvisioning {
         record Taken() implements Result {}
 
         record NotFound() implements Result {}
-
-        record Unauthorized() implements Result {}
     }
 
     private final JdbcTemplate jdbc;
@@ -101,12 +99,11 @@ class PlayerProvisioning {
 
     @Transactional
     Result create(Jwt jwt, String requested) {
-        String username = requested == null ? "" : PostgresText.trim(requested).toLowerCase(Locale.ROOT);
-        if (!username.matches("[a-z0-9_]{3,15}")) {
-            return new Result.Invalid("Usernames are 3 to 15 letters, numbers or underscores.");
-        }
+        String username = Usernames.normalize(requested);
+        var problem = Usernames.problem(username);
+        if (problem.isPresent()) return new Result.Invalid(problem.get());
         if (AbusiveLanguage.contains(username)) return new Result.Invalid(AbusiveLanguage.MESSAGE);
-        if (!authentication.lockActive(jwt)) return new Result.Unauthorized();
+        authentication.lockActive(jwt);
         UUID id = UUID.randomUUID();
         int inserted = jdbc.update("""
                 INSERT INTO users (id, username, hue, password_hash, role, status)
@@ -117,18 +114,16 @@ class PlayerProvisioning {
         // In the same transaction, so the player and the audit entry commit together or not at all.
         auditLog.record(jwt, AdminAuditLog.Action.CREATE_PLAYER, id);
         events.publishEvent(new PlayerCreated(id, username));
-        authentication.requireUnexpired(jwt);
         return new Result.Done(new Created(id, username, code));
     }
 
     /** A new code for a player, ending all their sessions so the old code (and every device) is signed out. */
     @Transactional
     Result rotate(Jwt jwt, UUID playerId) {
-        if (!authentication.lockActive(jwt)) return new Result.Unauthorized();
+        authentication.lockActive(jwt);
         if (!lockPlayer(playerId)) return new Result.NotFound();
         String code = codes.rotate(playerId, admin(jwt));
         auditLog.record(jwt, AdminAuditLog.Action.ROTATE_CODE, playerId);
-        authentication.requireUnexpired(jwt);
         return new Result.Code(code);
     }
 

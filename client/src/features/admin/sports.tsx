@@ -12,7 +12,7 @@ import {
 import { LoadingList } from "@/components/loading";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import {
   LEAGUES,
@@ -47,14 +47,13 @@ const today = () =>
  * columns become a drill-down with a breadcrumb. The URL holds the selection.
  */
 export function SportsTab({
-  user,
   selection,
   onSelect,
 }: {
-  user: User;
   selection: SportsSelection;
   onSelect: (next: SportsSelection, push?: boolean) => void;
 }) {
+  const user = useUser();
   // The league is a dropdown; with none in the address yet, NBA.
   const league: League = selection.league ?? "NBA";
   const { day, game } = selection;
@@ -62,13 +61,11 @@ export function SportsTab({
     queryKey: userKey(user.id, "admin-sports", "leagues"),
     queryFn: ({ signal }) => listSportsLeagues(signal),
     refetchInterval: 30_000,
-    retry: false,
   });
   const days = useQuery({
     queryKey: userKey(user.id, "admin-sports", "days", league),
     queryFn: ({ signal }) => listSportsDays(league, signal),
     refetchInterval: 60_000,
-    retry: false,
   });
   const games = useQuery({
     queryKey: userKey(user.id, "admin-sports", "games", league, day ?? ""),
@@ -76,7 +73,6 @@ export function SportsTab({
     enabled: day !== null,
     refetchInterval: (query) =>
       query.state.data?.some((g) => g.status === "LIVE") ? LIVE_MS : 60_000,
-    retry: false,
   });
   const pick = (next: Partial<SportsSelection>, push = true) =>
     onSelect({ ...selection, league, ...next }, push);
@@ -98,7 +94,7 @@ export function SportsTab({
             </p>
           ) : (
             current && (
-              <p className="flex items-center gap-2 text-[11px] leading-none text-muted-foreground">
+              <p className="flex items-center gap-2 text-xs leading-none text-muted-foreground">
                 {current.live > 0 && <LiveDot count={current.live} />}
                 {failing
                   ? `feed failing: ${current.lastFailure ?? "unknown"}`
@@ -126,7 +122,7 @@ export function SportsTab({
               return (
                 <SelectItem key={id} value={id}>
                   {id}
-                  {row ? ` · ${row.games} games${row.live ? ` · ${row.live} live` : ""}` : ""}
+                  {row ? `, ${row.games} games${row.live ? `, ${row.live} live` : ""}` : ""}
                 </SelectItem>
               );
             })}
@@ -151,7 +147,7 @@ export function SportsTab({
                 className="justify-start"
                 onClick={() => pick({ day: today(), game: null, player: null })}
               >
-                Today · {today()}
+                Today ({today()})
               </Button>
               {days.data.map((row) => (
                 <Item
@@ -164,8 +160,8 @@ export function SportsTab({
                   >
                     {weekday(row.date)} {row.date}
                   </span>
-                  <span className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    {row.games} games · {row.finals} final
+                  <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    {row.games} games, {row.finals} final
                     {row.live > 0 && <LiveDot count={row.live} />}
                   </span>
                 </Item>
@@ -200,15 +196,15 @@ export function SportsTab({
                     {row.away.score ?? "–"}–{row.home.score ?? "–"}
                   </span>
                 </span>
-                <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <StatusChip status={row.status} />
                   {row.status === "LIVE"
-                    ? `${periodName(row.league, row.period)} ${row.clock ?? ""}`
+                    ? (row.clock ?? periodName(row.league, row.period))
                     : new Date(row.startsAt).toLocaleTimeString(undefined, {
                         hour: "numeric",
                         minute: "2-digit",
                       })}
-                  {row.bets > 0 && <span>· {row.bets} bets</span>}
+                  {row.bets > 0 && <span>{row.bets} bets</span>}
                 </span>
               </Item>
             ))
@@ -223,7 +219,6 @@ export function SportsTab({
           ) : (
             <GameInspector
               key={game}
-              user={user}
               gameId={game}
               panel={selection.panel}
               player={selection.player}

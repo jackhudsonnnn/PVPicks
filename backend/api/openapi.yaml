@@ -3,24 +3,26 @@ info:
   title: P2Picks backend API
   version: 0.1.0-draft
   description: >-
-    Phase 0 draft. Dev implements authentication, admin health, table and
-    settings and debt reads, relationship and invitation reads,
-    invite preference replacement, debt-cap updates, feedback submission,
-    follow/block mutations, table creation, member requests, profile and betting settings,
-    invitation responses, reaction mutations and chat
-    unread-state reads and updates, chat window reads and text/GIF sending,
-    U2Pick proposal, picks and results, host points settlement, and receipt,
-    group and balance-change-review reads and actions. Other operations remain
-    unimplemented.
+    Phase 0 draft. Every endpoint the backend serves is described here
+    (EndpointCoverageTest fails otherwise). Three operations are planned and
+    not served yet: subscribing a table to a Quick Pick source (POST and
+    DELETE /tables/{tableId}/quick-picks/subscribe) and washing a Quick Pick
+    copy (POST /bets/{betId}/wash).
     This contract is not ready for client generation until the complete
     Phase 0 review.
-    In dev, browser requests are same-origin. All POST, PUT, PATCH and DELETE
+    Browser requests are same-origin (the Vite proxy in dev, Caddy on LAN). All POST, PUT, PATCH and DELETE
     requests, including login and logout, require the X-CSRF-TOKEN header
     obtained from GET /auth/csrf, and an allowed Origin. Invalid or missing
-    CSRF protection returns 403 before performing the operation. The CSRF
+    CSRF protection returns 403 before performing the operation: code
+    bad_csrf for a refused token (fetch a new one and send the write once
+    more), forbidden for a refused origin. The CSRF
     requirement is not yet enumerated on every draft operation below.
     Request bodies over 128 KB are refused with 413 payload_too_large before
     any other check.
+    Every successful JSON GET carries a strong ETag (a hash of the body).
+    Sending it back in If-None-Match returns 304 with no body when the body
+    would be identical. Every response's Cache-Control includes no-store, so only the
+    app revalidates (it keeps the last body in memory); browsers store nothing.
     Admin audit views must not expose ACTIVE participation, picks or
     user-specific participation-derived counts. Admin accounts cannot access
     player APIs; login, logout and GET /me remain available. Picks are revealed
@@ -50,7 +52,7 @@ paths:
             Cache-Control:
               schema:
                 type: string
-                const: no-store
+                description: Includes no-store; browsers never keep the response.
           content:
             application/json:
               schema:
@@ -64,25 +66,30 @@ paths:
         Signed in or out. `dev` (local development: the demo picker) or
         `lan` (the LAN watch party: sign-in codes, the party table).
         Production isn't configured yet. The client chooses its sign-in from
-        this.
+        this. `forms` holds every form's limits with the sentence shown for
+        each problem; the server checks the same rules and answers 400
+        `bad_request` with the same sentence, so the app's live hints never
+        hold numbers or wording of their own.
       responses:
         '200':
-          description: The mode.
+          description: The mode and the form rules.
           headers:
             Cache-Control:
               schema:
                 type: string
-                const: no-store
+                description: Includes no-store; browsers never keep the response.
           content:
             application/json:
               schema:
                 type: object
                 additionalProperties: false
-                required: [mode]
+                required: [mode, forms]
                 properties:
                   mode:
                     type: string
                     enum: [dev, lan, prod]
+                  forms:
+                    $ref: '#/components/schemas/FormRules'
   /auth/login:
     post:
       operationId: login
@@ -285,7 +292,7 @@ paths:
       operationId: updateMyProfile
       summary: Change the current user's display profile
       description: >-
-        Dev implementation. Normalize the username before validation and
+        Normalize the username before validation and
         comparison; a taken name returns 409 with code username_taken. A rename
         releases the old username and changes future login, but does not revoke
         existing sessions or rewrite historical free-text chat. A matching retry
@@ -312,109 +319,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
-  /me/debt:
-    get:
-      operationId: getMyDebt
-      summary: Get current debt in integer cents
-      description: >-
-        Sum negative table balances and negative open person settle-up
-        nets; positive balances do not offset debt elsewhere. Current
-        non-archived memberships contribute unsettled non-4fun results minus
-        pending picked wagers. Open receipts include archived tables, and a
-        receipt closed by a sent settle still counts until the receiver's
-        48-hour reject window passes. The response
-        uses one database snapshot and does not enforce the cap.
-      responses:
-        '200':
-          description: Current debt.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [debtCents]
-                properties:
-                  debtCents:
-                    type: integer
-                    format: int64
-                    minimum: 0
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-  /me/balance:
-    get:
-      operationId: getMyBalance
-      summary: Your balance across every table plus open settle-ups
-      description: >-
-        The sum of balanceCents over your current, non-archived tables plus the
-        net of your open (unpaid) settle-up receipts. A host settle moves points
-        from a table into receipts, so it leaves this unchanged. One database
-        snapshot.
-      responses:
-        '200':
-          description: Your balance.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [balanceCents]
-                properties:
-                  balanceCents:
-                    type: integer
-                    format: int64
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /me/debt-cap:
-    get:
-      operationId: getMyDebtCap
-      summary: Get the current debt cap
-      description: An absent cap row or a null stored cap means disabled.
-      responses:
-        '200':
-          description: The current cap, or null when disabled.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DebtCap'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-    put:
-      operationId: updateMyDebtCap
-      summary: Set or disable the debt cap
-      description: >-
-        A null cap disables the limit. A change is allowed only when current
-        debt is zero, including when setting the same value again with a new
-        key. New caps must be whole points in cents (a multiple of 100), at
-        most 2147483600 cents. Matching retries do not reapply the update even
-        if debt has since changed. Existing fractional-point cap values
-        remain readable. Proposal, pick and lock transactions enforce the cap.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              allOf:
-                - $ref: '#/components/schemas/DebtCap'
-                - type: object
-                  properties:
-                    capCents:
-                      type: [integer, 'null']
-                      multipleOf: 100
-      responses:
-        '204':
-          description: Cap updated.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /tables/{tableId}/bets:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -422,10 +326,12 @@ paths:
       operationId: listTableBets
       summary: List the table's live bets
       description: >-
-        The live set, oldest first: Active and Pending bets, and resolved
-        non-4fun bets whose points aren't settled yet (the same set that
-        blocks deleting the table). Older bets are read one at a time
-        (getBet) or per member (listMemberBets).
+        The live set, oldest first: Active and Pending bets, and the newest 30
+        resolved non-4fun bets whose points aren't settled yet (the set that
+        blocks deleting the table). The cap keeps a table that never settles
+        from growing this list without end; getTablePointsSettlement gives the
+        exact count. Older bets are read one at a time (getBet), per member
+        (listMemberBets) or paged (listMyBets with tableId).
       responses:
         '200':
           description: Each bet contains only the caller's own pick while Active.
@@ -445,23 +351,27 @@ paths:
       operationId: proposeBet
       summary: Propose a bet at a table
       description: >-
-        Dev implementation for U2Pick and every sports mode except
-        choose_their_fate. Sports modes send gameId and includesOvertime
-        (default true; ignored by scorcerer) and a config: score modes
-        config.line in half points (the total for total_disaster, the home
-        team's spread for give_and_take); player modes config.stat (a key
-        from GET /games/{gameId}/players) and config.players (player ids from
-        that game: one for prop_hunt, two for either_or and king_of_the_hill)
-        plus config.line for prop_hunt (half points, above the player's
-        current number) and king_of_the_hill (a whole-number target above
-        both players' numbers); scorcerer (NFL and NBA) takes no config. The
+        Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime
+        (default true; ignored by next_score) and a config: score modes
+        config.line in half points (the home team's spread for spreads, the
+        total for totals); player modes config.players (player ids from that
+        game: one for player_props, two for king_of_the_hill). player_props
+        sends config.stat (a key from GET /games/{gameId}/players) and
+        config.line (half points, above the player's current number);
+        king_of_the_hill sends config.stats and config.targets, one per player
+        in config.players order (they may differ: each player races to their
+        own whole-number target in their own stat, above their current
+        number); next_score (NFL and NBA) takes no config. The
         server builds the question and choices from the stored game and
-        players. Terms the game can't take answer 409 invalid_terms. A game
+        players. Terms the game can't take answer 409 invalid_terms. A sports
+        mode or league a host turned off at the table (sportsModesOff,
+        leaguesOff) answers 403. A game
         bet can be proposed until its game is Final, canceled or postponed
         (409 game_unavailable); picks lock at the window's end or the game's
         start, whichever is first, and some picks wash at lock (domain rules,
         "Wash triggers").
-        The server checks table permissions, wager rules and debt cap, and
+        The server checks table permissions, wager rules and the proposer's
+        points limit at the table, and
         assigns the bet identity and lock time. The
         proposer is the visible author but does not join the bet automatically.
       parameters:
@@ -528,7 +438,9 @@ paths:
       description: >-
         Bets at every non-archived table the caller is a member of (or one of
         them with tableId), using the same projection as listTableBets: each
-        Active bet contains only the caller's own pick.
+        Active bet contains only the caller's own pick. With q, only bets whose
+        question or one of whose players' usernames contains it (ignoring case),
+        paged the same way.
       parameters:
         - name: status
           in: query
@@ -537,6 +449,11 @@ paths:
             type: string
             enum: [ACTIVE, PENDING, SETTLED, WASHED]
         - $ref: '#/components/parameters/OptionalTableId'
+        - name: q
+          in: query
+          required: false
+          description: Text to search for; blank means no search. 400 over 100 characters.
+          schema: {type: string, maxLength: 100}
         - $ref: '#/components/parameters/Cursor'
         - name: limit
           in: query
@@ -561,70 +478,32 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /tables/{tableId}/tomatoes:
+  /tables/{tableId}/points-settlement:
     parameters:
       - $ref: '#/components/parameters/TableId'
     get:
-      operationId: listRecentTomatoes
-      summary: Tomatoes thrown at the table in the last 30 seconds
+      operationId: getTablePointsSettlement
+      summary: Count the resolved bets waiting for points settlement
       description: >-
-        For animating throws after a tomatoes.changed invalidation. Requires
-        current membership of a non-archived table. Throws involving anyone
-        the caller is in a block relationship with (either direction) are
-        omitted.
+        For the host's Settle panel: resolved non-4fun bets at the table whose
+        points aren't settled yet. Members of the table only.
       responses:
         '200':
-          description: Recent throws, oldest first.
+          description: The count.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TomatoThrow'
+                type: object
+                required: [waitingBets]
+                additionalProperties: false
+                properties:
+                  waitingBets:
+                    type: integer
+                    minimum: 0
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-    post:
-      operationId: throwTomato
-      summary: Throw a tomato at another member
-      description: >-
-        A playful effect every member sees; it never changes points or files
-        a report. Requires the caller's reaction permission. The target must
-        be another active current member with no block relationship with the
-        caller in either direction (otherwise 404). One throw per thrower per
-        table every 5 seconds (429 with Retry-After).
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [targetId]
-              properties:
-                targetId:
-                  type: string
-                  format: uuid
-      responses:
-        '201':
-          description: Thrown.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/RateLimited'
   /tables/{tableId}/balances:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -721,7 +600,6 @@ paths:
     put:
       operationId: putMyPick
       summary: Add or change the current user's pick
-      description: Dev implementation.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -752,7 +630,6 @@ paths:
     delete:
       operationId: clearMyPick
       summary: Clear the current user's guess
-      description: Dev implementation.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -766,39 +643,53 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /bets/{betId}/jackblack:
+  /bets/{betId}/game:
     parameters:
       - $ref: '#/components/parameters/BetId'
     get:
-      operationId: getJackblackGame
-      summary: A Jackblack game as table members see it
+      operationId: getCardGame
+      summary: A card game (Jackblack or Hold'em) as table members see it
       description: >-
-        Who's in while the join window is open, then the cards: every seat's
-        hands, to every member (players, the dealer and members not playing
-        alike), and whose turn it is. The dealer's second card is "??" until
-        it's turned over; the shoe is never sent.
+        Who's in while the join window is open, then the game, shaped by the
+        bet's mode. Jackblack: every seat's hands, to every member (players,
+        the dealer and members not playing alike), and whose turn it is; the
+        dealer's second card is "??" until it's turned over and the shoe is
+        never sent. Hold'em: stacks, bets, the board and whose turn it is are
+        public; hole cards are only your own (me.hole) until a showdown,
+        where everyone still in shows; the deck is never sent. Once a Hold'em
+        game is over every hand's hole cards and every shuffle secret are
+        revealed (the audit). 404 for a bet that isn't a card game.
       responses:
         '200':
           description: The game.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JackblackGame'
+                oneOf:
+                  - $ref: '#/components/schemas/JackblackGame'
+                  - $ref: '#/components/schemas/HoldemGame'
+                discriminator:
+                  propertyName: mode
+                  mapping:
+                    jackblack: '#/components/schemas/JackblackGame'
+                    holdem: '#/components/schemas/HoldemGame'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /bets/{betId}/jackblack/seat:
+  /bets/{betId}/game/seat:
     parameters:
       - $ref: '#/components/parameters/BetId'
     put:
-      operationId: joinJackblack
-      summary: Join a Jackblack game
+      operationId: joinCardGame
+      summary: Join a card game
       description: >-
-        While the join window is open, within the proposer's players range. Your worst case over
-        the whole game (every hand split and doubled and lost, every round)
-        must fit your points limit; it's checked again at the deal, where
-        anyone who can't cover it is dropped, latest joiner first.
+        While the join window is open, within the proposer's players range.
+        Your worst case over the whole game must fit your points limit
+        (Jackblack: every hand split and doubled and lost, every round;
+        Hold'em: losing your 10-big-blind stack in every hand, one hand per
+        player counting you). It's checked again at the deal, where anyone
+        who can't cover it is dropped, latest joiner first.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -815,8 +706,8 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
     delete:
-      operationId: leaveJackblack
-      summary: Leave a Jackblack game before the deal
+      operationId: leaveCardGame
+      summary: Leave a card game before the deal
       description: >-
         Anyone in may leave before the deal, the proposer included; leaving
         takes you out of the bet entirely.
@@ -835,20 +726,28 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /bets/{betId}/jackblack/actions:
+  /bets/{betId}/game/actions:
     parameters:
       - $ref: '#/components/parameters/BetId'
     post:
-      operationId: playJackblack
-      summary: Make a decision in a Jackblack game
+      operationId: playCardGame
+      summary: Make a move in a card game
       description: >-
-        hit, stand, double or split is your choice for your current hand this
-        step; the cards come out only once everyone still playing has chosen
-        or the decision timer runs out (no choice stands). deal is the round's
-        dealer's one button on their turn (the game's dealerMove: flip, hit
-        or stand). A tap after the timer ran out is ignored (the timeout
-        applies instead). Not allowed right now: 409 jackblack_refused with
-        the reason.
+        The body is the bet's mode's move. Jackblack: on your turn, hit,
+        stand, double or split for your current hand, dealt at once (players
+        act one at a time from the dealer's left; a lapsed decision timer
+        stands the hand). deal is the round's dealer's one button on their
+        turn (flip, then hit or stand as the rules say; its wording is
+        moves.options[].as). Hold'em, on
+        your turn: fold, check, call, all_in, or raise with amount (the
+        raise-to total for this street, at least the current bet plus the
+        last full raise, unless it's all in); while you're in the hand and it
+        isn't your turn, a pre-move: check_fold (check if you can, otherwise
+        fold) or call_any (check or call whatever the bet is), played the
+        moment the action reaches you, or no_pre_move to clear it; it lasts
+        one decision. A tap after a timer ran out is ignored (the timeout
+        applies instead). A move the mode doesn't know: 400. Not allowed
+        right now: 409 jackblack_refused or holdem_refused with the reason.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -856,87 +755,31 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [action]
-              properties:
-                action:
-                  type: string
-                  enum: [hit, stand, double, split, deal]
+              oneOf:
+                - title: JackblackMove
+                  type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action:
+                      type: string
+                      enum: [hit, stand, double, split, deal]
+                - title: HoldemMove
+                  type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action:
+                      type: string
+                      enum: [fold, check, call, raise, all_in, check_fold, call_any, no_pre_move]
+                    amount:
+                      type: integer
+                      format: int64
+                      minimum: 1
+                      description: Required with raise, and only with raise.
       responses:
         '204':
           description: Done.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /bets/{betId}/holdem:
-    parameters:
-      - $ref: '#/components/parameters/BetId'
-    get:
-      operationId: getHoldemGame
-      summary: A Hold'em game as table members see it
-      description: >-
-        Who's in while the join window is open, then the game. Stacks, bets,
-        the board and whose turn it is are public; hole cards are only your
-        own (me.hole) until a showdown, where everyone still in shows (no
-        mucking: the audit reveals every hand after the game anyway). The deck is never sent.
-        Once the game is over every hand's hole cards and every shuffle
-        secret are revealed (the audit).
-      responses:
-        '200':
-          description: The game.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HoldemGame'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /bets/{betId}/holdem/seat:
-    parameters:
-      - $ref: '#/components/parameters/BetId'
-    put:
-      operationId: joinHoldem
-      summary: Join a Hold'em game
-      description: >-
-        While the join window is open, within the proposer's players
-        range. Losing your 10-big-blind stack in every hand (one hand per
-        player, counting you) must fit your points limit; it's checked again
-        at the deal for the final count.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '204':
-          description: Joined (or already in).
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-    delete:
-      operationId: leaveHoldem
-      summary: Leave a Hold'em game before the deal
-      description: >-
-        Anyone in may leave before the deal, the proposer included; leaving
-        takes you out of the bet entirely.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '204':
-          description: Left (or wasn't in).
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -958,9 +801,10 @@ paths:
         proposes the same game again (same rules and stakes) with a 30-second
         join window, the caller in it; later calls join that one rematch.
         Like any game it washes at the deal with fewer than its minimum
-        players. 409 rematch_refused when the game isn't over or its rematch
-        has started; 409 debt_cap_exceeded when your points limit can't cover
-        it.
+        players. 404 unless you're a current member of the game's table, so
+        nobody else learns anything about the game. 409 rematch_refused when
+        the game isn't over or its rematch has started; 409 debt_cap_exceeded
+        when your points limit can't cover it.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -986,55 +830,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /bets/{betId}/holdem/actions:
-    parameters:
-      - $ref: '#/components/parameters/BetId'
-    post:
-      operationId: playHoldem
-      summary: Make a move in a Hold'em game
-      description: >-
-        On your turn: fold, check, call, all_in, or raise with amount (the
-        raise-to total for this street, at least the current bet plus the
-        last full raise, unless it's all in). While you're
-        in the hand and it isn't your turn: a pre-move, check_fold (check if
-        you can, otherwise fold) or call_any (check or call whatever the bet
-        is), played the moment the action reaches you, or no_pre_move to
-        clear it; it lasts one decision. A tap after the turn
-        timer ran out is ignored (the timeout applies instead: check if you
-        can, otherwise fold). Not allowed right now: 409 holdem_refused with
-        the reason.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [action]
-              properties:
-                action:
-                  type: string
-                  enum: [fold, check, call, raise, all_in, check_fold, call_any, no_pre_move]
-                amount:
-                  type: integer
-                  format: int64
-                  minimum: 1
-                  description: Only with raise.
-      responses:
-        '204':
-          description: Done.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /bets/{betId}/settle:
     parameters:
       - $ref: '#/components/parameters/BetId'
@@ -1042,7 +837,7 @@ paths:
       operationId: settleCustomBet
       summary: Call the result of a U2Pick bet
       description: >-
-        Dev implementation for U2Pick.
+        U2Pick only.
         Only a settler authorized by the proposal may call a pending original
         U2Pick. Game bets are settled exclusively by the sports feed.
       parameters:
@@ -1079,7 +874,7 @@ paths:
       operationId: overrideSportsBet
       summary: A host washes a sports bet or sets its result
       description: >-
-        Dev implementation for the score modes. A current host may wash
+        Sports bets. A current host may wash
         (winningChoice null) or set the result to one of the bet's choices
         while it is Active (it locks first), Pending, or resolved with the
         table's points not yet settled (409 points_settled after). A
@@ -1214,7 +1009,7 @@ paths:
       operationId: listMyTableArchives
       summary: List the caller's available table chat archives
       description: >-
-        Dev implementation. An active user sees archives for tables where they
+        An active user sees archives for tables where they
         were a member at deletion, for 90 days (2160 hours) after deletion.
         Expiry removes access and listing, but does not delete retained data.
       responses:
@@ -1299,12 +1094,12 @@ paths:
       operationId: deleteTable
       summary: Delete an eligible table
       description: >-
-        Dev implementation. Only a host may delete a table. Active or Pending bets and resolved
+        Only a host may delete a table. Active or Pending bets and resolved
         non-4fun bets whose points have not been settled prevent deletion.
         The table is removed from normal active-table views; its chat remains
         read-only for members at deletion, subject to block filtering and
         account-deletion rules, for 90 days after deletion. Open receipts remain
-        part of debt; personal settlement-history actions are not implemented.
+        open; personal settlement-history actions are not implemented.
         Existing Quick Pick copies survive. Pending invitations are cancelled
         and subscriptions disconnected. An authorized matching retry succeeds
         without reapplying; a fresh key for an archived table returns 404.
@@ -1334,10 +1129,12 @@ paths:
       description: >-
         Only a current host may change these switches. Changes affect future
         proposals and Quick Pick fan-out, not existing bets. Actual changes
-        create neutral system chat notices and internal outbox events. An
-        unchanged value is a no-op. A matching retry rechecks host access and
-        returns the current table without reapplying earlier values. Proposal
-        and Quick Pick services are not implemented yet.
+        create neutral system chat notices and realtime events. An
+        unchanged value is a no-op. A change that turns every bet type (U2Pick,
+        Jackblack and Hold'em for everyone, every sports mode and league) on or
+        off at once posts one notice instead of one per type. A matching retry rechecks host access and
+        returns the current table without reapplying earlier values. Quick Pick
+        fan-out (subscriptions) is not implemented yet.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1353,15 +1150,29 @@ paths:
                   type: boolean
                 u2pickEnabled:
                   type: boolean
+                  description: Whether members can propose U2Pick. Hosts always can.
                 pollsEnabled:
                   type: boolean
                   description: >-
                     Whether members can start new chat polls. Turning it off
                     doesn't close existing polls; they keep taking votes.
-                jackblackAccess:
-                  $ref: '#/components/schemas/JackblackAccess'
-                holdemAccess:
-                  $ref: '#/components/schemas/HoldemAccess'
+                jackblackEnabled:
+                  type: boolean
+                  description: Whether members can propose Jackblack. Hosts always can.
+                holdemEnabled:
+                  type: boolean
+                  description: Whether members can propose Hold'em. Hosts always can.
+                sportsModesOff:
+                  description: >-
+                    The sports modes turned off here, replacing the table's
+                    list. Members' proposals in them answer 403; hosts can still propose.
+                  $ref: '#/components/schemas/SportsModesOff'
+                leaguesOff:
+                  description: >-
+                    The leagues turned off here, replacing the table's list.
+                    Members' sports proposals on their games answer 403; hosts can still
+                    propose.
+                  $ref: '#/components/schemas/LeaguesOff'
       responses:
         '200':
           description: Updated table.
@@ -1491,18 +1302,23 @@ paths:
       - $ref: '#/components/parameters/UserId'
     delete:
       operationId: removeTableMember
-      summary: Remove another member
+      summary: Remove a member, or leave the table
       description: >-
-        Dev implementation. A current host may remove another current member,
-        including a frozen member, but must first demote another host. Removal
-        is blocked while any table bet is Active or Pending, or any resolved
-        non-4fun bet awaits points settlement. A 409 with code
-        member_removal_unsettled allows a client to offer permission controls;
-        member_removal_host means the target must first be demoted.
-        Records and receipts remain, pending invitations involving the target
-        are cancelled, and their chat read position is retained. Matching
-        retries recheck actor access and do not remove a subsequently readded
-        member. The outbox event is internal and delivery is not implemented.
+        The host may remove another current member, including a frozen
+        member. Any member may remove themselves, which is leaving the table;
+        if the host leaves, the most senior active player (earliest joined,
+        then user id) becomes the host first, and with nobody to take over
+        the host must delete the table instead (409 member_leave_last).
+        Both are blocked while any table bet is Active or Pending, or any
+        resolved non-4fun bet awaits points settlement (409
+        member_removal_unsettled for a removal, which lets a client offer
+        permission controls; member_leave_unsettled for leaving). Records
+        and receipts remain, pending invitations involving the member are
+        cancelled, and their chat read position is retained. Matching
+        retries replay without reapplying (a leave's retry replays even
+        though you're no longer a member) and never remove a subsequently
+        readded member. Members' live views are updated through the
+        realtime feed.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1518,25 +1334,29 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /tables/{tableId}/hosts/{userId}:
+  /tables/{tableId}/host/{userId}:
     parameters:
       - $ref: '#/components/parameters/TableId'
       - $ref: '#/components/parameters/UserId'
     put:
-      operationId: promoteTableHost
-      summary: Promote a member to host
+      operationId: handOverTableHost
+      summary: Make another member the host
       description: |
-        A current host may promote a current member, including a frozen member.
-        Promotion clears all member permission restrictions. A current host
-        target is a successful no-op. Actual changes create a system chat line
-        using the subject's current display name; deleted subjects display as
-        Deleted user. Matching retries recheck current host access and target
-        membership without reapplying.
+        A table has exactly one host. The host hands the role to another
+        current member whose account is active (409 host_target_inactive for
+        a frozen one; 409 host_already for themselves). The new host gets
+        every permission; the old host becomes a member, keeps every
+        permission, and their pending invitations for the table are
+        cancelled. Results not yet settled are settled by the new host;
+        settle-ups the old host already created stay between them and each
+        player. A system chat line names the new host by their current
+        username (Deleted user once deleted). A matching retry replays even
+        though the caller is no longer the host.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '204':
-          description: Host added.
+          description: Host handed over.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1547,33 +1367,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-    delete:
-      operationId: demoteTableHost
-      summary: Demote a host, retaining at least one host
-      description: |
-        A current host may demote a current member, including themselves,
-        provided at least one other active host remains. A non-host target is
-        a successful no-op. Demotion permanently cancels that host's pending
-        invitations for this table and does not restore prior member limits.
-        A matching retry rechecks current host access; a host who has stepped
-        down therefore receives 403 on a retry until promoted again. A later
-        account freeze can still leave a table without an active host.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '204':
-          description: Host demoted.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-          description: No other active host would remain, or the idempotency key conflicts.
   /tables/{tableId}/members/{userId}/permissions:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -1619,6 +1412,126 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /tables/{tableId}/my-points-limit:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    get:
+      operationId: getMyPointsLimit
+      summary: Your points limits at a table and the room they leave
+      description: >-
+        Your three limits here (the table's, the one a host set for you and
+        your own; null: none), which applies (the lowest; a tie goes to the
+        table's, then the host's), what you're down at this table counting
+        everything still riding on it (unsettled results, open and locked
+        picks, card games' worst case, and open settle-ups from this table,
+        sent ones until they're final), and the room left under the limit
+        that applies. 4fun bets don't count. 404 for a table you aren't at or
+        that was deleted.
+      responses:
+        '200':
+          description: Your limits here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyPointsLimit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateMyPointsLimit
+      summary: Set or remove your own points limit at a table
+      description: >-
+        Any member, at any time, but never below what you're down here
+        counting open bets: 409 `points_limit_too_low` says the lowest it can
+        go. Only you see it. A matching retry replays without reapplying.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PointsLimitBody'
+      responses:
+        '204':
+          description: Limit saved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /tables/{tableId}/points-limit:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    put:
+      operationId: updateTablePointsLimit
+      summary: Set or remove the table's points limit
+      description: >-
+        Hosts only (403 otherwise). It applies to everyone here, hosts
+        included, and never goes below what anyone is down here counting open
+        bets: 409 `points_limit_too_low` says the lowest it can go. A matching
+        retry replays without reapplying.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PointsLimitBody'
+      responses:
+        '204':
+          description: Limit saved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /tables/{tableId}/members/{userId}/points-limit:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+      - $ref: '#/components/parameters/UserId'
+    put:
+      operationId: updateMemberPointsLimit
+      summary: Set or remove the points limit a host sets for one member
+      description: >-
+        Hosts only (403 otherwise), for any member: hosts and themselves
+        included. Never below what that member is down here counting open
+        bets: 409 `points_limit_too_low` says the lowest it can go. Hosts and
+        the member see it; a member's own limit stays private. 404 for a
+        non-member. A matching retry replays without reapplying.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PointsLimitBody'
+      responses:
+        '204':
+          description: Limit saved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /tables/{tableId}/quick-picks/share:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -1626,9 +1539,9 @@ paths:
       operationId: enableQuickPickSharing
       summary: Enable sharing using the table's existing code
       description: >-
-        Dev implementation; requires a current host and Quick Picks enabled.
+        Requires a current host and Quick Picks enabled.
         Matching retries recheck access and do not reapply. Changes write
-        neutral chat and internal outbox events; no event delivery exists.
+        neutral chat and realtime events.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1648,7 +1561,7 @@ paths:
       operationId: disableQuickPickSharing
       summary: Disable sharing without deleting the table's code
       description: >-
-        Dev implementation; current hosts can disable sharing. Existing
+        Current hosts can disable sharing. Existing
         subscribers are disconnected; existing copies and the code remain.
         Authorized matching retries do not reapply.
       parameters:
@@ -1673,7 +1586,7 @@ paths:
       operationId: rotateQuickPickCode
       summary: Rotate a table's code and disconnect old subscribers
       description: >-
-        Dev implementation; current hosts can rotate whether or not sharing
+        Current hosts can rotate whether or not sharing
         is enabled. Incoming subscriptions are disconnected and copies remain.
         A matching retry rechecks host access and returns the current code,
         without rotating again. Historical codes are not permanently reserved;
@@ -1836,18 +1749,17 @@ paths:
       operationId: sendChatMessage
       summary: Send a text or GIF to a table
       description: >-
-        Dev requires current membership in a non-archived table and the
-        relevant text or GIF permission. Text is trimmed as in the prototype,
-        must be valid PostgreSQL text and contain 1–2000 Unicode code points
-        after trimming. GIF IDs are restricted to the current prototype
-        catalog. A matching retry rechecks authentication, membership,
+        Requires current membership in a non-archived table and the
+        relevant text or GIF permission. Text is trimmed of JavaScript
+        whitespace (as String.prototype.trim does), must be valid PostgreSQL
+        text and contain 1–2000 Unicode code points after trimming. GIF IDs
+        must be in the server's GIF catalog (GET /gifs). A matching retry rechecks authentication, membership,
         permission and unchanged message content, then returns the original
         201 representation without creating another message. It does not
         include later reactions. A removed or changed message, missing table
         or lost membership returns 404; a disabled permission returns 403. Reusing the
-        key for a different request returns 409. This stores an internal outbox
-        event but does not deliver chat. Rate limiting is not
-        implemented in dev.
+        key for a different request returns 409. Members' clients hear about
+        the message through a realtime event.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -2013,11 +1925,9 @@ paths:
         non-archived table with react permission. Only visible text, GIF,
         poll and bet messages can be reacted to. Text and GIF messages from authors
         blocked by the caller are hidden; bet cards remain visible. Missing,
-        inaccessible and non-reactable messages return the same 404. A matching
-        retry returns 204 without reapplying, after rechecking current access;
-        reusing the key for a different request returns 409.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        inaccessible and non-reactable messages return the same 404. Repeating
+        a request leaves the same state, so it takes no Idempotency-Key and
+        keeps no retry record.
       requestBody:
         required: true
         content:
@@ -2042,16 +1952,13 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
     delete:
       operationId: removeMyReaction
       summary: Remove the current user's reaction
       description: >-
-        Dev removes only the caller's reaction, if present. The same access,
-        visibility and retry rules as PUT apply. No request body is accepted.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        Dev removes only the caller's reaction, if present. The same access and
+        visibility rules as PUT apply, and a repeat is harmless. No request body
+        is accepted.
       responses:
         '204':
           description: Reaction removed.
@@ -2063,8 +1970,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /tables/{tableId}/settle-points:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -2072,7 +1977,7 @@ paths:
       operationId: settleTablePoints
       summary: Settle a table's resolved balances through the host
       description: >-
-        Dev implementation. A matching retry requires current host
+        A matching retry requires current host
         authorization and returns the settlement with current receipt statuses.
         Creates a separate settlement with immutable payer, payee and amount
         identities. The server atomically settles eligible results, creates
@@ -2178,6 +2083,10 @@ paths:
                   items:
                     type: string
                     format: uuid
+                note:
+                  type: [string, 'null']
+                  maxLength: 300
+                  description: Optional, for the other person to see with this settle (form rule `settleNote`).
       responses:
         '201':
           description: The settle.
@@ -2211,9 +2120,21 @@ paths:
       description: >-
         Only the receiver of a `sent` settle, before `rejectBy`. Its receipts
         reopen; the settle stays in History as rejected. 409 `not_rejectable`
-        once the window has passed or it was already rejected.
+        once the window has passed or it was already rejected. An optional
+        note says why, for the sender to see.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: [string, 'null']
+                  maxLength: 300
       responses:
         '200':
           description: The rejected settle.
@@ -2231,12 +2152,44 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /settles/{settleId}/accept:
+    parameters:
+      - name: settleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: acceptSettle
+      summary: Accept a sent settle early, ending its window
+      description: >-
+        Only the receiver of a `sent` settle, before `rejectBy`. It's final at
+        once: it can no longer be rejected and stops counting toward the
+        sender's points limits. 409 `not_acceptable` once the window has
+        passed or it was rejected or accepted.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The accepted settle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settle'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /people/settle-groups:
     get:
       operationId: listSettlementGroups
       summary: Get the current user's settle-up groups
       description: >-
-        Dev implementation.
         Everyone the caller has open receipts with, or a sent settle still
         inside its reject window (either direction). If any open group net
         exceeds the signed 64-bit range, the entire response fails with 409
@@ -2266,7 +2219,6 @@ paths:
       operationId: getSettlementReview
       summary: Read the caller's balance-change warning for one person
       description: >-
-        Dev implementation.
         Accessible only to a direct receipt party, including after all receipts
         close. A null revision means there is no unreviewed warning. This read
         is independent of group net size.
@@ -2290,7 +2242,6 @@ paths:
       operationId: acknowledgeSettlementReview
       summary: Acknowledge the caller's current balance-change warning
       description: >-
-        Dev implementation.
         Acknowledges only the caller's warning at the supplied revision.
         A changed warning returns 409 with code stale_review; a matching retry
         never acknowledges a newer warning.
@@ -2328,13 +2279,13 @@ paths:
       operationId: setQuickPicksEnabled
       summary: Enable or disable Quick Picks at a table
       description: >-
-        Dev implementation; a current host can enable or disable Quick Picks.
+        A current host can enable or disable Quick Picks.
         Enabling also enables sharing with the existing code. Disabling stops
         sharing, disconnects subscribers to this table, and
         removes this table's subscriptions to other sources. It does not
         remove existing copies or the table's persistent code. A matching
         retry rechecks host access without reapplying; actual changes write
-        neutral system chat and internal outbox events, not deliveries.
+        neutral system chat and realtime events.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -2436,8 +2387,9 @@ paths:
       summary: Block a user
       description: >-
         Blocking is private. It removes follows and cancels pending invitations
-        in both directions. Follow attempts are blocked; future invitation
-        services must also enforce the block. Chat filtering is not implemented.
+        in both directions. Follows, table requests and invitation responses
+        enforce the block, and the blocker no longer sees the blocked player's
+        chat messages.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -2597,22 +2549,66 @@ paths:
   /modes:
     get:
       operationId: listModes
-      summary: Which bet modes accept proposals
+      summary: What the proposal sheet offers
       description: >-
-        Every mode the product knows, and whether it can be proposed now. The
-        client describes modes; the server decides availability (later per
-        league data plan, ADR 0005). A table can still turn U2Pick off.
+        The proposal limits every mode shares (the wager for a bet with
+        points at stake, the pick window choices), every mode the product
+        knows and whether it can be proposed now, and each card game's setup
+        ranges and starting rules. The client keeps no copy of these rules.
+        The server decides availability (later per league data plan, ADR
+        0005). A table can still turn U2Pick off.
       responses:
         '200':
-          description: The modes.
+          description: The proposal options.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ModeAvailability'
+                $ref: '#/components/schemas/ProposalOptions'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /modes/{mode}/quote:
+    get:
+      operationId: quoteCardGame
+      summary: What a card game's settings put at risk
+      description: >-
+        The most one player could lose in a card game with these settings,
+        the number the server holds against their points limit. `wagerCents`
+        is the ante or big blind (0 for 4fun); the game's rules are further
+        query parameters in the proposal's `rules` names (`doubling=true`,
+        `minPlayers=3`), missing ones at their defaults; `players` asks for a
+        game already dealt. Without it the answer is the fewest and most
+        players the rules allow. A refused setting is 400 `invalid_settings`
+        with what's allowed.
+      parameters:
+        - name: mode
+          in: path
+          required: true
+          schema: {type: string, enum: [jackblack, holdem]}
+        - name: wagerCents
+          in: query
+          required: true
+          schema: {type: integer, minimum: 0, maximum: 1000}
+        - name: players
+          in: query
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: The worst case.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [fewestCents, mostCents]
+                properties:
+                  fewestCents: {type: integer}
+                  mostCents: {type: integer}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /gifs:
     get:
       operationId: listGifs
@@ -2762,7 +2758,7 @@ paths:
       operationId: submitReport
       summary: Submit a report for the moderation queue
       description: >-
-        Dev implementation. The target must be another player. tableId must be
+        The target must be another player. tableId must be
         a non-archived table the caller is a member of; messageId requires
         tableId and must be a text or GIF message the target wrote there (its
         content is kept with the report). One open report per caller per
@@ -2845,7 +2841,6 @@ paths:
       operationId: getUserSettlementHistory
       summary: Read authorized settlement receipts for a user
       description: >-
-        Dev implementation.
         Your receipts with this person, including archived-table history,
         optionally at one table. Every open (unpaid) receipt comes in full,
         newest first; closed ones (paid) come newest first, 20 at
@@ -2949,7 +2944,7 @@ paths:
       operationId: getTicker
       summary: Get the sports-only ticker snapshot
       description: >-
-        Dev implementation. Return games scheduled on the current America/New_York calendar date
+        Return games scheduled on the current America/New_York calendar date
         plus any live games scheduled on an earlier date. Include each game
         once, with live games first, then scheduled start and game ID ascending.
         No bet, participant, table or financial data is included. Clients
@@ -3093,18 +3088,59 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /profiles:
+    get:
+      operationId: getVisibleUsers
+      summary: Get several visible users at once
+      description: >-
+        The same rule as getVisibleUser for each id: ids the caller may not
+        see, and unknown ids, are left out of `items` (where one at a time
+        would be a 404). Up to 50 distinct ids, comma-separated; 120 calls a
+        minute. Lets a screen of people load in one request instead of one
+        per person.
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: User ids separated by commas, at most 50.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The visible identities among the ids, in no particular order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      oneOf:
+                        - $ref: '#/components/schemas/User'
+                        - $ref: '#/components/schemas/DeletedUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /me/delete:
     post:
       operationId: deleteMyAccount
       summary: Delete your own account
       description: >-
         Confirm by typing your own username (case and surrounding spaces
-        don't matter). Blocked (409 account_not_square, with
-        `blockers`) while you're in an Active or Pending bet, have unsettled
+        don't matter). Blocked (409 account_not_square, its
+        message listing what's left) while you're in an Active or Pending bet, have unsettled
         table points, or have open receipts. Deletion removes personal data
         (profile, relationships, invite preferences, chat text and GIFs,
-        reactions, read positions, feedback, debt cap, memberships and
-        invitations, tomatoes) and turns the account into "Deleted user", which
+        reactions, read positions, feedback, memberships (with their points
+        limits) and
+        invitations) and turns the account into "Deleted user", which
         bets, the ledger and receipts keep referencing. Moderation records are
         kept. Tables you hosted pass to their earliest-joined active member, or
         are archived if nobody active is left. Ends every session and clears the
@@ -3136,21 +3172,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Not square yet (code `account_not_square`).
+          description: >-
+            Not square yet (code `account_not_square`); the message lists
+            what's left, e.g. "Settle up first: you're in an Active or
+            Pending bet."
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [code, message, blockers]
-                properties:
-                  code: {type: string, const: account_not_square}
-                  message: {type: string}
-                  blockers:
-                    type: array
-                    items:
-                      type: string
-                      enum: [open_bets, unsettled_points, open_receipts]
+                $ref: '#/components/schemas/Error'
   /admin/reports:
     get:
       operationId: listReports
@@ -3532,7 +3561,7 @@ paths:
                       - type: 'null'
                       - type: object
                         additionalProperties: false
-                        required: [id, name, emoji, deleted, hostIds, memberIds]
+                        required: [id, name, emoji, deleted, hostId, memberIds]
                         properties:
                           id:
                             type: string
@@ -3543,11 +3572,9 @@ paths:
                             type: string
                           deleted:
                             type: boolean
-                          hostIds:
-                            type: array
-                            items:
-                              type: string
-                              format: uuid
+                          hostId:
+                            type: [string, 'null']
+                            format: uuid
                           memberIds:
                             type: array
                             items:
@@ -3714,58 +3741,24 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /dev/demo/accounts:
-    get:
-      operationId: listDemoAccounts
-      summary: Accounts for the demo's sign-in picker (dev demo only)
-      description: >-
-        No authentication. The main accounts (newbie, intermediate, pro,
-        admin) in that order, then up to 20 other accounts whose username
-        starts with q.
-      security: []
-      parameters:
-        - name: q
-          in: query
-          required: false
-          schema: {type: string, pattern: '^[A-Za-z0-9_]{0,15}$'}
-      responses:
-        '200':
-          description: Accounts.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [main, others]
-                properties:
-                  main:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/DemoAccount'
-                  others:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/DemoAccount'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /dev/demo/sign-in:
     post:
       operationId: signInToDemoAccount
       summary: Sign in as any account without a password (dev demo only)
       description: >-
         Same session cookie and CSRF rotation as /auth/login, replacing the
-        caller's session. Frozen accounts get 403 account_frozen.
+        caller's session. Without userId it signs in the demo admin (the dev
+        sign-in page's stand-in for Google sign-in). Frozen accounts get 403
+        account_frozen.
       security: []
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required: [userId]
               properties:
                 userId: {type: string, format: uuid}
       responses:
@@ -3777,35 +3770,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /admin/health:
-    get:
-      operationId: getAdminHealth
-      summary: Get the dev admin dependency health snapshot
-      description: >-
-        Active administrators only. Reports PostgreSQL and Redis indicator
-        statuses without connection details. Kafka is explicitly NOT_CHECKED;
-        this is not an overall application status or a latency/error metrics
-        feed. A failed dependency can be reported in a successful snapshot.
-        Authentication and admin authorization require PostgreSQL, so this
-        endpoint may be unavailable when PostgreSQL is down.
-      responses:
-        '200':
-          description: A non-cacheable dependency snapshot.
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-                const: no-store
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminHealthSnapshot'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          description: Health snapshot could not be collected.
   /admin/users/{userId}/audit:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -4167,8 +4131,7 @@ paths:
       summary: Live runtime gauges
       description: >-
         Admin only. This server instance: uptime, version, database pool,
-        JVM memory, threads and CPU, the outbox backlog and the sports feed
-        status per league.
+        JVM memory, threads and CPU, and the sports feed status per league.
       responses:
         '200':
           description: The gauges.
@@ -4355,7 +4318,7 @@ components:
         checks the JWT and its server-side session and account status.
         Logout revokes the current session immediately; frozen or deleted
         accounts and revoked or expired sessions cannot authenticate. Session
-        state is authoritative in PostgreSQL, not Redis.
+        state is authoritative in PostgreSQL.
   parameters:
     CsrfHeader:
       name: X-CSRF-TOKEN
@@ -4425,7 +4388,7 @@ components:
         the same key returns 409. Concurrent matching requests must not apply
         the effect twice. Authentication, current authorization and visibility
         are rechecked before a recorded outcome is returned; after the window,
-        reconcile state rather than retrying blindly. The dev invite preferences PUT, debt-cap PUT,
+        reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs,
         feedback POST, invitation response POST and follow/block POST/DELETE
         implement this protection,
         with bodyless 201 or 204 outcomes and no pruning. Other operations
@@ -4436,6 +4399,70 @@ components:
         minLength: 1
         maxLength: 255
   schemas:
+    TextRule:
+      type: object
+      description: >-
+        A text field: min to max characters (code points, after trimming) and,
+        when pattern is set, non-empty text that matches it whole. Each
+        message is what the player sees for that problem.
+      additionalProperties: false
+      required: [min, max, tooShort, tooLong, pattern, badPattern, hint]
+      properties:
+        min: {type: integer, minimum: 0}
+        max: {type: integer, minimum: 1}
+        tooShort: {type: string}
+        tooLong: {type: string}
+        pattern: {type: [string, 'null']}
+        badPattern: {type: [string, 'null']}
+        hint:
+          type: [string, 'null']
+          description: The line a form shows under the field, when it has one.
+    OptionsRule:
+      type: object
+      description: >-
+        Answers a player writes (poll options, a custom bet's choices): how
+        many, each one's rule, no two the same ignoring case, and none of the
+        reserved answers (lowercase).
+      additionalProperties: false
+      required: [count, each, duplicate, reserved, reservedMessage]
+      properties:
+        count:
+          type: object
+          additionalProperties: false
+          required: [min, max, tooFew, tooMany]
+          properties:
+            min: {type: integer, minimum: 0}
+            max: {type: integer, minimum: 1}
+            tooFew: {type: string}
+            tooMany: {type: string}
+        each:
+          $ref: '#/components/schemas/TextRule'
+        duplicate: {type: string}
+        reserved:
+          type: array
+          items: {type: string}
+        reservedMessage: {type: [string, 'null']}
+    FormRules:
+      type: object
+      additionalProperties: false
+      required: [chatMessage, feedbackLink, feedbackText, password, pollOptions, pollQuestion, reportNote,
+        reportNoteOther, settleNote, tableName, u2pickOptions, u2pickQuestion, username]
+      properties:
+        chatMessage: {$ref: '#/components/schemas/TextRule'}
+        feedbackLink: {$ref: '#/components/schemas/TextRule'}
+        feedbackText: {$ref: '#/components/schemas/TextRule'}
+        password: {$ref: '#/components/schemas/TextRule'}
+        pollOptions: {$ref: '#/components/schemas/OptionsRule'}
+        pollQuestion: {$ref: '#/components/schemas/TextRule'}
+        reportNote: {$ref: '#/components/schemas/TextRule'}
+        reportNoteOther:
+          $ref: '#/components/schemas/TextRule'
+          description: The note when the reason is "other", where one is required.
+        settleNote: {$ref: '#/components/schemas/TextRule'}
+        tableName: {$ref: '#/components/schemas/TextRule'}
+        u2pickOptions: {$ref: '#/components/schemas/OptionsRule'}
+        u2pickQuestion: {$ref: '#/components/schemas/TextRule'}
+        username: {$ref: '#/components/schemas/TextRule'}
     SignInCodeValue:
       type: string
       pattern: '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$'
@@ -4477,23 +4504,6 @@ components:
               wrongCodes: {type: integer, minimum: 1}
               locked: {type: boolean}
               resetsAt: {type: [string, 'null'], format: date-time}
-    AdminHealthSnapshot:
-      type: object
-      additionalProperties: false
-      required: [checkedAt, postgres, redis, kafka]
-      properties:
-        checkedAt:
-          type: string
-          format: date-time
-        postgres:
-          $ref: '#/components/schemas/DependencyCheckStatus'
-        redis:
-          $ref: '#/components/schemas/DependencyCheckStatus'
-        kafka:
-          const: NOT_CHECKED
-    DependencyCheckStatus:
-      type: string
-      enum: [UP, DOWN, OUT_OF_SERVICE, UNKNOWN]
     FeedbackSubmission:
       type: object
       additionalProperties: false
@@ -4557,6 +4567,10 @@ components:
           minimum: 1
         clock:
           type: [string, 'null']
+          description: >-
+            While live, the label to show as is, quarter included: "Q3 5:32",
+            "OT 2:10", "OT2 0:45", "Half", "End Q3", or the quarter alone when
+            the provider gives no time ("Q2"). Null otherwise.
         home:
           $ref: '#/components/schemas/TickerTeam'
         away:
@@ -4738,9 +4752,15 @@ components:
     Settle:
       type: object
       additionalProperties: false
-      required: [id, kind, senderId, otherId, payerId, payeeId, amountCents, createdAt, rejectBy, rejectedAt, canReject, lines]
+      required: [id, kind, senderId, otherId, payerId, payeeId, amountCents, createdAt, rejectBy, rejectedAt, acceptedAt, canReject, canAccept, lines, note, rejectNote]
       description: One action that closed a set of a pair's receipts.
       properties:
+        note:
+          type: [string, 'null']
+          description: The settler's optional note; only the two of them see it.
+        rejectNote:
+          type: [string, 'null']
+          description: The receiver's optional reason for rejecting; null unless rejected.
         id:
           type: string
           format: uuid
@@ -4774,9 +4794,16 @@ components:
         rejectedAt:
           type: [string, 'null']
           format: date-time
+        acceptedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the receiver accepted a sent settle early, making it final.
         canReject:
           type: boolean
           description: Whether the caller can reject it now.
+        canAccept:
+          type: boolean
+          description: Whether the caller can accept it now (the receiver, within the window).
         lines:
           type: array
           items:
@@ -4813,23 +4840,6 @@ components:
             $ref: '#/components/schemas/Bet'
         nextCursor:
           type: [string, 'null']
-    TomatoThrow:
-      type: object
-      additionalProperties: false
-      required: [id, throwerId, targetId, thrownAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        throwerId:
-          type: string
-          format: uuid
-        targetId:
-          type: string
-          format: uuid
-        thrownAt:
-          type: string
-          format: date-time
     TableBalance:
       type: object
       additionalProperties: false
@@ -4886,8 +4896,25 @@ components:
     SettlementGroup:
       type: object
       additionalProperties: false
-      required: [otherUserId, netCents, lines, pendingReviewRevision, pendingSettles]
+      required: [otherUserId, netCents, lines, pendingReviewRevision, pendingSettles, latestNote, actionByNet]
       properties:
+        latestNote:
+          description: The pair's newest settle with a note (the settler's or a rejection's), or null.
+          oneOf:
+            - $ref: '#/components/schemas/Settle'
+            - type: 'null'
+        actionByNet:
+          type: object
+          additionalProperties: false
+          description: >-
+            Which settle a selection of receipts takes from its net, seen from
+            the caller: down, up or even. The app adds up the chosen receipts
+            and reads the action here; the server refuses any other.
+          required: [down, up, even]
+          properties:
+            down: {type: string, enum: [sent, received]}
+            up: {type: string, enum: [sent, received]}
+            even: {type: string, enum: [sent, received]}
         otherUserId:
           type: string
           format: uuid
@@ -4986,6 +5013,42 @@ components:
         won: {type: integer, minimum: 0}
         lost: {type: integer, minimum: 0}
         netCents: {type: integer}
+    ProposalOptions:
+      type: object
+      additionalProperties: false
+      required: [wagerCents, pickWindowSec, modes]
+      properties:
+        wagerCents:
+          description: A wager with points at stake (4fun bets stake 0).
+          $ref: '#/components/schemas/Limit'
+        pickWindowSec:
+          type: object
+          additionalProperties: false
+          required: [choices, start]
+          properties:
+            choices:
+              type: array
+              items: {type: integer}
+            start: {type: integer}
+        modes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModeAvailability'
+    Limit:
+      type: object
+      additionalProperties: false
+      required: [min, max, start]
+      properties:
+        min: {type: integer}
+        max: {type: integer}
+        start: {type: integer}
+    Range:
+      type: object
+      additionalProperties: false
+      required: [min, max]
+      properties:
+        min: {type: integer}
+        max: {type: integer}
     ModeAvailability:
       type: object
       additionalProperties: false
@@ -4995,6 +5058,27 @@ components:
           $ref: '#/components/schemas/BetMode'
         available:
           type: boolean
+        settings:
+          description: Card games only.
+          $ref: '#/components/schemas/CardGameSettings'
+    CardGameSettings:
+      type: object
+      additionalProperties: false
+      required: [decisionSec, players, defaults]
+      properties:
+        decisionSec:
+          $ref: '#/components/schemas/Range'
+        players:
+          description: Players at one game (Jackblack counts the dealer).
+          $ref: '#/components/schemas/Range'
+        stackBigBlinds:
+          type: integer
+          description: Hold'em only, everyone's stack each hand in big blinds.
+        defaults:
+          type: object
+          description: The rules a new game starts with, in the proposal's `rules` shape.
+          additionalProperties:
+            type: [boolean, integer, string]
     GifCatalog:
       type: object
       additionalProperties: false
@@ -5306,11 +5390,27 @@ components:
           type: string
         score:
           type: [integer, 'null']
+    SportsModesOff:
+      type: array
+      description: Sports modes a host turned off at the table (the Bet types setting).
+      uniqueItems: true
+      maxItems: 5
+      items:
+        type: string
+        enum: [spreads, totals, player_props, king_of_the_hill, next_score]
+    LeaguesOff:
+      type: array
+      description: Leagues whose games a host turned off for sports bets at the table (the Bet types setting).
+      uniqueItems: true
+      maxItems: 2
+      items:
+        type: string
+        enum: [NBA, NFL]
     TableSummary:
       type: object
       additionalProperties: false
       description: One of the caller's tables in a list. Never the whole member list.
-      required: [id, name, emoji, host, memberCount, memberPreview, myDisabledPermissions, joinedAt]
+      required: [id, name, emoji, host, memberCount, memberPreview, joinedAt, betting]
       properties:
         id:
           type: string
@@ -5333,12 +5433,6 @@ components:
           items:
             type: string
             format: uuid
-        myDisabledPermissions:
-          type: array
-          description: The caller's own permissions a host turned off here.
-          items:
-            type: string
-            enum: [bets, text, react, gifs, polls]
         lastBetAt:
           type: string
           format: date-time
@@ -5347,10 +5441,45 @@ components:
           type: string
           format: date-time
           description: When the caller joined. The list orders by the later of this and lastBetAt.
+        betting:
+          $ref: '#/components/schemas/Betting'
+    Betting:
+      type: object
+      additionalProperties: false
+      description: >-
+        What the caller may do at the table, with the server's sentence for
+        why not: pick in bets (pickReason null), start any bet (proposeReason
+        null), and each mode and league. The same rules refuse a proposal.
+      required: [pickReason, proposeReason, modes, leagues]
+      properties:
+        pickReason: {type: [string, 'null']}
+        proposeReason: {type: [string, 'null']}
+        modes:
+          type: array
+          description: Every mode, in the app's order.
+          items:
+            $ref: '#/components/schemas/BettingChoice'
+        leagues:
+          type: array
+          description: Every league (for the game page).
+          items:
+            $ref: '#/components/schemas/BettingChoice'
+    BettingChoice:
+      type: object
+      additionalProperties: false
+      required: [id, available, reason]
+      properties:
+        id:
+          type: string
+          description: A mode id (u2pick, spreads, …, jackblack, holdem) or a league (NBA, NFL).
+        available: {type: boolean}
+        reason:
+          type: [string, 'null']
+          description: Why not; null when available.
     Table:
       type: object
       additionalProperties: false
-      required: [id, name, emoji, memberIds, hostIds, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackAccess, holdemAccess, quickPicksEnabled, quickPickSharing, disabledPermissions]
+      required: [id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, quickPicksEnabled, quickPickSharing, disabledPermissions, pointsLimitCents, betting]
       properties:
         id:
           type: string
@@ -5366,12 +5495,17 @@ components:
           items:
             type: string
             format: uuid
-        hostIds:
-          type: array
-          minItems: 1
-          items:
-            type: string
-            format: uuid
+        hostId:
+          type: string
+          format: uuid
+          description: The table's one host.
+        nextHostId:
+          type: string
+          format: uuid
+          description: >-
+            Sent to the host only: who would become the host if they left (the
+            most senior active player). Absent when nobody could, so the host
+            would delete the table instead.
         hostsOnlyBets:
           type: boolean
         u2pickEnabled:
@@ -5379,10 +5513,16 @@ components:
         pollsEnabled:
           type: boolean
           description: Whether members can start new chat polls.
-        jackblackAccess:
-          $ref: '#/components/schemas/JackblackAccess'
-        holdemAccess:
-          $ref: '#/components/schemas/HoldemAccess'
+        jackblackEnabled:
+          type: boolean
+          description: Whether members can propose Jackblack. Hosts always can.
+        holdemEnabled:
+          type: boolean
+          description: Whether members can propose Hold'em. Hosts always can.
+        sportsModesOff:
+          $ref: '#/components/schemas/SportsModesOff'
+        leaguesOff:
+          $ref: '#/components/schemas/LeaguesOff'
         quickPickCode:
           description: Present only for current table hosts.
           $ref: '#/components/schemas/QuickPickCode'
@@ -5405,15 +5545,63 @@ components:
             items:
               type: string
               enum: [bets, text, react, gifs, polls]
-    DebtCap:
-      type: object
-      additionalProperties: false
-      required: [capCents]
-      properties:
-        capCents:
+        pointsLimitCents:
           type: [integer, 'null']
           minimum: 0
-          maximum: 2147483647
+          description: The table's points limit, for everyone here; null when there is none.
+        memberPointsLimits:
+          type: object
+          description: >-
+            Present only for current table hosts: the limit a host set for each
+            member who has one. Never anyone's own limit.
+          additionalProperties:
+            type: integer
+            minimum: 0
+        betting:
+          $ref: '#/components/schemas/Betting'
+    PointsLimitBody:
+      type: object
+      additionalProperties: false
+      required: [limitCents]
+      properties:
+        limitCents:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 2147483600
+          multipleOf: 100
+          description: Whole points in cents; null removes the limit.
+    MyPointsLimit:
+      type: object
+      additionalProperties: false
+      required: [tableCents, hostCents, ownCents, effectiveCents, appliedBy, downCents, roomCents]
+      properties:
+        tableCents:
+          type: [integer, 'null']
+          minimum: 0
+        hostCents:
+          type: [integer, 'null']
+          minimum: 0
+          description: The limit a host set for you.
+        ownCents:
+          type: [integer, 'null']
+          minimum: 0
+        effectiveCents:
+          type: [integer, 'null']
+          minimum: 0
+          description: The lowest of the three; null when none is set.
+        appliedBy:
+          type: [string, 'null']
+          enum: [table, host, own, null]
+        downCents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: What you're down here counting everything still riding on it.
+        roomCents:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          description: How much more you can put at risk here; null with no limit.
     BetProposal:
       type: object
       additionalProperties: false
@@ -5500,22 +5688,14 @@ components:
         - if:
             properties:
               modeId:
-                enum: [u2pick, choose_their_fate]
+                const: u2pick
             required: [modeId]
           then:
             properties:
               includesOvertime: false
     BetMode:
       type: string
-      enum: [either_or, king_of_the_hill, choose_their_fate, scorcerer, total_disaster, give_and_take, prop_hunt, u2pick, jackblack, holdem]
-    JackblackAccess:
-      type: string
-      enum: [hosts, everyone, off]
-      description: Who may propose Jackblack at the table; hosts set it.
-    HoldemAccess:
-      type: string
-      enum: [hosts, everyone, off]
-      description: Who may propose Hold'em at the table; hosts set it.
+      enum: [u2pick, spreads, totals, player_props, king_of_the_hill, next_score, jackblack, holdem]
     HoldemProposal:
       type: object
       additionalProperties: false
@@ -5595,8 +5775,10 @@ components:
           additionalProperties: {type: array, items: {type: string}}
     HoldemGame:
       type: object
-      required: [phase]
+      required: [mode, phase]
       properties:
+        mode: {type: string, const: holdem}
+        moves: {$ref: '#/components/schemas/CardGameMoves'}
         phase:
           type: string
           enum: [waiting, play, results, done]
@@ -5636,20 +5818,13 @@ components:
               allIn: {type: boolean}
         me:
           type: object
-          description: Your own hole cards, and on your turn what you may do.
+          description: Your own hole cards (what you may do is in moves).
+          required: [hole]
           properties:
             hole: {type: array, items: {type: string}}
             handName:
               type: string
               description: Your best hand with the board so far, once the flop is out.
-            preMove:
-              type: string
-              enum: [check_fold, call_any]
-              description: The pre-move you've armed (only you see it).
-            toCall: {type: integer, format: int64}
-            canRaise: {type: boolean}
-            minRaiseTo: {type: integer, format: int64}
-            maxRaiseTo: {type: integer, format: int64}
         totals:
           type: object
           description: Each player's result so far, over the finished hands.
@@ -5695,7 +5870,7 @@ components:
           additionalProperties: false
           properties:
             doubling: {type: boolean, default: true}
-            maxSplits: {type: integer, minimum: 0, maximum: 3, default: 1}
+            splitting: {type: boolean, default: true, description: "A seat may split once a round."}
             blackjackPays: {type: string, enum: ['3:2', '6:5'], default: '3:2'}
             decisionSec: {type: integer, minimum: 10, maximum: 60, default: 30}
             minPlayers:
@@ -5737,6 +5912,43 @@ components:
           enum: [win, blackjack, push, lose, bust]
         deltaCents:
           type: integer
+    CardGameMoves:
+      type: object
+      description: >-
+        Your in-game buttons, so the client never works out whose turn it is
+        or what's allowed; absent when you've nothing to do in the game.
+        Jackblack: the round's dealer's one button on their turn (deal, worded
+        by as: flip, hit or stand); for a seat with a hand still to play, hit,
+        stand, double and split, shown while it waits and allowed only on its
+        turn (double and split only where the rules and the hand allow).
+        Hold'em: on your turn fold, check or call (amount: its cost), and
+        raise (min and max bound the raise-to total; as: bet when nobody has
+        bet this street) or all_in when a raise isn't open; while you're still
+        in and it isn't your turn, the pre-moves check_fold and call_any, the
+        one you've set armed (only you see it; sending no_pre_move clears it).
+      additionalProperties: false
+      required: [yourMove, options]
+      properties:
+        yourMove:
+          type: boolean
+          description: It's your move (your turn, or the dealer's button).
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [action, enabled]
+            properties:
+              action:
+                type: string
+                enum: [hit, stand, double, split, deal, fold, check, call, raise, all_in, check_fold, call_any]
+                description: The move the button sends to /bets/{betId}/game/actions.
+              enabled: {type: boolean}
+              amount: {type: integer, format: int64}
+              min: {type: integer, format: int64}
+              max: {type: integer, format: int64}
+              armed: {type: boolean}
+              as: {type: string, enum: [flip, hit, stand, bet]}
     JackblackSeat:
       type: object
       description: >-
@@ -5751,19 +5963,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JackblackHand'
-        canDouble:
-          type: boolean
-          description: On your own turn, whether your current hand can double.
-        canSplit:
-          type: boolean
-          description: On your own turn, whether your current hand can split.
         deltaCents:
           type: integer
           description: In a finished round, the seat's result.
     JackblackGame:
       type: object
-      required: [phase]
+      required: [mode, phase]
       properties:
+        mode: {type: string, const: jackblack}
+        moves: {$ref: '#/components/schemas/CardGameMoves'}
         phase:
           type: string
           enum: [waiting, play, dealer, results, done]
@@ -5799,10 +6007,6 @@ components:
           description: >-
             While players act, whose turn it is: one seat at a time, in order
             from the dealer, each playing every hand before the next.
-        dealerMove:
-          type: string
-          enum: [flip, hit, stand]
-          description: On the dealer's turn, what their one button does next.
         deadline:
           type: string
           format: date-time
@@ -5865,13 +6069,16 @@ components:
           - type: array
             items:
               type: string
+          - type: array
+            items:
+              type: number
     BetBaseline:
       type: object
       additionalProperties: false
       description: >-
         Snapshots of what a sports bet's mode follows (see GET
         /bets/{betId}/live), keyed by what they track: combined, margin,
-        player:<id>, and for scorcerer away_big, away_small, home_big,
+        player:<id>, and for next_score away_big, away_small, home_big,
         home_small (NFL touchdowns and field goals, NBA 3s and 2s).
       properties:
         proposed:
@@ -5902,7 +6109,7 @@ components:
     Bet:
       type: object
       additionalProperties: false
-      required: [id, tableId, proposerId, modeId, config, question, choices, wagerCents, forFun, status, locksAt, myPick, myParticipation, participantIds, pickCount, pointsSettled, viewerCanCall, viewerCanOverride]
+      required: [id, tableId, proposerId, modeId, config, question, choices, wagerCents, forFun, status, locksAt, createdAt, myPick, myParticipation, participantIds, pickCount, pointsSettled, viewerCanCall, viewerCanOverride, viewerCanJoin, viewerCanRematch]
       properties:
         viewerCanCall:
           type: boolean
@@ -5914,6 +6121,36 @@ components:
           description: >-
             The caller is a host and this sports bet's points aren't settled, so
             they may wash it or set its result.
+        viewerCanJoin:
+          type: boolean
+          description: >-
+            The caller can get into this bet now: it's Active and before
+            locksAt, they may bet at the table, and they haven't picked yet
+            (pick bets) or aren't seated and a seat is free (card games). The
+            client hides Join once locksAt passes; the write rechecks all of it.
+        viewerCanRematch:
+          type: boolean
+          description: >-
+            A finished card game the caller may run back: no rematch yet, or
+            one still taking players that they aren't in, and they may bet at
+            the table.
+        viewerIfWin:
+          description: >-
+            On a locked bet the caller picked in (not 4fun, not a card game):
+            what their side winning would do for them, computed like the
+            settle (leftover cents included). `upCents` is how many points
+            they'd be up; `washes` means it would wash (everyone on one side).
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [upCents]
+              properties:
+                upCents: {type: integer, minimum: 0}
+            - type: object
+              additionalProperties: false
+              required: [washes]
+              properties:
+                washes: {type: boolean, const: true}
         id:
           type: string
           format: uuid
@@ -5985,8 +6222,6 @@ components:
           type: string
         washReason:
           type: string
-        overridden:
-          type: boolean
         deltasCents:
           type: object
           description: Resolved per-user deltas in cents.
@@ -6004,6 +6239,12 @@ components:
           type: string
           enum: [not_joined, no_guess, picked]
           description: The caller's own participation state, including while ACTIVE.
+        potCents:
+          type: integer
+          minimum: 0
+          description: >-
+            Points in the pot: one wager per person with a pick (0 in a 4fun
+            bet). Omitted while ACTIVE, like the picks.
         picks:
           type: array
           description: Omitted while ACTIVE.
@@ -6061,8 +6302,9 @@ components:
           then:
             properties:
               picks: false
+              potCents: false
           else:
-            required: [picks]
+            required: [picks, potCents]
             properties:
               picks: true
         - if:
@@ -6197,15 +6439,6 @@ components:
               type: object
               description: Count per action and outcome, e.g. "pick updated".
               additionalProperties: {type: integer}
-    DemoAccount:
-      type: object
-      required: [id, username, hue, role, frozen]
-      properties:
-        id: {type: string, format: uuid}
-        username: {type: string}
-        hue: {type: integer, minimum: 1, maximum: 5}
-        role: {type: string, enum: [PLAYER, ADMIN]}
-        frozen: {type: boolean}
     DevSource:
       type: object
       required: [name, title, description, league, running]
@@ -6227,6 +6460,14 @@ components:
       type: object
       additionalProperties: false
       required: [code, message]
+      description: >-
+        Every error body. `message` is one plain sentence a player can read
+        (points language), saying what to do next; clients show it as is
+        and never reword it. `code` is for programs: a client may branch on
+        it for behaviour (401 ends the session, 429 waits, 403 bad_csrf
+        fetches a new CSRF token and resends once), not for wording.
+        A 429 message ends with when to try again, which the Retry-After
+        header repeats in seconds.
       properties:
         code:
           type: string
@@ -6335,7 +6576,7 @@ components:
         money:
           type: object
           additionalProperties: false
-          required: [settles, paidCents, collectedCents, sendsRejectedByOthers, rejectedTheirSends, pendingRejectWindow, debtCapCents]
+          required: [settles, paidCents, collectedCents, sendsRejectedByOthers, rejectedTheirSends, pendingRejectWindow]
           properties:
             settles: {type: integer}
             paidCents: {type: integer}
@@ -6343,7 +6584,6 @@ components:
             sendsRejectedByOthers: {type: integer}
             rejectedTheirSends: {type: integer}
             pendingRejectWindow: {type: integer}
-            debtCapCents: {type: [integer, 'null']}
         activity:
           type: array
           maxItems: 30
@@ -6485,7 +6725,7 @@ components:
     PerfLive:
       type: object
       additionalProperties: false
-      required: [checkedAt, startedAt, uptimeSeconds, host, version, database, jvm, outbox, feeds]
+      required: [checkedAt, startedAt, uptimeSeconds, host, version, database, jvm, feeds]
       properties:
         checkedAt: {type: string, format: date-time}
         startedAt: {type: string, format: date-time}
@@ -6512,13 +6752,6 @@ components:
             processCpu: {type: [number, 'null']}
             processors: {type: integer}
             javaVersion: {type: string}
-        outbox:
-          type: object
-          additionalProperties: false
-          required: [pending, oldestPendingSeconds]
-          properties:
-            pending: {type: integer}
-            oldestPendingSeconds: {type: [integer, 'null']}
         feeds:
           type: array
           items:
@@ -6639,7 +6872,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unauthorized:
-      description: Authentication required or credentials invalid.
+      description: Signed out (no session, or it expired or was revoked).
       content:
         application/json:
           schema:

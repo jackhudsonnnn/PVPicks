@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "@/test/render";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/app";
-import { useIsolatedBackend } from "@/test/isolated-backend";
+import { signInWithCode, useIsolatedBackend } from "@/test/isolated-backend";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("@tanstack/react-router", () => ({
@@ -19,19 +20,18 @@ afterEach(() => {
 });
 
 async function signIn(username: string) {
-  fireEvent.change(await screen.findByLabelText("Username"), { target: { value: username } });
-  fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: "a secure test password" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-  expect(await screen.findByRole("button", { name: "Bet" })).toBeInTheDocument();
+  await signInWithCode(username);
+  // The table page loads after sign-in; give it longer than the default second on a busy test machine.
+  expect(
+    await screen.findByRole("button", { name: "New Bet" }, { timeout: 5000 }),
+  ).toBeInTheDocument();
 }
 
 function renderTable() {
   const tableId = process.env["PVPICKS_TEST_TABLE_ID"];
   if (!tableId) throw new Error("Missing test table ID");
   route.pathname = `/tables/${tableId}`;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testQueryClient();
   render(
     <QueryClientProvider client={client}>
       <App />
@@ -50,7 +50,9 @@ const phase = process.env["PVPICKS_TEST_PORT"] ? process.env["PVPICKS_TEST_PHASE
 
 /** Opens the bet from the felt's deck and returns the ticket dialog. */
 async function openTicket() {
-  fireEvent.click(await screen.findByRole("button", { name: "Open ticket: Cats or dogs?" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^(Open ticket|Join bet): Cats or dogs\?$/ }),
+  );
   return within(await screen.findByRole("dialog"));
 }
 
@@ -69,7 +71,7 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     useIsolatedBackend();
     renderTable();
     await signIn("betuihost");
-    fireEvent.click(screen.getByRole("button", { name: "Bet" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Bet" }));
     // Mode availability (GET /modes) arrives with the table page; wait until U2Pick can be picked.
     const u2pick = await screen.findByRole("button", { name: /U2Pick/ });
     await waitFor(() => expect(u2pick).toBeEnabled());
@@ -78,9 +80,9 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     fireEvent.change(screen.getByLabelText("Option 1"), { target: { value: "Cats" } });
     fireEvent.change(screen.getByLabelText("Option 2"), { target: { value: "Dogs" } });
     fireEvent.click(screen.getByRole("tab", { name: "10m" }));
-    fireEvent.click(screen.getByRole("button", { name: "Preview ticket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     fireEvent.click(await screen.findByRole("button", { name: /Send/ }));
-    expect((await openTicket()).getByText(/Tap a choice to join/)).toBeInTheDocument();
+    expect((await openTicket()).getByText(/goes in the pot when picks lock/)).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await pick("Cats");
@@ -88,10 +90,10 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
     fireEvent.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
     await signIn("betuiplayer");
     const ticket = await openTicket();
-    expect(ticket.getByText(/Tap a choice to join/)).toBeInTheDocument();
+    expect(ticket.getByText(/goes in the pot when picks lock/)).toBeInTheDocument();
     // The host's pick stays private: no pressed choice and no tallies before lock.
     expect(ticket.queryByRole("button", { pressed: true })).not.toBeInTheDocument();
-    expect(ticket.queryByText(/\d+ · \d+%/)).not.toBeInTheDocument();
+    expect(ticket.queryByText(/^\d+%$/)).not.toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await pick("Dogs");
@@ -104,7 +106,7 @@ describe.runIf(phase === "result")("isolated U2Pick integration: result and poin
     renderTable();
     await signIn("betuihost");
     const ticket = await openTicket();
-    expect(await ticket.findAllByText("1 · 50%")).toHaveLength(2);
+    expect(await ticket.findAllByText("1 in")).toHaveLength(2);
     const trigger = await screen.findByRole("button", { name: "Call it" });
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cats" }));

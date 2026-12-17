@@ -1,6 +1,6 @@
 {
   "title": "Edit me: one NFL game",
-  "description": "A live NFL game with a few players and no script. Change any score, status or stat in this file and save; the next tick (every 2 s) picks it up. Set \"status\": \"FINAL\" to end it (score bets settle 20 minutes after Final). For Scorcerer, keep each team's touchdowns, the kicker's field_goals and extra_points in step with its score (6 per touchdown, 3 per field goal, 1 per extra point; anything left over is 2-point plays).",
+  "description": "A live NFL game with a few players and no script. Change any score, status or stat in this file and save; the next tick (every 2 s) picks it up. Set \"status\": \"FINAL\" to end it (score bets settle 20 minutes after Final). For Next Score, keep each team's touchdowns, the kicker's field_goals and extra_points in step with its score (6 per touchdown, 3 per field goal, 1 per extra point; anything left over is 2-point plays).",
   "league": "NFL",
   "games": [
     {

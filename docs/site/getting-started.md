@@ -23,8 +23,8 @@ npm --prefix docs run build
 ```
 
 All documentation lives in this site (`docs/site/`): guides, the backend and
-frontend pages, references and ADRs. The only other Markdown files are the root
-`README.md` (quick start) and the `AGENTS.md` instructions for coding agents.
+frontend pages, references and ADRs. Outside it are the root `README.md` (quick
+start) and the instructions for coding agents (`CLAUDE.md` and `.claude/`).
 
 The backend image builds the site and serves it at `/docs/`
 (`http://127.0.0.1:8080/docs/` with the default port), so `docker compose up
@@ -64,7 +64,7 @@ while a party is on: its data belongs to real players (see
 The root `README.md` is the quick start: `./scripts/provision-dev.sh --init`
 once (it creates `infra/compose/.env` from `.env.example` and the local keys),
 then `docker compose up -d --build` from the repository root. That runs
-PostgreSQL, Redis, Kafka, the backend (serving these docs at `/docs/`) and the
+PostgreSQL, the backend (serving these docs at `/docs/`) and the
 app at `http://127.0.0.1:5173`. Startup applies pending migrations and seeds
 an empty database with the [demo world](/demo-data); sign in by picking an
 account.
@@ -75,9 +75,9 @@ account.
   checks against `PVPICKS_DEV_ORIGIN` (default the app's address; `127.0.0.1` and
   `localhost` on that port both work). See
   [Frontend](/frontend) for running it outside Docker.
-- The lock worker locks bets at their deadline (and deals Jackblack games),
-  and the outbox relay publishes live updates; `PVPICKS_BET_LOCK_WORKER_ENABLED=false` or
-  `PVPICKS_OUTBOX_RELAY_ENABLED=false` turns either off.
+- The lock worker locks bets at their deadline (and deals Jackblack games);
+  `PVPICKS_BET_LOCK_WORKER_ENABLED=false` turns it off. Live updates go out on
+  every commit with no worker.
 - Live scores need `PVPICKS_BALLDONTLIE_API_KEY`; without it the ticker says
   they're unavailable, and the demo's DEV games still run.
 - Everything is published on 127.0.0.1 only. Don't expose the stack or the
@@ -86,6 +86,7 @@ account.
 ## Authentication for API development
 
 Every mode uses an HttpOnly session cookie, same-origin checks, and a CSRF
-token; [Backend](/backend) has the exact flow. Dev adds a passwordless picker
-over the demo accounts. The `lan` profile is the watch-party setup behind
+token; [Backend](/backend) has the exact flow. In dev, the sign-in page's
+Continue with Google button opens the admin portal as the demo admin, where
+Sign in as switches to any player. The `lan` profile is the watch-party setup behind
 Caddy ([LAN watch party](/lan)). Production isn't configured yet.

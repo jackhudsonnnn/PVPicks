@@ -17,12 +17,11 @@ import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LockoutRow } from "./lockout";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { Chart, Stat } from "./charts";
 import {
   PERF_WINDOWS,
-  getAdminHealth,
   getPerf,
   getPerfLive,
   type PerfReport,
@@ -41,25 +40,24 @@ const errorRate = (stats: PerfStats) =>
   stats.requests === 0 ? 0 : stats.serverErrors / stats.requests;
 
 /**
- * Performance: live runtime gauges and dependency health on top, then request volume, latency percentiles and
+ * Performance: live runtime gauges and feed health on top, then request volume, latency percentiles and
  * errors over a window from the stored minutes, and every route as a sortable table. Clicking a route narrows
  * the charts to it. Server numbers time the backend alone; Browsers is what players' browsers measured (the
  * network included) plus page loads. Everything a screenshot needs is on screen: window, source, route, range,
  * and when it was read.
  */
 export function PerfTab({
-  user,
   window,
   source,
   route,
   onChange,
 }: {
-  user: User;
   window: PerfWindow;
   source: PerfSource;
   route: string | null;
   onChange: (next: { window: PerfWindow; source: PerfSource; route: string | null }) => void;
 }) {
+  const user = useUser();
   const selected = route
     ? { method: route.slice(0, route.indexOf(" ")), route: route.slice(route.indexOf(" ") + 1) }
     : null;
@@ -67,14 +65,12 @@ export function PerfTab({
     queryKey: userKey(user.id, "admin-perf", window, source, route ?? ""),
     queryFn: ({ signal }) => getPerf({ window, source, route: selected }, signal),
     refetchInterval: 30_000,
-    retry: false,
   });
   // The route table always lists every route, so drilling in keeps the table.
   const all = useQuery({
     queryKey: userKey(user.id, "admin-perf", window, source, ""),
     queryFn: ({ signal }) => getPerf({ window, source, route: null }, signal),
     refetchInterval: 30_000,
-    retry: false,
     enabled: route !== null,
   });
   const routes = (route ? all.data : report.data)?.routes ?? [];
@@ -103,7 +99,7 @@ export function PerfTab({
         />
       </div>
 
-      <LivePanel user={user} />
+      <LivePanel />
 
       {route && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
@@ -140,36 +136,27 @@ export function PerfTab({
   );
 }
 
-function LivePanel({ user }: { user: User }) {
+function LivePanel() {
+  const user = useUser();
   const live = useQuery({
     queryKey: userKey(user.id, "admin-perf-live"),
     queryFn: ({ signal }) => getPerfLive(signal),
     refetchInterval: 10_000,
-    retry: false,
-  });
-  const health = useQuery({
-    queryKey: userKey(user.id, "admin-health"),
-    queryFn: ({ signal }) => getAdminHealth(signal),
-    refetchInterval: 10_000,
-    retry: false,
   });
   return (
     <section aria-labelledby="live-heading" className={cn(PANEL, "space-y-2")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PanelTitle id="live-heading">Live · refreshes every 10 s</PanelTitle>
+        <PanelTitle id="live-heading">Live (refreshes every 10 s)</PanelTitle>
         {live.data && (
           <p className="font-mono text-[11px] text-muted-foreground">
-            {live.data.host ?? "server"} · {live.data.version ?? "dev build"} · Java{" "}
-            {live.data.jvm.javaVersion} · read {stamp(live.data.checkedAt)}
+            {live.data.host ?? "server"}, {live.data.version ?? "dev build"}, Java{" "}
+            {live.data.jvm.javaVersion}, read {stamp(live.data.checkedAt)}
           </p>
         )}
       </div>
-      {health.data && (
+      {live.data && (
         <div className="flex flex-wrap gap-2">
-          <Dependency name="PostgreSQL" status={health.data.postgres} />
-          <Dependency name="Redis" status={health.data.redis} />
-          <Dependency name="Kafka" status="NOT_CHECKED" />
-          {live.data?.feeds.map((feed) => (
+          {live.data.feeds.map((feed) => (
             <Dependency
               key={feed.league}
               name={`${feed.league} feed`}
@@ -184,8 +171,7 @@ function LivePanel({ user }: { user: User }) {
           ))}
         </div>
       )}
-      {health.isError && <p role="alert">{backendErrorMessage(health.error)}</p>}
-      <LockoutRow user={user} />
+      <LockoutRow />
       {live.isPending ? (
         <LoadingList label="Loading live gauges" rows={1} rowClassName="h-20" />
       ) : live.isError ? (
@@ -201,7 +187,7 @@ function LivePanel({ user }: { user: User }) {
             label="DB pool"
             value={`${live.data.database.active ?? "–"}/${live.data.database.max ?? "–"}`}
             tone={(live.data.database.waiting ?? 0) > 0 ? "bad" : undefined}
-            hint={`${live.data.database.idle ?? "–"} idle · ${live.data.database.waiting ?? "–"} waiting`}
+            hint={`${live.data.database.idle ?? "–"} idle, ${live.data.database.waiting ?? "–"} waiting`}
           />
           <Stat
             label="Heap"
@@ -215,17 +201,7 @@ function LivePanel({ user }: { user: User }) {
             label="CPU"
             value={percent(live.data.jvm.processCpu)}
             tone={(live.data.jvm.processCpu ?? 0) > 0.8 ? "warn" : undefined}
-            hint={`${live.data.jvm.processors} cores · ${live.data.jvm.threads} threads`}
-          />
-          <Stat
-            label="Outbox backlog"
-            value={count(live.data.outbox.pending)}
-            tone={(live.data.outbox.oldestPendingSeconds ?? 0) > 60 ? "bad" : undefined}
-            hint={
-              live.data.outbox.oldestPendingSeconds === null
-                ? "nothing waiting"
-                : `oldest ${duration(live.data.outbox.oldestPendingSeconds)}`
-            }
+            hint={`${live.data.jvm.processors} cores, ${live.data.jvm.threads} threads`}
           />
           <Stat label="Threads" value={count(live.data.jvm.threads)} hint="live JVM threads" />
         </dl>
@@ -254,15 +230,7 @@ function Dependency({
   const down = status === "DOWN" || status === "OUT_OF_SERVICE";
   const Icon = up ? CircleCheck : down ? CircleX : AlertTriangle;
   const label =
-    status === "UP"
-      ? "Up"
-      : status === "NOT_CHECKED"
-        ? "Not checked"
-        : status === "STALE"
-          ? "Stale"
-          : status === "DOWN"
-            ? "Down"
-            : status;
+    status === "UP" ? "Up" : status === "STALE" ? "Stale" : status === "DOWN" ? "Down" : status;
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
@@ -291,8 +259,8 @@ function WindowSummary({ report }: { report: PerfReport }) {
     <section className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-mono text-[11px] text-muted-foreground">
-          {report.source === "server" ? "Server" : "Browsers"} · {report.window} ·{" "}
-          {stamp(report.from)} → {stamp(report.to)} · {report.stepSeconds / 60} min per point
+          {report.source === "server" ? "Server" : "Browsers"}, {report.window},{" "}
+          {stamp(report.from)} → {stamp(report.to)}, {report.stepSeconds / 60} min per point
         </p>
         <CopySummary report={report} />
       </div>
@@ -346,12 +314,12 @@ function CopySummary({ report }: { report: PerfReport }) {
           `  ${r.method} ${r.route}: p95 ${ms(r.stats.p95)}, p99 ${ms(r.stats.p99)}, ${count(r.stats.requests)} req, ${r.stats.serverErrors} 5xx`,
       );
     return [
-      `P2Picks perf · ${report.source} · ${report.window}${report.route ? ` · ${report.method} ${report.route}` : ""}`,
+      `P2Picks perf, ${report.source}, ${report.window}${report.route ? `, ${report.method} ${report.route}` : ""}`,
       `${stamp(report.from)} → ${stamp(report.to)}`,
-      `requests ${count(t.requests)} · 5xx ${t.serverErrors} · 4xx ${t.clientErrors} · 429 ${t.rateLimited}`,
-      `p50 ${ms(t.p50)} · p95 ${ms(t.p95)} · p99 ${ms(t.p99)} · max ${ms(t.maxMs)}`,
+      `requests ${count(t.requests)}, 5xx ${t.serverErrors}, 4xx ${t.clientErrors}, 429 ${t.rateLimited}`,
+      `p50 ${ms(t.p50)}, p95 ${ms(t.p95)}, p99 ${ms(t.p99)}, max ${ms(t.maxMs)}`,
       ...(slowest.length ? ["slowest routes by p95:", ...slowest] : []),
-      `copied ${stamp(Date.now())} · ${window.location.href}`,
+      `copied ${stamp(Date.now())}, ${window.location.href}`,
     ].join("\n");
   };
   return (
@@ -484,7 +452,7 @@ function RouteTable({
           id="routes-heading"
           className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground"
         >
-          Routes · {routes.length}
+          Routes ({routes.length})
         </h3>
         <Input
           aria-label="Filter routes"

@@ -26,8 +26,6 @@ export interface ModeInfo {
   /** Short rules worth knowing before proposing. */
   notes: string[];
   examples: ModeExample[];
-  /** Shown above everything while the mode can't be proposed yet. */
-  comingSoon?: string;
 }
 
 const PICK_NOTES = [
@@ -39,7 +37,7 @@ const PICK_NOTES = [
 const SPORTS_NOTES = [
   ...PICK_NOTES,
   "Picks lock when the window ends, or at the game's start if that comes first.",
-  "Results come from the live feed about 20 minutes after Final, so stat corrections land first. A host can override any result until points are settled, even on a bet they're in.",
+  "Results come from the live feed about 20 minutes after Final, so stat corrections land first. The host can override any result until points are settled, even on a bet they're in.",
   "Canceled or postponed games wash, and so does a game the live feed shows over by a few seconds after lock: its result may have been known before lock.",
 ];
 
@@ -50,60 +48,27 @@ const CARD_NOTES = [
 ];
 
 export const MODE_INFO: Record<ModeId, ModeInfo> = {
-  either_or: {
-    how: [
-      "Choose a game, a stat and two players. Everyone picks the player they think finishes with more of that stat; the whole game's totals count, whenever the bet was made.",
-    ],
-    notes: [
-      ...SPORTS_NOTES,
-      "A tie washes, and so does a player in the bet not playing.",
-      "With Overtime counts off, it's decided at the end of regulation.",
-    ],
-    examples: [
-      {
-        title: "A clear winner",
-        setup: ["Passing yards", "Mahomes vs Allen", "Wager 2.00"],
-        story:
-          "Ann and Ben pick Mahomes; Cal picks Allen. Mahomes finishes with 312, Allen with 280.",
-        result: "Ann and Ben split Cal's 2.00: +1.00 each. Cal −2.00.",
-      },
-      {
-        title: "Dead heat",
-        setup: ["Points", "Tatum vs Brown", "Wager 1.00"],
-        story: "Both finish on 27 points.",
-        result: "A tie washes: nobody's points move.",
-        wash: true,
-      },
-      {
-        title: "Overtime off",
-        setup: ["Rushing yards", "Henry vs Barkley", "Overtime off", "Wager 1.50"],
-        story:
-          "Henry leads 98–95 at the end of regulation; Barkley adds 12 in overtime. Dee picked Henry, Eli picked Barkley.",
-        result: "Only regulation counts, so Henry wins: Dee +1.50, Eli −1.50.",
-      },
-    ],
-  },
   king_of_the_hill: {
     how: [
-      "Choose a game, a stat, two players and a target above both of their current numbers. The choices are each player and Neither: whoever reaches the target first wins, and Neither wins if the game ends first.",
+      "Choose a game and two players, each with their own stat and a target above their current number. Player 2's stat and target match player 1's until you change them, so you can race a scorer's points against a center's rebounds or give one player a head start. The choices are each player and Neither: whoever reaches their target first wins, and Neither wins if the game ends first.",
     ],
     notes: [
       ...SPORTS_NOTES,
       "A target the live feed shows reached by a few seconds after lock washes: it may have been reached just before lock.",
-      "If either player reaches the target before picks lock, it washes.",
-      "If both first reach it in the same feed update, it washes.",
+      "If either player reaches their target before picks lock, it washes.",
+      "If both first reach their targets in the same feed update, it washes.",
     ],
     examples: [
       {
-        title: "A late surge",
-        setup: ["Receiving yards", "Target 100", "Kelce vs Hill", "Wager 2.00"],
+        title: "Points against rebounds",
+        setup: ["Murray 30 points scored vs Jokić 15 rebounds", "Wager 2.00"],
         story:
-          "Ann picks Kelce, Ben picks Hill, Cal picks Neither. Hill reaches 100 early in the fourth; Kelce ends on 88.",
+          "Ann picks Murray, Ben picks Jokić, Cal picks Neither. Jokić grabs his 15th rebound early in the fourth; Murray is on 26 points.",
         result: "Ben takes Ann's and Cal's stakes: +4.00. Ann and Cal −2.00 each.",
       },
       {
         title: "Nobody gets there",
-        setup: ["Points", "Target 40", "Curry vs Booker", "Wager 1.00"],
+        setup: ["Points Scored", "Target 40", "Curry vs Booker", "Wager 1.00"],
         story: "Curry finishes on 34, Booker on 31. Dee picked Neither; Eli and Fay picked Curry.",
         result: "Neither wins: Dee +2.00, Eli and Fay −1.00 each.",
       },
@@ -116,29 +81,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
-  choose_their_fate: {
-    comingSoon:
-      "Coming soon: this mode is designed but can't be proposed yet. The examples show how it's planned to work.",
-    how: [
-      "Pick a game while it's live and predict how the current drive (NFL) or possession (NBA) ends: a touchdown, a field goal, a punt, a turnover, and so on.",
-    ],
-    notes: [...SPORTS_NOTES],
-    examples: [
-      {
-        title: "Red-zone call",
-        setup: ["NFL", "1st & goal at the 8", "Wager 1.00"],
-        story: "Ann and Ben pick Touchdown, Cal picks Field goal. The drive ends in a field goal.",
-        result: "Cal takes both stakes: +2.00. Ann and Ben −1.00 each.",
-      },
-      {
-        title: "Empty trip",
-        setup: ["NBA", "Possession after a timeout", "Wager 0.50"],
-        story: "Dee picks a 3, Eli picks No score. The possession ends on a shot-clock violation.",
-        result: "No score wins: Eli +0.50, Dee −0.50.",
-      },
-    ],
-  },
-  scorcerer: {
+  next_score: {
     how: [
       "Pick a game. The choices are each team's next score and how, away team first: a touchdown or field goal (NFL), or a 3 or a 2 (NBA), plus No more scores. The first score after picks lock decides it.",
     ],
@@ -151,20 +94,20 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     examples: [
       {
         title: "Field goal drive",
-        setup: ["NFL · BUF @ NE", "Wager 2.00"],
+        setup: ["NFL, BUF at NE", "Wager 2.00"],
         story:
           "Ann picks NE touchdown, Ben picks NE field goal, Cal picks BUF touchdown. NE kicks a field goal next.",
         result: "Ben takes both stakes: +4.00. Ann and Cal −2.00 each.",
       },
       {
         title: "Free throws don't count",
-        setup: ["NBA · BOS @ MIA", "Wager 1.00"],
+        setup: ["NBA, BOS at MIA", "Wager 1.00"],
         story: "Dee picks MIA 2, Eli picks BOS 3. MIA makes two free throws, then BOS hits a 3.",
         result: "The free throws are skipped, so BOS 3 is the next score: Eli +1.00, Dee −1.00.",
       },
       {
         title: "Too close to call",
-        setup: ["NBA · LAL @ DEN", "Wager 1.00"],
+        setup: ["NBA, LAL at DEN", "Wager 1.00"],
         story:
           "A LAL 3 and a DEN 2 land in the same feed update, so there's no telling which came first.",
         result: "It washes: nobody's points move.",
@@ -172,7 +115,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
-  total_disaster: {
+  totals: {
     how: [
       "Pick a game and set a line for the combined final score. Everyone picks Over or Under. Lines end in .5, so it can't push.",
     ],
@@ -198,14 +141,14 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
       {
         title: "Passed before lock",
-        setup: ["Live · 30 combined", "Line 34.5", "Pick window 5 min"],
+        setup: ["Live, 30 combined so far", "Line 34.5", "Pick window 5 min"],
         story: "Two quick touchdowns take it to 44 before picks lock.",
         result: "It washes at lock: nobody's points move.",
         wash: true,
       },
     ],
   },
-  give_and_take: {
+  spreads: {
     how: [
       "Pick a game and set a spread on the home team: −3.5 means the home team has to win by 4 or more to cover; +3.5 means they cover unless they lose by 4 or more. Everyone picks a side. Spreads end in .5, so there's no push.",
     ],
@@ -231,7 +174,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
-  prop_hunt: {
+  player_props: {
     how: [
       "Choose a game, a stat, one player and a line. Everyone picks Over or Under on that player's total for the game. Lines end in .5, so it can't push.",
     ],
@@ -265,13 +208,13 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
   },
   u2pick: {
     how: [
-      "No game needed: write the question and two or more options, then choose who calls the result: anyone, only people not in the bet, hosts, or just you.",
+      "No game needed: write the question and two or more options, then choose who calls the result: anyone, only people not in the bet, the host, or just you.",
     ],
     notes: [
       ...PICK_NOTES,
       "If nobody picked the winning option (possible with three or more), it washes.",
       "If nobody calls the result within 7 days of lock, it washes.",
-      "With Anyone or Me, the person calling can be in the pot and call their own bet. Choose Non-participants or Hosts for a neutral call.",
+      "With Anyone or Me, the person calling can be in the pot and call their own bet. Choose Non-participants or Host for a neutral call.",
     ],
     examples: [
       {
@@ -282,7 +225,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
       {
         title: "Three-way with no winner",
-        setup: ["Who wins the quiz?", "Dee / Eli / Fay", "Hosts call it", "Wager 2.00"],
+        setup: ["Who wins the quiz?", "Dee / Eli / Fay", "Host calls it", "Wager 2.00"],
         story: "Everyone picks Dee or Eli. Fay wins.",
         result: "Nobody picked Fay, so it washes.",
         wash: true,
@@ -298,6 +241,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     notes: [
       ...CARD_NOTES,
       "Hands win 1:1, a natural wins 3:2 or 6:5 (rounded down), a push is even. Soft 17 stands; a dealer natural ends the round.",
+      "Split a pair once a round, if the game allows it; split aces get one card each.",
       "Your worst case is held against your points limit while the game is on. Anyone who can't cover it at the deal is dropped.",
       "Fewer players than the minimum when joining closes and the game is called off.",
     ],

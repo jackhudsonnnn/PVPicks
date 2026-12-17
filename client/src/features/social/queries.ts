@@ -6,7 +6,6 @@ export function useRelationships(userId: string) {
   return useQuery({
     queryKey: userKey(userId, "relationships"),
     queryFn: ({ signal }) => getRelationships(signal),
-    retry: false,
   });
 }
 
@@ -14,6 +13,5 @@ export function useInvites(userId: string) {
   return useQuery({
     queryKey: userKey(userId, "invites"),
     queryFn: ({ signal }) => listInvites(signal),
-    retry: false,
   });
 }

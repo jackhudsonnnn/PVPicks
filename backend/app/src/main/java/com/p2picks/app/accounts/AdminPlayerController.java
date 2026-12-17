@@ -1,14 +1,16 @@
 package com.p2picks.app.accounts;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
+import static com.p2picks.app.common.ApiErrors.unauthorized;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AdminAuditLog;
-import com.p2picks.app.security.MutationAuthentication;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -46,18 +48,16 @@ class AdminPlayerController {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("items", page.items());
             body.put("nextCursor", page.nextCursor());
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+            return ResponseEntity.ok().body(body);
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
     }
 
     @PostMapping("/admin/players")
     ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt, @RequestBody JsonNode input) {
-        if (!input.isObject() || input.size() != 1 || !input.path("username").isTextual()) {
-            return error(400, "bad_request", "A username is required.");
-        }
-        return respond(jwt, null, null, () -> players.create(jwt, input.path("username").textValue()));
+        String username = JsonBodies.read(input, CreateBody.class).username();
+        return respond(jwt, null, null, () -> players.create(jwt, username));
     }
 
     /** Shows a player's live code, which is enough to sign in as them: every look is in the audit log. */
@@ -77,17 +77,8 @@ class AdminPlayerController {
      */
     @DeleteMapping("/admin/players/{playerId}")
     ResponseEntity<?> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID playerId) {
-        try {
-            AccountDeletionService.AdminResult result = deletion.deleteByAdmin(jwt, playerId);
-            return switch (result.outcome()) {
-                case DELETED -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                        .body(Map.of("washedBets", result.washedBets()));
-                case WRONG_USERNAME -> error(404, "not_found", "Not found.");
-                default -> error(401, "unauthorized", "Authentication required or credentials invalid.");
-            };
-        } catch (MutationAuthentication.ExpiredSession expired) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
-        }
+        AccountDeletionService.AdminResult result = deletion.deleteByAdmin(jwt, playerId);
+        return ResponseEntity.ok().body(Map.of("washedBets", result.washedBets()));
     }
 
     /**
@@ -96,31 +87,29 @@ class AdminPlayerController {
      */
     private ResponseEntity<?> respond(Jwt jwt, AdminAuditLog.Action audited, UUID playerId,
             java.util.function.Supplier<PlayerProvisioning.Result> action) {
-        try {
-            PlayerProvisioning.Result result = action.get();
-            if (audited != null && result instanceof PlayerProvisioning.Result.Code) {
-                auditLog.record(jwt, audited, playerId);
-            }
-            if (result instanceof PlayerProvisioning.Result.Done done) {
-                Map<String, Object> body = new LinkedHashMap<>();
-                body.put("id", done.created().id());
-                body.put("username", done.created().username());
-                body.put("code", done.created().code());
-                return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(body);
-            }
-            if (result instanceof PlayerProvisioning.Result.Code issued) {
-                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("code", issued.code()));
-            }
-            if (result instanceof PlayerProvisioning.Result.Invalid invalid) {
-                return error(400, "bad_request", invalid.message());
-            }
-            if (result instanceof PlayerProvisioning.Result.Taken) {
-                return error(409, "username_taken", "That username is taken.");
-            }
-            if (result instanceof PlayerProvisioning.Result.NotFound) return error(404, "not_found", "Not found.");
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
-        } catch (MutationAuthentication.ExpiredSession expired) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
+        PlayerProvisioning.Result result = action.get();
+        if (audited != null && result instanceof PlayerProvisioning.Result.Code) {
+            auditLog.record(jwt, audited, playerId);
         }
+        if (result instanceof PlayerProvisioning.Result.Done done) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("id", done.created().id());
+            body.put("username", done.created().username());
+            body.put("code", done.created().code());
+            return ResponseEntity.status(201).body(body);
+        }
+        if (result instanceof PlayerProvisioning.Result.Code issued) {
+            return ResponseEntity.ok().body(Map.of("code", issued.code()));
+        }
+        if (result instanceof PlayerProvisioning.Result.Invalid invalid) {
+            return error(400, "bad_request", invalid.message());
+        }
+        if (result instanceof PlayerProvisioning.Result.Taken) {
+            return error(409, "username_taken", "Someone already has that username.");
+        }
+        if (result instanceof PlayerProvisioning.Result.NotFound) return error(404, "not_found", "That player isn't here anymore.");
+        return unauthorized();
     }
+
+    record CreateBody(@JsonProperty(required = true) String username) {}
 }

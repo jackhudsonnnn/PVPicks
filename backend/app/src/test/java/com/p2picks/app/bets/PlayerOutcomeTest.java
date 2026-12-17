@@ -62,7 +62,9 @@ class PlayerOutcomeTest {
 
         @Override
         public Instant firstReached(String playerId, String stat, int target) {
-            return reached.get(playerId);
+            // "id/stat@target" or "id@target" when a test needs a specific stat or target, else "id" for any.
+            Instant inStat = reached.get(playerId + "/" + stat + "@" + target);
+            return inStat != null ? inStat : reached.getOrDefault(playerId + "@" + target, reached.get(playerId));
         }
     }
 
@@ -72,47 +74,28 @@ class PlayerOutcomeTest {
                 "points", players, FINAL_AT.minus(Duration.ofHours(2)));
     }
 
-    private static final List<String> EITHER = List.of("A Player", "B Player");
-
-    @Test
-    void eitherOrComparesAfterFinalWashesTiesAndPlayersWhoDidntPlay() {
-        var terms = terms("either_or", null, true, EITHER, List.of("a", "b"));
-        Facts facts = new Facts().player("a", 30, 30, null).player("b", 25, 25, null);
-        assertThat(PlayerOutcome.decide(terms, game(GameStatus.LIVE), null, SETTLED, facts))
-                .isEqualTo(new SportsOutcome.Result.Wait());
-        assertThat(PlayerOutcome.decide(terms, game(GameStatus.FINAL), null, SETTLED.minusSeconds(1), facts))
-                .as("grace period").isEqualTo(new SportsOutcome.Result.Wait());
-        assertThat(PlayerOutcome.decide(terms, game(GameStatus.FINAL), null, SETTLED, facts))
-                .isEqualTo(new SportsOutcome.Result.Winner("A Player"));
-        facts.now.put("b", 30);
-        assertThat(PlayerOutcome.decide(terms, game(GameStatus.FINAL), null, SETTLED, facts))
-                .isEqualTo(new SportsOutcome.Result.Wash(PlayerOutcome.TIE));
-        facts.played.put("b", false);
-        assertThat(PlayerOutcome.decide(terms, game(GameStatus.FINAL), null, SETTLED, facts))
-                .isEqualTo(new SportsOutcome.Result.Wash(PlayerOutcome.DID_NOT_PLAY));
-    }
-
     @Test
     void overtimeOffUsesTheValuesBeforeOvertime() {
-        Facts facts = new Facts().player("a", 30, 22, null).player("b", 25, 24, null);
+        Facts facts = new Facts().player("a", 30, 22, null);
         facts.overtime = OT;
-        assertThat(PlayerOutcome.decide(terms("either_or", null, false, EITHER, List.of("a", "b")),
-                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("B Player"));
-        assertThat(PlayerOutcome.decide(terms("either_or", null, true, EITHER, List.of("a", "b")),
-                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("A Player"));
+        List<String> choices = List.of("Over", "Under");
+        assertThat(PlayerOutcome.decide(terms("player_props", "23.5", false, choices, List.of("a")),
+                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Under"));
+        assertThat(PlayerOutcome.decide(terms("player_props", "23.5", true, choices, List.of("a")),
+                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Over"));
     }
 
     @Test
-    void propHuntIsOverUnderOrPushOnAWholeLine() {
-        List<String> choices = List.of("Over 24.5", "Under 24.5");
+    void playerPropsIsOverUnderOrPushOnAWholeLine() {
+        List<String> choices = List.of("Over", "Under");
         Facts facts = new Facts().player("a", 25, 25, null);
-        assertThat(PlayerOutcome.decide(terms("prop_hunt", "24.5", true, choices, List.of("a")),
-                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Over 24.5"));
+        assertThat(PlayerOutcome.decide(terms("player_props", "24.5", true, choices, List.of("a")),
+                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Over"));
         facts.now.put("a", 20);
-        assertThat(PlayerOutcome.decide(terms("prop_hunt", "24.5", true, choices, List.of("a")),
-                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Under 24.5"));
+        assertThat(PlayerOutcome.decide(terms("player_props", "24.5", true, choices, List.of("a")),
+                game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Winner("Under"));
         facts.now.put("a", 25);
-        assertThat(PlayerOutcome.decide(terms("prop_hunt", "25", true, List.of("Over 25", "Under 25"), List.of("a")),
+        assertThat(PlayerOutcome.decide(terms("player_props", "25", true, List.of("Over", "Under"), List.of("a")),
                 game(GameStatus.FINAL), null, SETTLED, facts)).isEqualTo(new SportsOutcome.Result.Wash("Push"));
     }
 
@@ -121,7 +104,7 @@ class PlayerOutcomeTest {
         List<String> choices = List.of("A Player", "B Player", "Neither");
         Instant early = FINAL_AT.minus(Duration.ofMinutes(60));
         Facts facts = new Facts().player("a", 31, 31, early.plusSeconds(60)).player("b", 30, 30, early);
-        var terms = terms("king_of_the_hill", "30", true, choices, List.of("a", "b"));
+        var terms = king("30", "30", true, choices);
         assertThat(PlayerOutcome.decide(terms, game(GameStatus.LIVE), null, early, facts))
                 .as("settles mid-game").isEqualTo(new SportsOutcome.Result.Winner("B Player"));
         facts.reached.put("a", early);
@@ -134,16 +117,55 @@ class PlayerOutcomeTest {
                 .isEqualTo(new SportsOutcome.Result.Winner("Neither"));
         Facts inOvertime = new Facts().player("a", 31, 29, OT.plusSeconds(30)).player("b", 20, 20, null);
         inOvertime.overtime = OT;
-        assertThat(PlayerOutcome.decide(terms("king_of_the_hill", "30", false, choices, List.of("a", "b")),
+        assertThat(PlayerOutcome.decide(king("30", "30", false, choices),
                 game(GameStatus.FINAL), null, SETTLED, inOvertime))
                 .as("reached in overtime with overtime off doesn't count").isEqualTo(new SportsOutcome.Result.Winner("Neither"));
+    }
+
+    @Test
+    void kingOfTheHillRacesEachPlayerToTheirOwnTarget() {
+        List<String> choices = List.of("A Player (31)", "B Player (35)", "Neither");
+        Instant early = FINAL_AT.minus(Duration.ofMinutes(60));
+        // B reaches 30 first, but their target is 35; A reaches their own 31 a minute later.
+        Facts facts = new Facts().player("a", 31, 31, null).player("b", 33, 33, null);
+        facts.reached.put("a@30", early);
+        facts.reached.put("a@31", early.plusSeconds(60));
+        facts.reached.put("b@30", early.minusSeconds(60));
+        assertThat(PlayerOutcome.decide(king("31", "35", true, choices), game(GameStatus.LIVE), null, early, facts))
+                .isEqualTo(new SportsOutcome.Result.Winner("A Player (31)"));
+        assertThat(PlayerOutcome.decide(king("30", "30", true, List.of("A Player", "B Player", "Neither")),
+                game(GameStatus.LIVE), null, early, facts))
+                .as("with one shared target B was first").isEqualTo(new SportsOutcome.Result.Winner("B Player"));
+    }
+
+    private static SportsOutcome.Terms king(String a, String b, boolean overtime, List<String> choices) {
+        return king(a, b, overtime, choices, List.of("points", "points"));
+    }
+
+    private static SportsOutcome.Terms king(String a, String b, boolean overtime, List<String> choices,
+            List<String> stats) {
+        return new SportsOutcome.Terms("king_of_the_hill", null, overtime, choices, null, List.of("a", "b"),
+                FINAL_AT.minus(Duration.ofHours(2)), List.of(new BigDecimal(a), new BigDecimal(b)), stats);
+    }
+
+    @Test
+    void kingOfTheHillRacesEachPlayerInTheirOwnStat() {
+        List<String> choices = List.of("A Player (30 points)", "B Player (10 rebounds)", "Neither");
+        Instant early = FINAL_AT.minus(Duration.ofMinutes(60));
+        Facts facts = new Facts().player("a", 30, 30, null).player("b", 10, 10, null);
+        // B reached 10 points early, which doesn't count: B's stat is rebounds, reached after A's 30 points.
+        facts.reached.put("b/points@10", early.minusSeconds(120));
+        facts.reached.put("a/points@30", early);
+        facts.reached.put("b/rebounds@10", early.plusSeconds(60));
+        assertThat(PlayerOutcome.decide(king("30", "10", true, choices, List.of("points", "rebounds")),
+                game(GameStatus.LIVE), null, early, facts)).isEqualTo(new SportsOutcome.Result.Winner(choices.get(0)));
     }
 
     @Test
     void canceledGamesWashEveryPlayerMode() {
         var postponed = new GameLookup.Game("NBA-1", League.NBA, GameStatus.POSTPONED, "canceled",
                 FINAL_AT, null, new GameLookup.Team("BOS", null, List.of()), new GameLookup.Team("NYK", null, List.of()));
-        assertThat(PlayerOutcome.decide(terms("either_or", null, true, EITHER, List.of("a", "b")), postponed, null,
+        assertThat(PlayerOutcome.decide(terms("player_props", "23.5", true, List.of("Over", "Under"), List.of("a")), postponed, null,
                 SETTLED, new Facts())).isEqualTo(new SportsOutcome.Result.Wash("Game canceled or postponed"));
     }
 }

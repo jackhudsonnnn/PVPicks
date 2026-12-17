@@ -1,12 +1,12 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,9 +23,10 @@ class SportsBetLoader {
     record Loaded(BetResolutionWriter.LockedBet bet, String mode, String gameId, String status, boolean pointsSettled,
                   SportsOutcome.Terms terms, UUID proposerId) {}
 
-    static class UsersChanged extends RuntimeException {
+    /** Players changed while the users were being locked; the caller (or the worker's next run) retries. */
+    static class UsersChanged extends Refusal {
         UsersChanged() {
-            super("Affected users changed while acquiring locks; retry the transaction");
+            super(409, "bet_affected_users_changed", "Players changed while the result was being saved. Try again.");
         }
     }
 
@@ -101,16 +102,20 @@ class SportsBetLoader {
                 terms(row.mode(), row.config(), row.includesOvertime(), choices, row.lockedAt()), row.proposerId());
     }
 
-    /** A bet's terms from its stored columns: the line (or target), stat and players live in {@code config}. */
+    /** A bet's terms from its stored columns: the line, targets, stat (or stats) and players live in {@code config}. */
     private SportsOutcome.Terms terms(String mode, String config, Object includesOvertime, List<String> choices,
             java.sql.Timestamp lockedAt) {
         JsonNode node = read(config);
         List<String> players = new ArrayList<>();
         for (JsonNode player : node.path("players")) players.add(player.textValue());
+        List<java.math.BigDecimal> targets = new ArrayList<>();
+        for (JsonNode target : node.path("targets")) targets.add(target.decimalValue());
+        List<String> stats = new ArrayList<>();
+        for (JsonNode stat : node.path("stats")) stats.add(stat.textValue());
         return new SportsOutcome.Terms(mode, node.has("line") ? node.path("line").decimalValue() : null,
                 !Boolean.FALSE.equals(includesOvertime), choices,
                 node.has("stat") ? node.path("stat").textValue() : null, List.copyOf(players),
-                lockedAt == null ? null : lockedAt.toInstant());
+                lockedAt == null ? null : lockedAt.toInstant(), targets, stats);
     }
 
     private List<String> strings(String serialized) {

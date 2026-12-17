@@ -3,7 +3,8 @@ import { useState } from "react";
 import { MessageSquareOff, SendHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { textProblem } from "./model";
+import { useFormRules } from "@/lib/app-mode";
+import { textProblem } from "@/lib/form-rules";
 import { PollDialog } from "./poll-dialog";
 import { GifDialog } from "./gif-dialog";
 
@@ -29,6 +30,7 @@ export function Composer({
   send: (message: { kind: "text"; text: string } | { kind: "gif"; gifId: string }) => void;
   startPoll: (poll: { question: string; options: string[] }) => void;
 }) {
+  const messageRule = useFormRules()?.chatMessage;
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   // The text being sent: cleared from the box once the send succeeds, kept if it's refused.
@@ -40,7 +42,7 @@ export function Composer({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const invalid = textProblem(text);
+    const invalid = textProblem(messageRule, text);
     setProblem(invalid);
     if (invalid) return;
     setSending(text.trim());
@@ -50,7 +52,7 @@ export function Composer({
   if (!canText && !canGif && !canPoll) {
     return (
       <p className="flex items-center justify-center gap-2 border-t bg-sidebar p-4 text-center text-xs text-muted-foreground">
-        <MessageSquareOff className="size-4 shrink-0" /> A host turned off chat for you at this
+        <MessageSquareOff className="size-4 shrink-0" /> The host turned off chat for you at this
         table.
       </p>
     );
@@ -73,7 +75,7 @@ export function Composer({
         {canPoll && <PollDialog disabled={blocked} onCreate={startPoll} />}
         <Input
           aria-label="Message"
-          placeholder={canText ? "Talk trash…" : "A host turned off texts for you"}
+          placeholder={canText ? "Talk trash…" : "The host turned off texts for you"}
           value={text}
           disabled={!canText || blocked}
           onChange={(event) => setText(event.target.value)}

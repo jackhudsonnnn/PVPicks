@@ -19,7 +19,7 @@ public class ChatWindowService {
     public enum Direction { LATEST, BEFORE, AFTER, AROUND }
 
     public record Query(Direction direction, Long position, UUID anchor) {}
-    public record Result(boolean authenticated, boolean accessible, boolean anchorFound, Window window) {}
+    public record Result(boolean accessible, boolean anchorFound, Window window) {}
     public record Window(List<Message> items, String previousCursor, String nextCursor) {}
     record Reaction(UUID userId, String emoji) {}
     record SettlementLine(UUID payerId, UUID payeeId, long amountCents) {}
@@ -62,11 +62,7 @@ public class ChatWindowService {
                     """;
         };
         String sql = ("""
-                WITH viewer AS MATERIALIZED (
-                    SELECT u.id FROM auth_sessions session JOIN users u ON u.id = session.user_id
-                    WHERE session.id = ? AND u.id = ? AND session.revoked_at IS NULL
-                      AND session.expires_at > now() AND u.status = 'ACTIVE'
-                ), access AS MATERIALIZED (
+                WITH viewer AS MATERIALIZED (SELECT ?::uuid AS id), access AS MATERIALIZED (
                     SELECT t.id FROM tables t CROSS JOIN viewer WHERE t.id = ? AND (
                         (t.archived_at IS NULL AND EXISTS (
                             SELECT 1 FROM table_members member
@@ -112,7 +108,7 @@ public class ChatWindowService {
                 LEFT JOIN bets bet ON bet.id = m.bet_id AND bet.table_id = m.table_id
                 ORDER BY m.message_order
                 """).formatted(ChatVisibility.VISIBLE, selection, ChatVisibility.TEXT);
-        List<Object> parameters = new ArrayList<>(List.of(UUID.fromString(jwt.getId()), userId, tableId));
+        List<Object> parameters = new ArrayList<>(List.of(userId, tableId));
         parameters.add(query.anchor());
         if (query.direction() == Direction.BEFORE || query.direction() == Direction.AFTER) {
             parameters.add(query.position());
@@ -123,10 +119,9 @@ public class ChatWindowService {
     }
 
     private Result extract(ResultSet rs, UUID userId, UUID tableId, Query query) throws SQLException {
-        if (!rs.next()) return new Result(false, false, false, null);
-        if (rs.getObject("access_id", UUID.class) == null) return new Result(true, false, false, null);
+        if (!rs.next() || rs.getObject("access_id", UUID.class) == null) return new Result(false, false, null);
         if (query.direction() == Direction.AROUND && rs.getObject("anchor_order") == null) {
-            return new Result(true, true, false, null);
+            return new Result(true, false, null);
         }
         boolean hasOlder = rs.getBoolean("has_older");
         List<Message> messages = new ArrayList<>();
@@ -149,7 +144,7 @@ public class ChatWindowService {
                     rs.getObject("settlement_id", UUID.class), bet, summary, poll(rs),
                     parseReactions(rs.getString("reactions"))));
         } while (rs.next());
-        return new Result(true, true, true, new Window(List.copyOf(messages),
+        return new Result(true, true, new Window(List.copyOf(messages),
                 hasOlder ? cursors.encode(userId, tableId, first) : null,
                 messages.isEmpty() ? null : cursors.encode(userId, tableId, last)));
     }

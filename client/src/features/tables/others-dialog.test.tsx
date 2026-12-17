@@ -1,7 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithQuery } from "@/test/render";
-import { user } from "@/test/api-fixtures";
 import { getProfile } from "@/features/people/api";
 import { OthersDialog } from "./components/others-dialog";
 
@@ -21,15 +20,7 @@ describe("+N others", () => {
     }));
     const onSelectUser = vi.fn();
     renderWithQuery(
-      <OthersDialog
-        ids={[ann, ben]}
-        open
-        onOpenChange={() => {}}
-        onSelectUser={onSelectUser}
-        user={user}
-        expire={() => {}}
-        peopleKey={["people"]}
-      />,
+      <OthersDialog ids={[ann, ben]} open onOpenChange={() => {}} onSelectUser={onSelectUser} />,
     );
     expect(screen.getByRole("heading", { name: "2 more at the table" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: /ben/ }));

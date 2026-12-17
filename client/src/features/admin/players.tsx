@@ -1,9 +1,10 @@
+import { plural } from "@/lib/plural";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageEdge } from "@/components/client-pages";
 import { ScrollContainer } from "@/components/scroll-container";
 import QRCode from "qrcode";
-import { Check, Copy, Eye, LockOpen, Search, UserPlus } from "lucide-react";
+import { Check, Copy, Eye, LogIn, LockOpen, Search, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,8 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Label } from "@/components/ui/label";
 import { LoadingList, Spinner } from "@/components/loading";
 import { ConfirmAction } from "@/components/confirm-action";
-import { BackendError, backendErrorMessage } from "@/lib/api-client";
-import type { User } from "@/features/people";
+import { backendErrorMessage } from "@/lib/api-client";
+import { useUser } from "@/features/people";
 import { userKey } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import {
@@ -31,24 +32,25 @@ import { NameAvatar } from "./avatar";
 import { useDebounced } from "@/lib/use-debounced";
 import { lockedById, useLockouts } from "./lockout-state";
 import { useAppMode } from "@/lib/app-mode";
+import { signInAs } from "@/features/auth";
+import { useDemo } from "@/features/devdata";
 
 /**
  * Player accounts: search by username, open one's audit, create a player, and show or rotate their sign-in code.
  * There's no registration: the admin creates each account and the player scans their QR code (or types the code).
  */
 export function PlayerList({
-  user,
   selected,
   onOpen,
   onClose,
 }: {
-  user: User;
   /** The selected player: their card is highlighted, their QR shown and their audit open. One rule, both ways. */
   selected: string | null;
   onOpen: (playerId: string) => void;
   /** Deselects: hides the QR and closes the audit. */
   onClose: () => void;
 }) {
+  const user = useUser();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const term = useDebounced(search.trim().toLowerCase());
@@ -58,24 +60,30 @@ export function PlayerList({
     queryFn: ({ pageParam, signal }) => listPlayers(pageParam, signal, term),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
   const playerList = players.data?.pages.flatMap((page) => page.items) ?? [];
-  const { lockouts, clear } = useLockouts(user);
+  const { lockouts, clear } = useLockouts();
   const locked = lockedById(lockouts.data?.players);
   const lan = useAppMode() === "lan";
+  // Dev with the demo on: any player is one tap away, the stand-in for the demo's old account picker.
+  const demo = useDemo(user.id).data;
+  const signInAsPlayer = useMutation({
+    mutationFn: (player: AdminPlayer) => signInAs(player.id),
+    // A full load starts the player's session clean, as a fresh sign-in would.
+    onSuccess: () => window.location.assign("/"),
+    onError: (failure) => toast.error(backendErrorMessage(failure)),
+  });
   const party = useQuery({
     queryKey: userKey(user.id, "admin-party"),
     queryFn: ({ signal }) => getLanParty(signal),
     enabled: lan,
-    retry: false,
   });
   const remove = useMutation({
     mutationFn: (player: AdminPlayer) => deletePlayer(player.id),
     onSuccess: (washed, player) => {
       if (selected === player.id) onClose();
       toast.success(
-        `Deleted ${player.username}.${washed ? ` ${washed} open bet${washed === 1 ? "" : "s"} washed.` : ""}`,
+        `Deleted ${player.username}.${washed ? ` ${plural(washed, "open bet")} washed.` : ""}`,
       );
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: userKey(user.id, "admin-party") });
@@ -101,13 +109,7 @@ export function PlayerList({
       await queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: userKey(user.id, "admin-party") });
     } catch (failure) {
-      setError(
-        failure instanceof BackendError && failure.code === "username_taken"
-          ? "That username is taken."
-          : failure instanceof BackendError && failure.status === 400 && failure.detail
-            ? failure.detail
-            : backendErrorMessage(failure),
-      );
+      setError(backendErrorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -209,14 +211,13 @@ export function PlayerList({
                 </span>
               </button>
               <div className="flex min-h-6 flex-wrap items-center gap-1.5">
+                {lan && party.data && !party.data.deleted && party.data.hostId === player.id && (
+                  <Chip tone="good">Host</Chip>
+                )}
                 {lan &&
                   party.data &&
                   !party.data.deleted &&
-                  party.data.hostIds.includes(player.id) && <Chip tone="good">Host</Chip>}
-                {lan &&
-                  party.data &&
-                  !party.data.deleted &&
-                  !party.data.hostIds.includes(player.id) &&
+                  party.data.hostId !== player.id &&
                   party.data.memberIds.includes(player.id) && <Chip>At the table</Chip>}
                 {player.status === "FROZEN" && <Chip tone="bad">Frozen</Chip>}
                 {locked.has(player.id) && (
@@ -236,18 +237,26 @@ export function PlayerList({
                 )}
                 {player.strikes > 0 && <Chip tone="warn">{player.strikes}/3</Chip>}
                 {player.openReports > 0 && (
-                  <Chip tone="warn">
-                    {player.openReports} report{player.openReports === 1 ? "" : "s"}
-                  </Chip>
+                  <Chip tone="warn">{plural(player.openReports, "report")}</Chip>
                 )}
               </div>
               <CodePanel
-                user={user}
                 player={player}
                 shown={selected === player.id}
                 onShow={() => onOpen(player.id)}
                 onHide={onClose}
               />
+              {demo && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={signInAsPlayer.isPending}
+                  aria-label={`Sign in as ${player.username}`}
+                  onClick={() => signInAsPlayer.mutate(player)}
+                >
+                  <LogIn /> Sign in as
+                </Button>
+              )}
               <ConfirmAction
                 label="Delete account"
                 variant="ghost"
@@ -296,8 +305,8 @@ function PartyBanner({ party, loading }: { party: LanParty | undefined; loading:
         <>
           <span className="font-semibold">
             {party.emoji} {party.name}
-          </span>{" "}
-          · {party.memberIds.length} {party.memberIds.length === 1 ? "player" : "players"}. New
+          </span>
+          , {party.memberIds.length} {party.memberIds.length === 1 ? "player" : "players"}. New
           players join it as friends of everyone there.
         </>
       )}
@@ -346,18 +355,17 @@ const codeKey = (adminId: string, playerId: string) =>
  * stops working.
  */
 function CodePanel({
-  user,
   player,
   shown,
   onShow,
   onHide,
 }: {
-  user: User;
   player: AdminPlayer;
   shown: boolean;
   onShow: () => void;
   onHide: () => void;
 }) {
+  const user = useUser();
   const queryClient = useQueryClient();
   const key = codeKey(user.id, player.id);
   const code = useQuery({
@@ -365,7 +373,6 @@ function CodePanel({
     queryFn: ({ signal }) => getPlayerCode(player.id, signal),
     enabled: shown,
     staleTime: Infinity,
-    retry: false,
   });
   const rotate = useMutation({
     mutationFn: () => rotatePlayerCode(player.id),
@@ -470,7 +477,7 @@ function CodePanel({
         </p>
       )}
       {player.status === "FROZEN" && (
-        <p className="text-center text-[11px] text-loss">Frozen: the code won't sign them in.</p>
+        <p className="text-center text-xs text-loss">Frozen: the code won't sign them in.</p>
       )}
       <div className="flex gap-1.5">
         <Button

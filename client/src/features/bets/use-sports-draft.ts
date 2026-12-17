@@ -1,7 +1,8 @@
+import { useLatest } from "@/lib/use-latest";
 import { useEffect, useState } from "react";
-import type { Bet } from "@/features/bets/api";
+import type { Bet, BetLiveStats } from "@/features/bets/api";
 import type { ModeDef } from "@/features/bets/modes";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { type TickerGame, useGamePlayers, useTicker } from "@/features/sports";
 import {
   DEFAULT_LINE,
@@ -12,6 +13,7 @@ import {
   playerTerms,
   proposableGames,
   scoreTerms,
+  startingLine,
   suggestedLine,
   type PlayerMode,
   type ScoreMode,
@@ -27,14 +29,21 @@ const LEAGUES: TickerGame["league"][] = ["NBA", "NFL"];
  * preview's terms and the proposal to send.
  */
 export function useSportsDraft(
-  user: User,
   mode: ModeDef | null,
   open: boolean,
   from: Bet | undefined,
+  /** Leagues whose games can't take bets at the table (the server's `betting.leagues`): they aren't offered. */
+  leaguesOff: readonly string[] = [],
 ) {
+  const user = useUser();
+  const leagues = LEAGUES.filter((l) => !leaguesOff.includes(l));
   const [gameId, setGameId] = useState<string | null>(null);
   const [league, setLeague] = useState<TickerGame["league"]>("NBA");
   const [line, setLine] = useState(0);
+  // King Of The Hill's second player's target and stat, once the proposer sets them; until then each follows the
+  // first player's (`line`, `stat`).
+  const [ownSecond, setOwnSecond] = useState<number | null>(null);
+  const [ownSecondStat, setOwnSecondStat] = useState<string | null>(null);
   const [overtime, setOvertime] = useState(true);
   const [stat, setStat] = useState<string | null>(null);
   const [playerIds, setPlayerIds] = useState<string[]>([]);
@@ -42,7 +51,7 @@ export function useSportsDraft(
   const sportsMode: SportsMode | null = mode && isSportsMode(mode.id) ? mode.id : null;
   const scoreMode: ScoreMode | null = mode && isScoreMode(mode.id) ? mode.id : null;
   const playerMode: PlayerMode | null = mode && isPlayerMode(mode.id) ? mode.id : null;
-  const games = proposableGames(ticker.data).filter((g) => LEAGUES.includes(g.league));
+  const games = proposableGames(ticker.data).filter((g) => leagues.includes(g.league));
   const game = games.find((g) => g.id === gameId);
   // A resent bet's game that can't take new bets any more (it's over or postponed).
   const lostGame = gameId !== null && ticker.data !== undefined && !game;
@@ -51,20 +60,44 @@ export function useSportsDraft(
   const picked = playerIds
     .map((id) => roster.data?.players.find((p) => p.id === id))
     .filter((p) => p !== undefined);
-  const statLabel = roster.data?.stats.find((s) => s.key === statKey)?.label ?? "";
+  const labelOf = (key: string | null) =>
+    roster.data?.stats.find((s) => s.key === key)?.label ?? "";
+  const statLabel = labelOf(statKey);
+  const secondStatKey = playerMode === "king_of_the_hill" ? (ownSecondStat ?? statKey) : null;
+  const secondStatLabel = labelOf(secondStatKey);
+  const secondStatFollows = ownSecondStat === null;
+  // The second player's target: their own once set, else the first target, raised above their number if needed.
+  const secondFloor =
+    playerMode === "king_of_the_hill" && secondStatKey && picked[1]
+      ? startingLine("king_of_the_hill", [picked[1].stats[secondStatKey] ?? 0])
+      : 1;
+  const secondTarget = ownSecond ?? Math.max(line, secondFloor);
+  const secondFollows = ownSecond === null;
 
-  // Resend: a finished sports bet's game, players, stat, line and overtime, once the sheet opens with it.
+  // Resend: a finished sports bet's game, players, stat, line and overtime, once the sheet opens with it (only when a
+  // new bet is handed over, not as it changes).
+  const handed = useLatest(from);
+  const handedId = from?.id;
   useEffect(() => {
-    if (!open || !from?.gameId || !isSportsMode(from.modeId)) return;
+    const from = handed.current;
+    if (!open || !handedId || !from?.gameId || !isSportsMode(from.modeId)) return;
     setGameId(from.gameId);
     setOvertime(from.includesOvertime ?? true);
     const config = from.config;
-    setStat(typeof config["stat"] === "string" ? config["stat"] : null);
-    setPlayerIds(Array.isArray(config["players"]) ? config["players"] : []);
+    // King Of The Hill keeps one stat per player; a second one that differs is the proposer's own.
+    const stats = Array.isArray(config["stats"]) ? config["stats"].map(String) : [];
+    setStat(typeof config["stat"] === "string" ? config["stat"] : (stats[0] ?? null));
+    setOwnSecondStat(stats.length === 2 && stats[0] !== stats[1] ? stats[1]! : null);
+    const players = config["players"];
+    setPlayerIds(Array.isArray(players) ? players.filter((p) => typeof p === "string") : []);
     if (config["line"] !== undefined) setLine(Number(config["line"]));
-    // Only when a new bet is handed over.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, from?.id]);
+    const targets = Array.isArray(config["targets"]) ? config["targets"].map(Number) : [];
+    if (targets.length === 2) {
+      setLine(targets[0]!);
+      // Different targets come back as set; the same one keeps following.
+      setOwnSecond(targets[0] === targets[1] ? null : targets[1]!);
+    }
+  }, [open, handedId, handed]);
   useEffect(() => {
     if (from?.gameId && game && game.id === from.gameId) setLeague(game.league);
   }, [from?.gameId, game]);
@@ -72,7 +105,7 @@ export function useSportsDraft(
   // A live game's total line starts above the combined score (the server refuses one it has already passed) and
   // follows the score up while you set it.
   const totalFloor =
-    scoreMode === "total_disaster" && game?.status === "LIVE"
+    scoreMode === "totals" && game?.status === "LIVE"
       ? (game.away.score ?? 0) + (game.home.score ?? 0) + 0.5
       : null;
   useEffect(() => {
@@ -87,8 +120,12 @@ export function useSportsDraft(
       : playerMode
         ? playerProblem(
             playerMode,
-            picked.map((p) => ({ stat: statKey ? (p.stats[statKey] ?? 0) : 0 })),
+            picked.map((p, i) => {
+              const key = i === 1 && secondStatKey ? secondStatKey : statKey;
+              return { stat: key ? (p.stats[key] ?? 0) : 0 };
+            }),
             line,
+            [line, secondTarget],
           )
         : null;
 
@@ -101,6 +138,7 @@ export function useSportsDraft(
     if (playerMode && next.id !== gameId) {
       setPlayerIds([]);
       setStat(null);
+      setOwnSecondStat(null);
     }
   }
 
@@ -114,35 +152,49 @@ export function useSportsDraft(
       setGameId(null);
       setPlayerIds([]);
       setStat(null);
+      setOwnSecondStat(null);
     }
   }
 
-  /** A newly chosen mode: a sports mode starts on the first open game in your league (or the NFL). */
-  function startMode(next: ModeDef) {
+  /**
+   * A newly chosen mode: a sports mode starts on `forGame` (from the game page), or else on the first open game in
+   * your league (or the NFL). A `forGame` that has stopped taking bets stays chosen, so the setup says so.
+   */
+  function startMode(next: ModeDef, forGame?: string | null) {
     setPlayerIds([]);
+    setOwnSecond(null);
     setStat(null);
+    setOwnSecondStat(null);
     if (!isSportsMode(next.id)) return;
-    const startLeague = LEAGUES.includes(league) ? league : "NFL";
-    const first = games.find((g) => g.league === startLeague) ?? games[0];
-    setGameId(first?.id ?? null);
+    const startLeague = leagues.includes(league) ? league : (leagues[0] ?? "NFL");
+    const asked = forGame ? ticker.data?.find((g) => g.id === forGame) : undefined;
+    const first = asked ?? games.find((g) => g.league === startLeague) ?? games[0];
+    setGameId(forGame ?? first?.id ?? null);
     setLeague(first?.league ?? startLeague);
     if (isScoreMode(next.id)) setLine(DEFAULT_LINE[first?.league ?? startLeague][next.id]);
   }
 
   /**
    * New players or a new stat: start the line or target at their season average (before kickoff, when everyone is on
-   * 0), and never at or below what they've already done.
+   * 0), and never at or below what they've already done. King Of The Hill's second player with a stat of their own
+   * gets a target of their own in it; otherwise their target follows the first again.
    */
-  function choosePlayers(ids: string[], nextStat = statKey) {
+  function choosePlayers(ids: string[], nextStat = statKey, nextSecondStat = ownSecondStat) {
     setPlayerIds(ids);
-    if (!playerMode || playerMode === "either_or" || !nextStat || ids.length === 0) return;
+    setOwnSecond(null);
+    if (!playerMode || !nextStat || ids.length === 0) return;
     const chosen = ids.flatMap((id) => roster.data?.players.find((p) => p.id === id) ?? []);
-    setLine(
+    const suggest = (players: typeof chosen, key: string) =>
       suggestedLine(
         playerMode,
-        chosen.map((p) => ({ current: p.stats[nextStat] ?? 0, average: p.averages?.[nextStat] })),
-      ),
-    );
+        players.map((p) => ({ current: p.stats[key] ?? 0, average: p.averages?.[key] })),
+      );
+    if (playerMode === "king_of_the_hill" && nextSecondStat !== null) {
+      setLine(suggest(chosen.slice(0, 1), nextStat));
+      if (chosen[1]) setOwnSecond(suggest(chosen.slice(1), nextSecondStat));
+      return;
+    }
+    setLine(suggest(chosen, nextStat));
   }
 
   function chooseStat(next: string) {
@@ -150,11 +202,19 @@ export function useSportsDraft(
     choosePlayers(playerIds, next);
   }
 
+  /** King Of The Hill: the second player's own stat (it stops following the first's). */
+  function chooseSecondStat(next: string) {
+    setOwnSecondStat(next);
+    choosePlayers(playerIds, statKey, next);
+  }
+
   function reset() {
     setGameId(null);
     setOvertime(true);
     setStat(null);
     setPlayerIds([]);
+    setOwnSecond(null);
+    setOwnSecondStat(null);
   }
 
   /** The preview ticket's sports terms (question, choices, config), or null when there's no game yet. */
@@ -172,16 +232,74 @@ export function useSportsDraft(
       modeId: sportsMode,
       config: {},
       gameId: game.id,
-      ...(sportsMode === "scorcerer" ? {} : { includesOvertime: overtime }),
+      ...(sportsMode === "next_score" ? {} : { includesOvertime: overtime }),
       ...playerTerms(
-        sportsMode as PlayerMode | "scorcerer",
+        sportsMode as PlayerMode | "next_score",
         statLabel,
         picked,
         line,
         game.home.abbreviation,
         game.away.abbreviation,
         game.league,
+        secondTarget,
+        secondStatLabel,
       ),
+    };
+  }
+
+  /**
+   * Details' live stats as they'll read once the bet is sent (the server's rows: `BetLiveStats.java`), for the
+   * proposal preview: each number the bet follows as it is now, against its line or target. Null with no game or for
+   * Next Score, whose scoring totals only the server counts.
+   */
+  function previewLiveStats(): BetLiveStats | null {
+    if (!sportsMode || !game || sportsMode === "next_score") return null;
+    const home = game.home.abbreviation;
+    const away = game.away.abbreviation;
+    const homeScore = game.home.score ?? 0;
+    const awayScore = game.away.score ?? 0;
+    const row = (
+      label: string,
+      detail: string | null,
+      value: number,
+      target: number,
+      targetLabel: string,
+    ) => ({ label, detail, proposed: value, locked: null, current: value, target, targetLabel });
+    const rows =
+      sportsMode === "totals"
+        ? [
+            row(
+              "Combined score",
+              `${away} + ${home}${overtime ? "" : ", regulation only"}`,
+              homeScore + awayScore,
+              line,
+              "Line",
+            ),
+          ]
+        : sportsMode === "spreads"
+          ? [row(`${home} margin`, `${home} minus ${away}`, homeScore - awayScore, line, "Spread")]
+          : picked.map((p, i) => {
+              const second = sportsMode === "king_of_the_hill" && i === 1;
+              const key = second ? secondStatKey : statKey;
+              const label = second ? secondStatLabel : statLabel;
+              return row(
+                `${p.name} ${label.toLowerCase()}`,
+                [p.team, p.position].filter(Boolean).join(" "),
+                key ? (p.stats[key] ?? 0) : 0,
+                sportsMode === "king_of_the_hill" ? Math.round(second ? secondTarget : line) : line,
+                sportsMode === "player_props" ? "Line" : "Target",
+              );
+            });
+    return {
+      gameId: game.id,
+      league: game.league,
+      status: game.status,
+      period: game.period ?? null,
+      clock: game.clock ?? null,
+      away: { abbreviation: away, score: game.away.score },
+      home: { abbreviation: home, score: game.home.score },
+      closed: false,
+      rows,
     };
   }
 
@@ -191,13 +309,14 @@ export function useSportsDraft(
     return {
       modeId: sportsMode,
       gameId: game.id,
-      line:
-        sportsMode === "either_or" || sportsMode === "scorcerer"
-          ? null
-          : sportsMode === "king_of_the_hill"
-            ? Math.round(line)
-            : line,
-      stat: playerMode ? statKey : null,
+      line: sportsMode === "next_score" || sportsMode === "king_of_the_hill" ? null : line,
+      targets:
+        sportsMode === "king_of_the_hill" ? [Math.round(line), Math.round(secondTarget)] : [],
+      stat: playerMode === "player_props" ? statKey : null,
+      stats:
+        sportsMode === "king_of_the_hill" && statKey && secondStatKey
+          ? [statKey, secondStatKey]
+          : [],
       players: playerMode ? playerIds : [],
       includesOvertime: overtime,
       wagerCents,
@@ -207,7 +326,8 @@ export function useSportsDraft(
   }
 
   return {
-    leagues: LEAGUES,
+    previewLiveStats,
+    leagues,
     league,
     gameId,
     game,
@@ -220,11 +340,17 @@ export function useSportsDraft(
     playerMode,
     line,
     setLine,
+    secondTarget,
+    secondFollows,
+    setSecondTarget: setOwnSecond,
     totalFloor,
     overtime,
     setOvertime,
     statKey,
     statLabel,
+    secondStatKey,
+    secondStatFollows,
+    chooseSecondStat,
     playerIds,
     picked,
     problem,

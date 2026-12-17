@@ -1,3 +1,5 @@
+import type { Betting, Table } from "@/features/tables/api";
+import type { ProposalOptions } from "@/features/bets/api";
 /** Valid API payloads for client API tests: one player, their table and an active bet they picked. */
 
 export const user = {
@@ -6,20 +8,65 @@ export const user = {
   hue: 2,
   role: "PLAYER" as const,
 };
+const MODE_IDS = [
+  "u2pick",
+  "spreads",
+  "totals",
+  "player_props",
+  "king_of_the_hill",
+  "next_score",
+  "jackblack",
+  "holdem",
+];
+
+/**
+ * A table's `betting` as the server sends it: everything open, unless a test sets the server's reasons (`pick` turns
+ * picking off; `propose` blocks every mode; `modes` / `leagues` block one each).
+ */
+export function betting({
+  pick = null,
+  propose = null,
+  modes = {},
+  leagues = {},
+}: {
+  pick?: string | null;
+  propose?: string | null;
+  modes?: Record<string, string>;
+  leagues?: Record<string, string>;
+} = {}): Betting {
+  const proposeReason = pick ?? propose;
+  return {
+    pickReason: pick,
+    proposeReason,
+    modes: MODE_IDS.map((id) => {
+      const reason = proposeReason ?? modes[id] ?? null;
+      return { id, available: reason === null, reason };
+    }),
+    leagues: ["NBA", "NFL"].map((id) => {
+      const reason = leagues[id] ?? null;
+      return { id, available: reason === null, reason };
+    }),
+  };
+}
+
 export const table = {
   id: "123e4567-e89b-42d3-a456-426614174001",
   name: "Test table",
   emoji: "🏟️",
   memberIds: [user.id],
-  hostIds: [user.id],
+  hostId: user.id,
   hostsOnlyBets: false,
   u2pickEnabled: true,
   pollsEnabled: true,
-  jackblackAccess: "everyone" as const,
-  holdemAccess: "everyone" as const,
+  jackblackEnabled: true,
+  holdemEnabled: true,
+  sportsModesOff: [] as Table["sportsModesOff"],
+  leaguesOff: [] as Table["leaguesOff"],
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
+  pointsLimitCents: null,
+  betting: betting(),
 };
 export const bet = {
   id: "123e4567-e89b-42d3-a456-426614174002",
@@ -41,6 +88,8 @@ export const bet = {
   participantIds: [user.id],
   viewerCanCall: false,
   viewerCanOverride: false,
+  viewerCanJoin: false,
+  viewerCanRematch: false,
 };
 /** A 200 JSON response. */
 export const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
@@ -69,18 +118,42 @@ export const gifCatalog = {
   ],
 };
 
-/** Mode availability like `GET /modes` returns today: U2Pick and the two score modes. */
-export const modeAvailability = new Map<string, boolean>([
-  ["u2pick", true],
-  ["total_disaster", true],
-  ["give_and_take", true],
-  ["either_or", true],
-  ["prop_hunt", true],
-  ["king_of_the_hill", true],
-  ["scorcerer", true],
-  ["jackblack", true],
-  ["holdem", true],
-]);
+/** What `GET /modes` returns today: the proposal limits, every mode available, and the card games' setups. */
+export const proposalOptions: ProposalOptions = {
+  wagerCents: { min: 10, max: 1000, start: 100 },
+  pickWindowSec: { choices: [30, 60, 120, 300, 600], start: 60 },
+  modes: [
+    ...(
+      ["u2pick", "spreads", "totals", "player_props", "king_of_the_hill", "next_score"] as const
+    ).map((id) => ({ id, available: true })),
+    {
+      id: "jackblack",
+      available: true,
+      settings: {
+        decisionSec: { min: 10, max: 60 },
+        players: { min: 2, max: 7 },
+        defaults: {
+          doubling: true,
+          splitting: true,
+          blackjackPays: "3:2",
+          decisionSec: 30,
+          minPlayers: 2,
+          maxPlayers: 7,
+        },
+      },
+    },
+    {
+      id: "holdem",
+      available: true,
+      settings: {
+        decisionSec: { min: 10, max: 60 },
+        players: { min: 2, max: 9 },
+        stackBigBlinds: 10,
+        defaults: { decisionSec: 30, minPlayers: 2, maxPlayers: 9 },
+      },
+    },
+  ],
+};
 
 /** A whole table as `GET /tables` lists it for `viewerId`: a summary with a member preview, never every member. */
 export function summaryOf(
@@ -89,8 +162,12 @@ export function summaryOf(
     name: string;
     emoji: string;
     memberIds: string[];
-    hostIds: string[];
+    hostId: string;
+    hostsOnlyBets?: boolean;
+    sportsModesOff?: Table["sportsModesOff"];
+    leaguesOff?: Table["leaguesOff"];
     disabledPermissions: Record<string, ("bets" | "text" | "react" | "gifs" | "polls")[]>;
+    betting?: Betting;
   },
   viewerId: string,
   extra: { lastBetAt?: string; joinedAt?: string } = {},
@@ -99,11 +176,11 @@ export function summaryOf(
     id: whole.id,
     name: whole.name,
     emoji: whole.emoji,
-    host: whole.hostIds.includes(viewerId),
+    host: whole.hostId === viewerId,
     memberCount: whole.memberIds.length,
     memberPreview: whole.memberIds.slice(0, 4),
-    myDisabledPermissions: whole.disabledPermissions[viewerId] ?? [],
     joinedAt: extra.joinedAt ?? "2026-11-01T00:00:00Z",
     ...(extra.lastBetAt ? { lastBetAt: extra.lastBetAt } : {}),
+    betting: whole.betting ?? betting(),
   };
 }

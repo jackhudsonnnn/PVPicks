@@ -1,5 +1,7 @@
+import { testQueryClient } from "@/test/render";
+import { signInForTests } from "@/test/signed-in";
 import { useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendError } from "@/lib/api-client";
@@ -11,9 +13,12 @@ import {
   listPlayers,
   rotatePlayerCode,
 } from "./api";
-import { getAppMode } from "@/lib/app-mode-api";
+import { getConfig } from "@/lib/config-api";
+import { testConfig } from "@/test/form-rules";
 import { PlayerList } from "./players";
 import { clearSignInLockout, getSignInLockouts } from "./dashboard-api";
+import { getDemo } from "@/features/devdata/api";
+import { signInAs } from "@/features/auth/api";
 
 vi.mock("./dashboard-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./dashboard-api")>()),
@@ -30,9 +35,18 @@ vi.mock("./api", async (importOriginal) => ({
   deletePlayer: vi.fn(),
   getLanParty: vi.fn(),
 }));
-vi.mock("@/lib/app-mode-api", () => ({ getAppMode: vi.fn() }));
+vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
+vi.mock("@/features/devdata/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/devdata/api")>()),
+  getDemo: vi.fn(),
+}));
+vi.mock("@/features/auth/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/auth/api")>()),
+  signInAs: vi.fn(),
+}));
 
 const admin = { id: "123e4567-e89b-42d3-a456-426614174000", username: "admin", hue: 4 };
+beforeEach(() => signInForTests(admin));
 const player = (username: string, signedIn: boolean, strikes = 0) => ({
   id: `123e4567-e89b-42d3-a456-42661417400${username.length}`,
   username,
@@ -50,7 +64,6 @@ function Harness({ onOpen }: { onOpen: (id: string | null) => void }) {
   const [selected, setSelected] = useState<string | null>(null);
   return (
     <PlayerList
-      user={admin}
       selected={selected}
       onOpen={(id) => {
         setSelected(id);
@@ -66,9 +79,7 @@ function Harness({ onOpen }: { onOpen: (id: string | null) => void }) {
 
 function renderPlayers(onOpen = vi.fn()) {
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={testQueryClient()}>
       <Harness onOpen={onOpen} />
     </QueryClientProvider>,
   );
@@ -77,7 +88,8 @@ function renderPlayers(onOpen = vi.fn()) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(getAppMode).mockResolvedValue("dev");
+  vi.mocked(getConfig).mockResolvedValue(testConfig("dev"));
+  vi.mocked(getDemo).mockResolvedValue(null);
   vi.mocked(getSignInLockouts).mockResolvedValue({
     playerLimit: 10,
     addressLimit: 100,
@@ -134,6 +146,31 @@ describe("admin players", () => {
     expect(screen.queryByText("K7QM")).not.toBeInTheDocument();
   });
 
+  it("has no Sign in as without the demo", async () => {
+    const dana = player("dana", true);
+    vi.mocked(listPlayers).mockResolvedValue({ items: [dana], nextCursor: null });
+    renderPlayers();
+    await screen.findByRole("button", { name: "Copy dana's sign-in link" });
+    expect(screen.queryByRole("button", { name: "Sign in as dana" })).not.toBeInTheDocument();
+  });
+
+  it("offers Sign in as with the demo on", async () => {
+    const dana = player("dana", true);
+    vi.mocked(listPlayers).mockResolvedValue({ items: [dana], nextCursor: null });
+    vi.mocked(getDemo).mockResolvedValue({
+      users: 4,
+      follows: 0,
+      blocks: 0,
+      tables: 0,
+      bots: null,
+    });
+    // Never settles: the success path reloads the page, which a test can't.
+    vi.mocked(signInAs).mockReturnValue(new Promise(() => {}));
+    renderPlayers();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in as dana" }));
+    await waitFor(() => expect(signInAs).toHaveBeenCalledWith(dana.id));
+  });
+
   it("rotates a code after asking, and shows the new one", async () => {
     vi.mocked(listPlayers).mockResolvedValue({ items: [player("dana", true)], nextCursor: null });
     vi.mocked(rotatePlayerCode).mockResolvedValue("ZX9P");
@@ -166,13 +203,18 @@ describe("admin players", () => {
     expect(getPlayerCode).not.toHaveBeenCalled();
 
     vi.mocked(createPlayer).mockRejectedValue(
-      new BackendError("Backend request failed.", 409, "username_taken"),
+      new BackendError(
+        "Backend request failed.",
+        409,
+        "username_taken",
+        "Someone already has that username.",
+      ),
     );
     fireEvent.click(screen.getByRole("button", { name: /New player/ }));
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: "dana" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("That username is taken."),
+      expect(screen.getByRole("alert")).toHaveTextContent("Someone already has that username."),
     );
   });
 
@@ -240,7 +282,7 @@ describe("admin players", () => {
   });
 
   it("shows the LAN party table and who's at it", async () => {
-    vi.mocked(getAppMode).mockResolvedValue("lan");
+    vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
     const host = player("dana", true);
     const guest = player("eli", false);
     vi.mocked(listPlayers).mockResolvedValue({
@@ -252,7 +294,7 @@ describe("admin players", () => {
       name: "New Table",
       emoji: "🏈",
       deleted: false,
-      hostIds: [host.id],
+      hostId: host.id,
       memberIds: [host.id, guest.id],
     });
     renderPlayers();
@@ -263,7 +305,7 @@ describe("admin players", () => {
   });
 
   it("says when there's no party table yet", async () => {
-    vi.mocked(getAppMode).mockResolvedValue("lan");
+    vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
     vi.mocked(listPlayers).mockResolvedValue({ items: [], nextCursor: null });
     vi.mocked(getLanParty).mockResolvedValue(null);
     renderPlayers();

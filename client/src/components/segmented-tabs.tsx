@@ -34,8 +34,8 @@ const SLIDE = { type: "spring", stiffness: 500, damping: 40, mass: 0.8 } as cons
  * The one toggle/tab strip used across the app (page tabs, filters, option pickers).
  * The green highlight slides between options; it snaps instead when animations are reduced.
  *
- * - `size="lg"`  — chunky display font, for page-level tabs.
- * - `size="sm"`  — compact mono labels, for panels and inline choices.
+ * - `size="lg"`: chunky display font, for page-level tabs.
+ * - `size="sm"`: compact mono labels, for panels and inline choices.
  */
 export function SegmentedTabs<T extends string>({
   tabs,
@@ -108,7 +108,13 @@ export function SegmentedTabs<T extends string>({
   return (
     <div className="relative">
       {collapsed && (
-        <Select value={activeId} onValueChange={(v) => onChange(v as T)}>
+        <Select
+          value={activeId}
+          onValueChange={(v) => {
+            const tab = tabs.find((t) => t.id === v);
+            if (tab) onChange(tab.id);
+          }}
+        >
           <SelectTrigger aria-label={ariaLabel} className={cn("h-11 w-full bg-surface", className)}>
             {/* Hidden copies of every label keep the box as wide as the longest one. */}
             <div className="grid min-w-0 text-left">
@@ -195,7 +201,7 @@ export function SegmentedTabs<T extends string>({
                   {label}
                 </span>
                 {soon && (
-                  <span className="rounded bg-muted px-1 font-mono text-[8px] tracking-wider text-muted-foreground">
+                  <span className="rounded bg-muted px-1 font-mono text-[10px] tracking-wider text-muted-foreground">
                     Soon
                   </span>
                 )}

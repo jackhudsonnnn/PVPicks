@@ -11,11 +11,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,8 +32,13 @@ import org.springframework.web.bind.annotation.RestController;
 class PerfController {
     static final int MAX_SAMPLES = 100;
     private static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
-    /** A client page route such as {@code /tables/$tableId}: lowercase segments and {@code $name} placeholders. */
-    private static final Pattern PAGE = Pattern.compile("^/([a-z0-9-]+|\\$[a-zA-Z]+)?(/([a-z0-9-]+|\\$[a-zA-Z]+)){0,4}$");
+    /**
+     * A client page route such as {@code /tables/$tableId}: up to five lowercase segments or {@code $name}
+     * placeholders. Segments are capped at 40 characters (real ones are under 12; ids arrive as {@code $id}), so a
+     * client can't store or log long junk routes.
+     */
+    private static final Pattern PAGE =
+            Pattern.compile("^/([a-z0-9-]{1,40}|\\$[a-zA-Z]{1,40})?(/([a-z0-9-]{1,40}|\\$[a-zA-Z]{1,40})){0,4}$");
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Sample(String kind, String method, String path, Integer status, Long ms) {}
@@ -40,14 +47,12 @@ class PerfController {
     record Samples(List<Sample> samples) {}
 
     record Live(Instant checkedAt, Instant startedAt, long uptimeSeconds, String host, String version,
-            Database database, Jvm jvm, Outbox outbox, List<Feed> feeds) {}
+            Database database, Jvm jvm, List<Feed> feeds) {}
 
     record Database(Integer active, Integer idle, Integer waiting, Integer max) {}
 
     record Jvm(long heapUsedBytes, long heapMaxBytes, int threads, Double processCpu, int processors,
             String javaVersion) {}
-
-    record Outbox(long pending, Long oldestPendingSeconds) {}
 
     record Feed(String league, Instant lastSuccessAt, Instant lastFailureAt, String lastFailure) {}
 
@@ -72,7 +77,7 @@ class PerfController {
      * contentful paint), the last two under the app route such as {@code /tables/$tableId}.
      */
     @PostMapping("/perf")
-    ResponseEntity<?> report(@RequestBody(required = false) Samples body) {
+    ResponseEntity<?> report(@AuthenticationPrincipal Jwt jwt, @RequestBody(required = false) Samples body) {
         if (body == null || body.samples() == null || body.samples().size() > MAX_SAMPLES) {
             return error(400, "bad_request", "Send 0–" + MAX_SAMPLES + " samples.");
         }
@@ -93,13 +98,13 @@ class PerfController {
                 }
                 case "page", "lcp" -> {
                     if (sample.path() == null || !PAGE.matcher(sample.path()).matches()) continue;
-                    recorder.record(PerfRecorder.Source.CLIENT, sample.kind().toUpperCase(), sample.path(), 200,
-                            sample.ms());
+                    recorder.recordPage(UUID.fromString(jwt.getSubject()), sample.kind().toUpperCase(),
+                            sample.path(), sample.ms());
                 }
                 default -> { }
             }
         }
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/admin/perf")
@@ -116,7 +121,7 @@ class PerfController {
             return error(400, "bad_request", "source is server or client.");
         }
         if ((method == null) != (route == null)) return error(400, "bad_request", "Send method and route together.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.report(parsed,
+        return ResponseEntity.ok().body(queries.report(parsed,
                 PerfRecorder.Source.valueOf(source.toUpperCase()), method, route));
     }
 
@@ -135,10 +140,6 @@ class PerfController {
             database = new Database(pool.getActiveConnections(), pool.getIdleConnections(),
                     pool.getThreadsAwaitingConnection(), hikari.getMaximumPoolSize());
         }
-        Outbox outbox = jdbc.queryForObject("""
-                SELECT count(*) AS pending, extract(epoch FROM now() - min(created_at))::bigint AS oldest
-                FROM outbox WHERE published_at IS NULL
-                """, (rs, row) -> new Outbox(rs.getLong("pending"), (Long) rs.getObject("oldest", Long.class)));
         List<Feed> feeds = jdbc.query("""
                 SELECT league, last_success_at, last_failure_at, last_failure FROM sports_feed_status ORDER BY league
                 """, (rs, row) -> new Feed(rs.getString("league"), instant(rs.getTimestamp("last_success_at")),
@@ -148,8 +149,8 @@ class PerfController {
                 PerfController.class.getPackage().getImplementationVersion(), database,
                 new Jvm(memory.getUsed(), memory.getMax(), ManagementFactory.getThreadMXBean().getThreadCount(), cpu,
                         Runtime.getRuntime().availableProcessors(), Runtime.version().toString()),
-                outbox, feeds);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(live);
+                feeds);
+        return ResponseEntity.ok().body(live);
     }
 
     private static Instant instant(java.sql.Timestamp timestamp) {

@@ -93,14 +93,14 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Cookie bobSession = loginAs("spb");
         Csrf csrf = csrf();
 
-        mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("total_disaster", "224.25")))
+        mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("totals", "224.25")))
                 .andExpect(status().isBadRequest());
         JsonNode bet = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
-                proposal("total_disaster", "224.5"))).andExpect(status().isCreated()).andReturn().getResponse()
+                proposal("totals", "224.5"))).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString());
         assertThat(OpenApiSchemas.load("Bet").validate(bet)).isEmpty();
         assertThat(bet.path("question").asText()).isEqualTo("NYK + BOS combined: over or under 224.5?");
-        assertThat(bet.path("choices").toString()).isEqualTo("[\"Over 224.5\",\"Under 224.5\"]");
+        assertThat(bet.path("choices").toString()).isEqualTo("[\"Over\",\"Under\"]");
         assertThat(bet.path("gameId").asText()).isEqualTo(gameId);
         assertThat(Instant.parse(bet.path("locksAt").asText())).as("locks at the start, before the window ends")
                 .isBeforeOrEqualTo(start.plusMillis(1));
@@ -110,9 +110,9 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(json.readTree(mvc.perform(get("/bets/" + betId).cookie(aliceSession)).andReturn().getResponse()
                 .getContentAsString()).path("viewerCanOverride").asBoolean()).as("members may not").isFalse();
 
-        mvc.perform(send(put("/bets/" + betId + "/pick"), aliceSession, csrf, "{\"choice\":\"Over 224.5\"}"))
+        mvc.perform(send(put("/bets/" + betId + "/pick"), aliceSession, csrf, "{\"choice\":\"Over\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Under 224.5\"}"))
+        mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Under\"}"))
                 .andExpect(status().isNoContent());
         jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", betId);
         assertThat(locks.lock(betId)).isEqualTo(BetLockService.Outcome.LOCKED);
@@ -125,7 +125,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(resolutions.resolve(betId, Instant.now().plus(SportsOutcome.GRACE).plusSeconds(1)))
                 .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(jdbc.queryForObject("SELECT status || ':' || winning_choice FROM bets WHERE id = ?", String.class,
-                betId)).isEqualTo("SETTLED:Over 224.5");
+                betId)).isEqualTo("SETTLED:Over");
         assertThat(delta(betId, alice)).isEqualTo(100);
         assertThat(delta(betId, bob)).isEqualTo(-100);
 
@@ -135,17 +135,17 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         mvc.perform(send(post("/bets/" + betId + "/override"), hostSession, csrf, "{\"winningChoice\":\"Nope\"}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(send(post("/bets/" + betId + "/override"), hostSession, csrf,
-                "{\"winningChoice\":\"Under 224.5\"}")).andExpect(status().isNoContent());
+                "{\"winningChoice\":\"Under\"}")).andExpect(status().isNoContent());
         assertThat(delta(betId, alice)).isEqualTo(-100);
         assertThat(delta(betId, bob)).isEqualTo(100);
         JsonNode overridden = json.readTree(mvc.perform(get("/bets/" + betId).cookie(bobSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Bet").validate(overridden)).isEmpty();
         assertThat(overridden.path("overriddenBy").asText()).isEqualTo(host.toString());
-        assertThat(overridden.path("winningChoice").asText()).isEqualTo("Under 224.5");
+        assertThat(overridden.path("winningChoice").asText()).isEqualTo("Under");
         assertThat(jdbc.queryForObject("""
                 SELECT text FROM chat_messages WHERE table_id = ? AND system_event = 'bet_override'
-                """, String.class, table)).isEqualTo("A host set “NYK + BOS combined: over or under 224.5?” to Under 224.5");
+                """, String.class, table)).isEqualTo("A host set “NYK + BOS combined: over or under 224.5?” to Under");
         JsonNode window = chatWindow(table, bobSession, null, null);
         assertThat(window.toString()).contains("sph set “NYK + BOS combined");
 
@@ -153,15 +153,15 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNoContent());
         assertThat(delta(betId, alice)).isZero();
         assertThat(jdbc.queryForObject("SELECT status || ':' || wash_reason FROM bets WHERE id = ?", String.class,
-                betId)).isEqualTo("WASHED:Washed by a host");
+                betId)).isEqualTo("WASHED:Washed by the host");
 
         // After points settlement the result is final.
         jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", betId);
         mvc.perform(send(post("/bets/" + betId + "/override"), hostSession, csrf,
-                "{\"winningChoice\":\"Over 224.5\"}")).andExpect(status().isConflict());
+                "{\"winningChoice\":\"Over\"}")).andExpect(status().isConflict());
 
         // The game is over: no new bets on it.
-        mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("give_and_take", "-3.5")))
+        mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("spreads", "-3.5")))
                 .andExpect(status().isConflict());
     }
 
@@ -173,13 +173,13 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
         // Lines end in .5 so they can't push: a whole number (or a quarter) is refused.
         for (String whole : List.of("-3", "-3.0", "4", "-3.25")) {
-            mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("give_and_take", whole)))
+            mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("spreads", whole)))
                     .andExpect(status().isBadRequest());
         }
         JsonNode bet = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
-                proposal("give_and_take", "-3.5"))).andExpect(status().isCreated()).andReturn().getResponse()
+                proposal("spreads", "-3.5"))).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString());
-        assertThat(bet.path("choices").toString()).isEqualTo("[\"BOS -3.5\",\"NYK +3.5\"]");
+        assertThat(bet.path("choices").toString()).isEqualTo("[\"BOS\",\"NYK\"]");
         UUID spread = UUID.fromString(bet.path("id").asText());
 
         // A host can wash a bet still taking picks: it locks, then washes.
@@ -189,11 +189,11 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo("WASHED");
 
         UUID canceled = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"),
-                aliceSession, csrf, proposal("total_disaster", "200.5"))).andExpect(status().isCreated()).andReturn()
+                aliceSession, csrf, proposal("totals", "200.5"))).andExpect(status().isCreated()).andReturn()
                 .getResponse().getContentAsString()).path("id").asText());
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?)", canceled, alice, canceled, bob);
         jdbc.update("""
-                INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Over 200.5'), (?, ?, 'Under 200.5')
+                INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Over'), (?, ?, 'Under')
                 """, canceled, alice, canceled, bob);
         jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", canceled);
         locks.lock(canceled);
@@ -278,9 +278,9 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         java.util.function.BiFunction<UUID, Instant, SportsResolutionService.Outcome> windowed =
                 (bet, now) -> inTransaction.execute(status -> service.resolve(bet, now));
 
-        UUID early = propose(aliceSession, csrf, "prop_hunt",
+        UUID early = propose(aliceSession, csrf, "player_props",
                 "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-lw1\"]}", 201);
-        picks(early, "Over 24.5", "Under 24.5");
+        picks(early, "Over", "Under");
         locks.lock(early);
         assertThat(state(early)).isEqualTo("PENDING:");
         // A basket made a moment before lock, first seen by the feed 5 s after it.
@@ -291,20 +291,20 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(state(early)).isEqualTo("WASHED:" + LiveBetWindow.LINE_AROUND_LOCK);
 
-        UUID later = propose(aliceSession, csrf, "prop_hunt",
+        UUID later = propose(aliceSession, csrf, "player_props",
                 "{\"line\":29.5,\"stat\":\"points\",\"players\":[\"NBA-lw1\"]}", 201);
-        picks(later, "Over 29.5", "Under 29.5");
+        picks(later, "Over", "Under");
         locks.lock(later);
         points("NBA-lw1", 30, lockedAt(later).plusSeconds(20));
         assertThat(windowed.apply(later, lockedAt(later).plusSeconds(25)))
-                .as("crossed after the window: no wash; Prop Hunt waits for the final").isEqualTo(
+                .as("crossed after the window: no wash; Player Props waits for the final").isEqualTo(
                         SportsResolutionService.Outcome.WAITING);
         // The game ends well after the window, so it settles rather than washing as "Game ended around lock".
         Instant finalAt = lockedAt(later).plusSeconds(60);
         finishGame(100, 90, finalAt);
         assertThat(windowed.apply(later, finalAt.plus(SportsOutcome.GRACE).plusSeconds(1)))
                 .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
-        assertThat(state(later)).as("a normal win").isEqualTo("SETTLED:Over 29.5");
+        assertThat(state(later)).as("a normal win").isEqualTo("SETTLED:Over");
     }
 
     @Test
@@ -317,7 +317,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 playerStats, new LiveBetWindow(Duration.ofSeconds(15), Duration.ofSeconds(3), 1));
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         UUID spread = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
-                csrf, proposal("give_and_take", "-4.5"))).andExpect(status().isCreated()).andReturn().getResponse()
+                csrf, proposal("spreads", "-4.5"))).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString()).path("id").asText());
         JsonNode choices = json.readTree(jdbc.queryForObject("SELECT choices::text FROM bets WHERE id = ?",
                 String.class, spread));
@@ -356,26 +356,33 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(ann.path("averages").path("points").asDouble()).isEqualTo(22.5);
         assertThat(roster.path("stats").get(0).path("key").asText()).isEqualTo("points");
 
-        // Prop Hunt: the line must start above the player's number; crossing it before lock washes.
-        propose(aliceSession, csrf, "prop_hunt", "{\"line\":15.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}", 409);
-        UUID prop = propose(aliceSession, csrf, "prop_hunt",
+        // A host can turn a sports mode or a league off at the table (Bet types): proposals there are refused.
+        String propConfig = "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}";
+        jdbc.update("UPDATE tables SET sports_modes_off = '{player_props}' WHERE id = ?", table);
+        propose(aliceSession, csrf, "player_props", propConfig, 403);
+        jdbc.update("UPDATE tables SET sports_modes_off = '{}', leagues_off = '{NBA}' WHERE id = ?", table);
+        propose(aliceSession, csrf, "player_props", propConfig, 403);
+        jdbc.update("UPDATE tables SET leagues_off = '{NFL}' WHERE id = ?", table);
+        // Player Props: the line must start above the player's number; crossing it before lock washes.
+        propose(aliceSession, csrf, "player_props", "{\"line\":15.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}", 409);
+        UUID prop = propose(aliceSession, csrf, "player_props",
                 "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}", 201);
         assertThat(jdbc.queryForObject("SELECT question FROM bets WHERE id = ?", String.class, prop))
-                .isEqualTo("Ann Archer points: over or under 24.5?");
-        picks(prop, "Over 24.5", "Under 24.5");
+                .isEqualTo("Ann Archer points scored: over or under 24.5?");
+        picks(prop, "Over", "Under");
         points("NBA-pm1", 25, Instant.now().minusSeconds(60));
         locks.lock(prop);
         assertThat(state(prop)).isEqualTo("WASHED:" + PlayerLockRules.LINE_REACHED);
         // Resending it on the same terms is a new proposal, checked the same way: he's past 24.5 now.
-        propose(aliceSession, csrf, "prop_hunt", "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}",
+        propose(aliceSession, csrf, "player_props", "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}",
                 409);
         // Live stats in ticket Details: the player's number when proposed, at lock and now, against the line.
         JsonNode live = json.readTree(mvc.perform(get("/bets/" + prop + "/live").cookie(aliceSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(com.p2picks.app.OpenApiSchemas.load("BetLiveStats").validate(live)).isEmpty();
         JsonNode row = live.path("rows").get(0);
-        assertThat(row.path("label").asText()).isEqualTo("Ann Archer points");
-        assertThat(row.path("detail").asText()).isEqualTo("G · BOS");
+        assertThat(row.path("label").asText()).isEqualTo("Ann Archer points scored");
+        assertThat(row.path("detail").asText()).isEqualTo("BOS G");
         assertThat(row.path("proposed").asInt()).isEqualTo(20);
         assertThat(row.path("locked").asInt()).isEqualTo(25);
         assertThat(row.path("current").asInt()).isEqualTo(25);
@@ -384,11 +391,28 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(live.path("home").path("abbreviation").asText()).isNotBlank();
         mvc.perform(get("/bets/" + prop + "/live")).andExpect(status().isUnauthorized());
 
-        // King Of The Hill settles the moment someone reaches the target, mid-game.
-        UUID hill = propose(aliceSession, csrf, "king_of_the_hill",
-                "{\"line\":30,\"stat\":\"points\",\"players\":[\"NBA-pm1\",\"NBA-pm2\"]}", 201);
+        // King Of The Hill: each player has their own stat and target, above their number now; a line or one shared
+        // stat instead is refused.
+        String hillPlayers = ",\"stats\":[\"points\",\"points\"],\"players\":[\"NBA-pm1\",\"NBA-pm2\"]}";
+        propose(aliceSession, csrf, "king_of_the_hill", "{\"line\":30" + hillPlayers, 400);
+        propose(aliceSession, csrf, "king_of_the_hill",
+                "{\"targets\":[35,30],\"stat\":\"points\",\"players\":[\"NBA-pm1\",\"NBA-pm2\"]}", 400);
+        propose(aliceSession, csrf, "king_of_the_hill",
+                "{\"targets\":[35,30],\"stats\":[\"points\",\"goals\"],\"players\":[\"NBA-pm1\",\"NBA-pm2\"]}", 409);
+        UUID mixed = propose(aliceSession, csrf, "king_of_the_hill",
+                "{\"targets\":[35,5],\"stats\":[\"points\",\"rebounds\"],\"players\":[\"NBA-pm1\",\"NBA-pm2\"]}", 201);
+        assertThat(jdbc.queryForObject("SELECT choices::text FROM bets WHERE id = ?", String.class, mixed))
+                .isEqualTo("[\"Ann Archer\", \"Ben Baker\", \"Neither\"]");
+        assertThat(jdbc.queryForObject("SELECT config->>'stats' FROM bets WHERE id = ?", String.class, mixed))
+                .isEqualTo("[\"points\", \"rebounds\"]");
+        propose(aliceSession, csrf, "king_of_the_hill", "{\"targets\":[25,30]" + hillPlayers, 409);
+        propose(aliceSession, csrf, "king_of_the_hill", "{\"targets\":[30]" + hillPlayers, 400);
+        // It settles the moment someone reaches their target, mid-game.
+        UUID hill = propose(aliceSession, csrf, "king_of_the_hill", "{\"targets\":[35,30]" + hillPlayers, 201);
         assertThat(jdbc.queryForObject("SELECT choices::text FROM bets WHERE id = ?", String.class, hill))
                 .isEqualTo("[\"Ann Archer\", \"Ben Baker\", \"Neither\"]");
+        assertThat(jdbc.queryForObject("SELECT config->>'targets' FROM bets WHERE id = ?", String.class, hill))
+                .isEqualTo("[35, 30]");
         picks(hill, "Ann Archer", "Ben Baker");
         locks.lock(hill);
         assertThat(state(hill)).isEqualTo("PENDING:");
@@ -401,39 +425,24 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(hillAtResult.path("closed").asBoolean()).isTrue();
         assertThat(hillAtResult.path("rows").get(1).path("current").asInt()).isEqualTo(31);
+        assertThat(hillAtResult.path("rows").get(0).path("target").asInt()).as("Ann's own target").isEqualTo(35);
+        assertThat(hillAtResult.path("rows").get(1).path("target").asInt()).isEqualTo(30);
 
-        // Either Or settles after Final plus the grace period.
-        UUID either = propose(aliceSession, csrf, "either_or",
-                "{\"stat\":\"points\",\"players\":[\"NBA-pm1\",\"NBA-pm2\"]}", 201);
-        picks(either, "Ann Archer", "Ben Baker");
-        locks.lock(either);
+        // Later: Ann reaches 40 and the game ends.
         points("NBA-pm1", 40, Instant.now());
-        // Backdated so the grace has passed: the bet locked an hour ago, and the game ended after that (a game the feed
-        // shows over by the bet's start washes instead).
-        jdbc.update("UPDATE bets SET locked_at = now() - interval '1 hour' WHERE id = ?", either);
         finishGame(110, 100, Instant.now().minus(SportsOutcome.GRACE).minusSeconds(1));
-        JsonNode eitherLive = json.readTree(mvc.perform(get("/bets/" + either + "/live").cookie(aliceSession))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(eitherLive.path("rows").size()).isEqualTo(2);
-        assertThat(eitherLive.path("rows").get(0).path("locked").asInt()).isEqualTo(25);
-        assertThat(eitherLive.path("rows").get(0).path("current").asInt()).isEqualTo(40);
-        assertThat(eitherLive.path("rows").get(1).path("current").asInt()).isEqualTo(31);
-        assertThat(eitherLive.path("rows").get(0).path("target").isNull()).as("Either Or has no line").isTrue();
-        assertThat(resolutions.resolve(either, Instant.now())).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
-        assertThat(state(either)).isEqualTo("SETTLED:Ann Archer");
         // Ann's 40 and the final score came after King of the Hill was called: its numbers didn't move.
         JsonNode hillLater = json.readTree(mvc.perform(get("/bets/" + hill + "/live").cookie(aliceSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(hillLater).isEqualTo(hillAtResult);
         assertThat(hillLater.path("rows").get(0).path("current").asInt()).isNotEqualTo(40);
-        assertThat(eitherLive.path("closed").asBoolean()).isFalse();
     }
 
     @Test
-    void nbaScorcererBetsOnWhichTeamScoresTheNextBasketAndHow() throws Exception {
+    void nbaNextScoreBetsOnWhichTeamScoresTheNextBasketAndHow() throws Exception {
         seed("sc", Instant.now().plusSeconds(3600));
         Cookie aliceSession = loginAs("sca");
-        UUID bet = propose(aliceSession, csrf(), "scorcerer", "{}", 201);
+        UUID bet = propose(aliceSession, csrf(), "next_score", "{}", 201);
         assertThat(jdbc.queryForObject("SELECT question FROM bets WHERE id = ?", String.class, bet))
                 .isEqualTo("NYK @ BOS: next basket?");
         assertThat(json.readTree(jdbc.queryForObject("SELECT choices::text FROM bets WHERE id = ?", String.class,
@@ -450,15 +459,15 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
 
         JsonNode rejected = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
-                proposal("total_disaster", "117.5"))).andExpect(status().isConflict()).andReturn().getResponse()
+                proposal("totals", "117.5"))).andExpect(status().isConflict()).andReturn().getResponse()
                 .getContentAsString());
         assertThat(rejected.path("code").asText()).isEqualTo("invalid_terms");
         UUID betId = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
-                csrf, proposal("total_disaster", "130.5"))).andExpect(status().isCreated()).andReturn().getResponse()
+                csrf, proposal("totals", "130.5"))).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString()).path("id").asText());
-        mvc.perform(send(put("/bets/" + betId + "/pick"), aliceSession, csrf, "{\"choice\":\"Over 130.5\"}"))
+        mvc.perform(send(put("/bets/" + betId + "/pick"), aliceSession, csrf, "{\"choice\":\"Over\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Under 130.5\"}"))
+        mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Under\"}"))
                 .andExpect(status().isNoContent());
 
         // The score passes the line while picks are still open.
@@ -477,11 +486,11 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Cookie bobSession = loginAs("nrb");
         Csrf csrf = csrf();
         UUID betId = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
-                csrf, proposal("total_disaster", "224.5"))).andExpect(status().isCreated()).andReturn().getResponse()
+                csrf, proposal("totals", "224.5"))).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString()).path("id").asText());
-        mvc.perform(send(put("/bets/" + betId + "/pick"), aliceSession, csrf, "{\"choice\":\"Over 224.5\"}"))
+        mvc.perform(send(put("/bets/" + betId + "/pick"), aliceSession, csrf, "{\"choice\":\"Over\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Under 224.5\"}"))
+        mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Under\"}"))
                 .andExpect(status().isNoContent());
         jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", betId);
         assertThat(locks.lock(betId)).isEqualTo(BetLockService.Outcome.LOCKED);

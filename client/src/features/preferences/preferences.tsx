@@ -1,31 +1,23 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Heart, Palette, ShieldAlert, UserCheck, UserRound } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Heart, Palette, UserCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { DeleteAccountSection } from "./delete-account";
-import { HUE_BG, type User } from "@/features/people";
+import { HUE_BG, useUser } from "@/features/people";
 import { DisplaySettings } from "./display-settings";
 import { INVITE_MODES } from "@/features/social";
-import { HUES, normalizeUsername, usernameError, type Hue } from "./profile-rules";
+import { HUES, normalizeUsername, type Hue } from "./profile-rules";
+import { useFormRules } from "@/lib/app-mode";
+import { textProblem } from "@/lib/form-rules";
 import { cn } from "@/lib/utils";
 import { backendErrorMessage } from "@/lib/api-client";
 import { ActionStatus } from "@/components/action-status";
 import { usePreferencesActions } from "./actions";
-import {
-  getDebt,
-  getDebtCap,
-  getInvitePreferences,
-  type InviteMode,
-  type InvitePreferences,
-} from "./api";
-import { userKey, sessionKey } from "@/lib/query-keys";
-import { formatPoints } from "@/features/settlements";
-import { parseCap } from "./rules";
+import { getInvitePreferences, type InviteMode, type InvitePreferences } from "./api";
+import { userKey } from "@/lib/query-keys";
 import { LoadingList } from "@/components/loading";
 
 const INVITE_ROWS = [
@@ -43,27 +35,16 @@ const INVITE_ROWS = [
   },
 ] as const;
 
-/** Preferences: who can add you to tables, and your account (username, color, points limit). */
+/** Preferences: who can add you to tables, and your account (username, color). */
 export function PreferencesPage({
-  user,
-  expire,
   onAccountDeleted,
 }: {
-  user: User;
-  expire: () => void;
   /** Signs out with a "deleted" notice once the account is gone. */
   onAccountDeleted: () => void;
 }) {
-  const queryClient = useQueryClient();
+  const user = useUser();
   const [tab, setTab] = useState<"tables" | "account" | "display">("tables");
-  const actions = usePreferencesActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-      await queryClient.invalidateQueries({ queryKey: sessionKey });
-    },
-    expire,
-  );
+  const actions = usePreferencesActions();
   const disabled = actions.busy || !!actions.pending || !!actions.storageError;
   return (
     <div className="space-y-6">
@@ -84,13 +65,13 @@ export function PreferencesPage({
         checkText="Check your preferences first."
       />
       {tab === "tables" ? (
-        <InviteSettings user={user} disabled={disabled} actions={actions} />
+        <InviteSettings disabled={disabled} actions={actions} />
       ) : tab === "display" ? (
         <DisplaySettings />
       ) : (
         // Keyed by username so the form resets to the saved name after a rename.
         <div className="space-y-6">
-          <AccountSettings key={user.username} user={user} disabled={disabled} actions={actions} />
+          <AccountSettings key={user.username} disabled={disabled} actions={actions} />
           <DeleteAccountSection username={user.username} onDeleted={onAccountDeleted} />
         </div>
       )}
@@ -99,18 +80,16 @@ export function PreferencesPage({
 }
 
 function InviteSettings({
-  user,
   disabled,
   actions,
 }: {
-  user: User;
   disabled: boolean;
   actions: ReturnType<typeof usePreferencesActions>;
 }) {
+  const user = useUser();
   const query = useQuery({
     queryKey: userKey(user.id, "invite-preferences"),
     queryFn: ({ signal }) => getInvitePreferences(signal),
-    retry: false,
   });
   if (query.isPending)
     return <LoadingList label="Loading invite settings" rows={2} rowClassName="h-12" />;
@@ -119,7 +98,11 @@ function InviteSettings({
   return (
     <SettingsSection
       title="Adding you to tables"
-      description="Only friends and people you follow can add you. Requests appear as invitations on Home."
+      info={
+        <p>
+          Only friends and people you follow can add you. Requests appear as invitations on Home.
+        </p>
+      }
     >
       {INVITE_ROWS.map((row) => {
         const mode = preferences[row.key];
@@ -145,22 +128,22 @@ function InviteSettings({
 }
 
 function AccountSettings({
-  user,
   disabled,
   actions,
 }: {
-  user: User;
   disabled: boolean;
   actions: ReturnType<typeof usePreferencesActions>;
 }) {
+  const user = useUser();
+  const rules = useFormRules();
   const [username, setUsername] = useState(user.username);
   const [problem, setProblem] = useState<string | null>(null);
   const changed = normalizeUsername(username) !== user.username;
 
   function saveUsername(event: React.FormEvent) {
     event.preventDefault();
-    const invalid = usernameError(username, []);
-    setProblem(invalid ?? null);
+    const invalid = textProblem(rules?.username, normalizeUsername(username));
+    setProblem(invalid);
     if (invalid || !changed) return;
     actions.start({ kind: "profile", username: normalizeUsername(username) });
   }
@@ -168,11 +151,7 @@ function AccountSettings({
   return (
     <div className="space-y-6">
       <SettingsSection title="Profile">
-        <SettingRow
-          icon={UserRound}
-          label="Username"
-          description="3–15 lowercase letters, numbers or underscores. It is also how you sign in."
-        >
+        <SettingRow icon={UserRound} label="Username" description={rules?.username.hint ?? ""}>
           <form className="flex flex-wrap gap-2" onSubmit={saveUsername}>
             <Input
               aria-label="Username"
@@ -208,101 +187,6 @@ function AccountSettings({
           </div>
         </SettingRow>
       </SettingsSection>
-      <DebtCapSettings user={user} disabled={disabled} actions={actions} />
     </div>
-  );
-}
-
-function DebtCapSettings({
-  user,
-  disabled,
-  actions,
-}: {
-  user: User;
-  disabled: boolean;
-  actions: ReturnType<typeof usePreferencesActions>;
-}) {
-  const cap = useQuery({
-    queryKey: userKey(user.id, "debt-cap"),
-    queryFn: ({ signal }) => getDebtCap(signal),
-    retry: false,
-  });
-  const debt = useQuery({
-    queryKey: userKey(user.id, "debt"),
-    queryFn: ({ signal }) => getDebt(signal),
-    retry: false,
-  });
-  const [text, setText] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
-  if (cap.isPending || debt.isPending)
-    return <LoadingList label="Loading points limit" rows={1} rowClassName="h-24" />;
-  if (cap.isError || debt.isError)
-    return <p role="alert">{backendErrorMessage(cap.error ?? debt.error)}</p>;
-  const locked = debt.data > 0;
-  const on = cap.data !== null;
-
-  function save(event: React.FormEvent) {
-    event.preventDefault();
-    const parsed = parseCap(text);
-    if ("problem" in parsed) {
-      setProblem(parsed.problem);
-      return;
-    }
-    setProblem(null);
-    actions.start({ kind: "debt-cap", capCents: parsed.cents });
-  }
-
-  return (
-    <SettingsSection
-      title="Points limit"
-      description="Stops you joining or proposing bets that could put you further down than the limit. You can only change it while you're not down."
-    >
-      <SettingRow
-        icon={ShieldAlert}
-        label="Points down"
-        description="How far down you are across tables and open settle-ups."
-      >
-        <p className="font-semibold">{formatPoints(BigInt(debt.data))} points</p>
-      </SettingRow>
-      <SettingRow
-        icon={ShieldAlert}
-        label="Limit"
-        description={on ? `${formatPoints(BigInt(cap.data!))} points` : "Off"}
-      >
-        <div className="space-y-2">
-          <span className="flex items-center gap-2">
-            <Switch
-              id="debt-cap-on"
-              checked={on}
-              disabled={disabled || locked || !on}
-              onCheckedChange={(checked) =>
-                !checked && actions.start({ kind: "debt-cap", capCents: null })
-              }
-            />
-            <Label htmlFor="debt-cap-on">{on ? "Limit on" : "No limit"}</Label>
-          </span>
-          <form className="flex flex-wrap items-center gap-2" onSubmit={save}>
-            <Input
-              aria-label="Points limit"
-              inputMode="numeric"
-              placeholder="Points"
-              value={text}
-              disabled={disabled || locked}
-              onChange={(event) => setText(event.target.value)}
-              className="max-w-32"
-            />
-            <Button type="submit" size="sm" disabled={disabled || locked}>
-              {on ? "Change limit" : "Set limit"}
-            </Button>
-          </form>
-          {locked && (
-            <p className="text-xs text-muted-foreground">
-              Settle what you're down before changing your limit.
-            </p>
-          )}
-          {problem && <p role="alert">{problem}</p>}
-        </div>
-      </SettingRow>
-    </SettingsSection>
   );
 }

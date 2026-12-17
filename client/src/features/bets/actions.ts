@@ -1,47 +1,43 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { BackendError, backendErrorMessage, mutationRequest, idSchema } from "@/lib/api-client";
+import { useUser } from "@/features/people";
+import { userKey } from "@/lib/query-keys";
+import { BackendError, mutationRequest, idSchema } from "@/lib/api-client";
 import { readProposedBet } from "./api";
+import { movesSchema } from "./card-moves";
+import { jackblackRulesSchema } from "./jackblack";
+import { holdemRulesSchema } from "./holdem";
 import { useRetryableMutation } from "@/lib/mutation";
 
 const uuid = idSchema;
 const proposalSchema = z.object({
   question: z.string().min(1),
   choices: z.array(z.string().min(1)).min(2).max(6),
-  wagerCents: z.number().int().min(0).max(1000),
-  durationSec: z.number().int().min(30).max(600),
+  wagerCents: z.number().int().nonnegative(),
+  durationSec: z.number().int().positive(),
   forFun: z.boolean(),
   settledBy: z.enum(["anyone", "non_participants", "hosts", "me"]),
 });
 /** A score-mode proposal; the server builds the question and choices from the game. */
 const sportsProposalSchema = z.object({
-  modeId: z.enum([
-    "total_disaster",
-    "give_and_take",
-    "either_or",
-    "prop_hunt",
-    "king_of_the_hill",
-    "scorcerer",
-  ]),
+  modeId: z.enum(["spreads", "totals", "player_props", "king_of_the_hill", "next_score"]),
   gameId: z.string().regex(/^(NBA|NFL)-[A-Za-z0-9_-]+$/),
-  /** The total or spread, a Prop Hunt line or a King Of The Hill target; null for Either Or and Scorcerer. */
+  /** The spread or total or a Player Props line; null for King Of The Hill and Next Score. */
   line: z
     .number()
     .refine((n) => Number.isInteger(n * 2), "Half-point steps")
     .nullable(),
+  /** Player Props' stat; null for the other modes. */
   stat: z.string().min(1).nullable().default(null),
+  /** King Of The Hill's stats, one per player in `players` order (they may differ); empty for other modes. */
+  stats: z.array(z.string().min(1)).max(2).default([]),
   players: z.array(z.string().min(1)).max(2).default([]),
+  /** King Of The Hill's targets, one whole number per player in `players` order; empty for other modes. */
+  targets: z.array(z.number().int()).max(2).default([]),
   includesOvertime: z.boolean(),
-  wagerCents: z.number().int().min(0).max(1000),
-  durationSec: z.number().int().min(30).max(600),
+  wagerCents: z.number().int().nonnegative(),
+  durationSec: z.number().int().positive(),
   forFun: z.boolean(),
-});
-const jackblackRulesSchema = z.object({
-  doubling: z.boolean(),
-  maxSplits: z.number().int().min(0).max(3),
-  blackjackPays: z.enum(["3:2", "6:5"]),
-  decisionSec: z.number().int().min(10).max(60),
-  minPlayers: z.number().int().min(2).max(7),
-  maxPlayers: z.number().int().min(2).max(7),
 });
 const intentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("propose"), tableId: uuid, proposal: proposalSchema }),
@@ -66,54 +62,34 @@ const intentSchema = z.discriminatedUnion("kind", [
     tableId: uuid,
     rules: jackblackRulesSchema,
     // 0 is a 4fun game.
-    wagerCents: z.number().int().min(0).max(1000),
-    durationSec: z.number().int().min(30).max(600),
+    wagerCents: z.number().int().nonnegative(),
+    durationSec: z.number().int().positive(),
     forFun: z.boolean(),
-  }),
-  z.object({ kind: z.literal("jackblack-join"), tableId: uuid, betId: uuid }),
-  z.object({ kind: z.literal("jackblack-leave"), tableId: uuid, betId: uuid }),
-  z.object({
-    kind: z.literal("jackblack-act"),
-    tableId: uuid,
-    betId: uuid,
-    action: z.enum(["hit", "stand", "double", "split", "deal"]),
   }),
   z.object({
     kind: z.literal("propose-holdem"),
     tableId: uuid,
-    rules: z.object({
-      decisionSec: z.number().int().min(10).max(60),
-      minPlayers: z.number().int().min(2).max(9),
-      maxPlayers: z.number().int().min(2).max(9),
-    }),
+    rules: holdemRulesSchema,
     // The big blind; 0 is a 4fun game.
-    wagerCents: z.number().int().min(0).max(1000),
-    durationSec: z.number().int().min(30).max(600),
+    wagerCents: z.number().int().nonnegative(),
+    durationSec: z.number().int().positive(),
     forFun: z.boolean(),
   }),
-  z.object({ kind: z.literal("holdem-join"), tableId: uuid, betId: uuid }),
-  z.object({ kind: z.literal("holdem-leave"), tableId: uuid, betId: uuid }),
-  /** "Run it back" on a finished card game: start its rematch, or join the one running. */
-  z.object({ kind: z.literal("rematch"), tableId: uuid, betId: uuid }),
+  /** A card game's seat: join (or leave) while its join window is open. */
+  z.object({ kind: z.literal("seat"), tableId: uuid, betId: uuid, join: z.boolean() }),
+  /** A card game move: one of the buttons the server sent (`moves`), or clearing a pre-move. */
   z.object({
-    kind: z.literal("holdem-act"),
+    kind: z.literal("play"),
     tableId: uuid,
     betId: uuid,
-    action: z.enum([
-      "fold",
-      "check",
-      "call",
-      "raise",
-      "all_in",
-      "check_fold",
-      "call_any",
-      "no_pre_move",
-    ]),
+    action: z.enum([...movesSchema.shape.options.element.shape.action.options, "no_pre_move"]),
     /** The raise-to total for this street (only with raise). */
     amount: z.number().int().min(1).optional(),
   }),
+  /** "Run it back" on a finished card game: start its rematch, or join the one running. */
+  z.object({ kind: z.literal("rematch"), tableId: uuid, betId: uuid }),
 ]);
-type BetIntent = z.infer<typeof intentSchema>;
+export type BetIntent = z.infer<typeof intentSchema>;
 
 export async function executeBetAction(userId: string, intent: BetIntent, key: string) {
   if (!uuid.safeParse(userId).success || !intentSchema.safeParse(intent).success)
@@ -127,10 +103,12 @@ export async function executeBetAction(userId: string, intent: BetIntent, key: s
     );
     await readProposedBet(response, intent.tableId, userId, "u2pick");
   } else if (intent.kind === "propose-sports") {
-    const { line, stat, players, ...rest } = intent.proposal;
+    const { line, stat, stats, players, targets, ...rest } = intent.proposal;
     const config = {
       ...(line === null ? {} : { line }),
+      ...(targets.length === 0 ? {} : { targets }),
       ...(stat === null ? {} : { stat }),
+      ...(stats.length === 0 ? {} : { stats }),
       ...(players.length === 0 ? {} : { players }),
     };
     const response = await mutationRequest(
@@ -140,54 +118,33 @@ export async function executeBetAction(userId: string, intent: BetIntent, key: s
       { ...rest, config },
     );
     await readProposedBet(response, intent.tableId, userId, intent.proposal.modeId);
-  } else if (intent.kind === "propose-jackblack") {
-    const { tableId, kind: _kind, ...body } = intent;
+  } else if (intent.kind === "propose-jackblack" || intent.kind === "propose-holdem") {
+    const { tableId, kind, ...body } = intent;
+    const modeId = kind === "propose-jackblack" ? "jackblack" : "holdem";
     const response = await mutationRequest(
       `/tables/${encodeURIComponent(tableId)}/bets`,
       "POST",
       key,
-      { modeId: "jackblack", ...body },
+      { modeId, ...body },
     );
-    await readProposedBet(response, tableId, userId, "jackblack");
-  } else if (intent.kind === "jackblack-join" || intent.kind === "jackblack-leave") {
+    await readProposedBet(response, tableId, userId, modeId);
+  } else if (intent.kind === "seat") {
     await mutationRequest(
-      `/bets/${encodeURIComponent(intent.betId)}/jackblack/seat`,
-      intent.kind === "jackblack-join" ? "PUT" : "DELETE",
+      `/bets/${encodeURIComponent(intent.betId)}/game/seat`,
+      intent.join ? "PUT" : "DELETE",
       key,
     );
-  } else if (intent.kind === "jackblack-act") {
+  } else if (intent.kind === "play") {
     await mutationRequest(
-      `/bets/${encodeURIComponent(intent.betId)}/jackblack/actions`,
-      "POST",
-      key,
-      { action: intent.action },
-    );
-  } else if (intent.kind === "propose-holdem") {
-    const { tableId, kind: _kind, ...body } = intent;
-    const response = await mutationRequest(
-      `/tables/${encodeURIComponent(tableId)}/bets`,
-      "POST",
-      key,
-      { modeId: "holdem", ...body },
-    );
-    await readProposedBet(response, tableId, userId, "holdem");
-  } else if (intent.kind === "holdem-join" || intent.kind === "holdem-leave") {
-    await mutationRequest(
-      `/bets/${encodeURIComponent(intent.betId)}/holdem/seat`,
-      intent.kind === "holdem-join" ? "PUT" : "DELETE",
-      key,
-    );
-  } else if (intent.kind === "rematch") {
-    await mutationRequest(`/bets/${encodeURIComponent(intent.betId)}/rematch`, "POST", key);
-  } else if (intent.kind === "holdem-act") {
-    await mutationRequest(
-      `/bets/${encodeURIComponent(intent.betId)}/holdem/actions`,
+      `/bets/${encodeURIComponent(intent.betId)}/game/actions`,
       "POST",
       key,
       intent.action === "raise"
         ? { action: "raise", amount: intent.amount }
         : { action: intent.action },
     );
+  } else if (intent.kind === "rematch") {
+    await mutationRequest(`/bets/${encodeURIComponent(intent.betId)}/rematch`, "POST", key);
   } else if (intent.kind === "override") {
     await mutationRequest(`/bets/${encodeURIComponent(intent.betId)}/override`, "POST", key, {
       winningChoice: intent.winningChoice,
@@ -212,31 +169,15 @@ export async function executeBetAction(userId: string, intent: BetIntent, key: s
   }
 }
 
-export function useBetActions(userId: string, refresh: () => Promise<void>, expire: () => void) {
+/** Bet actions, with retry-key safety. A bet touches tickets, balances and settle-ups, so it reloads all your data. */
+export function useBetActions() {
+  const user = useUser();
+  const queryClient = useQueryClient();
   return useRetryableMutation({
-    storageKey: `p2picks:bet-action:${userId}`,
+    storageKey: `p2picks:bet-action:${user.id}`,
     intentSchema,
-    refresh,
-    expire,
+    refresh: () => queryClient.invalidateQueries({ queryKey: userKey(user.id) }),
     checkDescription: "the bet list, your pick and the table's results",
-    errorMessage: betErrorMessage,
-    execute: (intent, key) => executeBetAction(userId, intent, key),
+    execute: (intent, key) => executeBetAction(user.id, intent, key),
   });
-}
-
-const betErrors: Record<string, string> = {
-  bet_closed: "The pick window has closed. Refresh the bet before continuing.",
-  debt_cap_exceeded: "This would put you further down than your points limit.",
-  bet_not_pending: "This bet is no longer waiting for a result. Refresh to see its outcome.",
-  bet_affected_users_changed: "Players changed while the result was being saved. Try again.",
-  quick_pick_propagation_unavailable: "Results for shared Quick Pick bets can't be called yet.",
-  no_eligible_bets: "There are no resolved bets to settle at this table.",
-  game_unavailable: "That game is over, so it can't take new bets.",
-  points_settled: "This table's points are settled, so the result is final.",
-  invalid_choice: "That result isn't one of the bet's choices.",
-  settlement_affected_users_changed: "Players changed while points were being settled. Try again.",
-};
-
-function betErrorMessage(error: BackendError) {
-  return (error.code && betErrors[error.code]) ?? backendErrorMessage(error);
 }

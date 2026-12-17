@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { useHasTickets } from "@/features/bets";
 import { useRelationships } from "@/features/social";
 import { listTables } from "./api";
@@ -11,9 +11,8 @@ import { listTables } from "./api";
 export function useNewcomer(userId: string): boolean {
   const relationships = useRelationships(userId);
   const tables = useQuery({
-    queryKey: userKey(userId, "list"),
+    queryKey: keys.tables(userId),
     queryFn: ({ signal }) => listTables(signal),
-    retry: false,
   });
   const hasTickets = useHasTickets(userId);
   return relationships.data?.friendIds.length === 0 && tables.data?.length === 0 && !hasTickets;

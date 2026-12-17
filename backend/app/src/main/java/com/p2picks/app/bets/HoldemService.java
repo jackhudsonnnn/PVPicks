@@ -1,14 +1,14 @@
 package com.p2picks.app.bets;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.p2picks.app.common.JsonBodies;
+import com.p2picks.app.common.WriteOutcome;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -23,11 +23,27 @@ import org.springframework.transaction.annotation.Transactional;
  * join and again at the deal (for the final count), where anyone who can no longer cover it is dropped.
  */
 @Service
-public class HoldemService {
+public class HoldemService implements CardGameMode {
     public static final String MODE = "holdem";
-    static final Set<String> ACTIONS = Set.of("fold", "check", "call", "raise", "all_in",
-            "check_fold", "call_any", "no_pre_move");
+    /** What a player sends: a move on their turn, or a pre-move armed (or cleared) before it. */
+    public enum Play {
+        FOLD, CHECK, CALL, RAISE, ALL_IN, CHECK_FOLD, CALL_ANY, NO_PRE_MOVE;
+
+        @com.fasterxml.jackson.annotation.JsonValue
+        String wire() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        /** The play named {@code wire} ("all_in"); {@link IllegalArgumentException} for anything else. */
+        public static Play of(String wire) {
+            for (Play play : values()) if (play.wire().equals(wire)) return play;
+            throw new IllegalArgumentException("Invalid action");
+        }
+    }
     private static final String PROPOSE = "bet.holdem.propose.v1";
+
+    /** {@code amount} only with raise: the raise-to total for this street. */
+    record Move(@com.fasterxml.jackson.annotation.JsonProperty(required = true) Play action, Long amount) {}
     /** A whole stack lost in every hand, one hand per player. */
     private static final CardGames.Risk RISK = (bet, players) -> HoldemRules.worstCase(bet.wagerCents(), players);
 
@@ -65,25 +81,40 @@ public class HoldemService {
                 BetProposalWriter.Gate.HOLDEM,
                 () -> new BetProposalWriter.NewBet(MODE, null, config, "Hold'em", "[\"Up\",\"Down\"]",
                         wagerCents, forFun, durationSec, null, null, null, risk));
-        if (result.outcome() == BetProposalWriter.Outcome.CREATED) {
+        if (result.outcome() == WriteOutcome.DONE) {
             games.seatProposer(result.betId(), UUID.fromString(jwt.getSubject()), risk);
         }
         return result;
     }
 
+    @Override
+    public String mode() {
+        return MODE;
+    }
+
+    @Override
     @Transactional
-    public CardGames.Outcome join(Jwt jwt, UUID betId, String key) {
+    public BetProposalWriter.Result rerun(Jwt jwt, UUID tableId, JsonNode config, long bigBlindCents, int windowSec,
+            boolean forFun, String key) {
+        return propose(jwt, tableId, HoldemRules.fromConfig(config), bigBlindCents, windowSec, forFun, key);
+    }
+
+    @Override
+    @Transactional
+    public WriteOutcome join(Jwt jwt, UUID betId, String key) {
         return games.seat(MODE, jwt, betId, true, key, RISK);
     }
 
+    @Override
     @Transactional
-    public CardGames.Outcome leave(Jwt jwt, UUID betId, String key) {
+    public WriteOutcome leave(Jwt jwt, UUID betId, String key) {
         return games.seat(MODE, jwt, betId, false, key, RISK);
     }
 
     // ----- Deal and play -----
 
     /** Deals once the join window has closed. Returns false when it wasn't due or is already dealt. */
+    @Override
     @Transactional
     public boolean deal(UUID betId) {
         CardGames.Bet bet = games.lockForDeal(MODE, betId);
@@ -100,22 +131,33 @@ public class HoldemService {
      * total for this street) or {@code all_in} on their turn; and while it isn't your turn a pre-move,
      * {@code check_fold} or {@code call_any}, or {@code no_pre_move} to clear it.
      */
+    @Override
     @Transactional
-    public CardGames.Outcome act(Jwt jwt, UUID betId, String action, long amount, String key) {
-        if (!ACTIONS.contains(action)) throw new IllegalArgumentException("Invalid action");
-        return games.act(MODE, HoldemGame.class, jwt, betId, key, action + "|" + amount, this::timeout,
+    public WriteOutcome play(Jwt jwt, UUID betId, JsonNode move, String key) {
+        Move parsed = JsonBodies.read(move, Move.class);
+        boolean raise = parsed.action() == Play.RAISE;
+        if (raise != (parsed.amount() != null) || (raise && parsed.amount() <= 0)) {
+            throw new IllegalArgumentException("Invalid amount");
+        }
+        return act(jwt, betId, parsed.action(), raise ? parsed.amount() : 0, key);
+    }
+
+    @Transactional
+    public WriteOutcome act(Jwt jwt, UUID betId, Play play, long amount, String key) {
+        return games.act(MODE, HoldemGame.class, jwt, betId, key, play.wire() + "|" + amount, this::timeout,
                 (bet, game, userId, now) -> {
-                    switch (action) {
-                        case "check_fold" -> game.preMove(userId, HoldemGame.PreMove.CHECK_FOLD);
-                        case "call_any" -> game.preMove(userId, HoldemGame.PreMove.CALL_ANY);
-                        case "no_pre_move" -> game.preMove(userId, null);
-                        default -> game.act(rules(bet), userId,
-                                HoldemGame.Action.valueOf(action.toUpperCase(Locale.ROOT)), amount, decks, now);
+                    switch (play) {
+                        case CHECK_FOLD -> game.preMove(userId, HoldemGame.PreMove.CHECK_FOLD);
+                        case CALL_ANY -> game.preMove(userId, HoldemGame.PreMove.CALL_ANY);
+                        case NO_PRE_MOVE -> game.preMove(userId, null);
+                        default -> game.act(rules(bet), userId, HoldemGame.Action.valueOf(play.name()), amount, decks,
+                                now);
                     }
                 });
     }
 
     /** Applies a lapsed timer (the worker). Returns whether the game moved on. */
+    @Override
     @Transactional
     public boolean expire(UUID betId) {
         return games.expire(MODE, HoldemGame.class, betId, this::timeout);
@@ -160,111 +202,107 @@ public class HoldemService {
      * cards while a hand is on. At a showdown everyone still in shows.
      * Stacks, bets, the board and whose turn it is are public, as at a real table. Each hand's shuffle commitment is shown from the deal; once the game is over every secret and every hand is revealed (the audit).
      */
-    Map<String, Object> view(UUID betId, UUID viewer) {
+    @Override
+    public CardGameSettings settings() {
+        HoldemRules d = HoldemRules.defaults();
+        return new CardGameSettings(
+                new CardGameSettings.Range(HoldemRules.MIN_DECISION_SEC, HoldemRules.MAX_DECISION_SEC),
+                new CardGameSettings.Range(HoldemRules.MIN_PLAYERS, HoldemRules.MAX_PLAYERS), HoldemRules.STACK_BIG_BLINDS,
+                java.util.Map.of("decisionSec", d.decisionSec(), "minPlayers", d.minPlayers(),
+                        "maxPlayers", d.maxPlayers()));
+    }
+
+    @Override
+    public long worstCase(JsonNode rules, long wagerCents, int players) {
+        HoldemRules.parse(rules);
+        return HoldemRules.worstCase(wagerCents, players);
+    }
+
+    @Override
+    public CardGameSettings.Range players(JsonNode rules) {
+        HoldemRules parsed = HoldemRules.parse(rules);
+        return new CardGameSettings.Range(parsed.minPlayers(), parsed.maxPlayers());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CardGameView.Holdem view(UUID betId, UUID viewer) {
         HoldemGame game = games.load(betId, HoldemGame.class);
-        Map<String, Object> view = new LinkedHashMap<>();
-        if (game == null) {
-            view.put("phase", "waiting");
-            view.put("players", games.players(betId));
-            return view;
-        }
+        if (game == null) return CardGameView.Holdem.waiting(games.players(betId));
         boolean over = HoldemGame.DONE.equals(game.phase);
-        view.put("phase", game.phase);
-        view.put("hand", game.hand);
-        view.put("hands", game.hands);
-        view.put("order", game.order);
-        view.put("bigBlindCents", game.bigBlind);
-        view.put("smallBlindCents", game.smallBlind);
-        view.put("stackCents", game.stack);
-        view.put("stacks", game.stacks);
-        view.put("totals", game.totals);
-        if (game.deadline > 0) view.put("deadline", Instant.ofEpochMilli(game.deadline).toString());
-        if (HoldemGame.PLAY.equals(game.phase)) {
-            view.put("buttonId", game.buttonId);
-            view.put("smallBlindId", game.smallBlindId);
-            view.put("bigBlindId", game.bigBlindId);
-            view.put("street", game.street);
-            view.put("board", game.board);
-            view.put("pot", game.pot());
-            view.put("currentBet", game.currentBet);
-            UUID toAct = game.toActId();
-            if (toAct != null) view.put("toActId", toAct);
-            List<Map<String, Object>> seats = new ArrayList<>();
+        boolean play = HoldemGame.PLAY.equals(game.phase);
+        String deadline = game.deadline > 0 ? Instant.ofEpochMilli(game.deadline).toString() : null;
+        UUID toAct = play ? game.toActId() : null;
+        List<CardGameView.Holdem.Seat> seats = null;
+        CardGameView.Holdem.Me me = null;
+        CardGameMoves moves = null;
+        if (play) {
+            seats = new ArrayList<>();
             for (HoldemGame.Seat seat : game.seats) {
-                Map<String, Object> s = new LinkedHashMap<>();
-                s.put("userId", seat.userId);
-                s.put("committed", seat.committed);
-                s.put("contributed", seat.contributed);
-                s.put("folded", seat.folded);
-                s.put("allIn", seat.allIn);
-                seats.add(s);
+                seats.add(new CardGameView.Holdem.Seat(seat.userId, seat.committed, seat.contributed, seat.folded,
+                        seat.allIn));
             }
-            view.put("seats", seats);
             HoldemGame.Seat mine = game.seatOf(viewer);
             if (mine != null) {
-                Map<String, Object> me = new LinkedHashMap<>();
-                me.put("hole", mine.hole);
                 // Your best hand so far, once the flop is out (only ever your own cards and the public board).
+                String handName = null;
                 if (game.board.size() >= 3) {
                     List<String> cards = new ArrayList<>(mine.hole);
                     cards.addAll(game.board);
-                    me.put("handName", HandEvaluator.best(cards).name());
+                    handName = HandEvaluator.best(cards).name();
                 }
-                if (mine.preMove != null) me.put("preMove", mine.preMove.name().toLowerCase(Locale.ROOT));
-                if (viewer.equals(toAct)) {
-                    me.put("toCall", game.toCall(mine));
-                    me.put("canRaise", game.canRaise(mine));
-                    me.put("minRaiseTo", game.minRaiseTo(mine));
-                    me.put("maxRaiseTo", game.maxRaiseTo(mine));
-                }
-                view.put("me", me);
+                me = new CardGameView.Holdem.Me(mine.hole, handName);
+                moves = moves(game, mine, viewer.equals(toAct));
             }
         } else if (HoldemGame.RESULTS.equals(game.phase)) {
-            HoldemGame.Hand last = game.history.getLast();
-            List<String> hole = last.holes.get(viewer);
-            if (hole != null) view.put("me", Map.of("hole", hole));
+            List<String> hole = game.history.getLast().holes.get(viewer);
+            if (hole != null) me = new CardGameView.Holdem.Me(hole, null);
         }
-        List<Map<String, Object>> history = new ArrayList<>();
+        List<CardGameView.Holdem.Hand> history = new ArrayList<>();
         for (HoldemGame.Hand hand : game.history) history.add(hand(hand, over));
-        view.put("history", history);
-        List<Map<String, Object>> shuffles = new ArrayList<>();
-        for (CardShuffle.Secret secret : game.secrets) {
-            Map<String, Object> s = new LinkedHashMap<>();
-            s.put("round", secret.round);
-            s.put("commitment", secret.commitment());
-            if (over) {
-                s.put("decks", secret.decks);
-                s.put("seed", secret.seed);
-            }
-            shuffles.add(s);
-        }
-        view.put("shuffles", shuffles);
-        return view;
+        return new CardGameView.Holdem(MODE, game.phase, null, game.hand, game.hands, game.order, game.bigBlind,
+                game.smallBlind, game.stack, game.stacks, game.totals, deadline,
+                play ? game.buttonId : null, play ? game.smallBlindId : null, play ? game.bigBlindId : null,
+                play ? game.street : null, play ? game.board : null, play ? game.pot() : null,
+                play ? game.currentBet : null, toAct, seats, me, moves, history,
+                CardGameView.Shuffle.of(game.secrets, over));
     }
 
-    private static Map<String, Object> hand(HoldemGame.Hand hand, boolean over) {
-        Map<String, Object> h = new LinkedHashMap<>();
-        h.put("number", hand.number);
-        h.put("buttonId", hand.buttonId);
-        h.put("smallBlindId", hand.smallBlindId);
-        h.put("bigBlindId", hand.bigBlindId);
-        h.put("board", hand.board);
-        h.put("showdown", hand.showdown);
-        List<Map<String, Object>> pots = new ArrayList<>();
-        for (HoldemGame.Pot pot : hand.pots) {
-            Map<String, Object> p = new LinkedHashMap<>();
-            p.put("amount", pot.amount);
-            p.put("winners", pot.winners);
-            if (pot.handName != null) p.put("handName", pot.handName);
-            pots.add(p);
+    /**
+     * The viewer's buttons. On their turn: fold; check, or call with its cost; and raise with its bounds (worded as a
+     * bet when nobody has bet this street), or all in when a raise isn't open. While they're still in the hand and
+     * it isn't their turn, the pre-moves, the one that's set marked. Null once they've folded or are all in.
+     */
+    private static CardGameMoves moves(HoldemGame game, HoldemGame.Seat mine, boolean turn) {
+        if (turn) {
+            long toCall = game.toCall(mine);
+            long max = game.maxRaiseTo(mine);
+            List<CardGameMoves.Option> options = new ArrayList<>();
+            options.add(CardGameMoves.Option.of("fold", true));
+            options.add(toCall == 0 ? CardGameMoves.Option.of("check", true)
+                    : new CardGameMoves.Option("call", true, toCall, null, null, null, null));
+            if (game.canRaise(mine) && max > game.currentBet) {
+                options.add(new CardGameMoves.Option("raise", true, null, game.minRaiseTo(mine), max, null,
+                        game.currentBet == 0 ? "bet" : null));
+            } else {
+                // All in only adds something when the stack is more than the call (otherwise calling is all in).
+                options.add(CardGameMoves.Option.of("all_in", toCall < game.stacks.get(mine.userId)));
+            }
+            return CardGameMoves.of(true, options);
         }
-        h.put("pots", pots);
-        h.put("shown", hand.shown);
-        h.put("handNames", hand.handNames);
-        h.put("atShowdown", hand.atShowdown);
-        h.put("deltas", hand.deltas);
+        if (mine.folded || mine.allIn) return null;
+        return CardGameMoves.of(false, List.of(
+                new CardGameMoves.Option("check_fold", true, null, null, null,
+                        mine.preMove == HoldemGame.PreMove.CHECK_FOLD, null),
+                new CardGameMoves.Option("call_any", true, null, null, null,
+                        mine.preMove == HoldemGame.PreMove.CALL_ANY, null)));
+    }
+
+    private static CardGameView.Holdem.Hand hand(HoldemGame.Hand hand, boolean over) {
+        List<CardGameView.Holdem.Pot> pots = new ArrayList<>();
+        for (HoldemGame.Pot pot : hand.pots) pots.add(new CardGameView.Holdem.Pot(pot.amount, pot.winners, pot.handName));
         // Everyone's cards only once the game is over: the audit reveals every deck then anyway.
-        if (over) h.put("holes", hand.holes);
-        return h;
+        return new CardGameView.Holdem.Hand(hand.number, hand.buttonId, hand.smallBlindId, hand.bigBlindId, hand.board,
+                hand.showdown, pots, hand.shown, hand.handNames, hand.atShowdown, hand.deltas, over ? hand.holes : null);
     }
 }

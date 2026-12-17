@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { ErrorToasts } from "@/components/error-toasts";
+import { TurnUpright } from "@/components/turn-upright";
 import { App } from "@/app/app";
 import { SettingsProvider } from "@/features/preferences";
 
@@ -98,7 +99,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800;900&family=JetBrains+Mono:wght@400;700&family=Manrope:wght@400;500;600;700&display=swap",
       },
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/logo.ico", type: "image/x-icon" },
     ],
   }),
   shellComponent: RootShell,
@@ -115,6 +116,7 @@ function RootShell({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        <TurnUpright />
         <Scripts />
       </body>
     </html>

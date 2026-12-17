@@ -1,5 +1,6 @@
 package com.p2picks.app.accounts;
 
+import com.p2picks.app.common.Usernames;
 import com.p2picks.app.common.PostgresText;
 import com.p2picks.app.security.PasswordPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -45,9 +46,9 @@ class AdminBootstrap implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments arguments) {
-        if (!username.matches("[a-z0-9_]{3,15}")) {
-            throw new IllegalStateException("PVPICKS_BOOTSTRAP_ADMIN must be 3 to 15 letters, numbers or underscores");
-        }
+        Usernames.problem(username).ifPresent(problem -> {
+            throw new IllegalStateException("PVPICKS_BOOTSTRAP_ADMIN: " + problem);
+        });
         PasswordPolicy.problem(username, password).ifPresent(problem -> {
             throw new IllegalStateException("PVPICKS_BOOTSTRAP_ADMIN_PASSWORD: " + problem);
         });

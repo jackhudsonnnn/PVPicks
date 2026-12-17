@@ -1,31 +1,30 @@
+import { signInForTests } from "@/test/signed-in";
 import { renderWithQuery } from "@/test/render";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getProfile } from "@/features/people/api";
 import {
   type Table,
   getMemberBalance,
-  listTomatoes,
   rotateQuickPickCode,
   searchTableMembers,
   setQuickPicksEnabled,
-  throwTomato,
-  type TomatoThrow,
 } from "./api";
 import { TableChat } from "@/features/chat/chat";
 import { HostPanel } from "@/features/tables/components/host-panel";
 import { PeersPanel } from "@/features/tables/components/peers";
 import { BalanceDialog } from "@/features/tables/components/balance-dialog";
 import { ProfileDialog } from "@/features/social/profile";
-import { TomatoLayer } from "@/features/tables/components/tomatoes";
 import { useBetActions } from "@/features/bets/actions";
 import { getChatUnread, getChatWindow, markRead } from "@/features/chat/api";
-import type { Invalidation } from "@/lib/realtime-connection";
 import { listSettlementGroups } from "@/features/settlements/api";
 import { useSocialActions } from "@/features/social/actions";
 import { getRelationships, submitReport } from "@/features/social/api";
 import { useTableActions } from "./actions";
+import { Felt } from "./components/felt";
+import { bet as baseBet, betting } from "@/test/api-fixtures";
+import type { Bet } from "@/features/bets/api";
 
 vi.mock("@/features/people/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/people/api")>()),
@@ -49,13 +48,10 @@ vi.mock("@/features/settlements/api", async (importOriginal) => ({
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   searchTableMembers: vi.fn(),
-  listTomatoes: vi.fn(),
-  throwTomato: vi.fn(),
   setQuickPicksEnabled: vi.fn(),
   rotateQuickPickCode: vi.fn(),
   getMemberBalance: vi.fn(),
 }));
-const feeds = vi.hoisted(() => new Map<string, (event: Invalidation) => void>());
 vi.mock("@/features/bets/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/bets/api")>()),
   getMemberRecord: vi.fn(async () => ({ played: 0, won: 0, lost: 0, netCents: 0 })),
@@ -63,61 +59,51 @@ vi.mock("@/features/bets/api", async (importOriginal) => ({
 }));
 vi.mock("@/lib/realtime", () => ({
   useRealtimeStatus: () => "live",
-  useRealtimeFeed: (destination: string | null, listener: (event: Invalidation) => void) => {
-    if (destination) feeds.set(destination, listener);
-  },
+  useRealtimeFeed: () => {},
 }));
 
 const me = { id: "123e4567-e89b-42d3-a456-426614174000", username: "me", hue: 1 };
+beforeEach(() => signInForTests(me));
 const friend = "123e4567-e89b-42d3-a456-426614174001";
 const table: Table = {
   id: "123e4567-e89b-42d3-a456-426614174010",
   name: "Game Night",
   emoji: "🎲",
   memberIds: [me.id, friend],
-  hostIds: [me.id],
+  hostId: me.id,
   hostsOnlyBets: false,
   u2pickEnabled: true,
   pollsEnabled: true,
-  jackblackAccess: "everyone" as const,
-  holdemAccess: "everyone" as const,
+  jackblackEnabled: true,
+  holdemEnabled: true,
+  sportsModesOff: [] as (
+    "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
+  )[],
+  leaguesOff: [] as ("NBA" | "NFL")[],
   quickPicksEnabled: true,
   quickPickSharing: true,
   quickPickCode: "K4R7QX",
   disabledPermissions: {},
+  pointsLimitCents: null,
+  betting: betting(),
 };
-const expire = vi.fn();
-const peopleKey = ["backend-tables", me.id, "people"];
 
 function wrap(children: ReactNode) {
   return renderWithQuery(children);
 }
 
 function Chat() {
-  const social = useSocialActions(me.id, async () => {}, expire);
-  return <TableChat user={me} table={table} expire={expire} social={social} />;
+  const social = useSocialActions();
+  return <TableChat table={table} social={social} />;
 }
 
-function Profile({
-  onOpenChange,
-  onThrown = () => {},
-  canThrow = true,
-}: {
-  onOpenChange: (open: boolean) => void;
-  onThrown?: () => void;
-  canThrow?: boolean;
-}) {
-  const social = useSocialActions(me.id, async () => {}, expire);
+function Profile({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+  const social = useSocialActions();
   return (
     <ProfileDialog
       userId={friend}
       table={table}
-      user={me}
-      expire={expire}
-      peopleKey={peopleKey}
       social={social}
-      canThrow={canThrow}
-      onThrown={onThrown}
       onOpenBet={() => {}}
       onOpenChange={onOpenChange}
     />
@@ -125,8 +111,8 @@ function Profile({
 }
 
 function Host() {
-  const tableActions = useTableActions(me.id, async () => {}, expire);
-  const betActions = useBetActions(me.id, async () => {}, expire);
+  const tableActions = useTableActions();
+  const betActions = useBetActions();
   return (
     <HostPanel
       table={table}
@@ -134,16 +120,12 @@ function Host() {
       balances={[]}
       tableActions={tableActions}
       betActions={betActions}
-      user={me}
-      expire={expire}
-      peopleKey={peopleKey}
     />
   );
 }
 
 beforeEach(() => {
   localStorage.clear();
-  feeds.clear();
   vi.clearAllMocks();
   vi.mocked(getProfile).mockImplementation(async (id) => ({ id, username: "friend", hue: 2 }));
   vi.mocked(getRelationships).mockResolvedValue({
@@ -208,81 +190,6 @@ describe("reports", () => {
   });
 });
 
-describe("tomatoes", () => {
-  it("throws a tomato from the profile, then clears the way to the felt", async () => {
-    vi.mocked(throwTomato).mockResolvedValue();
-    const onThrown = vi.fn();
-    wrap(<Profile onOpenChange={() => {}} onThrown={onThrown} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Throw a tomato at friend" }));
-    await waitFor(() =>
-      expect(throwTomato).toHaveBeenCalledWith(table.id, friend, expect.any(String)),
-    );
-    await waitFor(() => expect(onThrown).toHaveBeenCalled());
-  });
-
-  it("hides Throw when they aren't around the felt you can see", async () => {
-    wrap(<Profile onOpenChange={() => {}} canThrow={false} />);
-    expect(await screen.findByRole("button", { name: "Report" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Throw a tomato/ })).not.toBeInTheDocument();
-  });
-
-  it("can't throw when a host turned off your reactions", async () => {
-    const Muted = () => {
-      const social = useSocialActions(me.id, async () => {}, expire);
-      return (
-        <ProfileDialog
-          userId={friend}
-          table={{ ...table, disabledPermissions: { [me.id]: ["react"] } }}
-          user={me}
-          expire={expire}
-          peopleKey={peopleKey}
-          social={social}
-          canThrow
-          onThrown={() => {}}
-          onOpenBet={() => {}}
-          onOpenChange={() => {}}
-        />
-      );
-    };
-    wrap(<Muted />);
-    expect(await screen.findByRole("button", { name: "Throw a tomato at friend" })).toBeDisabled();
-  });
-
-  it("plays only throws that arrive while you're watching", async () => {
-    const throwAt = (id: string): TomatoThrow => ({
-      id,
-      throwerId: friend,
-      targetId: me.id,
-      thrownAt: "2026-11-13T12:00:00Z",
-    });
-    vi.mocked(listTomatoes).mockResolvedValueOnce([
-      throwAt("123e4567-e89b-42d3-a456-426614174030"),
-    ]);
-    wrap(<TomatoLayer tableId={table.id} user={me} expire={expire} peopleKey={peopleKey} />);
-    await waitFor(() => expect(listTomatoes).toHaveBeenCalledTimes(1));
-    // Let the first response land: throws already there when you open the table aren't replayed.
-    await act(async () => {
-      await vi.mocked(listTomatoes).mock.results[0]!.value;
-    });
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    vi.mocked(listTomatoes).mockResolvedValue([
-      throwAt("123e4567-e89b-42d3-a456-426614174030"),
-      throwAt("123e4567-e89b-42d3-a456-426614174031"),
-    ]);
-    act(() =>
-      feeds.get(`/user/queue/tables/${table.id}`)!({
-        eventId: "123e4567-e89b-42d3-a456-426614174099",
-        type: "tomatoes.changed",
-        schemaVersion: 1,
-        occurredAt: "2026-11-13T12:00:01Z",
-        tableId: table.id,
-      }),
-    );
-    expect(await screen.findAllByRole("status")).toHaveLength(1);
-    expect(screen.getByRole("status")).toHaveTextContent(/threw a tomato at You|Tomato splat/);
-  });
-});
-
 describe("quick picks", () => {
   it("shows the share code and lets a host turn Quick Picks off or rotate the code", async () => {
     vi.mocked(setQuickPicksEnabled).mockResolvedValue();
@@ -321,9 +228,6 @@ describe("quick picks", () => {
         balances={{ data: [], error: null }}
         onSelectUser={() => {}}
         onSelectBalance={() => {}}
-        user={me}
-        expire={expire}
-        peopleKey={peopleKey}
       />,
     );
     expect(await screen.findByText("crowd0")).toBeInTheDocument();
@@ -356,9 +260,6 @@ describe("quick picks", () => {
         }}
         onSelectUser={onSelectUser}
         onSelectBalance={onSelectBalance}
-        user={me}
-        expire={expire}
-        peopleKey={peopleKey}
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: "friend's profile" }));
@@ -400,9 +301,6 @@ describe("quick picks", () => {
         memberId={friend}
         betsKey={["backend-tables", me.id, table.id, "bets"]}
         onOpenChange={() => {}}
-        user={me}
-        expire={expire}
-        peopleKey={peopleKey}
       />,
     );
     const dialog = within(await screen.findByRole("dialog"));
@@ -427,5 +325,108 @@ describe("quick picks", () => {
     fireEvent.click(dialog.getByRole("button", { name: "All lose" }));
     expect(dialog.getAllByText("-9.50")).toHaveLength(2);
     expect(dialog.getByRole("button", { name: "All lose" })).toBeDisabled();
+  });
+});
+
+describe("the felt's rail", () => {
+  const ticket = (id: string, question: string, participantIds: string[], at: number) =>
+    ({
+      ...(baseBet as Bet),
+      id,
+      tableId: table.id,
+      question,
+      participantIds,
+      proposerId: participantIds[0] ?? me.id,
+      createdAt: new Date(Date.UTC(2026, 11, 8, 12, 0, at)).toISOString(),
+    }) as Bet;
+  const food = ticket(
+    "123e4567-e89b-42d3-a456-426614174201",
+    "Who orders food first?",
+    [friend],
+    2,
+  );
+  const mvp = ticket("123e4567-e89b-42d3-a456-426614174202", "Who is MVP?", [me.id], 1);
+
+  it("lists bets newest first, and search finds them by question or by who's in", async () => {
+    vi.mocked(getProfile).mockResolvedValue({ id: friend, username: "pal", hue: 2 });
+    const onFocus = vi.fn();
+    const onDetails = vi.fn();
+    wrap(
+      <Felt
+        table={table}
+        bets={[food, mvp]}
+        focused={food}
+        onFocus={onFocus}
+        onDetails={onDetails}
+        onOpenOthers={() => {}}
+        onSelectUser={() => {}}
+        onPropose={() => {}}
+        proposeBlock={null}
+        onOpenTicket={() => {}}
+        joining={false}
+        onJoin={() => {}}
+        joinDisabled={false}
+      />,
+    );
+    // The circled i after the felt's question opens the bet's details.
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(onDetails).toHaveBeenCalled();
+    const rail = screen.getByRole("toolbar", { name: "Open bets" });
+    expect(
+      within(rail)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["U2Pick: Who orders food first?", "U2Pick: Who is MVP?"]);
+    await screen.findByText("pal");
+
+    fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
+    const box = screen.getByPlaceholderText("Search modes, status, peers, etc");
+    const results = () =>
+      within(screen.getByRole("region", { name: "Matching tickets" }))
+        .queryAllByRole("button")
+        .map((b) => b.textContent);
+    fireEvent.change(box, { target: { value: "mvp" } });
+    expect(results()).toEqual([expect.stringContaining("Who is MVP?")]);
+    fireEvent.change(box, { target: { value: "pal" } });
+    expect(results()).toEqual([expect.stringContaining("Who orders food first?")]);
+    fireEvent.change(box, { target: { value: "nothing like this" } });
+    expect(screen.getByText("No tickets match.")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "u2pick active" } });
+    // Grouped: the one you're in first, though it's older; the one you're only watching after it.
+    expect(results()).toEqual([
+      expect.stringContaining("Who is MVP?"),
+      expect.stringContaining("Who orders food first?"),
+    ]);
+    expect(
+      within(screen.getByRole("region", { name: "Matching tickets" }))
+        .getAllByRole("heading")
+        .map((h) => h.textContent),
+    ).toEqual(["Open", "Watching"]);
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Matching tickets" })).getByText("Who is MVP?"),
+    );
+    expect(onFocus).toHaveBeenCalledWith(mvp.id);
+    // Picking closes search; the rail was under it all along.
+    await waitFor(() =>
+      expect(
+        screen.queryByPlaceholderText("Search modes, status, peers, etc"),
+      ).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Matching tickets" })).not.toBeInTheDocument(),
+    );
+
+    // A tap in the search or its results keeps it open; anywhere else closes it.
+    fireEvent.click(screen.getByRole("button", { name: "Search tickets" }));
+    fireEvent.pointerDown(screen.getByPlaceholderText("Search modes, status, peers, etc"));
+    fireEvent.pointerDown(screen.getByRole("region", { name: "Matching tickets" }));
+    expect(screen.getByRole("region", { name: "Matching tickets" })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Matching tickets" })).not.toBeInTheDocument(),
+    );
   });
 });

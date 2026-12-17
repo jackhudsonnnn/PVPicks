@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { listMyBets, type Bet } from "./api";
 import { useFetchAll } from "./history";
 
@@ -19,12 +19,11 @@ export function inPlayTableIds(bets: Bet[]): ReadonlySet<string> {
  */
 export function useInPlayTables(userId: string): ReadonlySet<string> {
   const query = useInfiniteQuery({
-    queryKey: userKey(userId, "my-bets", "in-play"),
+    queryKey: keys.myBets(userId, "in-play"),
     queryFn: ({ pageParam, signal }) =>
       listMyBets({ status: "ACTIVE", ...(pageParam ? { cursor: pageParam } : {}) }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
   useFetchAll(query);
   return useMemo(

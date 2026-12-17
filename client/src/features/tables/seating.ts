@@ -1,26 +1,34 @@
-import { formatCents } from "@/lib/money";
-import { STATUSES, type Bet } from "@/features/bets";
+import { isCardGame, type Bet, type FeltTier } from "@/features/bets";
 
-/** Seats around the felt. With more people than seats, the last seat becomes an "N others" spot. */
-const SEAT_CAP = 8;
+/**
+ * Seats around the felt. With more people than seats, the last seat becomes an "N others" spot. Ten fit the
+ * stadium-shaped felt at phone and desktop sizes, so a full Hold'em game (nine) seats everyone. A tight felt (an
+ * SE-class phone) seats eight at a pick bet; a card game keeps ten there too, since every player needs their seat.
+ */
+const SEAT_CAP = 10;
+const TIGHT_PICK_SEAT_CAP = 8;
 
 /**
  * Who sits at the felt: with a bet focused, the people in it (owner decision, 2026-11-24: who's in is public from the
- * start), so you sit only if you've joined; with none, everyone at the table. You take the bottom seat when you're
+ * start), so you sit only if you've joined or can still join (`joining`: your seat offers Join); with none, everyone
+ * at the table. You take the bottom seat when you're
  * seated; the rest keep joining order (table order with no bet).
  */
 export function arrangeSeats(
   memberIds: string[],
   me: string,
   focused: Bet | undefined,
-  cap = SEAT_CAP,
+  { joining = false, tier = "full" }: { joining?: boolean; tier?: FeltTier } = {},
 ) {
+  const cap =
+    tier === "tight" && !(focused && isCardGame(focused.modeId)) ? TIGHT_PICK_SEAT_CAP : SEAT_CAP;
   const inBet = focused ? new Set(focused.participantIds) : null;
   const eligible = inBet
     ? focused!.participantIds.filter((id) => memberIds.includes(id))
     : memberIds;
   const others = eligible.filter((id) => id !== me);
-  const all = eligible.includes(me) ? [me, ...others] : others;
+  // `joining`: you can still join the focused bet, so you sit (with Join) before you're in it.
+  const all = eligible.includes(me) || joining ? [me, ...others] : others;
   // `fromBet`: everyone seated (and on the rail) is in the focused ticket, not just at the table.
   const fromBet = inBet !== null;
   if (all.length <= cap) return { seated: all, rail: [] as string[], fromBet };
@@ -28,98 +36,72 @@ export function arrangeSeats(
 }
 
 /**
- * Whether you can throw a tomato at someone: they're seated around the felt (in the focused ticket, or anyone at the
- * table with no open tickets; "+N others" counts, the tomato lands on that spot), it isn't you, and the felt is on
- * screen so you can see it land.
+ * Seat centers on the stadium-shaped felt's edge (straight sides, round ends), as % of the felt box whose height is
+ * `aspect` times its width. Seats are spread evenly by distance along the edge, not by angle, so they don't bunch at
+ * the round ends of a long table. Seat 0 sits at the bottom center; the rest go clockwise from there (left, top, right).
  */
-export function canThrowAt(
-  targetId: string,
-  memberIds: string[],
-  me: string,
-  focused: Bet | undefined,
-  feltShown: boolean,
-) {
-  return (
-    feltShown &&
-    targetId !== me &&
-    memberIds.includes(targetId) &&
-    (!focused || focused.participantIds.includes(targetId))
-  );
-}
-
-/** Seat centers on the table's oval edge, as % of the felt box. Seat 0 sits at the bottom. */
-export function seatPosition(index: number, count: number) {
-  const angle = ((90 + (index * 360) / count) * Math.PI) / 180;
-  return { left: 50 + 50 * Math.cos(angle), top: 50 + 50 * Math.sin(angle) };
-}
-
-export type SeatTone = "pick" | "pass" | "win" | "loss" | "washed";
-
-/**
- * The chip under a seat for the focused bet. While Active only your own pick is known, so others show nothing.
- */
-export function seatStatus(
-  bet: Bet | undefined,
-  userId: string,
-  me: string,
-): { label: string; tone: SeatTone } | null {
-  if (!bet) return null;
-  if (isCardGame(bet.modeId)) return cardGameSeat(bet, userId);
-  if (bet.status === "ACTIVE") {
-    // Your own pick; everyone else is just "In" (their side stays private until lock).
-    if (userId === me && bet.myParticipation === "picked")
-      return { label: bet.myPick!, tone: "pick" };
-    if (userId === me && bet.myParticipation === "no_guess")
-      return { label: "No guess", tone: "pass" };
-    return bet.participantIds.includes(userId) ? { label: "In", tone: "pass" } : null;
+export function seatPosition(index: number, count: number, aspect = 1) {
+  const w = 1;
+  const h = aspect;
+  const tall = h >= w;
+  const r = (tall ? w : h) / 2;
+  const straight = Math.abs(h - w);
+  const perimeter = 2 * straight + 2 * Math.PI * r;
+  let s = ((((index / count) % 1) + 1) % 1) * perimeter;
+  const arc = (cx: number, cy: number, from: number, length: number) => {
+    const t = from + length / r;
+    return { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) };
+  };
+  // Clockwise on screen (y down) from the bottom center: angles grow from 90° (bottom) to 180° (left).
+  const segments: { length: number; at: (d: number) => { x: number; y: number } }[] = tall
+    ? [
+        { length: (Math.PI * r) / 2, at: (d) => arc(r, h - r, Math.PI / 2, d) },
+        { length: straight, at: (d) => ({ x: 0, y: h - r - d }) },
+        { length: Math.PI * r, at: (d) => arc(r, r, Math.PI, d) },
+        { length: straight, at: (d) => ({ x: w, y: r + d }) },
+        { length: (Math.PI * r) / 2, at: (d) => arc(r, h - r, 0, d) },
+      ]
+    : [
+        { length: straight / 2, at: (d) => ({ x: w / 2 - d, y: h }) },
+        { length: Math.PI * r, at: (d) => arc(r, r, Math.PI / 2, d) },
+        { length: straight, at: (d) => ({ x: r + d, y: 0 }) },
+        { length: Math.PI * r, at: (d) => arc(w - r, r, -Math.PI / 2, d) },
+        { length: straight / 2, at: (d) => ({ x: w - r - d, y: h }) },
+      ];
+  for (const segment of segments) {
+    if (s <= segment.length || segment === segments.at(-1)) {
+      const { x, y } = segment.at(Math.min(s, segment.length));
+      return { left: (x / w) * 100, top: (y / h) * 100 };
+    }
+    s -= segment.length;
   }
-  const pick = bet.picks?.find((p) => p.userId === userId);
-  if (!pick) return null;
-  if (bet.status === "PENDING") return { label: pick.choice, tone: "pick" };
-  if (bet.status === "WASHED") return { label: STATUSES.WASHED.label, tone: "washed" };
-  if (bet.forFun)
-    return pick.choice === bet.winningChoice
-      ? { label: "Won", tone: "win" }
-      : { label: "Lost", tone: "loss" };
-  const delta = bet.deltasCents?.[userId] ?? 0;
-  return delta >= 0
-    ? { label: `Won ${formatCents(delta, true)}`, tone: "win" }
-    : { label: `Lost ${formatCents(-delta)}`, tone: "loss" };
+  return { left: 50, top: 100 };
 }
-
-/** The card games (Jackblack, Hold'em) are played on their tickets, never picked. */
-const isCardGame = (modeId: Bet["modeId"]) => modeId === "jackblack" || modeId === "holdem";
 
 /**
- * The card games have no picks: their players are the bet's participants. (The felt shows the live game's chips from
- * the game itself; this is the fallback.)
+ * How long a finished bet stays on the felt after its result, so everyone sees how it ended (a card game longer, for
+ * its last hand and "Run it back").
  */
-function cardGameSeat(bet: Bet, userId: string): { label: string; tone: SeatTone } | null {
-  const playing = bet.participantIds.includes(userId);
-  if (!playing) return null;
-  if (bet.status === "ACTIVE") return { label: "In", tone: "pick" };
-  if (bet.status === "PENDING") return { label: "Playing", tone: "pick" };
-  if (bet.status === "WASHED") return { label: STATUSES.WASHED.label, tone: "washed" };
-  const delta = bet.deltasCents?.[userId] ?? 0;
-  if (bet.forFun || delta === 0) return { label: "Even", tone: "pass" };
-  return delta > 0
-    ? { label: `Up ${formatCents(delta, true)}`, tone: "win" }
-    : { label: `Down ${formatCents(-delta)}`, tone: "loss" };
-}
-
-/** How long a finished card game stays on the felt, so everyone sees how it ended. */
+const FINISHED_MS = 8_000;
 const FINISHED_HAND_MS = 20_000;
 
-/** Open bets for the deck, newest first, plus a card game that just finished. */
+/** When a finished bet leaves the felt, or null for a bet that's still open. */
+export function leavesFeltAt(bet: Bet): number | null {
+  if (bet.status === "ACTIVE" || bet.status === "PENDING" || !bet.closedAt) return null;
+  return Date.parse(bet.closedAt) + (isCardGame(bet.modeId) ? FINISHED_HAND_MS : FINISHED_MS);
+}
+
+/**
+ * The bets on the felt, newest first: the open ones and any that finished a moment ago (their result beat). Once
+ * the beat ends a finished bet leaves, even if it's the one on the felt (the felt goes back to the start).
+ */
 export function openBets(bets: Bet[], now = Date.now()) {
   return bets
-    .filter(
-      (bet) =>
-        bet.status === "ACTIVE" ||
-        bet.status === "PENDING" ||
-        (isCardGame(bet.modeId) &&
-          !!bet.closedAt &&
-          now - Date.parse(bet.closedAt) < FINISHED_HAND_MS),
-    )
+    .filter((bet) => {
+      const leaves = leavesFeltAt(bet);
+      return bet.status === "ACTIVE" || bet.status === "PENDING"
+        ? true
+        : leaves !== null && now < leaves;
+    })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

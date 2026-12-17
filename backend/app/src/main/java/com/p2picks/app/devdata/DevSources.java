@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -94,7 +93,7 @@ final class DevSources {
         Map<String, List<StatLine>> lines = new LinkedHashMap<>();
         Set<String> known = new java.util.LinkedHashSet<>(
                 StatLine.STATS.get(league).stream().map(StatLine.Stat::key).toList());
-        // The scoring keys Scorcerer needs to explain the score (NFL kicks, NBA twos and free throws).
+        // The scoring keys Next Score needs to explain the score (NFL kicks, NBA twos and free throws).
         known.addAll(StatLine.SCORING.get(league));
         for (ObjectNode player : players.values()) {
             String key = player.path("id").asText();

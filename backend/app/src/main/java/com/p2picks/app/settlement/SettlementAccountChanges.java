@@ -24,14 +24,13 @@ public class SettlementAccountChanges {
                 SELECT EXISTS (SELECT 1 FROM settlement_lines
                                WHERE (payer_id = ? OR payee_id = ?) AND status = 'unpaid')
                     OR EXISTS (SELECT 1 FROM settles
-                               WHERE (sender_id = ? OR other_id = ?) AND kind = 'sent' AND rejected_at IS NULL
+                               WHERE (sender_id = ? OR other_id = ?) AND kind = 'sent' AND rejected_at IS NULL AND accepted_at IS NULL
                                  AND reject_by > clock_timestamp())
                 """, Boolean.class, userId, userId, userId, userId));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(UUID userId) {
-        jdbc.update("DELETE FROM debt_caps WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM settlement_pair_reviews WHERE user_id = ? OR other_user_id = ?", userId, userId);
     }
 }

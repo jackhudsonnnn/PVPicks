@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { useUser } from "@/features/people";
 import { mutationRequest } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 
@@ -9,12 +10,12 @@ const intentSchema = z.object({
 });
 
 /** Sends Guide feedback to POST /feedback with retry-key safety. */
-export function useFeedbackActions(userId: string, expire: () => void) {
+export function useFeedbackActions() {
+  const user = useUser();
   return useRetryableMutation({
-    storageKey: `p2picks:feedback-action:${userId}`,
+    storageKey: `p2picks:feedback-action:${user.id}`,
     intentSchema,
-    refresh: async () => {},
-    expire,
+    refresh: () => {},
     checkDescription: "nothing: feedback can't be listed yet, so retrying is the safe choice",
     execute: async (intent, key) => {
       await mutationRequest("/feedback", "POST", key, intent);

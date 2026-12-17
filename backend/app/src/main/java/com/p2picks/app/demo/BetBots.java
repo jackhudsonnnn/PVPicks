@@ -37,8 +37,8 @@ import com.p2picks.app.demo.BotWorld.World;
 final class BetBots extends BotPlanner {
     private record Game(String id, String league, String status, Integer homeScore, Integer awayScore, Integer period) {}
 
-    private static final List<String> SPORTS_MODES = List.of("total_disaster", "give_and_take", "either_or",
-            "prop_hunt", "king_of_the_hill", "scorcerer");
+    private static final List<String> SPORTS_MODES = List.of("spreads", "totals",
+            "player_props", "king_of_the_hill", "next_score");
 
     private record LockedU2Pick(UUID id, UUID table, UUID proposer, List<String> choices, String settler,
             Instant lockedAt, boolean proIn) {}
@@ -146,22 +146,20 @@ final class BetBots extends BotPlanner {
                             (Integer) rs.getObject("home_score"), (Integer) rs.getObject("away_score"),
                             (Integer) rs.getObject("period")),
                     Timestamp.from(now.plus(Duration.ofMinutes(15))), Timestamp.from(now.plus(Duration.ofHours(4))),
-                    "{" + bot.profile().leagues().stream().map(Enum::name).collect(Collectors.joining(",")) + "}");
+                    "{" + bot.profile().leagues().stream().map(Enum::name)
+                            .filter(league -> !table.leaguesOff().contains(league))
+                            .collect(Collectors.joining(",")) + "}");
             long wager = BotMind.wager(random(), bot.profile());
             boolean forFun = random().nextDouble() < 0.1;
             // Now and then a bot proposes Jackblack, where the table lets it.
-            boolean canDeal = table.jackblackAccess().equals("everyone")
-                    || (table.jackblackAccess().equals("hosts") && member.host());
-            if (canDeal && random().nextDouble() < 0.15) {
+            if (table.jackblackEnabled() && random().nextDouble() < 0.15) {
                 var rules = JackblackBot.rules(random());
                 long ante = forFun ? 0 : Math.min(wager, 200);
                 return act(bot.id(), jwt -> jackblack.propose(jwt, member.table(), rules, ante, 60, forFun, key())
                         .outcome().name());
             }
             // Now and then a bot proposes Hold'em, where the table lets it.
-            boolean canHoldem = table.holdemAccess().equals("everyone")
-                    || (table.holdemAccess().equals("hosts") && member.host());
-            if (canHoldem && random().nextDouble() < 0.08) {
+            if (table.holdemEnabled() && random().nextDouble() < 0.08) {
                 long bigBlind = forFun ? 0 : Math.max(10, Math.min(wager, 100));
                 return act(bot.id(), jwt -> holdem.propose(jwt, member.table(), HoldemBot.rules(random()), bigBlind,
                         90, forFun, key()).outcome().name());
@@ -170,7 +168,8 @@ final class BetBots extends BotPlanner {
             // Only the modes this bot likes (all when its profile names none) that the table allows.
             Set<String> liked = bot.profile().modes();
             List<String> sportsModes = SPORTS_MODES.stream()
-                    .filter(mode -> liked.isEmpty() || liked.contains(mode)).toList();
+                    .filter(mode -> (liked.isEmpty() || liked.contains(mode)) && !table.sportsModesOff().contains(mode))
+                    .toList();
             boolean u2pick = table.u2pickEnabled() && (liked.isEmpty() || liked.contains("u2pick"));
             if (!games.isEmpty() && !sportsModes.isEmpty() && (!u2pick || random().nextDouble() < 0.6)) {
                 Game game = DemoLines.any(random(), games);
@@ -193,16 +192,16 @@ final class BetBots extends BotPlanner {
 
     /**
      * A sports proposal in {@code mode} on {@code game}, with sensible terms: lines near the pace, player lines and
-     * targets a little above the players' current numbers. Null when the game can't take that mode (Scorcerer off
+     * targets a little above the players' current numbers. Null when the game can't take that mode (Next Score off
      * NFL or before kickoff, a player mode before the game has players).
      */
     SportsProposalService.Proposal sportsProposal(Game game, String mode, long wager, int window,
             boolean forFun) {
         boolean overtime = random().nextBoolean();
         return switch (mode) {
-            case "total_disaster", "give_and_take" -> new SportsProposalService.Proposal(mode, game.id(),
-                    mode.equals("total_disaster") ? totalLine(game) : spreadLine(), overtime, wager, window, forFun);
-            case "scorcerer" -> game.league().equals("NFL") && game.status().equals("LIVE")
+            case "totals", "spreads" -> new SportsProposalService.Proposal(mode, game.id(),
+                    mode.equals("totals") ? totalLine(game) : spreadLine(), overtime, wager, window, forFun);
+            case "next_score" -> game.league().equals("NFL") && game.status().equals("LIVE")
                     ? new SportsProposalService.Proposal(mode, game.id(), null, true, wager, window, forFun, null,
                             List.of())
                     : null;
@@ -218,16 +217,23 @@ final class BetBots extends BotPlanner {
                 java.util.Collections.shuffle(shuffled, random());
                 PlayerStatsLookup.GamePlayer first = shuffled.get(0);
                 PlayerStatsLookup.GamePlayer second = shuffled.get(1);
-                int top = Math.max(first.stat(stat), second.stat(stat));
                 yield switch (mode) {
-                    case "either_or" -> new SportsProposalService.Proposal(mode, game.id(), null, overtime, wager,
-                            window, forFun, stat, List.of(first.id(), second.id()));
-                    case "prop_hunt" -> new SportsProposalService.Proposal(mode, game.id(),
+                    case "player_props" -> new SportsProposalService.Proposal(mode, game.id(),
                             BigDecimal.valueOf(first.stat(stat) + 1 + random().nextInt(6)).add(new BigDecimal("0.5")),
                             overtime, wager, window, forFun, stat, List.of(first.id()));
-                    default -> new SportsProposalService.Proposal(mode, game.id(),
-                            BigDecimal.valueOf(top + 2 + random().nextInt(8)), overtime, wager, window, forFun, stat,
-                            List.of(first.id(), second.id()));
+                    default -> {
+                        // One stat for both half the time, else each player's own; one shared target half the time
+                        // (with one stat), else each player's own a little above their number.
+                        String otherStat = random().nextBoolean() ? stat : DemoLines.any(random(), statKeys);
+                        BigDecimal shared = BigDecimal.valueOf(
+                                Math.max(first.stat(stat), second.stat(otherStat)) + 2 + random().nextInt(8));
+                        List<BigDecimal> targets = otherStat.equals(stat) && random().nextBoolean()
+                                ? List.of(shared, shared) : List.of(
+                                BigDecimal.valueOf(first.stat(stat) + 2 + random().nextInt(8)),
+                                BigDecimal.valueOf(second.stat(otherStat) + 2 + random().nextInt(8)));
+                        yield new SportsProposalService.Proposal(mode, game.id(), null, overtime, wager, window,
+                                forFun, null, List.of(first.id(), second.id()), targets, List.of(stat, otherStat));
+                    }
                 };
             }
         };

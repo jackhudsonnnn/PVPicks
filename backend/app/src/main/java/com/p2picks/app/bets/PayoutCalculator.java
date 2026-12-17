@@ -43,7 +43,7 @@ final class PayoutCalculator {
         Objects.requireNonNull(participants, "participants");
         Objects.requireNonNull(wager, "wager");
         Objects.requireNonNull(choices, "choices");
-        if (wager.cents() < 0 || (!forFun && (wager.cents() < 10 || wager.cents() > 1000))) {
+        if (wager.cents() < 0 || (!forFun && !ProposalLimits.wagerAllowed(wager.cents()))) {
             throw new IllegalArgumentException("Invalid wager");
         }
         Set<String> available = new HashSet<>();
@@ -111,7 +111,8 @@ final class PayoutCalculator {
     }
 
     private static List<Participant> shuffled(List<Participant> winners, String seed) {
-        // Match the prototype's 32-bit seeded shuffle, including overflow.
+        // Keep this exact 32-bit hash and shuffle (overflow included): a corrected result recomputes the payout, and
+        // the leftover cents must go to the same winners.
         int hash = 0x811c9dc5;
         for (int i = 0; i < seed.length(); i++) {
             hash = (hash ^ seed.charAt(i)) * 0x01000193;

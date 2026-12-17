@@ -21,7 +21,7 @@ paths:
   make them tighter for expensive, other-people-reaching or irreversible
   actions. Every list that can grow pages on the server (cursor, 50 at a time
   for admin). Every limit answers with a clear message and a retry time.
-  Numbers: `docs/site/kafka-redis.md`.
+  Numbers: `docs/site/limits-and-events.md`.
 - **Visibility.** Never send another player's pick before lock, their pending
   choice, unturned or hole cards, shoe seeds or sign-in codes. List endpoints
   return summaries, not member lists.
@@ -31,3 +31,11 @@ paths:
   `IntegrationTestSupport` (one shared context, so don't change its
   configuration in a subclass). Run them with the `backend-tests` skill.
 - **Copy.** Error messages that reach clients follow the points language.
+  Errors are `{code, message}`: `message` is one sentence saying what to do
+  next, shown by clients as is (they have no wording of their own). Throw
+  `Refusal` (`notFound`, `forbidden`, or the rule's own code) beside the rule
+  and return `WriteOutcome` (done or replayed), with no per-service outcome
+  enums; read the retry key with `@RetryKey`; a
+  429 is `Refusal.tooMany` (message ends "Try again in N …", sets
+  Retry-After). After changing `openapi.yaml`, run `npm --prefix client run
+  gen:api` (the client's types come from it).

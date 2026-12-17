@@ -405,7 +405,11 @@ final class HoldemGame implements CardGames.State {
         deadline = now + HoldemRules.HAND_PAUSE_MS;
     }
 
-    /** Main pot and side pots from what everyone put in; folded chips count but folded players can't win. */
+    /**
+     * Main pot and side pots from what everyone put in; folded chips count but folded players can't win. With everyone
+     * on the same stack every hand, all-ins are equal and this is always one pot; it stays general so the payout is
+     * right whatever the stacks.
+     */
     private List<Pot> pots() {
         List<Long> levels = seats.stream().map(s -> s.contributed).filter(c -> c > 0).distinct().sorted().toList();
         List<Pot> pots = new ArrayList<>();

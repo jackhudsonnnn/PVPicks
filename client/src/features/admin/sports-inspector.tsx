@@ -6,7 +6,7 @@ import { LoadingList } from "@/components/loading";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { Chart } from "./charts";
 import {
@@ -72,25 +72,23 @@ function Changed({
 }
 
 export function GameInspector({
-  user,
   gameId,
   panel,
   player,
   onPanel,
   onPlayer,
 }: {
-  user: User;
   gameId: string;
   panel: SportsPanel;
   player: string | null;
   onPanel: (panel: SportsPanel) => void;
   onPlayer: (player: string | null) => void;
 }) {
+  const user = useUser();
   const detail = useQuery({
     queryKey: userKey(user.id, "admin-sports", "game", gameId),
     queryFn: ({ signal }) => getSportsGame(gameId, signal),
     refetchInterval: (query) => (query.state.data?.game.status === "LIVE" ? LIVE_MS : false),
-    retry: false,
   });
   const live = detail.data?.game.status === "LIVE";
   const snapshots = useQuery({
@@ -98,7 +96,6 @@ export function GameInspector({
     queryFn: ({ signal }) => listGameSnapshots(gameId, signal),
     enabled: panel === "timeline" || panel === "json",
     refetchInterval: live ? LIVE_MS : false,
-    retry: false,
   });
   if (detail.isPending)
     return <LoadingList label="Loading the game" rows={4} rowClassName="h-20" />;
@@ -125,13 +122,7 @@ export function GameInspector({
           <Timeline game={game} snapshots={snapshots.data} />
         )
       ) : panel === "players" ? (
-        <PlayersPanel
-          user={user}
-          detail={detail.data}
-          player={player}
-          onPlayer={onPlayer}
-          live={live}
-        />
+        <PlayersPanel detail={detail.data} player={player} onPlayer={onPlayer} live={live} />
       ) : (
         <JsonTree
           label="game"
@@ -163,11 +154,11 @@ function Scoreboard({
         >
           <StatusChip status={game.status} />
           <span>{game.id}</span>
-          <span>· provider {game.providerId}</span>
+          <span>provider {game.providerId}</span>
         </h3>
         <p className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
           {live && <Radio className="size-3 text-loss" />}
-          {live ? "live, every 5 s" : "not live"} · read {stamp(refreshedAt)}
+          {live ? "live, every 5 s" : "not live"}, read {stamp(refreshedAt)}
         </p>
       </div>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
@@ -175,7 +166,7 @@ function Scoreboard({
         <div className="font-mono text-sm">
           <Changed value={[game.period, game.clock]}>
             {game.status === "LIVE"
-              ? `${periodName(game.league, game.period)} ${game.clock ?? ""}`
+              ? (game.clock ?? periodName(game.league, game.period))
               : game.status === "SCHEDULED"
                 ? stamp(game.startsAt)
                 : game.status.toLowerCase()}
@@ -191,7 +182,7 @@ function TeamScore({ team, side }: { team: SportsGame["home"]; side: string }) {
   return (
     <div className="min-w-0">
       <p className="truncate text-xs text-muted-foreground">
-        {side} · {team.city} {team.name}
+        {side}, {team.city} {team.name}
       </p>
       <p className="font-display text-4xl font-bold">
         {team.abbreviation} <Changed value={team.score}>{team.score ?? "–"}</Changed>
@@ -258,7 +249,7 @@ function ScorePanel({ detail }: { detail: SportsGameDetail }) {
         <div className="flex flex-wrap gap-1.5">
           {detail.bets.map((row) => (
             <Chip key={`${row.mode}-${row.status}`}>
-              {modeName(row.mode)} · {row.status.toLowerCase()} · {row.count}
+              {modeName(row.mode)}, {row.status.toLowerCase()}, {row.count}
             </Chip>
           ))}
         </div>
@@ -329,15 +320,15 @@ function Timeline({ game, snapshots }: { game: SportsGame; snapshots: GameSnapsh
           </Button>
         </div>
         <p className="font-mono text-xs">
-          Snapshot {at + 1} of {snapshots.length} · {stamp(current.observedAt)}
-          {index === null && " · following the latest"}
+          Snapshot {at + 1} of {snapshots.length}, {stamp(current.observedAt)}
+          {index === null && ", following the latest"}
         </p>
         <p className="text-sm">
           {game.away.abbreviation} {current.awayScore ?? 0}, {game.home.abbreviation}{" "}
-          {current.homeScore ?? 0} · {current.status.toLowerCase()}{" "}
-          {periodName(game.league, current.period)} {current.clock ?? ""}
+          {current.homeScore ?? 0}, {current.status.toLowerCase()}{" "}
+          {current.clock ?? periodName(game.league, current.period)}
           {current.providerState && (
-            <span className="text-muted-foreground"> · provider “{current.providerState}”</span>
+            <span className="text-muted-foreground">, provider “{current.providerState}”</span>
           )}
         </p>
         <p className="text-xs text-muted-foreground">Changed: {changes.join(", ")}</p>
@@ -368,13 +359,11 @@ function diff(before: GameSnapshot, after: GameSnapshot) {
 }
 
 function PlayersPanel({
-  user,
   detail,
   player,
   onPlayer,
   live,
 }: {
-  user: User;
   detail: SportsGameDetail;
   player: string | null;
   onPlayer: (id: string | null) => void;
@@ -470,8 +459,8 @@ function PlayersPanel({
                   >
                     <span className="font-semibold">{row.name}</span>{" "}
                     <span className="text-xs text-muted-foreground">
-                      {[row.position, row.team].filter(Boolean).join(" · ")}
-                      {!row.played && " · DNP"}
+                      {[row.position, row.team].filter(Boolean).join(", ")}
+                      {!row.played && ", DNP"}
                     </span>
                   </button>
                 </td>
@@ -489,37 +478,27 @@ function PlayersPanel({
           </tbody>
         </table>
       </div>
-      {chosen && (
-        <PlayerHistory
-          user={user}
-          gameId={detail.game.id}
-          player={chosen}
-          keys={keys}
-          live={live}
-        />
-      )}
+      {chosen && <PlayerHistory gameId={detail.game.id} player={chosen} keys={keys} live={live} />}
     </div>
   );
 }
 
 function PlayerHistory({
-  user,
   gameId,
   player,
   keys,
   live,
 }: {
-  user: User;
   gameId: string;
   player: SportsPlayer;
   keys: string[];
   live: boolean;
 }) {
+  const user = useUser();
   const history = useQuery({
     queryKey: userKey(user.id, "admin-sports", "player", gameId, player.id),
     queryFn: ({ signal }) => listPlayerSnapshots(gameId, player.id, signal),
     refetchInterval: live ? LIVE_MS : false,
-    retry: false,
   });
   const [stat, setStat] = useState(keys.includes("pts") ? "pts" : (keys[0] ?? ""));
   return (
@@ -528,7 +507,7 @@ function PlayerHistory({
         <h4 className="font-semibold">
           {player.name}{" "}
           <span className="font-mono text-xs text-muted-foreground">
-            {player.id} · {player.snapshots} snapshots
+            {player.id}, {player.snapshots} snapshots
           </span>
         </h4>
         <select

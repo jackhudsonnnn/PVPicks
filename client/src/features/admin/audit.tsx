@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { plural } from "@/lib/plural";
 import { auditPhrase } from "./audit-log";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, Copy, Eye, RefreshCw, Search } from "lucide-react";
@@ -9,7 +10,7 @@ import { LoadingList } from "@/components/loading";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { Chart, SplitBar, Stat } from "./charts";
 import {
@@ -41,22 +42,20 @@ const REASONS: Record<AuditReport["reason"], string> = {
  * recorded in the admin audit log, and the header says so.
  */
 export function UserAuditView({
-  user,
   playerId,
   onBack,
   onOpenReports,
   onOpenPlayer,
 }: {
-  user: User;
   playerId: string;
   onBack: () => void;
   onOpenReports: () => void;
   onOpenPlayer: (id: string) => void;
 }) {
+  const user = useUser();
   const audit = useQuery({
     queryKey: userKey(user.id, "admin-audit", playerId),
     queryFn: ({ signal }) => getUserAudit(playerId, signal),
-    retry: false,
     refetchOnWindowFocus: false,
   });
 
@@ -82,7 +81,7 @@ export function UserAuditView({
       />
       <Headline audit={data} />
       <div className="grid gap-6 xl:grid-cols-2">
-        <Panel title="Activity · last 30 days">
+        <Panel title="Activity in the last 30 days">
           <ActivityCharts audit={data} />
         </Panel>
         <Panel title="Record by mode">
@@ -107,12 +106,12 @@ export function UserAuditView({
           <PeopleList audit={data} />
         </Panel>
       </div>
-      <Panel title={`Tables · ${data.tables.length} current, ${data.archivedTables} deleted`}>
+      <Panel title={`Tables (${data.tables.length} current, ${data.archivedTables} deleted)`}>
         <TablesTable audit={data} />
       </Panel>
-      <AuditedBy user={user} playerId={playerId} />
+      <AuditedBy playerId={playerId} />
       <Panel title="What they wrote">
-        <WritingSearch user={user} playerId={playerId} />
+        <WritingSearch playerId={playerId} />
       </Panel>
     </article>
   );
@@ -175,8 +174,8 @@ function AuditHeader({
             </div>
             <CopyId id={profile.id} />
             <p className="text-xs text-muted-foreground">
-              Joined {stamp(profile.createdAt)} · last sign-in {ago(profile.lastSignInAt)} ·{" "}
-              {profile.activeSessions} active session{profile.activeSessions === 1 ? "" : "s"}
+              Joined {stamp(profile.createdAt)}, last sign-in {ago(profile.lastSignInAt)},{" "}
+              {plural(profile.activeSessions, "active session")}
             </p>
           </div>
         </div>
@@ -184,8 +183,8 @@ function AuditHeader({
           <Button variant="outline" size="sm" disabled={refreshing} onClick={onRefresh}>
             <RefreshCw className={cn(refreshing && "animate-spin")} /> Refresh
           </Button>
-          <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-            <Eye className="size-3" /> This view is logged · as of {stamp(Date.now())}
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Eye className="size-3" /> This view is logged. As of {stamp(Date.now())}
           </p>
         </div>
       </div>
@@ -207,24 +206,24 @@ function Headline({ audit }: { audit: UserAudit }) {
         label="Net points"
         value={signedPoints(betting.netCents)}
         tone={betting.netCents > 0 ? "good" : betting.netCents < 0 ? "bad" : undefined}
-        hint={`${count(betting.picks)} picks · ${count(betting.proposed)} proposed`}
+        hint={`${count(betting.picks)} picks, ${count(betting.proposed)} proposed`}
       />
       <Stat
         label="Settled"
         value={points(money.paidCents + money.collectedCents)}
-        hint={`gave ${points(money.paidCents)} · got ${points(money.collectedCents)}`}
+        hint={`gave ${points(money.paidCents)}, got ${points(money.collectedCents)}`}
       />
       <Stat
         label="Rejected sends"
         value={money.sendsRejectedByOthers + money.rejectedTheirSends}
         tone={money.sendsRejectedByOthers + money.rejectedTheirSends > 0 ? "warn" : undefined}
-        hint={`${money.sendsRejectedByOthers} theirs · ${money.rejectedTheirSends} by them`}
+        hint={`${money.sendsRejectedByOthers} theirs, ${money.rejectedTheirSends} by them`}
       />
       <Stat
         label="Reports against"
         value={moderation.against.open + moderation.against.resolved + moderation.against.dismissed}
         tone={moderation.against.open > 0 ? "warn" : undefined}
-        hint={`${moderation.against.open} open · ${moderation.against.resolved} upheld`}
+        hint={`${moderation.against.open} open, ${moderation.against.resolved} upheld`}
       />
       <Stat
         label="Tables"
@@ -358,7 +357,6 @@ function MoneyList({ audit }: { audit: UserAudit }) {
         ["Their settles rejected", money.sendsRejectedByOthers],
         ["Settles they rejected", money.rejectedTheirSends],
         ["In the 48 h reject window", money.pendingRejectWindow],
-        ["Points limit", money.debtCapCents === null ? "Off" : points(money.debtCapCents)],
       ]}
     />
   );
@@ -388,7 +386,7 @@ function ModerationSummary({
         onChange={setView}
       />
       <p className="text-xs text-muted-foreground">
-        {counts.open} open · {counts.resolved} upheld · {counts.dismissed} dismissed. Strikes:{" "}
+        {counts.open} open, {counts.resolved} upheld, {counts.dismissed} dismissed. Strikes:{" "}
         {moderation.strikes} of 3.
       </p>
       {reports.length === 0 ? (
@@ -500,7 +498,8 @@ const KIND_TABS = [
 ] as const;
 
 /** Keyword search over everything the player wrote. Each search is logged on the server. */
-function WritingSearch({ user, playerId }: { user: User; playerId: string }) {
+function WritingSearch({ playerId }: { playerId: string }) {
+  const user = useUser();
   const [text, setText] = useState("");
   const [kind, setKind] = useState<"all" | ActivityKind>("all");
   const query = useDebounced(text.trim(), 400);
@@ -510,7 +509,6 @@ function WritingSearch({ user, playerId }: { user: User; playerId: string }) {
       listUserActivity(playerId, { kind: kind === "all" ? null : kind, query }, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
     refetchOnWindowFocus: false,
   });
   const list = items.data?.pages.flatMap((page) => page.items) ?? [];
@@ -571,8 +569,8 @@ function WritingRow({ item, highlight }: { item: ActivityItem; highlight: string
         <Chip>{item.kind === "bet" ? modeName(item.mode ?? "bet") : item.kind}</Chip>
         {item.status && <Chip>{item.status}</Chip>}
         <span>at {item.tableName}</span>
-        <span title={stamp(item.createdAt)}>· {ago(item.createdAt)}</span>
-        {item.wagerCents !== null && <span>· wager {points(item.wagerCents)}</span>}
+        <span title={stamp(item.createdAt)}>{ago(item.createdAt)}</span>
+        {item.wagerCents !== null && <span>wager {points(item.wagerCents)}</span>}
       </p>
       <p className="break-words text-sm">
         <Highlighted text={item.text} term={highlight} />
@@ -581,7 +579,7 @@ function WritingRow({ item, highlight }: { item: ActivityItem; highlight: string
         <p className="text-xs text-muted-foreground">
           {item.options.map((option, i) => (
             <span key={i}>
-              {i > 0 && " · "}
+              {i > 0 && ", "}
               <Highlighted text={option} term={highlight} />
             </span>
           ))}
@@ -614,7 +612,7 @@ function Highlighted({ text, term }: { text: string; term: string }) {
  * Who audited this player, collapsed by default (it can run long and is rarely the point); the list only loads once
  * opened.
  */
-function AuditedBy({ user, playerId }: { user: User; playerId: string }) {
+function AuditedBy({ playerId }: { playerId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <section className={PANEL}>
@@ -632,7 +630,7 @@ function AuditedBy({ user, playerId }: { user: User; playerId: string }) {
       </button>
       {open && (
         <div id="audited-by" className="mt-3">
-          <ViewsList user={user} playerId={playerId} />
+          <ViewsList playerId={playerId} />
         </div>
       )}
     </section>
@@ -640,13 +638,13 @@ function AuditedBy({ user, playerId }: { user: User; playerId: string }) {
 }
 
 /** Every admin who opened this audit or searched in it, newest first, a page at a time. */
-function ViewsList({ user, playerId }: { user: User; playerId: string }) {
+function ViewsList({ playerId }: { playerId: string }) {
+  const user = useUser();
   const views = useInfiniteQuery({
     queryKey: userKey(user.id, "admin-audit-log", "subject", playerId),
     queryFn: ({ pageParam, signal }) => listAuditLog(pageParam, signal, playerId),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
     refetchOnWindowFocus: false,
   });
   if (views.isPending)

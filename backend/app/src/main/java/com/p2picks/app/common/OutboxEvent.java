@@ -1,9 +1,8 @@
 package com.p2picks.app.common;
 
 /**
- * Every event the application records in the transactional outbox, with the aggregate type it is
- * keyed by. Event names are versioned; change a payload by adding a new version, not by editing one.
- * Nothing relays these events yet (see ADR 0002).
+ * Every event the application publishes ({@link Outbox}), with the aggregate type it is about. Event names are
+ * versioned; change a payload by adding a new version, not by editing one.
  */
 public enum OutboxEvent {
     USER_PROFILE_CHANGED("user", "user.profile.changed.v1"),
@@ -16,9 +15,9 @@ public enum OutboxEvent {
     TABLE_MEMBER_JOINED("table", "table.member.joined.v1"),
     TABLE_MEMBER_REMOVED("table", "table.member.removed.v1"),
     TABLE_MEMBER_PERMISSION_CHANGED("table", "table.member.permission.changed.v1"),
+    /** A host changed a member's points limit, or a member their own ({@code own}: only they may learn it). */
+    TABLE_MEMBER_POINTS_LIMIT_CHANGED("table", "table.member.points_limit.changed.v1"),
     TABLE_ARCHIVED("table", "table.archived.v1"),
-    /** A member threw a tomato at another; the payload names only the table. */
-    TABLE_TOMATO_THROWN("table", "table.tomato.thrown.v1"),
     /** Keyed by the invited user so it can reach them before they join the table. */
     TABLE_INVITATION_CREATED("user", "table.invitation.created.v1"),
 

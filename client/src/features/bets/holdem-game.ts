@@ -1,59 +1,46 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatCents } from "@/lib/money";
-import { userKey } from "@/lib/query-keys";
-import { useRealtimeFeed } from "@/lib/realtime";
-import { tableBetsFeed } from "@/lib/realtime-connection";
-import type { Bet } from "./api";
-import type { User } from "@/features/people";
-import { getHoldemGame } from "./holdem";
-import { resultChip, type SeatChip } from "./cards";
+import type { HoldemGame } from "./holdem";
+import type { SeatMarks, SeatMarksOf } from "./seat-marks";
 
 /**
- * The game as the viewer sees it, shared by the ticket, the felt and Details (one cache entry). Refreshes with the
- * table's bet feed, and every few seconds while it's live as a fallback.
+ * Each player's marks on the felt for a Hold'em game (`SeatMarks`): in a hand, the turn ring on whoever is acting, the
+ * button, folded seats dimmed and each street bet as a chip; after a hand, and at the end of the game, each player's
+ * result floating up. Your cards under your name, everyone's still in at a showdown; "Fold" or "All in" under the rest.
+ * Nothing for anyone not in it, or while the join window is open. `seconds` is the decision timer, `me` the viewer.
  */
-export function useHoldemGame(bet: Bet, user: User, live: boolean, enabled = true) {
-  const key = userKey(user.id, "holdem", bet.id);
-  const queryClient = useQueryClient();
-  useRealtimeFeed(live && enabled ? tableBetsFeed(bet.tableId) : null, () => {
-    void queryClient.invalidateQueries({ queryKey: key });
-  });
-  return useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => getHoldemGame(bet.id, signal),
-    enabled,
-    refetchInterval: live ? 4000 : false,
-    retry: false,
-  });
-}
-
-/**
- * Each player's chip on the felt for a Hold'em game: "In" while the join window is open; in a hand "Thinking" for
- * whoever's turn it is, "Folded", "All in", their bet this street, or their stack; between hands how the hand went
- * for them; at the end their result. Null for anyone not in it.
- */
-export function useHoldemSeatChips(bet: Bet | undefined, user: User) {
-  const live = !!bet && (bet.status === "ACTIVE" || bet.status === "PENDING");
-  const data = useHoldemGame(
-    bet ?? ({ id: "", tableId: "" } as Bet),
-    user,
-    live,
-    bet?.modeId === "holdem",
-  ).data;
-  return (userId: string): SeatChip | null => {
-    if (!bet || bet.modeId !== "holdem" || !data) return null;
-    if (data.phase === "waiting")
-      return data.players?.includes(userId) ? { label: "In", tone: "pick" } : null;
-    if (!data.order?.includes(userId)) return null;
-    if (data.phase === "done") return resultChip(data.totals?.[userId] ?? 0);
-    // Everyone plays every hand on a fresh stack, so every player has a result and a seat.
-    if (data.phase === "results") return resultChip(data.history?.at(-1)?.deltas[userId] ?? 0);
+export function holdemSeatMarks(
+  data: HoldemGame | undefined,
+  seconds: number,
+  me?: string,
+): SeatMarksOf {
+  return (userId) => {
+    if (!data?.order?.includes(userId)) return {};
+    if (data.phase === "done")
+      return { result: { key: "done", cents: data.totals?.[userId] ?? 0 } };
+    if (data.phase === "results") {
+      const last = data.history?.at(-1);
+      if (!last) return {};
+      const shown = last.shown[userId];
+      return {
+        dealer: last.buttonId === userId,
+        result: { key: `hand-${last.number}`, cents: last.deltas[userId] ?? 0 },
+        // At a showdown everyone still in shows, face up under their name.
+        ...(shown
+          ? { cards: { hands: [shown], big: true, under: true, label: last.handNames[userId] } }
+          : {}),
+      };
+    }
     const seat = data.seats?.find((s) => s.userId === userId);
-    if (!seat) return null;
-    if (data.toActId === userId) return { label: "Thinking", tone: "pick" };
-    if (seat.folded) return { label: "Folded", tone: "pass" };
-    if (seat.allIn) return { label: "All in", tone: "pick" };
-    if (seat.committed > 0) return { label: formatCents(seat.committed), tone: "pick" };
-    return { label: formatCents(data.stacks?.[userId] ?? 0), tone: "pass" };
+    if (data.phase !== "play" || !seat) return {};
+    const marks: SeatMarks = { dealer: data.buttonId === userId, out: seat.folded };
+    // Your hole cards face up under your name; nobody else's show until a showdown (owner decision, 2026-12-09).
+    if (userId === me && data.me)
+      marks.cards = { hands: [data.me.hole], big: true, under: true, label: data.me.handName };
+    if (seat.folded) marks.tag = "Fold";
+    else if (seat.allIn) marks.tag = "All in";
+    if (data.toActId === userId) marks.turn = { deadline: data.deadline, seconds };
+    // All in is always the whole stack (everyone starts each hand on the same one), so the tag says it all; the chip
+    // beside it ran wide seats off the screen's edge.
+    if (seat.committed > 0 && !seat.allIn) marks.betCents = seat.committed;
+    return marks;
   };
 }

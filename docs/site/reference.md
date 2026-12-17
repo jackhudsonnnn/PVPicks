@@ -14,8 +14,11 @@ it includes planned operations, so it isn't proof an endpoint exists.
 ## Architecture decision records
 
 - [0001 Modular monolith](/adr/0001-modular-monolith)
-- [0002 Transactional outbox](/adr/0002-transactional-outbox)
-- [0003 Redis as cache only](/adr/0003-redis-cache-only)
+- [0002 Committed events (NOTIFY)](/adr/0002-committed-events)
+- [0003 PostgreSQL only](/adr/0003-postgres-only)
 - [0004 Sports feed](/adr/0004-sports-feed)
 - [0005 Sports data model, ingestion and replay](/adr/0005-sports-data-model)
+- [0006 Realtime fan-out](/adr/0006-realtime-fan-out)
+- [0007 Bet list reads](/adr/0007-home-feed-reads)
+- [0008 Production hosting and sign-in](/adr/0008-production-hosting-and-sign-in)
 - [ADR template](/adr/0000-template)

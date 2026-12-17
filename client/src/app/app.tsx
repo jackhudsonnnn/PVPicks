@@ -1,9 +1,16 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { startPerfReporting } from "@/lib/perf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { backendErrorMessage, isUnauthorized } from "@/lib/api-client";
+import {
+  SIGNED_OUT,
+  backendErrorMessage,
+  forgetReads,
+  isTransient,
+  isUnauthorized,
+} from "@/lib/api-client";
+import { expireSession, onSessionExpired } from "@/lib/session-expiry";
 import {
   CodeLinkSignIn,
   currentUser,
@@ -13,16 +20,18 @@ import {
   signOut,
   SignIn,
 } from "@/features/auth";
-import { HomePage, TablePage, myBalanceKey } from "@/features/tables";
-import type { User } from "@/features/people";
+import { GamePage, HomePage, TablePage } from "@/features/tables";
+import { SignedInUser, type User } from "@/features/people";
 import { AppShell } from "./shell";
 import { resetDemo, useDevAvailable } from "@/features/devdata";
 import { DevLinks } from "./dev-links";
 import { Logo } from "@/components/logo";
-import { TicketsPage } from "@/features/bets";
+import { staleAfterBetChange, TicketsPage } from "@/features/bets";
 import { RealtimeProvider, useRealtimeFeed } from "@/lib/realtime";
 import { personalFeed } from "@/lib/realtime-connection";
-import { sessionKey, tablesKey } from "@/lib/query-keys";
+import { useInvalidateSoon } from "@/lib/invalidate-soon";
+import { chatPreviewsKey } from "@/features/chat";
+import { sessionKey, tablesKey, keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { LoadingScreen, Spinner } from "@/components/loading";
 import { toast } from "sonner";
@@ -36,13 +45,52 @@ const AdminWorkspace = lazy(() =>
 );
 const AdminSignIn = lazy(() => import("@/features/auth").then((m) => ({ default: m.AdminSignIn })));
 const DevPage = lazy(() => import("@/features/devdata").then((m) => ({ default: m.DevPage })));
-const GuidePage = lazy(() => import("@/features/guide").then((m) => ({ default: m.GuidePage })));
-const FriendsPage = lazy(() =>
-  import("@/features/social").then((m) => ({ default: m.FriendsPage })),
+/**
+ * A page loaded on first use that can also be fetched ahead (`preload`). Once fetched it renders at once, as a
+ * normal component: a `lazy` page suspends on its first render even when its code is already here, which would
+ * hold the page change back (and its transition would capture the old page as the new one).
+ */
+function preloadable<P extends object>(load: () => Promise<ComponentType<P>>) {
+  let ready: ComponentType<P> | null = null;
+  let pending: Promise<ComponentType<P>> | null = null;
+  const preload = () =>
+    (pending ??= load().then((component) => {
+      ready = component;
+      return component;
+    }));
+  const Lazy = lazy(() => preload().then((component) => ({ default: component })));
+  function Preloadable(props: P) {
+    const Ready = ready;
+    return Ready ? <Ready {...props} /> : <Lazy {...props} />;
+  }
+  return Object.assign(Preloadable, { preload });
+}
+
+const GuidePage = preloadable(() => import("@/features/guide").then((m) => m.GuidePage));
+const FriendsPage = preloadable(() => import("@/features/social").then((m) => m.FriendsPage));
+const PreferencesPage = preloadable(() =>
+  import("@/features/preferences").then((m) => m.PreferencesPage),
 );
-const PreferencesPage = lazy(() =>
-  import("@/features/preferences").then((m) => ({ default: m.PreferencesPage })),
-);
+
+/**
+ * Fetches the tab pages' code once the app is idle, so opening one shows it at once (no spinner) and its page
+ * transition shows the new page rather than the old one while the code arrives.
+ */
+function usePreloadTabPages() {
+  useEffect(() => {
+    const load = () => {
+      void GuidePage.preload();
+      void FriendsPage.preload();
+      void PreferencesPage.preload();
+    };
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(load, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(load, 1500);
+    return () => clearTimeout(id);
+  }, []);
+}
 const ArchivedTable = lazy(() =>
   import("@/features/tables").then((m) => ({ default: m.ArchivedTable })),
 );
@@ -74,7 +122,6 @@ export function App() {
   const session = useQuery({
     queryKey: sessionKey,
     queryFn: ({ signal }) => currentUser(signal),
-    retry: false,
   });
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Signed out, the dev icons and the Dev page still work on a dev backend.
@@ -86,6 +133,19 @@ export function App() {
     setNotice(message ?? null);
   }
 
+  // Any read or write the server answers with 401 ends the session here, with the server's words
+  // (lib/session-expiry.ts), so no view handles that itself.
+  useEffect(
+    () =>
+      onSessionExpired((message) => {
+        if (!queryClient.getQueryData(sessionKey)) return;
+        void queryClient.cancelQueries({ queryKey: sessionKey });
+        queryClient.setQueryData(sessionKey, null);
+        setNotice(message);
+      }),
+    [queryClient],
+  );
+
   // Drop the previous user's data only after the signed-in views have unmounted; removing it
   // while they are still mounted lets a re-render fetch it again.
   const signedOut = session.data === null;
@@ -93,6 +153,7 @@ export function App() {
     if (!signedOut) return;
     void queryClient.cancelQueries({ queryKey: tablesKey });
     queryClient.removeQueries({ queryKey: tablesKey });
+    forgetReads();
   }, [signedOut, queryClient]);
 
   // Browser timings for the admin Perf tab, sent only while someone is signed in.
@@ -103,7 +164,7 @@ export function App() {
     await startSession(await signIn(username, password));
   }
 
-  async function loginAs(userId: string) {
+  async function loginAs(userId?: string) {
     await startSession(await signInAs(userId));
   }
 
@@ -118,6 +179,7 @@ export function App() {
     await queryClient.cancelQueries({ queryKey: sessionKey });
     await queryClient.cancelQueries({ queryKey: tablesKey });
     queryClient.removeQueries({ queryKey: tablesKey });
+    forgetReads();
     queryClient.setQueryData(sessionKey, user);
     setNotice(null);
   }
@@ -140,7 +202,7 @@ export function App() {
     try {
       await resetDemo();
       await navigate({ to: "/", replace: true });
-      await clearSession("The demo world was reset. Pick an account.");
+      await clearSession("The demo world was reset. Sign in again.");
     } catch (error) {
       toast.error(`The reset didn't finish: ${backendErrorMessage(error)}`);
       await queryClient.invalidateQueries({ queryKey: sessionKey });
@@ -184,7 +246,9 @@ export function App() {
   if (session.data.role === "ADMIN")
     return (
       <Page>
-        <AdminWorkspace key={session.data.id} user={session.data} logout={logout} />
+        <SignedInUser user={session.data}>
+          <AdminWorkspace key={session.data.id} logout={logout} />
+        </SignedInUser>
       </Page>
     );
   return (
@@ -192,7 +256,6 @@ export function App() {
       key={session.data.id}
       user={session.data}
       logout={logout}
-      expire={() => void clearSession("Your session expired. Please sign in again.")}
       endSession={(message) => void clearSession(message)}
       resetWorld={() => void resetWorld()}
     />
@@ -221,20 +284,23 @@ function SignedOutDev({ onReset }: { onReset: () => void }) {
 function TableWorkspace({
   user,
   logout,
-  expire,
   endSession,
   resetWorld,
 }: {
   user: User;
   logout: () => Promise<void>;
-  expire: () => void;
   /** Signs out with a notice (account deleted). */
   endSession: (message: string) => void;
   /** Resets the demo world (Dev page); ends the session when done. */
   resetWorld: () => void;
 }) {
   const queryClient = useQueryClient();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  usePreloadTabPages();
+  // The page shown follows the resolved location, which the router changes inside a page transition's update step,
+  // so the transition captures the old page before it goes (app/page-transitions.ts).
+  const pathname = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
   const match = /^\/tables\/([^/]+)\/?$/.exec(pathname);
   const archiveId = /^\/archives\/([^/]+)\/?$/.exec(pathname)?.[1];
   const tableId = match?.[1];
@@ -254,90 +320,102 @@ function TableWorkspace({
   }
 
   return (
-    <RealtimeProvider
-      // Updates may have been missed while disconnected, so refetch everything on (re)connect.
-      onConnected={() => void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id] })}
-      // A closed socket can mean the session ended; HTTP is authoritative, so ask it. Network
-      // failures are ignored here and the socket keeps reconnecting.
-      onClosed={() =>
-        void currentUser()
-          .then((current) => {
-            if (current?.id !== user.id) expire();
-          })
-          .catch(() => {})
-      }
-    >
-      <PersonalUpdates user={user} />
-      <AppShell
-        user={user}
-        pathname={pathname}
-        expire={expire}
-        onSignOut={() => void handleLogout()}
-        signingOut={busy}
+    <SignedInUser user={user}>
+      <RealtimeProvider
+        // Updates may have been missed while disconnected, so refetch everything on (re)connect.
+        onConnected={() =>
+          void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id] })
+        }
+        // A closed socket can mean the session ended; HTTP is authoritative, so ask it. A dropped
+        // connection or a server failure is left to the reconnecting socket; anything else is a bug and
+        // reaches error capture.
+        onClosed={() =>
+          void currentUser().then(
+            (current) => {
+              if (current?.id !== user.id) expireSession(SIGNED_OUT);
+            },
+            (error: unknown) => {
+              if (!isTransient(error)) throw error;
+            },
+          )
+        }
       >
-        {error && (
-          <p role="alert" className="mx-auto max-w-4xl px-4 pt-4 text-loss md:px-8">
-            {error}
-          </p>
-        )}
-        {tableId ? (
-          // The table page fills the screen, like the felt in a card room.
-          <TablePage key={tableId} user={user} tableId={tableId} expire={expire} />
-        ) : (
-          // Home (its Tickets column) and the guide (its card rows) are wider on desktop.
-          <div
-            className={cn(
-              "mx-auto space-y-6 px-4 py-8 md:px-8",
-              pathname === "/" || pathname === "/how-to-play" ? "max-w-6xl" : "max-w-4xl",
-            )}
-          >
-            <Page inline>
-              {pathname === "/" ? (
-                <HomePage user={user} expire={expire} />
-              ) : pathname === "/friends" ? (
-                <FriendsPage user={user} expire={expire} />
-              ) : pathname === "/how-to-play" ? (
-                <GuidePage user={user} expire={expire} />
-              ) : pathname === "/preferences" ? (
-                <PreferencesPage
-                  user={user}
-                  expire={expire}
-                  onAccountDeleted={() => endSession("Your account was deleted.")}
-                />
-              ) : archiveId ? (
-                <ArchivedTable key={archiveId} user={user} tableId={archiveId} expire={expire} />
-              ) : pathname === "/dev" ? (
-                <DevPage scope={user.id} onReset={resetWorld} />
-              ) : pathname === "/tickets" ? (
-                <TicketsPage user={user} expire={expire} />
-              ) : (
-                <div className="space-y-3">
-                  <h1 className="text-xl font-semibold">This page is not connected yet</h1>
-                  <Link to="/" className="text-primary underline">
-                    Your tables
-                  </Link>
-                </div>
+        <PersonalUpdates user={user} />
+        <AppShell pathname={pathname} onSignOut={() => void handleLogout()} signingOut={busy}>
+          {error && (
+            <p role="alert" className="mx-auto max-w-4xl px-4 pt-4 text-loss md:px-8">
+              {error}
+            </p>
+          )}
+          {tableId ? (
+            // The table page fills the screen, like the felt in a card room.
+            <TablePage key={tableId} tableId={tableId} />
+          ) : (
+            // Home (its Tickets column), the guide (its card rows) and the game page (two lists) are wider on desktop.
+            <div
+              className={cn(
+                "mx-auto space-y-6 px-4 py-8 md:px-8",
+                pathname === "/" || pathname === "/how-to-play" || pathname === "/games"
+                  ? "max-w-6xl"
+                  : "max-w-4xl",
               )}
-            </Page>
-          </div>
-        )}
-      </AppShell>
-    </RealtimeProvider>
+            >
+              <Page inline>
+                {pathname === "/" ? (
+                  <HomePage />
+                ) : pathname === "/games" ? (
+                  <GamePage />
+                ) : pathname === "/friends" ? (
+                  <FriendsPage />
+                ) : pathname === "/how-to-play" ? (
+                  <GuidePage />
+                ) : pathname === "/preferences" ? (
+                  <PreferencesPage
+                    onAccountDeleted={() => endSession("Your account was deleted.")}
+                  />
+                ) : archiveId ? (
+                  <ArchivedTable key={archiveId} tableId={archiveId} />
+                ) : pathname === "/dev" ? (
+                  <DevPage scope={user.id} onReset={resetWorld} />
+                ) : pathname === "/tickets" ? (
+                  <TicketsPage />
+                ) : (
+                  <div className="space-y-3">
+                    <h1 className="text-xl font-semibold">This page is not connected yet</h1>
+                    <Link to="/" className="text-primary underline">
+                      Your tables
+                    </Link>
+                  </div>
+                )}
+              </Page>
+            </div>
+          )}
+        </AppShell>
+      </RealtimeProvider>
+    </SignedInUser>
   );
 }
 
-/** Refreshes the table list, your balance and displayed profiles when the personal feed says they changed. */
+/**
+ * Refreshes the table list, displayed profiles, your tickets and the chat previews when the personal
+ * feed says they changed. The server also routes every one of your tables' bet and chat changes here, so Home
+ * listens on one feed instead of two per table; those refetch at most once every 5 s (useInvalidateSoon).
+ */
 function PersonalUpdates({ user }: { user: User }) {
   const queryClient = useQueryClient();
+  const invalidateSoon = useInvalidateSoon();
   useRealtimeFeed(personalFeed, (event) => {
-    if (event.type === "invitations.changed") {
+    if (event.type === "bet.changed" || event.type === "bets.changed") {
+      // Home's tickets, in-play tables and the Tickets page all live under "my-bets".
+      invalidateSoon(keys.myBets(user.id), staleAfterBetChange);
+    } else if (event.type === "chat.changed") {
+      invalidateSoon(chatPreviewsKey(user.id));
+    } else if (event.type === "invitations.changed") {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "invites"] });
     } else if (event.type === "tables.changed") {
       void queryClient.invalidateQueries({ queryKey: [...tablesKey, user.id, "list"] });
-      // Joining, leaving or a deleted table changes which tables your balance sums.
-      void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
-    } else if (event.type === "balance.changed") {
-      void queryClient.invalidateQueries({ queryKey: myBalanceKey(user.id) });
+      // Joining, leaving or a deleted table changes whose tickets you see.
+      void queryClient.invalidateQueries({ queryKey: keys.myBets(user.id) });
     } else if (event.type === "profile.changed" && event.resourceId) {
       const id = event.resourceId;
       void queryClient.invalidateQueries({

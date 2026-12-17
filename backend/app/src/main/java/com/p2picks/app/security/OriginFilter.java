@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.ApiErrors;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,7 +8,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Set;
-import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 final class OriginFilter extends OncePerRequestFilter {
@@ -15,7 +15,8 @@ final class OriginFilter extends OncePerRequestFilter {
     private final Set<String> allowedOrigins;
 
     /**
-     * Rejects cross-origin writes: only the allowed origin may POST, PUT or DELETE. Dev accepts an HTTP loopback origin
+     * Rejects cross-origin writes and WebSocket handshakes: only the allowed origin may POST, PUT or DELETE, or open
+     * the realtime feed. Dev accepts an HTTP loopback origin
      * (as 127.0.0.1 or localhost, same port); the lan profile requires an HTTPS origin (the LAN hostname Caddy
      * serves), because its cookies are Secure.
      */
@@ -48,10 +49,12 @@ final class OriginFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!SAFE_METHODS.contains(request.getMethod()) && !allowed(request.getHeader("Origin"))) {
-            response.setStatus(403);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"code\":\"forbidden\",\"message\":\"Request forbidden.\"}");
+        // A WebSocket handshake is a GET, but opens the realtime feed with the session cookie, so it needs the origin
+        // too. Checking it here also answers a malformed Origin with this 403 before Spring's handshake parses it.
+        boolean checked = !SAFE_METHODS.contains(request.getMethod())
+                || "websocket".equalsIgnoreCase(request.getHeader("Upgrade"));
+        if (checked && !allowed(request.getHeader("Origin"))) {
+            ApiErrors.write(response, 403, "forbidden", ApiErrors.BLOCKED);
             return;
         }
         chain.doFilter(request, response);

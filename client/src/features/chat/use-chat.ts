@@ -1,5 +1,5 @@
+import { expireIfUnauthorized } from "@/lib/session-expiry";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isUnauthorized } from "@/lib/api-client";
 import { getChatUnread, getChatWindow, type ChatMessage } from "./api";
 import { appendNewer, mergeRange, prependOlder } from "./model";
 
@@ -39,11 +39,7 @@ const initial: ChatState = {
  * Loads a table's chat as contiguous windows and keeps it current. Operations run one at a time, so a change
  * that arrives during a refresh schedules another refresh instead of being lost.
  */
-export function useBackendChat(
-  tableId: string,
-  expire: () => void,
-  { readOnly = false }: { readOnly?: boolean } = {},
-) {
+export function useBackendChat(tableId: string, { readOnly = false }: { readOnly?: boolean } = {}) {
   const [state, setState] = useState<ChatState>(initial);
   // The source of truth for queued operations: updated synchronously, so an operation that awaits
   // several requests always builds on the latest messages rather than the last rendered ones.
@@ -66,8 +62,8 @@ export function useBackendChat(
         try {
           await operation();
         } catch (error) {
-          if (isUnauthorized(error)) expire();
-          else if (current.current.status === "loading") update({ status: "error", error });
+          if (!expireIfUnauthorized(error) && current.current.status === "loading")
+            update({ status: "error", error });
         } finally {
           update({ busy: false });
         }
@@ -75,7 +71,7 @@ export function useBackendChat(
       queue.current = next;
       return next;
     },
-    [expire, update],
+    [update],
   );
 
   /** Loads up to {@code maxPages} newer pages; true once the newest message is loaded. */

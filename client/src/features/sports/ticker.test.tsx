@@ -1,9 +1,28 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "@/test/render";
+import type { ReactNode } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScoreTicker } from "./ticker";
 import type { Invalidation } from "@/lib/realtime-connection";
 import { getTicker, tickerStatus, type TickerGame } from "./api";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    search,
+    children,
+    ...rest
+  }: {
+    to: string;
+    search?: Record<string, string>;
+    children: ReactNode;
+  } & Record<string, unknown>) => (
+    <a href={`${to}?${new URLSearchParams(search).toString()}`} {...rest}>
+      {children}
+    </a>
+  ),
+}));
 
 const feeds = vi.hoisted(() => new Map<string, (event: Invalidation) => void>());
 vi.mock("@/lib/realtime", () => ({
@@ -12,14 +31,13 @@ vi.mock("@/lib/realtime", () => ({
   },
 }));
 
-const user = { id: "123e4567-e89b-42d3-a456-426614174000", username: "me", hue: 1 };
 const live: TickerGame = {
   id: "NBA-1",
   league: "NBA",
   status: "LIVE",
   startsAt: "2026-11-13T00:30:00Z",
   period: 3,
-  clock: "5:32",
+  clock: "Q3 5:32",
   home: { abbreviation: "BOS", score: 71 },
   away: { abbreviation: "NYK", score: 68 },
   observedAt: "2026-11-13T01:00:00Z",
@@ -39,10 +57,8 @@ function respond(status: number, body?: unknown) {
 
 function renderTicker() {
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <ScoreTicker user={user} expire={() => {}} />
+    <QueryClientProvider client={testQueryClient()}>
+      <ScoreTicker />
     </QueryClientProvider>,
   );
 }
@@ -59,8 +75,8 @@ describe("ticker API", () => {
   });
 
   it("describes each status", () => {
-    expect(tickerStatus(live)).toBe("5:32");
-    expect(tickerStatus({ ...live, clock: null })).toBe("Period 3");
+    expect(tickerStatus(live)).toBe(live.clock);
+    expect(tickerStatus({ ...live, clock: null })).toBe("Live");
     expect(tickerStatus({ ...live, status: "FINAL" })).toBe("Final");
     expect(tickerStatus({ ...live, status: "POSTPONED" })).toBe("Postponed");
     expect(tickerStatus({ ...live, status: "SCHEDULED" })).toMatch(/\d{1,2}:30/);
@@ -68,6 +84,14 @@ describe("ticker API", () => {
 });
 
 describe("ticker strip", () => {
+  it("links each game to the game page, once for keyboard and screen readers", async () => {
+    respond(200, { games: [live] });
+    renderTicker();
+    const link = await screen.findByRole("link", { name: /NYK at BOS.*propose a bet/ });
+    expect(link).toHaveAttribute("href", "/games?game=NBA-1");
+    expect(link).not.toHaveAttribute("tabindex");
+  });
+
   it("shows scores and refreshes when the ticker feed says they changed", async () => {
     respond(200, { games: [live] });
     renderTicker();

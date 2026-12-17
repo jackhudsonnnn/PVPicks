@@ -2,7 +2,6 @@ package com.p2picks.app.bets;
 
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
-import com.p2picks.app.settlement.DebtQuery;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,24 +22,16 @@ public class BetLockService {
         }
     }
 
-    static class UnsupportedMode extends RuntimeException {
-        UnsupportedMode(String mode) {
-            super("Automatic locking is not enabled for mode " + mode);
-        }
-    }
-
     private final ObjectProvider<BetLiveStats> liveStats;
     private final JdbcTemplate jdbc;
-    private final DebtQuery debt;
     private final Outbox outbox;
     private final BetResolutionWriter writer;
     private final ObjectProvider<LockWashRule> modeRules;
 
-    BetLockService(JdbcTemplate jdbc, DebtQuery debt, Outbox outbox, BetResolutionWriter writer,
+    BetLockService(JdbcTemplate jdbc, Outbox outbox, BetResolutionWriter writer,
             ObjectProvider<LockWashRule> modeRules, ObjectProvider<BetLiveStats> liveStats) {
         this.liveStats = liveStats;
         this.jdbc = jdbc;
-        this.debt = debt;
         this.outbox = outbox;
         this.writer = writer;
         this.modeRules = modeRules;
@@ -52,21 +43,16 @@ public class BetLockService {
 
     @Transactional
     public Outcome lock(UUID betId) {
-        return lockInternal(betId, null, false);
-    }
-
-    @Transactional
-    public Outcome lock(UUID betId, Set<String> supportedModes) {
-        return lockInternal(betId, Set.copyOf(supportedModes), false);
+        return lockInternal(betId, false);
     }
 
     /** Locks before the deadline, for a host override on a bet still taking picks. */
     @Transactional
     public Outcome lockNow(UUID betId) {
-        return lockInternal(betId, null, true);
+        return lockInternal(betId, true);
     }
 
-    private Outcome lockInternal(UUID betId, Set<String> supportedModes, boolean early) {
+    private Outcome lockInternal(UUID betId, boolean early) {
         List<UUID> tableIds = jdbc.query("SELECT table_id FROM bets WHERE id = ?",
                 (rs, row) -> rs.getObject("table_id", UUID.class), betId);
         if (tableIds.isEmpty()) return Outcome.NOT_FOUND;
@@ -93,7 +79,6 @@ public class BetLockService {
         Bet bet = bets.getFirst();
         if (!bet.status().equals("ACTIVE")) return Outcome.ALREADY_LOCKED;
         if (!bet.due() && !early) return Outcome.NOT_DUE;
-        if (supportedModes != null && !supportedModes.contains(bet.mode())) throw new UnsupportedMode(bet.mode());
 
         List<Picker> pickers = jdbc.query("""
                 SELECT p.user_id, u.status, u.role, m.can_bet
@@ -111,7 +96,9 @@ public class BetLockService {
         for (Picker picker : pickers) {
             boolean eligible = picker.status().equals("ACTIVE") && picker.role().equals("PLAYER")
                     && Boolean.TRUE.equals(picker.canBet());
-            if (eligible) eligible = debt.canRiskForLockedUser(picker.id(), bet.wager(), bet.forFun());
+            // No points-limit check here: every pick was checked when it went in, and no limit can drop below what's
+            // riding, so a check now could only drop picks because of someone else's action (a host's Settle points, a
+            // card game another player joined). Fairness audit, 2026-12-12.
             if (!eligible && jdbc.update("DELETE FROM picks WHERE bet_id = ? AND user_id = ?", betId, picker.id()) != 1) {
                 throw new IllegalStateException("Locked pick disappeared");
             }

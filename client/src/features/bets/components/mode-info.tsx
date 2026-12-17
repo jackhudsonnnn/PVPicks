@@ -23,11 +23,6 @@ export function ModeInfo({ mode }: { mode: ModeDef }) {
   const info = MODE_INFO[mode.id];
   return (
     <div className="space-y-6">
-      {info.comingSoon && (
-        <p className="rounded-lg border border-status-pending/40 bg-status-pending/10 px-3 py-2 text-xs text-foreground">
-          {info.comingSoon}
-        </p>
-      )}
       <Section label="How it works">
         <div className="space-y-2 text-sm text-muted-foreground">
           <p className="text-foreground">{mode.description}</p>

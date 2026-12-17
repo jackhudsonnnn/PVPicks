@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Bet } from "@/features/bets/api";
-import { arrangeSeats, canThrowAt, openBets, seatPosition, seatStatus } from "./seating";
+import { arrangeSeats, leavesFeltAt, openBets, seatPosition } from "./seating";
 
 const ids = Array.from(
-  { length: 10 },
+  { length: 12 },
   (_, i) => `123e4567-e89b-42d3-a456-4266141740${i.toString().padStart(2, "0")}`,
 );
 const [me, a, b, c] = ids as [string, string, string, string];
@@ -27,6 +27,8 @@ const active: Bet = {
   myParticipation: "picked",
   viewerCanCall: false,
   viewerCanOverride: false,
+  viewerCanJoin: false,
+  viewerCanRematch: false,
   // You picked, b picked, c cleared their pick (No guess).
   participantIds: [me, b, c],
 };
@@ -57,6 +59,12 @@ describe("seating", () => {
     });
   });
 
+  it("seats you at the bottom of a bet you can still join, before you're in it", () => {
+    const open = { ...active, participantIds: [b, c] };
+    expect(arrangeSeats([a, me, b, c], me, open).seated).toEqual([b, c]);
+    expect(arrangeSeats([a, me, b, c], me, open, { joining: true }).seated).toEqual([me, b, c]);
+  });
+
   it("seats only the people in a locked bet, in joining order", () => {
     expect(arrangeSeats([a, b, me, c], me, locked).seated).toEqual([me, b]);
     // Everyone around the felt is in the locked ticket, so "+n" opens its Details.
@@ -66,76 +74,61 @@ describe("seating", () => {
 
   it("moves overflow to an 'others' spot", () => {
     const { seated, rail } = arrangeSeats(ids, me, undefined);
-    expect(seated).toHaveLength(7);
-    expect(rail).toEqual(ids.slice(7));
-    expect(arrangeSeats(ids.slice(0, 8), me, undefined).rail).toEqual([]);
+    expect(seated).toHaveLength(9);
+    expect(rail).toEqual(ids.slice(9));
+    // Ten seats: a full Hold'em game (nine) and one more sit without an "others" spot.
+    expect(arrangeSeats(ids.slice(0, 10), me, undefined).rail).toEqual([]);
   });
 
-  it("puts seat 0 at the bottom center", () => {
-    const pos = seatPosition(0, 4);
-    expect(pos.left).toBeCloseTo(50);
-    expect(pos.top).toBeCloseTo(100);
+  it("seats eight at a pick bet on a tight felt, but every card game player", () => {
+    const pick = { ...active, participantIds: ids };
+    const tight = arrangeSeats(ids, me, pick, { tier: "tight" });
+    expect(tight.seated).toHaveLength(7);
+    expect(tight.rail).toEqual(ids.slice(7));
+    expect(arrangeSeats(ids, me, pick, { tier: "compact" }).seated).toHaveLength(9);
+    const holdem = { ...pick, modeId: "holdem" as const, participantIds: ids.slice(0, 9) };
+    expect(arrangeSeats(ids, me, holdem, { tier: "tight" }).rail).toEqual([]);
+  });
+
+  it("puts seat 0 at the bottom center and goes clockwise: left, top, right", () => {
+    for (const aspect of [0.6, 1, 1.9]) {
+      expect(seatPosition(0, 4, aspect).left).toBeCloseTo(50);
+      expect(seatPosition(0, 4, aspect).top).toBeCloseTo(100);
+      expect(seatPosition(1, 4, aspect).left).toBeLessThan(50);
+      expect(seatPosition(2, 4, aspect).top).toBeCloseTo(0);
+      expect(seatPosition(3, 4, aspect).left).toBeGreaterThan(50);
+    }
+  });
+
+  it("spaces seats evenly along the edge of a long felt, not by angle", () => {
+    // A felt twice as tall as wide: of ten seats, the long straight sides hold more than the round ends.
+    const seats = Array.from({ length: 10 }, (_, i) => seatPosition(i, 10, 2));
+    const onSides = seats.filter((p) => p.left < 1 || p.left > 99);
+    expect(onSides.length).toBeGreaterThanOrEqual(4);
+    // Neighbours are the same distance apart around the edge (in felt units: width 1, height 2).
+    const gap = (a: { left: number; top: number }, b: { left: number; top: number }) =>
+      Math.hypot((a.left - b.left) / 100, ((a.top - b.top) / 100) * 2);
+    const gaps = seats.map((p, i) => gap(p, seats[(i + 1) % seats.length]!));
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.08);
   });
 });
 
-describe("seat chips", () => {
-  it("shows your own pick while Active, and everyone else in as just In", () => {
-    expect(seatStatus(active, me, me)).toEqual({ label: "Yes", tone: "pick" });
-    expect(seatStatus(active, b, me)).toEqual({ label: "In", tone: "pass" });
-    expect(seatStatus(active, a, me)).toBeNull();
-    expect(seatStatus({ ...active, myPick: null, myParticipation: "no_guess" }, me, me)).toEqual({
-      label: "No guess",
-      tone: "pass",
-    });
-  });
-
-  it("shows everyone's pick once locked", () => {
-    expect(seatStatus(locked, b, me)).toEqual({ label: "No", tone: "pick" });
-    expect(seatStatus(locked, c, me)).toBeNull();
-    expect(seatStatus(locked, a, me)).toBeNull();
-  });
-
-  it("shows results after resolution", () => {
-    const resolved = {
-      ...locked,
-      status: "SETTLED" as const,
-      winningChoice: "Yes",
-      deltasCents: { [me]: 100, [b]: -100 },
-    };
-    expect(seatStatus(resolved, me, me)).toEqual({ label: "Won +1.00", tone: "win" });
-    expect(seatStatus(resolved, b, me)).toEqual({ label: "Lost 1.00", tone: "loss" });
-    expect(seatStatus({ ...resolved, forFun: true }, b, me)).toEqual({
-      label: "Lost",
-      tone: "loss",
-    });
-    expect(seatStatus({ ...locked, status: "WASHED" }, b, me)).toEqual({
-      label: "Washed",
-      tone: "washed",
-    });
-  });
-
-  it("orders the deck newest first and drops closed bets", () => {
+describe("the felt's bets", () => {
+  it("orders the felt's bets newest first and drops closed bets", () => {
     const newer = { ...active, id: "n", createdAt: "2026-11-13T12:05:00Z" };
     const closed = { ...locked, id: "c", status: "SETTLED" as const };
     expect(openBets([active, closed, newer]).map((bet) => bet.id)).toEqual(["n", active.id]);
   });
-});
 
-describe("canThrowAt", () => {
-  const members = [me, a, b, c];
-
-  it("needs them in the focused ticket", () => {
-    expect(canThrowAt(b, members, me, active, true)).toBe(true);
-    expect(canThrowAt(a, members, me, active, true)).toBe(false);
-  });
-
-  it("allows anyone at the table with no open tickets", () => {
-    expect(canThrowAt(a, members, me, undefined, true)).toBe(true);
-    expect(canThrowAt(ids[9]!, members, me, undefined, true)).toBe(false);
-  });
-
-  it("never at yourself, and only while the felt is on screen", () => {
-    expect(canThrowAt(me, members, me, undefined, true)).toBe(false);
-    expect(canThrowAt(b, members, me, active, false)).toBe(false);
+  it("keeps a finished bet on the felt for its result beat, or while you're looking at it", () => {
+    const closedAt = "2026-11-13T12:10:00Z";
+    const done = { ...locked, id: "d", status: "SETTLED" as const, closedAt };
+    const at = (ms: number) => Date.parse(closedAt) + ms;
+    expect(openBets([done], at(5_000)).map((b) => b.id)).toEqual(["d"]);
+    expect(openBets([done], at(9_000))).toEqual([]);
+    // A card game stays longer, for its last hand and "Run it back".
+    const hand = { ...done, modeId: "holdem" as const };
+    expect(openBets([hand], at(15_000))).toHaveLength(1);
+    expect(leavesFeltAt(active)).toBeNull();
   });
 });

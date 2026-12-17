@@ -11,17 +11,18 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 **Accounts and social**
 
 - Sign-in with an eight-hour HttpOnly cookie session, CSRF and same-origin
-  checks. Failed sign-ins are throttled per account name and per address
-  (Redis), and wrong sign-in codes per address. Chat, bets, search, follows, feedback, reports, tables and
+  checks. Failed sign-ins are throttled per account name and per address,
+  and wrong sign-in codes per player. Chat, bets, search, follows, feedback, reports, tables and
   realtime subscriptions are rate limited, and every write counts toward a
   120-a-minute ceiling per account, every read toward 1,200. Request bodies
-  over 128 KB are refused. Rate limits and the sign-in throttle keep working
-  from memory if Redis goes down. A browser that signed in before can't be
+  over 128 KB are refused. Limit counters live in an unlogged PostgreSQL
+  table; there is no Redis. A browser that signed in before can't be
   locked out by strangers' wrong guesses (known-device cookies).
 - Accounts from the admin: each player has a 4-character sign-in code shown
   as a QR code on their admin card (blurred until shown, rotatable, which
   signs them out). Players have no password; only the admin does. No
-  registration. In dev, a passwordless picker over the demo accounts (see
+  registration. In dev, production's Continue with Google button signs in the
+  demo admin, and the admin portal's Sign in as switches to any player (see
   [Demo world](/demo-data)). The admin signs in at `/admin` and can delete a
   player outright (their open bets wash).
 - Three modes, dev, LAN and prod, read from the backend's profile and served
@@ -29,7 +30,10 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   [Architecture](/architecture#three-modes-dev-lan-prod)). On the LAN, the
   first player created hosts a party table and every later one is seated
   there as everyone's friend ([LAN watch party](/lan#the-party-table)).
-- Profile (username, color), invite preferences and points limit.
+- Profile (username, color) and invite preferences.
+- Points limits per table: the table's and each member's (hosts, in the Host
+  tab and member popups) and your own (About, or the Host tab), the lowest
+  applying, never below what's already riding.
 - Follows, blocks, user search and lookup.
 - Slurs and hate speech are refused in chat, polls, U2Pick questions and
   options, table names and usernames (swearing and trash talk are fine; see
@@ -44,54 +48,58 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 
 - Create (names up to 14 characters), edit, delete (with a 90-day read-only
   chat archive).
-- Members, invitations, hosts, per-member permissions (bets, texts,
+- Members, invitations, one host per table (handed over with a confirm, or to
+  the most senior player when the host leaves), Leave table, per-member permissions (bets, texts,
   reactions, GIFs, polls), betting settings and the
   polls switch.
 - Membership limits: 100 tables per account, 500 members per table, 100
   waiting requests, and requests that expire after 30 days.
 - Quick Pick switches and code rotation; subscriptions and copying aren't
   built.
-- Chat: paged history, text and GIFs, polls (hosts can turn them off per
+- Chat: paged history, text and GIFs, polls (the host can turn them off per
   table or per member), reactions, unread position, bet and settlement cards.
-  Live tomatoes.
 
 **Betting and settle-ups**
 
 - U2Pick: propose, pick, lock at the deadline (the lock worker), call the
   result or wash.
 - Sports modes on NBA and NFL games, before or during a game: the score modes
-  (Total Disaster, Give And Take), the player modes (Either Or, Prop Hunt,
-  King Of The Hill) and Scorcerer (which team scores next and how: NFL
+  (Spreads, Totals), the player modes (Player Props, King Of The Hill, each
+  player with their own stat and target) and Next Score (which team scores next and how: NFL
   touchdown or field goal, NBA 3 or 2). They settle from the feed (most 20
-  minutes after Final, King Of The Hill and Scorcerer as soon as it's
-  decided), and hosts can wash or set a result until points are settled.
+  minutes after Final, King Of The Hill and Next Score as soon as it's
+  decided), and the host can wash or set a result until points are settled.
 - Jackblack (replaced Blackjack): everyone who joins deals once,
   in a random order, and banks that round against the rest. Players act in
   turn from the dealer's left, as at a card table, each move dealt at once with its
   own timer; the round's dealer flips, hits and stands with one button, and each
-  player's worst case is held against their points limit. Hosts choose who
-  can propose it. It's played on the ticket, every seat's cards face up for
-  everyone; the felt shows each player's total and result (see the domain
-  rules, "Jackblack").
+  player's worst case is held against their points limit. The host chooses who
+  can propose it; the proposer sets the rules, splitting (once a round) on or
+  off among them. Every seat's
+  cards are face up for everyone. It's played on its ticket or from the
+  table's felt, which shows the dealer's hand and the hand being played in
+  the middle, your own hand above your seat, everyone else's total, and each
+  result (see the domain rules, "Jackblack").
 - Hold'em: no-limit Texas hold'em, one hand per player, everyone on a fresh 10-big-blind stack every hand, a turn timer,
   server-side pre-moves, and a shuffle audit revealed once the game is over.
-  The proposer sets the players range; hosts choose who can propose it (see
+  The proposer sets the players range; the host can turn it off for members (see
   the domain rules, "Hold'em"). A finished card game offers "Run it back":
-  the same game again with a 30-second join window.
+  the same game again with the default 1-minute join window.
 - Splitting the pot: winners split the losers' pot and leftover cents go to winners at
   random. Every mode follows the fairness rule (domain rules, "Fairness").
 - Wash triggers at lock (nobody picked, everyone on one option, a line or
   target already reached) and at resolution (nobody picked the winner, ties,
   pushes, a player who didn't play), listed in the domain rules.
 - Ledger, host points settlement, receipts, and settles: pick receipts with
-  someone and settle them (rejectable for 48 hours) or mark them as settled,
+  someone and settle them (rejectable for 48 hours, or accepted early by the
+  other person, which makes it final) or mark them as settled,
   with private balance-change reviews and a 3-a-day limit per pair. Points
   are only a score, and the copy says down, up, Settle and Mark as settled.
 
 **Sports data**
 
 - The BallDontLie NBA and NFL feed: games, game history, players and
-  per-game player stats with history, the live ticker (cached in Redis), and raw-response
+  per-game player stats with history, the live ticker (cached in memory), and raw-response
   recordings for replay (see [Player stats](/player-stats)).
 - Dev sports data: live-edited scenario files and recorded chunks (full NBA
   and NFL games with live player stats), played as DEV games from the Dev
@@ -99,9 +107,15 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 
 **Delivery**
 
-- Transactional outbox to Kafka and a STOMP/WebSocket gateway. Members get
+- Committed events over PostgreSQL `NOTIFY` and a STOMP/WebSocket gateway. Members get
   table, bet and chat feeds, everyone gets settlement, personal and ticker
-  feeds, and every delivery rechecks the session and membership.
+  feeds, and every delivery rechecks the session and membership. Table
+  messages are coalesced to about one a second per feed, and Home hears every
+  table on the personal feed ([ADR 0006](/adr/0006-realtime-fan-out)).
+- Bet lists across tables read one page per table, so their cost doesn't
+  grow with history, and unchanged reads come back as `304` with no body
+  ([ADR 0007](/adr/0007-home-feed-reads)). A repeatable
+  load seed and measurement at the limits: [Performance](/performance).
 
 **Demo world (dev)**
 
@@ -115,24 +129,34 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 - Every feature above, organized by feature folder (see [Frontend](/frontend)).
   Home with table and request cards and a Tickets column, sidebar tables and
   requests, the felt table
-  page with chat, Peers and Host panels, the proposal sheet, a Tickets page,
+  page with chat, Peers and Host panels, the proposal sheet, the game page
+  (tap a game in the score strip, pick a table, propose on it), a Tickets page
+  (where every ticket lives, with server-side search),
   Friends with settle-up cards, profiles, Preferences, the guide with
   feedback, and the admin workspace: player audits with a logged audit
   trail, moderation and a feedback inbox, API and browser performance over 7
   days, and a sports data explorer (see [Admin dashboard](/admin)).
 - Actions whose outcome is unknown keep their retry key in the browser, so
   they can be retried safely.
+- The server words every error (`{code, message}`, shown as is), says who can
+  join or start a rematch (`viewerCanJoin`, `viewerCanRematch`), and serves
+  every proposal limit, default and card-game worst case (`GET /modes`,
+  `GET /modes/{mode}/quote`). The client's API types are generated from the
+  OpenAPI file and checked against its response schemas.
 
 ## Not yet available
 
 - Quick Pick subscriptions and copying results between tables.
-- Choose Their Fate (an NFL design exists, blocked on detecting turnovers on
-  downs; see [Player stats](/player-stats#choose-their-fate-from-team-totals-design-blocked)).
+- Predict Drive (an NFL design exists, blocked on detecting turnovers on
+  downs; see [Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
-- Production: hosting, backups, observability and Google sign-in for
-  players (the MVP milestone, with more security hardening and UI cleanup;
-  see the [roadmap](/roadmap)). LAN is done: real parties have run on
+- Production: one server with backups and observability, Google sign-in for
+  players and 30-day sessions (the MVP milestone, with more security
+  hardening and UI cleanup; designed in
+  [ADR 0008](/adr/0008-production-hosting-and-sign-in), see the
+  [roadmap](/roadmap)).
+- Usage metrics for the admin (the Traction milestone). LAN is done: real parties have run on
   `https://lan.p2picks.com` ([LAN watch party](/lan)).
 
 Picks are stored in plaintext. The [roadmap](/roadmap) tracks what's next.

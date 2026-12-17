@@ -1,30 +1,30 @@
 # Architecture
 
-P2Picks is being built as a modular monolith. PostgreSQL is authoritative;
-Redis is disposable, and Kafka is intended for committed events rather than
-financial truth.
+P2Picks is being built as a modular monolith with one store: PostgreSQL holds
+every record, carries committed events (`NOTIFY`) and keeps the limit
+counters.
 
 ```mermaid
 flowchart LR
   Client["React frontend"] -- "HTTP: sessions, tables, U2Pick betting, receipts" --> App["Spring Boot application"]
   Docs["Local developer docs"] --> App
   App --> PG[("PostgreSQL 16")]
-  App --> Redis[("Redis 7")]
-  PG --> Outbox["Transactional outbox rows"]
-  Outbox -- "relay" --> Kafka["Kafka KRaft"]
-  Kafka -- "consumer" --> Gateway["STOMP gateway (/ws)"]
+  PG -- "NOTIFY on commit" --> Listener["Realtime listener"]
+  Listener --> Gateway["STOMP gateway (/ws)"]
   Gateway -- "invalidations" --> Client
 ```
 
-The `delivery` module's relay publishes committed outbox rows to Kafka at
-least once; its consumer turns bet, chat and settlement events into
-invalidations that the WebSocket gateway sends to authorized subscribers. The
-[realtime contract](/reference/realtime-contract) describes
-destinations, authorization and recovery. Redis is not used for delivery. It
-holds only disposable state: failed sign-in counters (`security.LoginThrottle`),
-request rate limits (`common.RateLimiter`) and the ticker cache
-(`sports.TickerCache`). Both fall back to PostgreSQL-only
-behavior when Redis is down. [Kafka & Redis opportunities](/kafka-redis) lists
+Writers send each event with `pg_notify` inside their own transaction, so it
+goes out exactly when the change commits. Every instance's `delivery`
+listener hears every event and turns bet, chat and settlement events into
+invalidations that the WebSocket gateway sends to authorized subscribers.
+Events are not stored: if the listener loses its connection, it reconnects
+and closes its sockets so clients refetch. The
+[realtime contract](/reference/realtime-contract) describes destinations,
+authorization and recovery. Failed sign-in counters (`security.LoginThrottle`)
+and request rate limits (`common.RateLimiter`) share an unlogged `counters`
+table (`common.Counters`), and the ticker cache (`sports.TickerCache`) lives
+in each instance's memory. [Limits and events](/limits-and-events) lists
 where each should and shouldn't be used next, by priority.
 
 ## Modules and data ownership
@@ -58,21 +58,21 @@ flowchart LR
 | `tables` | `tables`, `table_members`, `table_archive_members`, `quickpick_subscriptions`, `table_invites` (creation) |
 | `chat` | `chat_messages` (other modules use `ChatMessageWriter`), `reactions`, `chat_read_positions`; the GIF library (`chat/gifs.json`, served at `GET /gifs`). Chat windows read each bet card's question, mode and status from `bets` in the same query. |
 | `bets` | `bets`, `bet_participants`, `picks`, `ledger_entries`, `card_games`, `card_players` (reads games through `sports.GameLookup`; posts override notices through `chat.ChatMessageWriter`) |
-| `settlement` | `settlements`, `settlement_lines`, `settlement_bets`, `settlement_pair_reviews`, `debt_caps` |
+| `settlement` | `settlements`, `settlement_lines`, `settlement_bets`, `settlement_pair_reviews` (points limits live on `tables` and `table_members`) |
 | `feedback` | `feedback` (submissions and the admin inbox) |
-| `admin` | `admin_audit_log`, `perf_minutes`: player audits (read-only across modules), request timings, health and runtime gauges |
+| `admin` | `admin_audit_log`, `perf_minutes`: player audits (read-only across modules), request timings and runtime gauges |
 | `moderation` | `reports`, `admin_user_flags` (strikes): the admin queue, strikes and unfreezing |
 | `accounts` | `users.status` (freezing, unfreezing and the deletion tombstone), and admin-created player accounts and the bootstrapped first admin. Coordinates the other modules' account cleanup through their APIs, so each module still writes only its own tables. |
-| `common` | `http_idempotency`, `http_idempotency_key_guard`, `outbox` (modules call `Outbox.append`) |
+| `common` | `http_idempotency`, `http_idempotency_key_guard`, `counters` (rate limits and the sign-in throttle, `Counters`), `job_leases` (one runner per costly background job, `JobLeases`); sends events (modules call `Outbox.append`) |
 | `sports` | `games`, `game_snapshots`, `players`, `player_game_stats`, `player_stat_snapshots`, `sports_feed_status`; the admin sports explorer |
 | `lan` | `lan_party`: LAN only (`pvpicks.lan.party.enabled`). Seats each new player at the party table on `accounts.PlayerCreated`, through `tables.TableProvisioning` and `social.Friendships` ([LAN watch party](/lan#the-party-table)) |
 | `config` | Nothing: `GET /config` (the app mode), the mode check before Flyway, and the dev docs endpoint |
-| `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless sign-in picker through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, settlement and moderation services |
+| `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless dev sign-in (the demo admin, or any account from the admin portal) through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, settlement and moderation services |
 | `devdata` | Nothing of its own: dev profile only, it writes `DEV-` games and stats through `sports.GameSync` and `StatsSync` from scenario files and recorded chunks |
-| `delivery` | `outbox.published_at` and deletion of old published rows; reads sessions, memberships, invitations, blocks and receipt parties to choose realtime audiences |
+| `delivery` | Nothing of its own: listens for events and reads sessions, memberships, invitations, blocks and receipt parties to choose realtime audiences |
 
 Every event type is listed in `common.OutboxEvent`; `common.Outbox` is the only
-writer of the outbox, and `chat.ChatMessageWriter` is the only way other modules
+code that sends events (`pg_notify`), and `chat.ChatMessageWriter` is the only way other modules
 add chat messages. A source-scan test enforces both.
 
 Reads are not yet divided: many queries read or lock other modules' tables
@@ -97,7 +97,7 @@ The app has three settings, and the backend runs as exactly one,
 
 | Mode | Profile | What's different |
 |---|---|---|
-| **dev** | `dev` | The demo world and bots, the passwordless picker, the Dev page, DEV games and the handbook without sign-in. HTTP on loopback. |
+| **dev** | `dev` | The demo world and bots, passwordless sign-in (Continue with Google stand-in, Sign in as), the Dev page, DEV games and the handbook without sign-in. HTTP on loopback. |
 | **lan** | `lan` | The one-night [LAN watch party](/lan): HTTPS behind Caddy, sign-in codes only, the party table, real feeds. |
 | **prod** | (none yet) | Not configured: the backend refuses to start without exactly one of `dev` and `lan`. |
 
@@ -121,7 +121,7 @@ How code is split (owner decision, 2026-11-18: reuse as much as possible):
 - **Settings** that only tune behavior (intervals, throttles, cookie
   security) stay plain properties in each mode's YAML.
 - **The client** asks `GET /config` (`lib/app-mode.ts`) and branches only at
-  the edges: the sign-in screen (demo picker in dev, codes otherwise) and the
+  the edges: the sign-in screen (the Google button in dev, codes otherwise) and the
   admin's Users tab (the party table on LAN). The admin password form is at
   `/admin` in every mode.
 
@@ -154,7 +154,7 @@ sequenceDiagram
   C->>A: Authenticated mutation + idempotency key
   A->>D: Lock users, session and domain rows
   A->>D: Recheck access and claim retry key
-  A->>D: Write state and internal outbox rows
+  A->>D: Write state and send events (pg_notify)
   D-->>A: Commit atomically
   A-->>C: Response
 ```
@@ -169,7 +169,9 @@ for operation-specific invariants.
 ## Runtime and trust boundaries
 
 Two profiles are accepted, `dev` and `lan`; production refuses to start until
-its security and deployment design exists. In dev the backend defaults to
+it's built. Its design is one server running the same Compose stack, with
+Google sign-in ([ADR 0008](/adr/0008-production-hosting-and-sign-in), not yet
+implemented). In dev the backend defaults to
 loopback and the Compose services publish on loopback. The `lan` profile runs
 behind Caddy, which alone listens on the network: HTTPS only, Secure cookies,
 an HTTPS origin, forwarded headers trusted from Caddy, and every dev-only
@@ -178,4 +180,4 @@ Compose port are local, but exposing a dev server to a network also exposes
 its documentation. This is not a production documentation-access policy.
 
 The [accepted ADRs](/reference) describe intended boundaries and unresolved
-outbox/feed decisions.
+event and feed decisions.

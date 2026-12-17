@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { BackendError, idSchema, read, request } from "@/lib/api-client";
+import type { AllParse, ParsesSpec, Spec, SpecResponse } from "@/lib/api-spec";
+import { idSchema, read, request, idSegment, unexpectedResponse } from "@/lib/api-client";
 
 const uuid = idSchema;
 const betSchema = z
@@ -8,18 +9,19 @@ const betSchema = z
     tableId: uuid,
     proposerId: uuid,
     modeId: z.enum([
-      "either_or",
-      "king_of_the_hill",
-      "choose_their_fate",
-      "scorcerer",
-      "total_disaster",
-      "give_and_take",
-      "prop_hunt",
       "u2pick",
+      "spreads",
+      "totals",
+      "player_props",
+      "king_of_the_hill",
+      "next_score",
       "jackblack",
       "holdem",
     ]),
-    config: z.record(z.string(), z.union([z.string(), z.number(), z.array(z.string())])),
+    config: z.record(
+      z.string(),
+      z.union([z.string(), z.number(), z.array(z.string()), z.array(z.number())]),
+    ),
     question: z.string(),
     choices: z.array(z.string()),
     wagerCents: z.number().int().safe().nonnegative(),
@@ -37,11 +39,27 @@ const betSchema = z
     /** The server's verdict on what the viewer may do; the client never re-derives these rules. */
     viewerCanCall: z.boolean(),
     viewerCanOverride: z.boolean(),
+    /** You can get in now (pick, or take a free seat); Join hides once `locksAt` passes. */
+    viewerCanJoin: z.boolean(),
+    /** A finished card game you can run back, or whose running rematch you can join. */
+    viewerCanRematch: z.boolean(),
+    /**
+     * On a locked bet you picked in: what your side winning would do for you (the server's settle math): how many
+     * points you'd be up, or that it would wash (everyone on one side).
+     */
+    viewerIfWin: z
+      .union([
+        z.object({ upCents: z.number().int().min(0) }).strict(),
+        z.object({ washes: z.literal(true) }).strict(),
+      ])
+      .optional(),
     settledBy: z.enum(["anyone", "non_participants", "hosts", "me"]).optional(),
     gameId: z.string().optional(),
     includesOvertime: z.boolean().optional(),
     overriddenBy: uuid.optional(),
     overriddenAt: z.string().datetime({ offset: true }).optional(),
+    /** Points in the pot (one wager per pick, 0 for 4fun): the server's, from lock on, like the picks. */
+    potCents: z.number().int().min(0).optional(),
     picks: z.array(z.object({ userId: uuid, choice: z.string() })).optional(),
     /**
      * Everyone in, in joining order, in every status (owner decision, 2026-11-24): who's in is public, which side
@@ -83,13 +101,14 @@ const betSchema = z
 export type Bet = z.infer<typeof betSchema>;
 
 export async function listTableBets(tableId: string, signal?: AbortSignal): Promise<Bet[]> {
-  if (!uuid.safeParse(tableId).success) throw new BackendError("Table not found.", 404);
   const bets = await read(
-    await request(`/tables/${encodeURIComponent(tableId)}/bets`, signal ? { signal } : undefined),
+    await request(
+      `/tables/${idSegment(tableId, "Table not found.")}/bets`,
+      signal ? { signal } : undefined,
+    ),
     z.array(betSchema),
   );
-  if (bets.some((bet) => bet.tableId !== tableId))
-    throw new BackendError("The backend returned an unexpected response.");
+  if (bets.some((bet) => bet.tableId !== tableId)) throw unexpectedResponse();
   return bets;
 }
 
@@ -101,13 +120,14 @@ export type BetPage = z.infer<typeof betPageSchema>;
 
 /** Your bets across your current tables (or one), newest first. */
 export async function listMyBets(
-  filter: { status?: Bet["status"]; tableId?: string; cursor?: string; limit?: number },
+  filter: { status?: Bet["status"]; tableId?: string; q?: string; cursor?: string; limit?: number },
   signal?: AbortSignal,
 ): Promise<BetPage> {
   const params = new URLSearchParams();
   if (filter.limit) params.set("limit", String(filter.limit));
   if (filter.status) params.set("status", filter.status);
   if (filter.tableId) params.set("tableId", filter.tableId);
+  if (filter.q) params.set("q", filter.q);
   if (filter.cursor) params.set("cursor", filter.cursor);
   const query = params.size ? `?${params}` : "";
   const page = await read(
@@ -115,7 +135,7 @@ export async function listMyBets(
     betPageSchema,
   );
   if (filter.status && page.items.some((bet) => bet.status !== filter.status))
-    throw new BackendError("The backend returned an unexpected response.");
+    throw unexpectedResponse();
   return page;
 }
 
@@ -127,28 +147,22 @@ export async function readProposedBet(
 ): Promise<Bet> {
   const bet = await read(response, betSchema);
   if (bet.tableId !== tableId || bet.proposerId !== userId || bet.modeId !== modeId)
-    throw new BackendError("The backend returned an unexpected response.");
+    throw unexpectedResponse();
   return bet;
 }
 
 /** One bet, for tickets opened outside the table's live set (chat cards, profiles). */
 export async function getBet(tableId: string, betId: string, signal?: AbortSignal): Promise<Bet> {
-  if (!uuid.safeParse(tableId).success || !uuid.safeParse(betId).success)
-    throw new BackendError("Bet not found.", 404);
   const bet = await read(
-    await request(`/bets/${encodeURIComponent(betId)}`, signal ? { signal } : undefined),
+    await request(`/bets/${idSegment(betId, "Bet not found.")}`, signal ? { signal } : undefined),
     betSchema,
   );
-  if (bet.id !== betId || bet.tableId !== tableId)
-    throw new BackendError("The backend returned an unexpected response.");
+  if (bet.id !== betId || bet.tableId !== tableId) throw unexpectedResponse();
   return bet;
 }
 
-const memberPath = (tableId: string, userId: string) => {
-  if (!uuid.safeParse(tableId).success || !uuid.safeParse(userId).success)
-    throw new BackendError("Member not found.", 404);
-  return `/tables/${encodeURIComponent(tableId)}/members/${encodeURIComponent(userId)}`;
-};
+const memberPath = (tableId: string, userId: string) =>
+  `/tables/${idSegment(tableId, "Table not found.")}/members/${idSegment(userId, "Member not found.")}`;
 
 /** Bets at a table that involve a member, newest first, a page at a time. */
 export async function listMemberBets(
@@ -162,8 +176,7 @@ export async function listMemberBets(
     await request(`${memberPath(tableId, userId)}/bets${query}`, signal ? { signal } : undefined),
     betPageSchema,
   );
-  if (page.items.some((bet) => bet.tableId !== tableId))
-    throw new BackendError("The backend returned an unexpected response.");
+  if (page.items.some((bet) => bet.tableId !== tableId)) throw unexpectedResponse();
   return page;
 }
 
@@ -187,12 +200,57 @@ export async function getMemberRecord(
   );
 }
 
-const modesSchema = z.array(z.object({ id: betSchema.shape.modeId, available: z.boolean() }));
+const rangeSchema = z.object({ min: z.number().int(), max: z.number().int() });
+const proposalOptionsSchema = z.object({
+  wagerCents: rangeSchema.extend({ start: z.number().int() }),
+  pickWindowSec: z.object({ choices: z.array(z.number().int()).min(1), start: z.number().int() }),
+  modes: z.array(
+    z.object({
+      id: betSchema.shape.modeId,
+      available: z.boolean(),
+      /** A card game's setup ranges and starting rules. */
+      settings: z
+        .object({
+          decisionSec: rangeSchema,
+          players: rangeSchema,
+          /** Hold'em's stack, in big blinds. */
+          stackBigBlinds: z.number().int().optional(),
+          defaults: z.record(z.string(), z.unknown()),
+        })
+        .optional(),
+    }),
+  ),
+});
+export type ProposalOptions = z.infer<typeof proposalOptionsSchema>;
+export type CardGameSettings = NonNullable<ProposalOptions["modes"][number]["settings"]>;
 
-/** Which modes the server accepts proposals for now. */
-export async function listModes(signal?: AbortSignal): Promise<Map<Bet["modeId"], boolean>> {
-  const modes = await read(await request("/modes", signal ? { signal } : undefined), modesSchema);
-  return new Map(modes.map((mode) => [mode.id, mode.available]));
+/** What the proposal sheet offers: the wager and pick window limits, and each mode's availability and setup. */
+export async function getProposalOptions(signal?: AbortSignal) {
+  return read(await request("/modes", signal ? { signal } : undefined), proposalOptionsSchema);
+}
+
+const quoteSchema = z.object({ fewestCents: z.number().int(), mostCents: z.number().int() });
+export type Quote = z.infer<typeof quoteSchema>;
+
+/**
+ * The most one player could lose in a card game with these settings, as the server holds it: for the fewest and
+ * most players the rules allow, or for `players` once dealt.
+ */
+export async function quoteCardGame(
+  mode: "jackblack" | "holdem",
+  settings: Record<string, string | number | boolean>,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams(
+    Object.entries(settings).map(([key, value]) => [key, String(value)]),
+  );
+  return read(
+    await request(
+      `/modes/${encodeURIComponent(mode)}/quote?${query.toString()}`,
+      signal ? { signal } : undefined,
+    ),
+    quoteSchema,
+  );
 }
 
 const liveTeamSchema = z.object({ abbreviation: z.string(), score: z.number().int().nullable() });
@@ -223,12 +281,24 @@ const liveStatsSchema = z.object({
 });
 
 /** What a sports bet follows (a score, a margin, a player's stat), when proposed, at lock and now. */
-type BetLiveStats = z.infer<typeof liveStatsSchema>;
+export type BetLiveStats = z.infer<typeof liveStatsSchema>;
 
 export async function getBetLiveStats(betId: string, signal?: AbortSignal): Promise<BetLiveStats> {
-  if (!uuid.safeParse(betId).success) throw new BackendError("Bet not found.", 404);
   return read(
-    await request(`/bets/${encodeURIComponent(betId)}/live`, signal ? { signal } : undefined),
+    await request(
+      `/bets/${idSegment(betId, "Bet not found.")}/live`,
+      signal ? { signal } : undefined,
+    ),
     liveStatsSchema,
   );
 }
+
+/** `tsc` fails here when the spec and these schemas drift apart (`npm run gen:api` after a spec change). */
+export type BetsParseSpec = AllParse<
+  [
+    ParsesSpec<Spec["Bet"], typeof betSchema>,
+    ParsesSpec<Spec["BetPage"], typeof betPageSchema>,
+    ParsesSpec<Spec["ProposalOptions"], typeof proposalOptionsSchema>,
+    ParsesSpec<SpecResponse<"quoteCardGame">, typeof quoteSchema>,
+  ]
+>;

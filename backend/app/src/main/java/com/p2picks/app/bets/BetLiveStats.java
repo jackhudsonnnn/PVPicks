@@ -139,31 +139,35 @@ public class BetLiveStats {
         String away = game.away().abbreviation();
         BigDecimal line = bet.config().hasNonNull("line") ? bet.config().path("line").decimalValue() : null;
         return switch (bet.mode()) {
-            case "total_disaster" -> List.of(new Tracked("combined", "Combined score",
+            case "totals" -> List.of(new Tracked("combined", "Combined score",
                     away + " + " + home + (bet.includesOvertime() ? "" : ", regulation only"), line, "Line"));
-            case "give_and_take" -> List.of(new Tracked("margin", home + " margin",
+            case "spreads" -> List.of(new Tracked("margin", home + " margin",
                     home + " minus " + away, line, "Spread"));
-            case "scorcerer" -> {
-                String big = game.league() == com.p2picks.app.sports.League.NFL ? "touchdowns" : "3-pointers";
-                String small = game.league() == com.p2picks.app.sports.League.NFL ? "field goals" : "2-pointers";
+            case "next_score" -> {
+                String big = game.league() == com.p2picks.app.sports.League.NFL ? "touchdowns" : "threes made";
+                String small = game.league() == com.p2picks.app.sports.League.NFL ? "field goals" : "twos made";
                 yield List.of(
                         new Tracked("away_big", away + " " + big, null, null, null),
                         new Tracked("away_small", away + " " + small, null, null, null),
                         new Tracked("home_big", home + " " + big, null, null, null),
                         new Tracked("home_small", home + " " + small, null, null, null));
             }
-            case "either_or", "prop_hunt", "king_of_the_hill" -> {
-                String stat = bet.config().path("stat").asText();
-                String statLabel = PlayerStatsLookup.label(game.league(), stat);
+            case "player_props", "king_of_the_hill" -> {
                 List<Tracked> rows = new ArrayList<>();
+                JsonNode targets = bet.config().path("targets");
+                int index = 0;
                 for (JsonNode id : bet.config().path("players")) {
+                    // King Of The Hill: each player's own stat and target.
+                    String statLabel = PlayerStatsLookup.label(game.league(), statAt(bet.config(), index));
+                    BigDecimal target = targets.has(index) ? targets.get(index).decimalValue() : line;
+                    index++;
                     var player = stats.player(bet.gameId(), id.asText());
                     String name = player.map(PlayerStatsLookup.GamePlayer::name).orElse("A player");
-                    String detail = player.map(p -> String.join(" · ", nonBlank(p.position(), p.team())))
+                    String detail = player.map(p -> String.join(" ", nonBlank(p.team(), p.position())))
                             .orElse("");
                     rows.add(new Tracked("player:" + id.asText(), name + " " + statLabel.toLowerCase(), detail,
-                            bet.mode().equals("either_or") ? null : line,
-                            bet.mode().equals("prop_hunt") ? "Line" : "Target"));
+                            target,
+                            bet.mode().equals("player_props") ? "Line" : "Target"));
                 }
                 yield List.copyOf(rows);
             }
@@ -180,10 +184,10 @@ public class BetLiveStats {
         int home = game.home().score() == null ? 0 : game.home().score();
         int away = game.away().score() == null ? 0 : game.away().score();
         switch (bet.mode()) {
-            case "total_disaster" -> values.put("combined", game.home().score() == null ? 0
+            case "totals" -> values.put("combined", game.home().score() == null ? 0
                     : SportsOutcome.combinedScore(game, bet.includesOvertime()));
-            case "give_and_take" -> values.put("margin", home - away);
-            case "scorcerer" -> {
+            case "spreads" -> values.put("margin", home - away);
+            case "next_score" -> {
                 var totals = stats.scoringTotals(bet.gameId(), game.league(), game.home().abbreviation(),
                         game.away().abbreviation());
                 var last = totals.isEmpty() ? null : totals.getLast();
@@ -192,9 +196,10 @@ public class BetLiveStats {
                 values.put("home_big", last == null ? 0 : last.home().big());
                 values.put("home_small", last == null ? 0 : last.home().small());
             }
-            case "either_or", "prop_hunt", "king_of_the_hill" -> {
-                String stat = bet.config().path("stat").asText();
+            case "player_props", "king_of_the_hill" -> {
+                int index = 0;
                 for (JsonNode id : bet.config().path("players")) {
+                    String stat = statAt(bet.config(), index++);
                     values.put("player:" + id.asText(),
                             stats.player(bet.gameId(), id.asText()).map(p -> p.stat(stat)).orElse(0));
                 }
@@ -221,6 +226,11 @@ public class BetLiveStats {
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot read bet", exception);
         }
+    }
+
+    /** The stat the {@code index}th player is judged on: their own (King Of The Hill) or the bet's one stat. */
+    private static String statAt(JsonNode config, int index) {
+        return config.path("stats").has(index) ? config.path("stats").get(index).asText() : config.path("stat").asText();
     }
 
     private static Integer number(JsonNode values, String key) {

@@ -1,4 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { betting } from "@/test/api-fixtures";
+import { testQueryClient } from "@/test/render";
+import { signInForTests } from "@/test/signed-in";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getProfile } from "@/features/people/api";
@@ -42,21 +45,28 @@ vi.mock("@/lib/realtime", () => ({
 }));
 
 const me = { id: "123e4567-e89b-42d3-a456-426614174000", username: "me", hue: 1 };
+beforeEach(() => signInForTests(me));
 const friend = "123e4567-e89b-42d3-a456-426614174001";
 const table: Table = {
   id: "123e4567-e89b-42d3-a456-426614174002",
   name: "Table",
   emoji: "T",
   memberIds: [me.id, friend],
-  hostIds: [me.id],
+  hostId: me.id,
   hostsOnlyBets: false,
   u2pickEnabled: true,
   pollsEnabled: true,
-  jackblackAccess: "everyone" as const,
-  holdemAccess: "everyone" as const,
+  jackblackEnabled: true,
+  holdemEnabled: true,
+  sportsModesOff: [] as (
+    "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
+  )[],
+  leaguesOff: [] as ("NBA" | "NFL")[],
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: {},
+  pointsLimitCents: null,
+  betting: betting(),
 };
 
 function message(n: number, extra: Partial<ChatMessage> = {}): ChatMessage {
@@ -71,12 +81,10 @@ function message(n: number, extra: Partial<ChatMessage> = {}): ChatMessage {
   } as ChatMessage;
 }
 
-const expire = vi.fn();
-
 function renderChat(override: Partial<Table> = {}) {
   return render(
-    <QueryClientProvider client={new QueryClient()}>
-      <TableChat user={me} table={{ ...table, ...override }} expire={expire} />
+    <QueryClientProvider client={testQueryClient()}>
+      <TableChat table={{ ...table, ...override }} />
     </QueryClientProvider>,
   );
 }
@@ -276,17 +284,13 @@ describe("table chat", () => {
     });
     renderChat();
     fireEvent.click(await screen.findByRole("button", { name: "🔥 1, including you" }));
-    await waitFor(() =>
-      expect(setReaction).toHaveBeenCalledWith(message(1).id, null, expect.any(String)),
-    );
+    await waitFor(() => expect(setReaction).toHaveBeenCalledWith(message(1).id, null));
     await waitFor(() =>
       expect(getChatWindow).toHaveBeenCalledWith(table.id, { around: message(1).id }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Add a reaction" }));
     fireEvent.click(screen.getByRole("button", { name: "React 😂" }));
-    await waitFor(() =>
-      expect(setReaction).toHaveBeenLastCalledWith(message(1).id, "😂", expect.any(String)),
-    );
+    await waitFor(() => expect(setReaction).toHaveBeenLastCalledWith(message(1).id, "😂"));
   });
 
   it("shows a new reaction without a reload", async () => {

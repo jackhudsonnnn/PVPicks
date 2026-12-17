@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -30,14 +29,10 @@ class ChatPreviewService {
         this.jdbc = jdbc;
     }
 
-    /** Empty when the session is not valid; otherwise one preview per current table, with a null message if none. */
-    Optional<List<Preview>> latest(Jwt jwt) {
+    /** One preview per current table, with a null message if none. */
+    List<Preview> latest(Jwt jwt) {
         List<Row> rows = jdbc.query("""
-                WITH viewer AS MATERIALIZED (
-                    SELECT u.id FROM auth_sessions session JOIN users u ON u.id = session.user_id
-                    WHERE session.id = ? AND u.id = ? AND session.revoked_at IS NULL
-                      AND session.expires_at > now() AND u.status = 'ACTIVE'
-                )
+                WITH viewer AS MATERIALIZED (SELECT ?::uuid AS id)
                 SELECT member_table.id AS table_id, latest.id, latest.kind, latest.created_at, latest.author_id,
                        latest.text
                 FROM viewer
@@ -63,12 +58,11 @@ class ChatPreviewService {
                     return new Row(tableId, id == null ? null : new Message(id, rs.getString("kind"),
                             rs.getObject("created_at", OffsetDateTime.class), rs.getObject("author_id", UUID.class),
                             rs.getString("text")));
-                }, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        if (rows.isEmpty()) return Optional.empty();
+                }, UUID.fromString(jwt.getSubject()));
         List<Preview> previews = new ArrayList<>();
         for (Row row : rows) {
             if (row.tableId() != null) previews.add(new Preview(row.tableId(), row.message()));
         }
-        return Optional.of(List.copyOf(previews));
+        return List.copyOf(previews);
     }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { pageRoute, recordApiCall, takeSamples } from "./perf";
+import { pageRoute } from "./perf";
+import { recordApiCall, takeSamples } from "./perf-samples";
 
 describe("browser perf samples", () => {
   it("reports page routes with ids replaced, and nothing it can't name", () => {

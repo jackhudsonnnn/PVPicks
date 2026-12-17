@@ -1,26 +1,40 @@
 package com.p2picks.app.config;
 
 import com.p2picks.app.common.AppMode;
+import com.p2picks.app.common.FormRule;
+import com.p2picks.app.common.FormRules;
+import java.util.List;
 import java.util.Map;
-import org.springframework.http.CacheControl;
+import java.util.TreeMap;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code GET /config}: the backend's {@link AppMode}, signed in or out, so the client picks the right sign-in (the
- * demo picker in dev, sign-in codes on LAN) without guessing from which endpoints exist.
+ * {@code GET /config}, signed in or out: the backend's {@link AppMode}, so the client picks the right sign-in (the demo
+ * picker in dev, sign-in codes on LAN) without guessing from which endpoints exist, and every module's form rules
+ * ({@link FormRules}), so the app's live hints use the server's own limits and words.
  */
 @RestController
 class AppModeController {
-    private final AppMode mode;
+    record Config(String mode, Map<String, FormRule> forms) {}
 
-    AppModeController(AppMode mode) {
-        this.mode = mode;
+    private final Config config;
+
+    AppModeController(AppMode mode, List<FormRules> rules) {
+        Map<String, FormRule> forms = new TreeMap<>();
+        for (FormRules module : rules) {
+            module.rules().forEach((field, rule) -> {
+                if (forms.putIfAbsent(field, rule) != null) {
+                    throw new IllegalStateException("Two modules define the form field " + field);
+                }
+            });
+        }
+        this.config = new Config(mode.id(), java.util.Collections.unmodifiableMap(forms));
     }
 
     @GetMapping("/config")
-    ResponseEntity<Map<String, String>> config() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("mode", mode.id()));
+    ResponseEntity<Config> config() {
+        return ResponseEntity.ok().body(config);
     }
 }

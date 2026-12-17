@@ -28,7 +28,7 @@ class SportsResolutionWorker {
     void poll() {
         List<UUID> pending = jdbc.query("""
                 SELECT id FROM bets
-                WHERE status = 'PENDING' AND mode = ANY (?) AND source_bet_id IS NULL
+                WHERE status = 'PENDING' AND mode = ANY (?)
                 ORDER BY locks_at, id LIMIT 500
                 """, (rs, row) -> rs.getObject("id", UUID.class),
                 (Object) SportsProposalService.MODES.toArray(String[]::new));

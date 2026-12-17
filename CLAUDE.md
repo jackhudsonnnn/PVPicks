@@ -3,10 +3,11 @@
 Peer-to-peer betting for friend groups: tables, chat, and bets on live NBA/NFL
 games, custom questions, Jackblack and Hold'em. Everything is settled in
 **points with no cash value**. React (TanStack) client + Spring Boot modular
-monolith, PostgreSQL, Redis, Kafka, run with Docker Compose.
+monolith, PostgreSQL, run with Docker Compose.
 
 Stage: pre-MVP. LAN watch parties are done; the next milestone is the MVP
-(security hardening, UI cleanup, production setup on AWS).
+(security hardening, UI cleanup, production on one Lightsail server with
+Google sign-in, ADR 0008), then Traction (usage metrics, onboarding).
 
 ## Commands
 
@@ -57,8 +58,11 @@ npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
 - Ask before acting when a request is unclear, and ask refinement questions
   (AskUserQuestion) on real gaps in scope, product behavior or owner-level
   trade-offs. Don't ask what the code, docs or a sensible default already answer.
+  Give every option its trade-off, and mark your recommendation.
 - When choosing between designs yourself, prefer the production-grade option,
-  or the simpler one when they're comparable, and say which you chose.
+  or the simpler one when they're comparable, and say which you chose. Favor
+  standard, portable parts over vendor-specific services, and keep accounts
+  and keys transferable (ADR 0008).
 - Before calling work done, run the relevant tests and lint, and check UI
   changes in the browser.
 

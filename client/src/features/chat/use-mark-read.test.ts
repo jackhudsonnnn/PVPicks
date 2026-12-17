@@ -18,7 +18,7 @@ afterEach(() => {
 
 describe("useMarkRead", () => {
   it("marks the first message at once, then at most every interval, ending on the newest", () => {
-    const { rerender } = renderHook(({ id }) => useMarkRead(table, id, vi.fn()), {
+    const { rerender } = renderHook(({ id }) => useMarkRead(table, id), {
       initialProps: { id: "m1" },
     });
     expect(markRead).toHaveBeenCalledTimes(1);

@@ -37,7 +37,7 @@ class RequestBodyLimitIntegrationTest extends IntegrationTestSupport {
         HttpResponse<String> refused = post(BodyPublishers.ofByteArray(filler(limit.toBytes() + 1)));
         assertThat(refused.statusCode()).isEqualTo(413);
         assertThat(json.readTree(refused.body()).path("code").asText()).isEqualTo("payload_too_large");
-        assertThat(refused.headers().firstValue("Cache-Control")).hasValue("no-store");
+        assertThat(refused.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
 
         assertThat(post(BodyPublishers.ofByteArray(filler(limit.toBytes()))).statusCode())
                 .as("a body of exactly the limit goes on (to the CSRF check, which refuses it)").isEqualTo(403);

@@ -2,22 +2,22 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { dateTimeLabel } from "@/lib/time";
 import { backendErrorMessage } from "@/lib/api-client";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { TableChat } from "@/features/chat";
-import { userKey } from "@/lib/query-keys";
+import { keys } from "@/lib/query-keys";
 import { listArchives } from "@/features/tables/api";
 import { LoadingList } from "@/components/loading";
 
 function useArchives(userId: string) {
   return useQuery({
-    queryKey: userKey(userId, "archives"),
+    queryKey: keys.archives(userId),
     queryFn: ({ signal }) => listArchives(signal),
-    retry: false,
   });
 }
 
 /** Deleted tables whose chat you can still read; hidden when there are none. */
-export function ArchivedTables({ user }: { user: User }) {
+export function ArchivedTables() {
+  const user = useUser();
   const archives = useArchives(user.id);
   if (!archives.data?.length) return null;
   return (
@@ -52,15 +52,8 @@ export function ArchivedTables({ user }: { user: User }) {
 }
 
 /** A deleted table's chat, read-only. */
-export function ArchivedTable({
-  user,
-  tableId,
-  expire,
-}: {
-  user: User;
-  tableId: string;
-  expire: () => void;
-}) {
+export function ArchivedTable({ tableId }: { tableId: string }) {
+  const user = useUser();
   const archives = useArchives(user.id);
   const archive = archives.data?.find((item) => item.id === tableId);
   return (
@@ -86,9 +79,7 @@ export function ArchivedTable({
             </p>
           </div>
           <TableChat
-            user={user}
             table={{ id: archive.id, disabledPermissions: {}, pollsEnabled: false }}
-            expire={expire}
             readOnly
           />
         </>

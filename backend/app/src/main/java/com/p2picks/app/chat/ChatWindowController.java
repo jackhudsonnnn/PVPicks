@@ -4,7 +4,6 @@ import static com.p2picks.app.common.ApiErrors.error;
 
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -51,8 +50,7 @@ class ChatWindowController {
             return error(400, "bad_request", "Provide at most one valid chat cursor.");
         }
         ChatWindowService.Result result = windows.read(jwt, tableId, query);
-        if (!result.authenticated()) return error(401, "unauthorized", "Authentication required or credentials invalid.");
         if (!result.accessible() || !result.anchorFound()) return error(404, "not_found", "Table or message not found.");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.window());
+        return ResponseEntity.ok().body(result.window());
     }
 }

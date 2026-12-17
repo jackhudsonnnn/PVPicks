@@ -25,9 +25,7 @@
         "invitations.changed",
         "profile.changed",
         "settlements.changed",
-        "ticker.changed",
-        "tomatoes.changed",
-        "balance.changed"
+        "ticker.changed"
       ]
     },
     "schemaVersion": {
@@ -91,8 +89,7 @@
           "type": {
             "enum": [
               "bets.changed",
-              "table.changed",
-              "tomatoes.changed"
+              "table.changed"
             ]
           }
         },
@@ -117,8 +114,7 @@
               "ticker.changed",
               "settlements.changed",
               "tables.changed",
-              "invitations.changed",
-              "balance.changed"
+              "invitations.changed"
             ]
           }
         },

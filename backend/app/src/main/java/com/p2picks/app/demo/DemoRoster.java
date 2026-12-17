@@ -23,6 +23,8 @@ public final class DemoRoster {
 
     /** The main accounts, shown first on the sign-in picker. */
     public static final List<String> MAIN = List.of("newbie", "intermediate", "pro", "admin");
+    /** The demo admin, whom the dev sign-in page signs in. */
+    public static final String ADMIN = "admin";
 
     public record DemoUser(UUID id, String username, int hue, DemoProfile.Archetype archetype, DemoProfile profile) {}
 

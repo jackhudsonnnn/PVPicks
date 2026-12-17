@@ -145,11 +145,11 @@ responses carry no period). The two older chunks, `atl-chi-overtime` (tied
 
 ## Limits
 
-- Choose Their Fate isn't covered: it isn't built (its design is blocked on
-  detecting turnovers on downs). Scorcerer
+- Predict Drive isn't covered: it isn't built (its design is blocked on
+  detecting turnovers on downs). Next Score
   reads team totals of player stats, so a scenario must keep each team's
   `touchdowns` and its kicker's `field_goals` and `extra_points` in step with
-  its score, or Scorcerer bets wash. Recorded chunks are real data and
+  its score, or Next Score bets wash. Recorded chunks are real data and
   already do.
 - Dev games stay in the database. Delete them by hand
   (`DELETE ... WHERE provider_id LIKE 'DEV-%'`) only if no bets reference them.

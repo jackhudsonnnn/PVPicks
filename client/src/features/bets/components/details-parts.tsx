@@ -1,7 +1,8 @@
+import { plural } from "@/lib/plural";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type User, PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson } from "@/features/people";
 import type { TableRef } from "@/features/tables";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -29,23 +30,11 @@ export function FactRow({ label, children }: { label: string; children: ReactNod
 }
 
 /**
- * A player's picture in Details, opening their profile on the table page (where you can also throw a tomato at
- * them). Like the byline's proposer link, it closes the ticket on the way.
+ * A player's picture in Details, opening their profile on the table page. Like the byline's proposer link, it closes
+ * the ticket on the way.
  */
-export function PlayerAvatar({
-  id,
-  table,
-  user,
-  expire,
-  peopleKey,
-}: {
-  id: string;
-  table: TableRef;
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}) {
-  const name = usePerson(id, user, expire, peopleKey)?.name;
+export function PlayerAvatar({ id, table }: { id: string; table: TableRef }) {
+  const name = usePerson(id)?.name;
   return (
     <Link
       to="/tables/$tableId"
@@ -54,7 +43,7 @@ export function PlayerAvatar({
       aria-label={`${name ?? "Player"}'s profile`}
       className="shrink-0 rounded-full transition-transform hover:scale-110"
     >
-      <PersonAvatar id={id} user={user} expire={expire} queryKey={peopleKey} size="xs" />
+      <PersonAvatar id={id} size="xs" />
     </Link>
   );
 }
@@ -103,7 +92,6 @@ export function ShuffleAudit({
     queryFn: check,
     enabled: done,
     staleTime: Infinity,
-    retry: false,
   });
   return (
     <FactSection title="Shuffle audit">
@@ -113,7 +101,7 @@ export function ShuffleAudit({
         const ok = checked?.committed && checked.dealt;
         const decks =
           shuffle.decks !== undefined && unit === "Round"
-            ? `${shuffle.decks} deck${shuffle.decks === 1 ? "" : "s"} · `
+            ? `${plural(shuffle.decks, "deck")}, `
             : "";
         return (
           <FactRow key={shuffle.round} label={`${unit} ${shuffle.round}`}>

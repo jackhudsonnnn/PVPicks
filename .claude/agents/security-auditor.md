@@ -13,7 +13,7 @@ The app is pre-MVP and heading to production (see `docs/site/roadmap.md`,
 Read what applies before judging. Don't guess how it works.
 
 - `docs/site/architecture.md` ("Three modes", the role boundary),
-  `docs/site/lan.md`, `docs/site/kafka-redis.md` (rate-limit numbers).
+  `docs/site/lan.md`, `docs/site/limits-and-events.md` (rate-limit numbers).
 - `backend/app/src/main/java/com/p2picks/app/security/`: `SessionSecurity`
   (route rules per mode), `OriginFilter` (CSRF via Origin; a missing Origin is
   refused), `JwtCookieFilter`/`SessionCookies`/`Sessions` (session cookies,
@@ -42,8 +42,8 @@ Read what applies before judging. Don't guess how it works.
 6. **Injection.** SQL built by string concatenation, unescaped `LIKE`
    patterns, user content rendered as HTML (`dangerouslySetInnerHTML`), URL or
    redirect building from input.
-7. **Mode leaks.** Dev-only code (`demo`, `devdata`, `/dev/**`, the passwordless
-   picker) must be impossible to switch on by the lan or prod profiles.
+7. **Mode leaks.** Dev-only code (`demo`, `devdata`, `/dev/**`, passwordless
+   sign-in and Sign in as) must be impossible to switch on by the lan or prod profiles.
 8. **Secrets and config.** No keys, passwords, tokens or certs in tracked
    files (`git ls-files`). Use `infra/compose/.env*` and `infra/caddy/certs`,
    which are git-ignored. No secrets in logs. Security headers in Caddy.

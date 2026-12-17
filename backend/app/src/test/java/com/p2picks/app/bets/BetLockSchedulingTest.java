@@ -7,6 +7,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.p2picks.app.common.JobLeases;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -31,6 +32,7 @@ class BetLockSchedulingTest {
                 .withBean(SportsResolutionWorker.class, () -> mock(SportsResolutionWorker.class))
                 .withBean(U2PickExpiry.class, () -> mock(U2PickExpiry.class))
                 .withBean(CardGameWorker.class, () -> mock(CardGameWorker.class))
+                .withBean(JobLeases.class, () -> mock(JobLeases.class))
                 .withPropertyValues("pvpicks.bet-lock-worker.enabled=true")
                 .run(context -> {
                     assertThat(context).hasSingleBean(BetLockScheduling.class);

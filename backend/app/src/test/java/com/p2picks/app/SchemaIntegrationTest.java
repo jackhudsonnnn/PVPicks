@@ -4,14 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.Outbox;
+import com.p2picks.app.common.OutboxEvent;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class SchemaIntegrationTest extends IntegrationTestSupport {
+    @Autowired
+    private Outbox outbox;
+
     @Test
     void migratesAndEnforcesUserIdentityAndDeletionConstraints() {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
@@ -117,13 +123,12 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 tableId, "Test table", "T", "K4R7QX");
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role)
-                VALUES (?, ?, 'HOST'), (?, ?, 'HOST'), (?, ?, 'MEMBER')
+                VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, tableId, firstHost, tableId, secondHost, tableId, member);
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM table_members WHERE table_id = ? AND role = 'HOST'",
-                        Integer.class, tableId))
-                .isEqualTo(2);
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", tableId, secondHost))
+                .as("one host per table").isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("SELECT quickpick_code FROM tables WHERE id = ?", String.class, tableId))
                 .isEqualTo("K4R7QX");
         assertThatThrownBy(() -> jdbc.update(
@@ -203,26 +208,22 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void outboxAndDomainChangesCommitOrRollBackTogether() {
+    void eventsAndDomainChangesCommitOrRollBackTogether() {
         UUID source = UUID.randomUUID();
         UUID subscriber = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code)
-                VALUES (?, 'Outbox source', 'T', 'S4R7QX'), (?, 'Outbox sub', 'T', 'T4R7QX')
+                VALUES (?, 'Event source', 'T', 'S4R7QX'), (?, 'Event sub', 'T', 'T4R7QX')
                 """, source, subscriber);
         TransactionTemplate transaction = new TransactionTemplate(transactions);
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
             jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
                     subscriber, source);
-            jdbc.update("""
-                    INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)
-                    VALUES (?, 'table', ?, 'example.v1', '{}'::jsonb)
-                    """, eventId, subscriber.toString());
+            outbox.append(OutboxEvent.TABLE_QUICKPICKS_CHANGED, subscriber,
+                    Map.of("tableId", subscriber.toString(), "version", 0));
             throw new IllegalStateException("rollback test");
         })).isInstanceOf(IllegalStateException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE id = ?", Integer.class, eventId))
-                .isZero();
+        assertThat(eventCount(null, subscriber)).isZero();
         assertThat(jdbc.queryForObject("""
                         SELECT count(*) FROM quickpick_subscriptions
                         WHERE subscriber_table_id = ? AND source_table_id = ?
@@ -232,25 +233,16 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         transaction.executeWithoutResult(status -> {
             jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
                     subscriber, source);
-            jdbc.update("""
-                    INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)
-                    VALUES (?, 'table', ?, 'example.v1', '{"version": 1}'::jsonb)
-                    """, eventId, subscriber.toString());
+            outbox.append(OutboxEvent.TABLE_QUICKPICKS_CHANGED, subscriber,
+                    Map.of("tableId", subscriber.toString(), "version", 1));
         });
-        assertThat(jdbc.queryForObject(
-                        "SELECT payload->>'version' FROM outbox WHERE id = ? AND published_at IS NULL",
-                        String.class, eventId))
-                .isEqualTo("1");
+        assertThat(events(null, subscriber)).singleElement()
+                .satisfies(event -> assertThat(event.path("payload").path("version").asInt()).isEqualTo(1));
         assertThat(jdbc.queryForObject("""
                         SELECT count(*) FROM quickpick_subscriptions
                         WHERE subscriber_table_id = ? AND source_table_id = ?
                         """, Integer.class, subscriber, source))
                 .isEqualTo(1);
-        assertThatThrownBy(() -> jdbc.update("""
-                        INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload)
-                        VALUES (?, 'table', ?, 'example.v1', '{}'::jsonb)
-                        """, eventId, subscriber.toString()))
-                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -303,50 +295,6 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         assertThatThrownBy(() -> jdbc.update("UPDATE bets SET status = 'PENDING' WHERE id = ?", betId))
                 .isInstanceOf(DataIntegrityViolationException.class);
         jdbc.update("UPDATE bets SET status = 'PENDING', locked_at = now() WHERE id = ?", betId);
-    }
-
-    @Test
-    void quickPickCopiesReferenceTheirActualSourceAndAreUniqueAtTheTarget() {
-        UUID userId = UUID.randomUUID();
-        UUID sourceTable = UUID.randomUUID();
-        UUID targetTable = UUID.randomUUID();
-        UUID unrelatedTable = UUID.randomUUID();
-        UUID original = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'copy_author', 1, 'test-hash', 'PLAYER', 'ACTIVE')
-                """, userId);
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code)
-                VALUES (?, 'Source bet', 'T', 'Y4R7QX'), (?, 'Target bet', 'T', 'Z4R7QX'),
-                       (?, 'Unrelated', 'T', '234567')
-                """, sourceTable, targetTable, unrelatedTable);
-        jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Next play?', '["Pass","Run"]'::jsonb,
-                        100, false, now())
-                """, original, sourceTable, userId);
-        String insertCopy = """
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at, source_bet_id, source_table_id)
-                SELECT ?, ?, proposer_id, mode, config, question, choices,
-                       wager_cents, is_4fun, locks_at, ?, ?
-                FROM bets WHERE id = ?
-                """;
-        jdbc.update(insertCopy, UUID.randomUUID(), targetTable, original, sourceTable, original);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertCopy, UUID.randomUUID(), targetTable, original, sourceTable, original))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertCopy, UUID.randomUUID(), targetTable, original, unrelatedTable, original))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertCopy, UUID.randomUUID(), sourceTable, original, sourceTable, original))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertCopy, UUID.randomUUID(), targetTable, original, null, original))
-                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -435,29 +383,6 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                         "UPDATE settlement_lines SET amount_cents = 200 WHERE id = ?", line))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("DELETE FROM settlement_lines WHERE id = ?", line))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void debtCapsStoreOffZeroAndPositiveValuesWithoutAllowingNegativeCaps() {
-        UUID user = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'cap_user', 1, 'test-hash', 'PLAYER', 'ACTIVE')
-                """, user);
-        jdbc.update("INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, NULL)", user);
-        assertThat(jdbc.queryForObject("SELECT cap_cents FROM debt_caps WHERE user_id = ?", Integer.class, user))
-                .isNull();
-        jdbc.update("UPDATE debt_caps SET cap_cents = 0 WHERE user_id = ?", user);
-        assertThat(jdbc.queryForObject("SELECT cap_cents FROM debt_caps WHERE user_id = ?", Integer.class, user))
-                .isZero();
-        jdbc.update("UPDATE debt_caps SET cap_cents = 100 WHERE user_id = ?", user);
-        assertThat(jdbc.queryForObject("SELECT cap_cents FROM debt_caps WHERE user_id = ?", Integer.class, user))
-                .isEqualTo(100);
-        assertThatThrownBy(() -> jdbc.update("UPDATE debt_caps SET cap_cents = -1 WHERE user_id = ?", user))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO debt_caps (user_id, cap_cents) VALUES (?, 0)", UUID.randomUUID()))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

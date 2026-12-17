@@ -20,7 +20,7 @@ implemented. User-facing pages follow the points language (no pay/owe/debt/money
 | Bet mode rules, washes, payouts, limits | `docs/site/reference/domain-rules.md` |
 | Endpoints, request/response shapes | `backend/api/openapi.yaml`, `docs/site/reference/api-notes.md` |
 | Realtime events | `backend/api/realtime.schema.json`, `docs/site/reference/realtime-contract.md` |
-| Rate limits, Redis, Kafka, outbox | `docs/site/kafka-redis.md` |
+| Rate limits, counters, events (NOTIFY) | `docs/site/limits-and-events.md` |
 | Modules, tables, modes (dev/LAN/prod) | `docs/site/architecture.md`, `docs/site/domain.md` |
 | Backend setup, config properties, env vars | `docs/site/backend.md`, `infra/compose/.env.example`, `README.md` |
 | Client structure, client tests | `docs/site/frontend.md`, `docs/site/reference/test-guide.md` |

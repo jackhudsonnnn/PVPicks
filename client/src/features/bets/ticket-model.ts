@@ -1,12 +1,11 @@
 import type { Bet } from "./api";
+import type { BetIntent } from "./actions";
 import { statusOf, type BetStatus } from "./statuses";
-import type { Table } from "@/features/tables";
 
 /** What a bet ticket shows, derived only from the server's projection of the bet for this viewer. */
 
 export const ticketStatus = (bet: Bet): BetStatus => statusOf(bet.status);
 
-/** Whole seconds until picks lock, never negative. The server locks the bet; the client only counts down. */
 /**
  * Run it back: the rematch a finished card game's open ticket should move on to, or null. Only one you're in and
  * that's still open to join, so you follow its join window and deal, while reopening the old game later shows its
@@ -17,8 +16,20 @@ export function rematchToFollow(bet: Bet | undefined): string | null {
   return rematch?.joined && rematch.status === "ACTIVE" ? rematch.id : null;
 }
 
+/** Whole seconds until picks lock, never negative. The server locks the bet; the client only counts down. */
 export function secondsLeft(bet: Bet, nowMs: number) {
   return Math.max(0, Math.ceil((Date.parse(bet.locksAt) - nowMs) / 1000));
+}
+
+/** The last stretch of a countdown, shown in red. */
+export const URGENT_SECONDS = 15;
+
+/** The share of the pick window still to run, from 1 when the bet opens to 0 at lock. */
+export function windowLeft(bet: Bet, nowMs: number) {
+  const opened = Date.parse(bet.createdAt);
+  const locks = Date.parse(bet.locksAt);
+  if (!(locks > opened)) return 0;
+  return Math.min(1, Math.max(0, (locks - nowMs) / (locks - opened)));
 }
 
 /** "1:30" under an hour, "2:05:09" under a day, then "3d 4h". */
@@ -31,7 +42,7 @@ export function formatClock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
 }
 
-interface ChoiceTally {
+export interface ChoiceTally {
   choice: string;
   count: number;
   /** Share of the people in the pot, rounded to a whole percent. */
@@ -48,12 +59,6 @@ export function choiceTallies(bet: Bet): ChoiceTally[] | null {
   });
 }
 
-/** Points in the pot: one wager per person with a pick. Only known after lock. */
-export function potCents(bet: Bet): number | null {
-  if (!bet.picks) return null;
-  return bet.forFun ? 0 : bet.picks.length * bet.wagerCents;
-}
-
 /**
  * The viewer's result on a resolved bet: their delta, 0 for a pick that broke even, or null when they had no
  * pick. The server omits zero deltas.
@@ -63,9 +68,9 @@ export function myResultCents(bet: Bet, userId: string): number | null {
   return bet.deltasCents?.[userId] ?? 0;
 }
 
-/** The line under an active ticket's choices, from the viewer's point of view. */
-export function activeHint(bet: Bet, canBet: boolean, wager: string) {
-  if (!canBet) return "A host turned off betting for you at this table.";
+/** The line under an active ticket's choices, from the viewer's point of view; `pickReason` is the server's. */
+export function activeHint(bet: Bet, pickReason: string | null, wager: string) {
+  if (pickReason) return pickReason;
   const stake = bet.forFun
     ? "4fun: no points at stake."
     : `${wager} pts goes in the pot when picks lock.`;
@@ -74,31 +79,13 @@ export function activeHint(bet: Bet, canBet: boolean, wager: string) {
   return "Tap again to clear your guess.";
 }
 
-/** Why the viewer can't propose any bet at this table, or null when they can. The server rechecks. */
-export function proposeBlock(table: Table, userId: string): string | null {
-  if (table.disabledPermissions[userId]?.includes("bets"))
-    return "A host turned off betting for you at this table.";
-  if (table.hostsOnlyBets && !table.hostIds.includes(userId))
-    return "Only hosts can start bets at this table.";
-  return null;
+/**
+ * The bet as the viewer just asked: a pick or a cleared pick on its way to the server shows at once, and the server's
+ * answer replaces it (a refusal puts the old pick back, with the server's message).
+ */
+export function withSentPick(bet: Bet, sending: BetIntent | null | undefined): Bet {
+  if (!sending || !("betId" in sending) || sending.betId !== bet.id) return bet;
+  if (sending.kind === "pick") return { ...bet, myPick: sending.choice, myParticipation: "picked" };
+  if (sending.kind === "clear") return { ...bet, myPick: null, myParticipation: "no_guess" };
+  return bet;
 }
-
-/** Why you can't propose Hold'em at this table, or null (hosts choose: hosts only, everyone, or off). */
-export function holdemBlock(table: Table, userId: string): string | null {
-  if (table.holdemAccess === "off") return "A host turned off Hold'em at this table.";
-  if (table.holdemAccess === "hosts" && !table.hostIds.includes(userId))
-    return "Only hosts can propose Hold'em at this table.";
-  return null;
-}
-
-/** Why you can't propose Jackblack at this table, or null (hosts choose: hosts only, everyone, or off). */
-export function jackblackBlock(table: Table, userId: string): string | null {
-  if (table.jackblackAccess === "off") return "A host turned off Jackblack at this table.";
-  if (table.jackblackAccess === "hosts" && !table.hostIds.includes(userId))
-    return "Only hosts can propose Jackblack at this table.";
-  return null;
-}
-
-/** Why U2Pick in particular is off at this table, or null. Sports modes don't depend on it. */
-export const u2pickBlock = (table: Table) =>
-  table.u2pickEnabled ? null : "A host turned off U2Pick at this table.";

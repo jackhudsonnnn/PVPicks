@@ -28,7 +28,13 @@ Work through these phases in order. Don't write code until phase 1 is settled.
 
 ## 2. Backend (`backend/app/src/main/java/com/p2picks/app/bets`)
 
-- Register the mode id in `ModeController.ALL` and in its availability check.
+- Register the mode in `common.BetTypes.MODES` (id, name and order; also
+  `SPORTS_MODES` for a sports mode), which `ModeController.ALL` lists, and in
+  `ModeController`'s availability check.
+- Who may propose it, and why not: add its case to `common.ProposeRules.modeBlock`
+  if it has its own switch or access setting. Every table read sends the result
+  as `betting.modes` and the proposal writer refuses with the same sentence; the
+  client reads `betting`, never its own permission check.
 - Schema: add it to `bets_mode_check` (and `bets_game_required` if it has no
   game) in `V1__baseline.sql`. If the mode has its own access setting, add a
   `tables.<mode>_access` column like `holdem_access`. Use the `schema-change`
@@ -38,8 +44,11 @@ Work through these phases in order. Don't write code until phase 1 is settled.
   - custom: `U2Pick*`
   - card game: `<Mode>Game/Rules/Service/Controller`, `CardGames`,
     `CardShuffle` (commit-reveal), `CardGameWorker`
-- The server computes everything, including permissions (`viewerCanCall`…),
-  worst case, deltas and visibility. The client only renders.
+- The server computes everything, including permissions (`viewerCanCall`,
+  `viewerCanJoin`, `viewerCanRematch`…), worst case, deltas and visibility.
+  A card game's setup ranges, defaults and worst case are served by
+  `GET /modes` (`CardGameMode.settings()`) and `GET /modes/{mode}/quote`
+  (`worstCase`). The client only renders.
 - New write endpoints: add them to `backend/api/openapi.yaml`, and give each a
   `RateLimits` rule or a `RateLimits.EXEMPT` entry with a reason.
   `EndpointCoverageTest` enforces both.
@@ -55,7 +64,7 @@ Work through these phases in order. Don't write code until phase 1 is settled.
   examples (settings + outcome) and Good to know. **No explanatory text in the
   setup form**: it holds controls, the numbers they change (worst case, buy-in)
   and one-line option states only.
-- Ticket: card games keep one fixed felt height in every phase, overflow
+- Ticket: card games keep one fixed play-area height in every phase (widgets straight on the ticket, no felt), overflow
   sideways (never a vertical scroll in the card), use a progress subtitle
   ("Round x / N"), and put secondary info in Details.
 - Everything user-facing follows the points language. Run the `copy-reviewer`

@@ -6,7 +6,7 @@ import { LoadingList } from "@/components/loading";
 import { ScrollContainer } from "@/components/scroll-container";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { UserAuditView } from "./audit";
 import { NameTag } from "./avatar";
 import { listAuditLog } from "./dashboard-api";
@@ -19,12 +19,10 @@ import { PlayerList, SECTION_HEADING } from "./players";
  * player opens their audit underneath.
  */
 export function UsersTab({
-  user,
   playerId,
   openPlayer,
   openReports,
 }: {
-  user: User;
   playerId: string | null;
   openPlayer: (id: string | null) => void;
   openReports: () => void;
@@ -35,19 +33,17 @@ export function UsersTab({
   }, [playerId]);
   return (
     <div className="space-y-8">
-      <LockoutBanner user={user} />
+      <LockoutBanner />
       <PlayerList
-        user={user}
         selected={playerId}
         onOpen={(id) => openPlayer(id)}
         onClose={() => openPlayer(null)}
       />
-      <AuditLog user={user} onOpenPlayer={(id) => openPlayer(id)} />
+      <AuditLog onOpenPlayer={(id) => openPlayer(id)} />
       {playerId && (
         <div ref={auditRef} className="scroll-mt-4 border-t pt-6">
           <UserAuditView
             key={playerId}
-            user={user}
             playerId={playerId}
             onBack={() => openPlayer(null)}
             onOpenReports={openReports}
@@ -60,13 +56,13 @@ export function UsersTab({
 }
 
 /** Every audit an admin opened and every search they ran, newest first. */
-function AuditLog({ user, onOpenPlayer }: { user: User; onOpenPlayer: (id: string) => void }) {
+function AuditLog({ onOpenPlayer }: { onOpenPlayer: (id: string) => void }) {
+  const user = useUser();
   const log = useInfiniteQuery({
     queryKey: userKey(user.id, "admin-audit-log"),
     queryFn: ({ pageParam, signal }) => listAuditLog(pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
   const entries = log.data?.pages.flatMap((page) => page.items) ?? [];
   return (

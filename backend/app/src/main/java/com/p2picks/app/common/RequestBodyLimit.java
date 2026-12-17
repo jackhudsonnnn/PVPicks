@@ -17,8 +17,6 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -68,10 +66,7 @@ class RequestBodyLimit extends OncePerRequestFilter {
     }
 
     private static void refuse(HttpServletResponse response) throws IOException {
-        response.setStatus(413);
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getWriter().write("{\"code\":\"payload_too_large\",\"message\":\"That request is too large.\"}");
+        ApiErrors.write(response, 413, "payload_too_large", ApiErrors.TOO_LARGE);
     }
 
     /** A chunked request whose body was read within the limit, replayed from memory with its length known. */

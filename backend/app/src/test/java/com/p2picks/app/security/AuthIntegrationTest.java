@@ -142,9 +142,12 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                 .anySatisfy(header -> assertThat(header).startsWith("session=").contains("Max-Age=0"));
         mvc.perform(get("/config").cookie(tampered)).andExpect(status().isOk());
         Csrf logoutCsrf = csrf();
+        // A token from before rotation is refused with its own code, so the app fetches a new one and resends.
         mvc.perform(post("/auth/logout").header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", csrf.token()).cookie(session, logoutCsrf.cookie()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code")
+                        .value("bad_csrf"));
         MvcResult replacement = mvc.perform(post("/auth/login").header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", logoutCsrf.token()).cookie(session, logoutCsrf.cookie())
                         .contentType(MediaType.APPLICATION_JSON).content(login))
@@ -168,8 +171,9 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
         MvcResult read = mvc.perform(get("/me").cookie(session, csrf.cookie())).andExpect(status().isOk()).andReturn();
         assertThat(read.getResponse().getHeaders("Set-Cookie")).noneMatch(cookie -> cookie.startsWith("XSRF-TOKEN="));
-        for (String body : new String[] {"{\"capCents\":1000}", "{\"capCents\":2000}"}) {
-            MvcResult update = mvc.perform(debtCapPut(session, csrf, UUID.randomUUID().toString(), body))
+        for (String body : new String[] {"{\"friends\":\"closed\",\"following\":\"open\"}",
+                "{\"friends\":\"open\",\"following\":\"closed\"}"}) {
+            MvcResult update = mvc.perform(invitePreferencesPut(session, csrf, UUID.randomUUID().toString(), body))
                     .andExpect(status().isNoContent()).andReturn();
             assertThat(update.getResponse().getHeaders("Set-Cookie")).noneMatch(cookie -> cookie.startsWith("XSRF-TOKEN="));
         }
@@ -190,10 +194,9 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", userId);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> sessions.signInWithoutPassword(userId, null))
                 .isInstanceOf(Sessions.Frozen.class);
-        // The demo's picker endpoints exist only with the demo on; here they're open but absent. A stale session
-        // cookie (e.g. after a demo reset wiped sessions) doesn't turn them into a 401.
-        mvc.perform(get("/dev/demo/accounts")).andExpect(status().isNotFound());
-        mvc.perform(get("/dev/demo/accounts").cookie(new Cookie("session", "stale.token.value")))
+        // The demo's endpoints exist only with the demo on; here they're open but absent. A stale session cookie
+        // (e.g. after a demo reset wiped sessions) doesn't turn them into a 401.
+        mvc.perform(get("/dev/demo").cookie(new Cookie("session", "stale.token.value")))
                 .andExpect(status().isNotFound());
         // The Dev page works signed out in dev: with dev data off here, its paths are absent, not unauthorized.
         mvc.perform(get("/dev/sports")).andExpect(status().isNotFound());
@@ -262,13 +265,13 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                 """, userId, passwords.encode("a secure test password"),
                 adminId, passwords.encode("a secure test password"));
         mvc.perform(get("/admin")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/admin/health")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/admin/perf/live")).andExpect(status().isUnauthorized());
         mvc.perform(get("/admin/users/" + userId + "/audit")).andExpect(status().isUnauthorized());
 
         Cookie session = loginAs("roleplayer");
         mvc.perform(get("/admin").cookie(session)).andExpect(status().isForbidden());
         mvc.perform(get("/admin/").cookie(session)).andExpect(status().isForbidden());
-        mvc.perform(get("/admin/health").cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/perf/live").cookie(session)).andExpect(status().isForbidden());
         mvc.perform(get("/admin/users/" + userId + "/audit").cookie(session)).andExpect(status().isForbidden());
         mvc.perform(get("/admin/security-probe").cookie(session)).andExpect(status().isForbidden());
         Csrf actionCsrf = csrf();
@@ -290,14 +293,9 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                         .header("Idempotency-Key", "admin-create")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Blocked\",\"emoji\":\"🏈\"}"))
                 .andExpect(status().isForbidden());
-        MvcResult health = mvc.perform(get("/admin/health").cookie(session))
-                .andExpect(status().isOk()).andReturn();
-        assertThat(health.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
-        JsonNode snapshot = json.readTree(health.getResponse().getContentAsString());
-        assertThat(OpenApiSchemas.load("AdminHealthSnapshot").validate(snapshot)).isEmpty();
-        assertThat(snapshot.path("postgres").asText()).isEqualTo("UP");
-        assertThat(snapshot.path("redis").asText()).isEqualTo("UP");
-        assertThat(snapshot.path("kafka").asText()).isEqualTo("NOT_CHECKED");
+        JsonNode live = json.readTree(mvc.perform(get("/admin/perf/live").cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(OpenApiSchemas.load("PerfLive").validate(live)).isEmpty();
         mvc.perform(post("/admin/security-probe").cookie(session, actionCsrf.cookie())
                         .header("Origin", "http://127.0.0.1:8080"))
                 .andExpect(status().isForbidden());

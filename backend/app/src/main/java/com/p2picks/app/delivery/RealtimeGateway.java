@@ -8,7 +8,9 @@ import java.util.UUID;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.user.SimpSession;
 import org.springframework.messaging.simp.user.SimpSubscription;
+import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.stereotype.Component;
 
@@ -51,49 +53,70 @@ class RealtimeGateway {
 
     /**
      * Sends to current members subscribed to the table feed; when {@code onlyUsers} is not null, only to those
-     * of them in that set.
+     * of them in that set. Bet and chat changes also go to each member's personal feed, which Home listens on
+     * instead of subscribing to every table (docs/site/adr/0006-realtime-fan-out.md).
+     *
+     * <p>Sockets are found from the table's members (one indexed query, at most 500 rows) through the user
+     * registry, never by scanning every subscription on the instance.
      */
     void toTable(UUID tableId, TableFeed feed, Invalidation invalidation, Set<UUID> onlyUsers) {
-        String destination = TABLE_DESTINATION.formatted(tableId, feed.suffix);
-        Map<String, String> subscribers = subscribers(destination, null);
-        if (subscribers.isEmpty()) return;
-        Set<UUID> userIds = new HashSet<>();
-        subscribers.values().forEach(user -> userIds.add(UUID.fromString(user)));
-        Set<UUID> members = access.currentMembers(tableId, userIds);
-        send(destination, invalidation, subscribers, user -> {
-            UUID id = UUID.fromString(user);
-            return members.contains(id) && (onlyUsers == null || onlyUsers.contains(id));
-        });
+        if (users.getUserCount() == 0) return;
+        String tableFeed = "/user" + TABLE_DESTINATION.formatted(tableId, feed.suffix);
+        String personalFeed = "/user" + PERSONAL_DESTINATION;
+        boolean home = feed != TableFeed.VIEW && onlyUsers == null;
+        Map<String, String> table = new HashMap<>();
+        Map<String, String> personal = new HashMap<>();
+        for (UUID member : access.tableMembers(tableId)) {
+            if (onlyUsers != null && !onlyUsers.contains(member)) continue;
+            SimpUser user = users.getUser(member.toString());
+            if (user == null) continue;
+            for (SimpSession session : user.getSessions()) {
+                for (SimpSubscription subscription : session.getSubscriptions()) {
+                    if (subscription.getDestination().equals(tableFeed)) table.put(session.getId(), user.getName());
+                    else if (home && subscription.getDestination().equals(personalFeed)) {
+                        personal.put(session.getId(), user.getName());
+                    }
+                }
+            }
+        }
+        Set<String> sockets = new HashSet<>(table.keySet());
+        sockets.addAll(personal.keySet());
+        if (sockets.isEmpty()) return;
+        Set<String> valid = sessions.valid(sockets);
+        send(TABLE_DESTINATION.formatted(tableId, feed.suffix), invalidation, table, valid);
+        send(PERSONAL_DESTINATION, invalidation, personal, valid);
     }
 
     /** Sends to the user's own subscriptions of a personal destination. */
     void toUser(UUID userId, String destination, Invalidation invalidation) {
-        Map<String, String> subscribers = subscribers(destination, userId.toString());
-        send(destination, invalidation, subscribers, user -> true);
+        SimpUser user = users.getUser(userId.toString());
+        if (user == null) return;
+        String subscribed = "/user" + destination;
+        Map<String, String> subscribers = new HashMap<>();
+        for (SimpSession session : user.getSessions()) {
+            for (SimpSubscription subscription : session.getSubscriptions()) {
+                if (subscription.getDestination().equals(subscribed)) subscribers.put(session.getId(), user.getName());
+            }
+        }
+        if (subscribers.isEmpty()) return;
+        send(destination, invalidation, subscribers, sessions.valid(subscribers.keySet()));
     }
 
     /** Sends to every subscriber of a destination whose login is still valid. */
     void toSubscribers(String destination, Invalidation invalidation) {
-        send(destination, invalidation, subscribers(destination, null), user -> true);
-    }
-
-    /** Socket ID to user name for subscriptions to the user destination, optionally for one user. */
-    private Map<String, String> subscribers(String destination, String onlyUser) {
         String subscribed = "/user" + destination;
-        Map<String, String> result = new HashMap<>();
+        Map<String, String> subscribers = new HashMap<>();
         for (SimpSubscription subscription : users.findSubscriptions(s -> s.getDestination().equals(subscribed))) {
-            String user = subscription.getSession().getUser().getName();
-            if (onlyUser == null || onlyUser.equals(user)) result.put(subscription.getSession().getId(), user);
+            subscribers.put(subscription.getSession().getId(), subscription.getSession().getUser().getName());
         }
-        return result;
+        if (subscribers.isEmpty()) return;
+        send(destination, invalidation, subscribers, sessions.valid(subscribers.keySet()));
     }
 
     private void send(String destination, Invalidation invalidation, Map<String, String> subscribers,
-            java.util.function.Predicate<String> allowed) {
-        if (subscribers.isEmpty()) return;
-        Set<String> valid = sessions.valid(subscribers.keySet());
+            Set<String> valid) {
         subscribers.forEach((socketId, user) -> {
-            if (!valid.contains(socketId) || !allowed.test(user)) return;
+            if (!valid.contains(socketId)) return;
             SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
             headers.setSessionId(socketId);
             headers.setLeaveMutable(true);

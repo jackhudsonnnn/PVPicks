@@ -1,3 +1,6 @@
+import { csrf, forgetCsrf } from "./api-client";
+import { clearSamples, push, takeSamples } from "./perf-samples";
+
 /**
  * Browser performance reporting for the admin Perf tab. `request()` records every API call's method, path, status
  * and duration here; page loads and largest contentful paint are added once per load. While signed in, samples
@@ -5,35 +8,7 @@
  * they matched and drops anything it doesn't recognize. Reporting never surfaces errors to the player.
  */
 
-interface Sample {
-  kind: "api" | "page" | "lcp";
-  method?: string;
-  path: string;
-  status?: number;
-  ms: number;
-}
-
-const MAX_BUFFER = 200;
-const BATCH = 100;
 const FLUSH_MS = 60_000;
-let buffer: Sample[] = [];
-
-function push(sample: Sample) {
-  if (buffer.length >= MAX_BUFFER) return;
-  buffer.push(sample);
-}
-
-/** Called by `request()` for each API call; status 0 means no response. */
-export function recordApiCall(method: string, path: string, status: number, ms: number) {
-  if (path.startsWith("/perf")) return;
-  push({
-    kind: "api",
-    method: method.toUpperCase(),
-    path: path.split("?")[0] ?? path,
-    status,
-    ms: Math.round(ms),
-  });
-}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,11 +20,6 @@ export function pageRoute(pathname: string): string | null {
 }
 
 /** The pending samples, emptied (tests and the flush). */
-export function takeSamples(limit = BATCH): Sample[] {
-  const taken = buffer.slice(0, limit);
-  buffer = buffer.slice(limit);
-  return taken;
-}
 
 function observePage() {
   const route = pageRoute(window.location.pathname);
@@ -88,17 +58,17 @@ async function flush() {
   const samples = takeSamples();
   if (samples.length === 0) return;
   try {
-    const token = await fetch("/api/auth/csrf", { credentials: "same-origin", cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: { token?: string } | null) => body?.token);
-    if (!token) return;
-    await fetch("/api/perf", {
+    const token = await csrf();
+    // A plain fetch with keepalive, so a report sent as the tab hides still goes out.
+    const response = await fetch("/api/perf", {
       method: "POST",
       credentials: "same-origin",
       keepalive: true,
       headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": token },
       body: JSON.stringify({ samples }),
     });
+    // A token rotated by a sign-in elsewhere: the next report fetches a fresh one.
+    if (response.status === 403) forgetCsrf();
   } catch {
     // Timings are best effort: a failed report is dropped, never retried or shown.
   }
@@ -116,6 +86,6 @@ export function startPerfReporting(): () => void {
     clearInterval(timer);
     document.removeEventListener("visibilitychange", onHide);
     stopPage();
-    buffer = [];
+    clearSamples();
   };
 }

@@ -18,7 +18,7 @@ import { ScrollContainer } from "@/components/scroll-container";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
-import type { User } from "@/features/people";
+import { useUser } from "@/features/people";
 import { NameTag } from "./avatar";
 import {
   FEEDBACK_KINDS,
@@ -44,13 +44,8 @@ type Status = "new" | "done" | "all";
  * Player feedback as a sideways row of cards, 50 at a time (more load as you near the end). Filter by status (a
  * dropdown) and kind; each card takes a private note and is marked Done or reopened.
  */
-export function FeedbackInbox({
-  user,
-  onOpenPlayer,
-}: {
-  user: User;
-  onOpenPlayer: (id: string) => void;
-}) {
+export function FeedbackInbox({ onOpenPlayer }: { onOpenPlayer: (id: string) => void }) {
+  const user = useUser();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Status>("new");
   const [kind, setKind] = useState<"all" | FeedbackKind>("all");
@@ -61,7 +56,6 @@ export function FeedbackInbox({
       listFeedback({ status, kind: kind === "all" ? null : kind }, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
   const items = feedback.data?.pages.flatMap((page) => page.items) ?? [];
   const counts = feedback.data?.pages[0]?.counts;
@@ -77,8 +71,8 @@ export function FeedbackInbox({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="new">New{counts ? ` · ${counts.open}` : ""}</SelectItem>
-            <SelectItem value="done">Done{counts ? ` · ${counts.done}` : ""}</SelectItem>
+            <SelectItem value="new">New{counts ? ` (${counts.open})` : ""}</SelectItem>
+            <SelectItem value="done">Done{counts ? ` (${counts.done})` : ""}</SelectItem>
             <SelectItem value="all">All</SelectItem>
           </SelectContent>
         </Select>
@@ -192,7 +186,7 @@ function FeedbackCard({
           onChange={(event) => setNote(event.target.value)}
         />
         {item.handledBy && item.handledAt && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Done by {item.handledBy}, {stamp(item.handledAt)}
           </p>
         )}

@@ -10,8 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { userKey } from "@/lib/query-keys";
-import { AvatarStack, type User, usePerson } from "@/features/people";
+import { AvatarStack, usePerson } from "@/features/people";
 import type { InviteActions, TableInvite } from "@/features/social";
 
 /**
@@ -21,19 +20,15 @@ import type { InviteActions, TableInvite } from "@/features/social";
 export function InviteDialog({
   invite,
   actions,
-  user,
-  expire,
   triggerClassName,
   children,
 }: {
   invite: TableInvite;
   actions: InviteActions;
-  user: User;
-  expire: () => void;
   triggerClassName: string;
   children: ReactNode;
 }) {
-  const from = usePerson(invite.fromId, user, expire, userKey(user.id, "people"));
+  const from = usePerson(invite.fromId);
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const count = invite.memberCount;
   return (
@@ -61,14 +56,7 @@ export function InviteDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <AvatarStack
-            ids={invite.memberPreview}
-            total={invite.memberCount}
-            max={4}
-            user={user}
-            expire={expire}
-            queryKey={userKey(user.id, "people")}
-          />
+          <AvatarStack ids={invite.memberPreview} total={invite.memberCount} max={4} />
           {count} {count === 1 ? "person" : "people"} at the table
         </div>
         <DialogFooter className="gap-2">

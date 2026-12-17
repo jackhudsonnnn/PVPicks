@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 import type { Bet } from "@/features/bets/api";
 
 /**
- * "Resend" on a finished (resolved or washed) ticket: opens its table's proposal sheet filled in with the same terms
- * (owner decision, 2026-11-24). Anyone who may propose there can; it's checked like any new bet, so terms that no
- * longer hold (a line already passed, a game that's over) are refused with the reason.
+ * "Resend" on a finished (resolved or washed) ticket: opens its table's proposal sheet on the preview of the same terms
+ * (owner decisions, 2026-11-24 and 2026-12-10), or the mode's setup started over when they no longer work
+ * (`ProposeBetSheet`). Anyone who may propose there can; it's checked like any new bet, so a line already passed is
+ * refused with the reason.
  */
 export function ResendButton({ bet, tableId }: { bet: Bet; tableId: string }) {
   if (bet.status !== "SETTLED" && bet.status !== "WASHED") return null;

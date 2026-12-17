@@ -1,6 +1,3 @@
-/** Emoji reactions on chat messages: messageId → emoji → userIds who reacted. */
-export type Reactions = Record<string, Record<string, string[]>>;
-
 export const QUICK_REACTIONS = ["👍", "😂", "🔥", "😭", "💰", "🤡"] as const;
 
 export interface ReactionSummary {

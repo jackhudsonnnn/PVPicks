@@ -1,5 +1,6 @@
 package com.p2picks.app.security;
 
+import com.p2picks.app.common.Counters;
 import com.p2picks.app.common.PostgresText;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -14,15 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.LongSupplier;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.Cursor;
-import org.springframework.data.redis.core.ScanOptions;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,48 +29,11 @@ import org.springframework.stereotype.Component;
  * one that wasn't a guess ({@link #notAGuess}, e.g. a frozen account's right password). Only wrong guesses stay
  * counted, so people who sign in correctly are never slowed down.
  *
- * <p>Counters live in Redis, shared by every instance. Redis is disposable (ADR 0003), but this throttle doesn't fail
- * open with it: a sign-in code is checked with one fast HMAC, with no slow hash to brake a guesser. While Redis is
- * failing, attempts are counted in this server's memory instead ({@link LocalCounters}), with the same keys and
- * windows; one that can't be counted anywhere is refused. After a Redis error, sign-in skips Redis for
- * {@link #REDIS_RETRY}, so an outage doesn't cost a command timeout per call. A key's Redis and memory counts add up,
- * so attempts counted during an outage still hold after it. Keys hold a SHA-256 of the name or address, never the
- * plain value.
+ * <p>Counters live in PostgreSQL ({@link Counters}), shared by every instance; a check and its count are one atomic
+ * step there. Keys hold a SHA-256 of the name or address, never the plain value.
  */
 @Component
 class LoginThrottle {
-    private static final Logger log = LoggerFactory.getLogger(LoginThrottle.class);
-    /**
-     * KEYS: subject, address. ARGV: window in ms, the subject's limit, the address's limit. Counts the attempt against
-     * both unless either has reached its limit, starting a key's window with its first count. 1 counted, 0 refused.
-     */
-    private static final RedisScript<Long> ATTEMPT = RedisScript.of("""
-            local subject = tonumber(redis.call('GET', KEYS[1]) or '0')
-            local address = tonumber(redis.call('GET', KEYS[2]) or '0')
-            if subject >= tonumber(ARGV[2]) or address >= tonumber(ARGV[3]) then return 0 end
-            for _, key in ipairs(KEYS) do
-              if redis.call('INCR', key) == 1 then redis.call('PEXPIRE', key, ARGV[1]) end
-            end
-            return 1
-            """, Long.class);
-    /**
-     * KEYS: subject, address. ARGV[1]: 1 clears the subject (a right password or code), 0 takes one count back from it.
-     * The address always gets its count back. Never creates a key.
-     */
-    private static final RedisScript<Long> SETTLE = RedisScript.of("""
-            local function refund(key)
-              if tonumber(redis.call('GET', key) or '0') > 0 then redis.call('DECR', key) end
-            end
-            if ARGV[1] == '1' then redis.call('DEL', KEYS[1]) else refund(KEYS[1]) end
-            refund(KEYS[2])
-            return 1
-            """, Long.class);
-
-    /** In-memory counters kept at most while Redis is down (about 12 MB when full). */
-    static final int LOCAL_CAPACITY = 50_000;
-    /** After a Redis error, how long sign-in counts in memory without trying Redis. */
-    static final Duration REDIS_RETRY = Duration.ofSeconds(5);
-
     private static final String CODE_PREFIX = "login-fail:code:";
     private static final String PLAYER_PREFIX = CODE_PREFIX + "player:";
     private static final String NAME_PREFIX = CODE_PREFIX + "name:";
@@ -86,47 +42,33 @@ class LoginThrottle {
     /** {@code <prefix><player>:<device hash>}, and {@code :all} after it for the device's backstop. */
     private static final String DEVICE_CODE_PREFIX = CODE_PREFIX + "device:";
 
-    private final StringRedisTemplate redis;
+    private final Counters counters;
     private final int perAccount;
     private final int perAddress;
     private final int codesPerPlayer;
     private final int codesPerAddress;
     private final Duration window;
-    private final LocalCounters local;
-    private final LongSupplier nanos;
-    /** Until when sign-in skips Redis after an error ({@link System#nanoTime} scale). */
-    private volatile long redisDownUntil;
 
-    @Autowired
-    LoginThrottle(StringRedisTemplate redis,
+    LoginThrottle(Counters counters,
             @Value("${pvpicks.login-throttle.per-account:10}") int perAccount,
             @Value("${pvpicks.login-throttle.per-address:50}") int perAddress,
             @Value("${pvpicks.login-throttle.codes-per-player:10}") int codesPerPlayer,
             @Value("${pvpicks.login-throttle.codes-per-address:100}") int codesPerAddress,
             @Value("${pvpicks.login-throttle.window:PT15M}") Duration window) {
-        this(redis, perAccount, perAddress, codesPerPlayer, codesPerAddress, window,
-                new LocalCounters(LOCAL_CAPACITY, System::nanoTime), System::nanoTime);
-    }
-
-    LoginThrottle(StringRedisTemplate redis, int perAccount, int perAddress, int codesPerPlayer, int codesPerAddress,
-            Duration window, LocalCounters local, LongSupplier nanos) {
-        this.redis = redis;
+        this.counters = counters;
         this.perAccount = perAccount;
         this.perAddress = perAddress;
         this.codesPerPlayer = codesPerPlayer;
         this.codesPerAddress = codesPerAddress;
         this.window = window;
-        this.local = local;
-        this.nanos = nanos;
-        this.redisDownUntil = nanos.getAsLong();
     }
 
     Duration window() {
         return window;
     }
 
-    /** One sign-in attempt: refused, or counted (in Redis or in memory) until it's settled. */
-    record Attempt(String subjectKey, String addressKey, boolean refused, boolean inRedis) {}
+    /** One sign-in attempt: refused, or counted until it's settled. */
+    record Attempt(String subjectKey, String addressKey, boolean refused) {}
 
     /** Counts a password attempt for the account name and the address, unless either has used up its window. */
     Attempt attempt(String username, String address) {
@@ -156,6 +98,16 @@ class LoginThrottle {
      */
     Attempt attemptCode(CodeSubject subject, String address) {
         return attempt(codeKey(subject), codesPerPlayer, codeAddressKey(address), codesPerAddress);
+    }
+
+    /**
+     * A code attempt for a real player from a device that isn't one of theirs: limited by the player's own budget
+     * only. It still counts toward the address, but the address backstop never refuses it, because behind Docker
+     * Desktop every phone shares that address: one guest spending it would stop everyone else from signing in. The
+     * backstop keeps refusing unknown names ({@link #attemptCode}), which nobody needs.
+     */
+    Attempt attemptPlayerCode(UUID player, String address) {
+        return attempt(codeKey(CodeSubject.of(player)), codesPerPlayer, codeAddressKey(address), Integer.MAX_VALUE);
     }
 
     /**
@@ -195,32 +147,19 @@ class LoginThrottle {
 
     record CodeLockouts(int playerLimit, int addressLimit, CodeCounter address, List<PlayerCounter> players) {}
 
-    /**
-     * Every player with wrong codes in the current window, and the worst address counter: from Redis and from this
-     * server's outage counters, the higher of the two where both have one. Only this server's while Redis is down.
-     */
+    /** Every player with wrong codes in the current window, and the worst address counter. */
     CodeLockouts codeLockouts() {
-        Map<String, CodeCounter> counters = new HashMap<>();
-        Instant now = Instant.now();
-        local.liveWindows(CODE_PREFIX).forEach((key, live) -> counters.put(key,
-                new CodeCounter(live.count(), live.count() >= codeLimit(key), now.plus(live.remaining()))));
-        try (Cursor<String> keys = redis.scan(ScanOptions.scanOptions().match(CODE_PREFIX + "*").count(100).build())) {
-            while (keys.hasNext()) {
-                String key = keys.next();
-                if (!key.startsWith(PLAYER_PREFIX) && !key.startsWith(ADDRESS_PREFIX)
-                        && !(key.startsWith(DEVICE_CODE_PREFIX) && !key.endsWith(":all"))) {
-                    continue;
-                }
-                counters.merge(key, counter(key, codeLimit(key)),
-                        (one, other) -> one.wrongCodes() >= other.wrongCodes() ? one : other);
+        Map<String, CodeCounter> found = new HashMap<>();
+        counters.live(CODE_PREFIX).forEach((key, live) -> {
+            if (key.startsWith(PLAYER_PREFIX) || key.startsWith(ADDRESS_PREFIX)
+                    || (key.startsWith(DEVICE_CODE_PREFIX) && !key.endsWith(":all"))) {
+                found.put(key, new CodeCounter(live.count(), live.count() >= codeLimit(key), live.expiresAt()));
             }
-        } catch (RuntimeException exception) {
-            redisFailed("list", exception);
-        }
+        });
         // A player's row is the worst of their own counter and their known devices' (each device has its own budget).
         Map<UUID, CodeCounter> byPlayer = new HashMap<>();
         CodeCounter worstAddress = new CodeCounter(0, false, null);
-        for (Map.Entry<String, CodeCounter> entry : counters.entrySet()) {
+        for (Map.Entry<String, CodeCounter> entry : found.entrySet()) {
             String key = entry.getKey();
             CodeCounter counter = entry.getValue();
             String id = key.startsWith(PLAYER_PREFIX) ? key.substring(PLAYER_PREFIX.length())
@@ -247,99 +186,31 @@ class LoginThrottle {
         return new CodeLockouts(codesPerPlayer, codesPerAddress, worstAddress, players);
     }
 
-    private CodeCounter counter(String key, int limit) {
-        String value = redis.opsForValue().get(key);
-        int count = value == null ? 0 : Integer.parseInt(value);
-        Long ttl = redis.getExpire(key);
-        Instant resets = ttl == null || ttl < 0 ? null : Instant.now().plusSeconds(ttl);
-        return new CodeCounter(count, count >= limit, resets);
-    }
-
-    /**
-     * Forgets every wrong-code counter (players, unknown names and addresses). Returns how many were cleared. While
-     * Redis is down only this server's are cleared, which is all the throttle checks until it's back.
-     */
+    /** Forgets every wrong-code counter (players, unknown names and addresses). Returns how many were cleared. */
     int clearCodeLockouts() {
-        int cleared = local.removeAll(CODE_PREFIX);
-        try (Cursor<String> keys = redis.scan(ScanOptions.scanOptions().match(CODE_PREFIX + "*").count(100).build())) {
-            while (keys.hasNext()) {
-                if (Boolean.TRUE.equals(redis.delete(keys.next()))) cleared++;
-            }
-        } catch (RuntimeException exception) {
-            redisFailed("clear all", exception);
-        }
-        return cleared;
+        return counters.clearPrefix(CODE_PREFIX);
     }
 
-    /**
-     * Forgets one player's wrong codes, their known devices' included, so they can sign in at once. Tries Redis even
-     * while sign-in skips it.
-     */
+    /** Forgets one player's wrong codes, their known devices' included, so they can sign in at once. */
     void clearCodeLockout(UUID player) {
-        String key = codeKey(CodeSubject.of(player));
-        String devices = DEVICE_CODE_PREFIX + player + ":";
-        local.remove(key);
-        local.removeAll(devices);
-        try {
-            redis.delete(key);
-            try (Cursor<String> keys = redis.scan(ScanOptions.scanOptions().match(devices + "*").count(100).build())) {
-                while (keys.hasNext()) redis.delete(keys.next());
-            }
-        } catch (RuntimeException exception) {
-            redisFailed("unlock", exception);
-        }
+        counters.clear(codeKey(CodeSubject.of(player)));
+        counters.clearPrefix(DEVICE_CODE_PREFIX + player + ":");
     }
 
-    /**
-     * Counts the attempt in Redis, where the limits are what's left after this server's outage counts; or in memory
-     * while Redis is failing or skipped. Any error counts as a Redis failure, so nothing goes uncounted.
-     */
     private Attempt attempt(String subject, int subjectLimit, String address, int addressLimit) {
-        if (redisDownUntil - nanos.getAsLong() <= 0) {
-            int subjectRoom = subjectLimit - local.count(subject);
-            int addressRoom = addressLimit - local.count(address);
-            if (subjectRoom <= 0 || addressRoom <= 0) return new Attempt(subject, address, true, false);
-            try {
-                Long counted = redis.execute(ATTEMPT, List.of(subject, address), Long.toString(window.toMillis()),
-                        Integer.toString(subjectRoom), Integer.toString(addressRoom));
-                return new Attempt(subject, address, !Long.valueOf(1).equals(counted), true);
-            } catch (RuntimeException exception) {
-                redisFailed("count", exception);
-            }
-        }
-        boolean counted = local.tryCount(subject, subjectLimit, address, addressLimit, window);
-        return new Attempt(subject, address, !counted, false);
+        boolean counted = counters.tryHit(subject, subjectLimit, address, addressLimit, window);
+        return new Attempt(subject, address, !counted);
     }
 
     /** Takes a checked attempt back: clears (right) or refunds (not a guess) its subject, and refunds its address. */
     private void settle(Attempt attempt, boolean right) {
         if (attempt.refused()) return;
-        String subject = attempt.subjectKey();
-        if (right) local.remove(subject);
-        if (!attempt.inRedis()) {
-            if (!right) local.refund(subject);
-            local.refund(attempt.addressKey());
-            if (!right) return;
+        if (right) {
+            counters.clear(attempt.subjectKey());
+        } else {
+            counters.refund(attempt.subjectKey());
         }
-        // Counted in Redis, or a right one counted in memory whose subject Redis may still hold from before an outage.
-        // While Redis is skipped, a Redis-counted attempt stays counted: that fails closed (a right sign-in may leave
-        // its earlier wrong guesses and the address's +1 until the window ends), never open.
-        if (redisDownUntil - nanos.getAsLong() > 0) return;
-        try {
-            if (attempt.inRedis()) {
-                redis.execute(SETTLE, List.of(subject, attempt.addressKey()), right ? "1" : "0");
-            } else {
-                redis.delete(subject);
-            }
-        } catch (RuntimeException exception) {
-            redisFailed("settle", exception);
-        }
-    }
-
-    private void redisFailed(String action, RuntimeException exception) {
-        redisDownUntil = nanos.getAsLong() + REDIS_RETRY.toNanos();
-        log.warn("Login throttle: Redis failed to {}; counting on this server for the next {}s: {}", action,
-                REDIS_RETRY.toSeconds(), exception.getMessage());
+        counters.refund(attempt.addressKey());
     }
 
     private int codeLimit(String key) {

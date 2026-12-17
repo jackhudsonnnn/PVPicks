@@ -1,12 +1,10 @@
 export type ModeId =
-  | "either_or"
-  | "king_of_the_hill"
-  | "choose_their_fate"
-  | "scorcerer"
-  | "total_disaster"
-  | "give_and_take"
-  | "prop_hunt"
   | "u2pick"
+  | "spreads"
+  | "totals"
+  | "player_props"
+  | "king_of_the_hill"
+  | "next_score"
   | "jackblack"
   | "holdem";
 

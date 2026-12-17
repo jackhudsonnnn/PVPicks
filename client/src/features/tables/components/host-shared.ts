@@ -10,19 +10,18 @@ import {
   Ticket,
 } from "lucide-react";
 import { type Bet, type BetActions } from "@/features/bets";
-import type { Table, Permission, TableBalance } from "@/features/tables/api";
-import { type User } from "@/features/people";
+import {
+  BET_TYPE_LEAGUES,
+  BET_TYPE_SPORTS_MODES,
+  type Table,
+  type Permission,
+  type TableBalance,
+} from "@/features/tables/api";
 import type { useTableActions } from "@/features/tables/actions";
 
 type TableActions = ReturnType<typeof useTableActions>;
 
-export interface People {
-  user: User;
-  expire: () => void;
-  peopleKey: readonly string[];
-}
-
-export interface PanelProps extends People {
+export interface PanelProps {
   table: Table;
   bets: Bet[] | undefined;
   balances: TableBalance[] | undefined;
@@ -42,7 +41,7 @@ export const PERMISSIONS: {
   {
     id: "react",
     label: "Reactions",
-    description: "React to messages and throw tomatoes.",
+    description: "React to messages.",
     icon: SmilePlus,
   },
   { id: "gifs", label: "GIFs", description: "Send GIFs.", icon: Images },
@@ -52,7 +51,7 @@ export const PERMISSIONS: {
 export const SWITCHES = [
   {
     id: "hostsOnlyBets",
-    label: "Only hosts start bets",
+    label: "Only the host starts bets",
     description: "Members can still pick on any bet.",
     icon: Lock,
     isOn: (t: Table) => t.hostsOnlyBets,
@@ -73,13 +72,6 @@ export const SWITCHES = [
   },
 ] as const;
 
-/** Who may propose a card game (Jackblack, Hold'em) at the table. */
-export const JACKBLACK_ACCESS = [
-  { id: "everyone", label: "Everyone" },
-  { id: "hosts", label: "Hosts" },
-  { id: "off", label: "Off" },
-] as const;
-
 export const busy = (actions: { busy: boolean; pending: unknown; storageError: unknown }) =>
   actions.busy || !!actions.pending || !!actions.storageError;
 
@@ -91,4 +83,24 @@ export function hasOpenBets(bets: Bet[] | undefined) {
       bet.status === "PENDING" ||
       (bet.status === "SETTLED" && !bet.pointsSettled),
   );
+}
+
+/** The Allowed bet types group (bet-types-setting.tsx). */
+/** Whether each type is on, in the group's order. */
+export function betTypeLevels(table: Table) {
+  return [
+    table.u2pickEnabled,
+    ...BET_TYPE_SPORTS_MODES.map((m) => !table.sportsModesOff.includes(m)),
+    ...BET_TYPE_LEAGUES.map((l) => !table.leaguesOff.includes(l)),
+    table.jackblackEnabled,
+    table.holdemEnabled,
+  ];
+}
+
+/** All on, all off, or a mix. */
+export function betTypesState(table: Table): "on" | "off" | "mixed" {
+  const all = betTypeLevels(table);
+  if (all.every(Boolean)) return "on";
+  if (!all.some(Boolean)) return "off";
+  return "mixed";
 }

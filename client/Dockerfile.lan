@@ -1,16 +1,13 @@
-# The client for the LAN watch party (docs: LAN watch party): a production build, server-rendered by Node behind
-# Caddy. Nitro's node-server preset replaces the default Cloudflare target.
+# The LAN watch party's front door (docs: LAN watch party): Caddy, with the client built in as static files. The build
+# renders one shell page (_shell.html) and the browser renders every route; there's no Node server at runtime.
 FROM node:22.12-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN NITRO_PRESET=node-server npm run build
+RUN npm run build
 
-FROM node:22.12-slim
-WORKDIR /app
-COPY --from=build /app/.output ./.output
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
-USER node
-EXPOSE 3000
-CMD ["node", ".output/server/index.mjs"]
+FROM caddy:2.10.2-alpine
+# _headers is a Cloudflare file the build writes; the Caddyfile sets the cache headers instead.
+COPY --from=build /app/.output/public /srv
+RUN rm -f /srv/_headers

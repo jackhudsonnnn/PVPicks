@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.common.Outbox;
-import com.p2picks.app.settlement.DebtQuery;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -30,6 +28,8 @@ class BetLockWorkerTest {
     private static JdbcTemplate jdbc;
     private static TransactionTemplate transaction;
     private static BetLockWorker worker;
+    /** Hears the events the worker publishes (it has no realtime listener of its own here). */
+    private static java.sql.Connection listener;
 
     @BeforeAll
     static void migrate() {
@@ -39,8 +39,15 @@ class BetLockWorkerTest {
         jdbc = new JdbcTemplate(source);
         var manager = new DataSourceTransactionManager(source);
         transaction = new TransactionTemplate(manager);
+        try {
+            listener = java.sql.DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
+                    postgres.getPassword());
+            listener.createStatement().execute("LISTEN " + Outbox.CHANNEL);
+        } catch (java.sql.SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
         worker = new BetLockWorker(jdbc,
-                new BetLockService(jdbc, new DebtQuery(jdbc), new Outbox(jdbc, new ObjectMapper()),
+                new BetLockService(jdbc, new Outbox(jdbc, new ObjectMapper()),
                 new BetResolutionWriter(jdbc, new Outbox(jdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats()), manager);
     }
 
@@ -57,7 +64,6 @@ class BetLockWorkerTest {
         UUID broken = bet(brokenTable, frozen, "u2pick", "3 minutes");
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", broken, frozen);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", broken, frozen);
-        UUID sports = bet(table, host, "choose_their_fate", "2 minutes");
         for (int i = 0; i < 101; i++) bet(table, host, "u2pick", "1 minute");
         UUID future = UUID.randomUUID();
         jdbc.update("""
@@ -73,11 +79,6 @@ class BetLockWorkerTest {
                 """, Integer.class, table)).isEqualTo(101);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, broken)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, broken)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, sports)).isEqualTo("ACTIVE");
-        var locks = new BetLockService(jdbc, new DebtQuery(jdbc), new Outbox(jdbc, new ObjectMapper()),
-                new BetResolutionWriter(jdbc, new Outbox(jdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats());
-        assertThatThrownBy(() -> transaction.executeWithoutResult(ignored -> locks.lock(sports, Set.of("u2pick"))))
-                .isInstanceOf(BetLockService.UnsupportedMode.class);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, future)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM bets WHERE table_id = ? AND status = 'WASHED'
@@ -90,9 +91,8 @@ class BetLockWorkerTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, broken)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?", Integer.class, broken))
                 .isZero();
-        jdbc.update("UPDATE bets SET mode = 'u2pick', game_id = NULL WHERE id = ?", sports);
-        worker.poll();
         UUID race = bet(table, host, "u2pick", "1 minute");
+        heard();
         var start = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(2);
         try {
@@ -114,9 +114,19 @@ class BetLockWorkerTest {
             executor.shutdownNow();
             assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'bet.locked.v1'
-                """, Integer.class, race.toString())).isEqualTo(1);
+        assertThat(heard().stream().filter(event -> event.path("aggregateId").asText().equals(race.toString())
+                && event.path("eventType").asText().equals("bet.locked.v1"))).hasSize(1);
+    }
+
+    /** Every event published since the last call. */
+    private static java.util.List<com.fasterxml.jackson.databind.JsonNode> heard() throws Exception {
+        var events = new java.util.ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+        var mapper = new ObjectMapper();
+        while (true) {
+            var batch = listener.unwrap(org.postgresql.PGConnection.class).getNotifications(500);
+            if (batch == null || batch.length == 0) return events;
+            for (var notification : batch) events.add(mapper.readTree(notification.getParameter()));
+        }
     }
 
     @Test
@@ -208,7 +218,7 @@ class BetLockWorkerTest {
                 "test", "test");
         var failingJdbc = new JdbcTemplate(missing);
         var failing = new BetLockWorker(failingJdbc,
-                new BetLockService(failingJdbc, new DebtQuery(failingJdbc), new Outbox(failingJdbc, new ObjectMapper()),
+                new BetLockService(failingJdbc, new Outbox(failingJdbc, new ObjectMapper()),
                 new BetResolutionWriter(failingJdbc, new Outbox(failingJdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats()),
                 new DataSourceTransactionManager(missing));
         assertThatThrownBy(failing::poll).isInstanceOf(DataAccessException.class);

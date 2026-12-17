@@ -7,10 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.util.concurrent.TimeUnit;
-import org.apache.kafka.clients.admin.Admin;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MvcResult;
@@ -46,13 +43,7 @@ class PlatformIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void connectsToPostgresRedisAndKafka() throws Exception {
+    void connectsToPostgres() {
         assertThat(jdbc.queryForObject("SELECT 1", Integer.class)).isEqualTo(1);
-        try (RedisConnection connection = redisConnectionFactory.getConnection()) {
-            assertThat(connection.ping()).isEqualTo("PONG");
-        }
-        try (Admin admin = Admin.create(kafkaAdmin.getConfigurationProperties())) {
-            assertThat(admin.describeCluster().clusterId().get(10, TimeUnit.SECONDS)).isNotBlank();
-        }
     }
 }

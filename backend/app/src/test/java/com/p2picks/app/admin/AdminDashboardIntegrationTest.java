@@ -242,6 +242,26 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         mvc.perform(get("/admin/perf").cookie(session)).andExpect(status().isForbidden());
     }
 
+    @Test
+    void perfDropsPageRoutesWithOversizedSegments() throws Exception {
+        user("perf_long_p", "PLAYER");
+        user("perf_long_admin", "ADMIN");
+        Cookie session = loginAs("perf_long_p");
+        write(post("/perf"), session, """
+                {"samples": [
+                  {"kind": "page", "path": "/perf-long-ok", "ms": 10},
+                  {"kind": "page", "path": "%s", "ms": 10},
+                  {"kind": "lcp", "path": "/a/%s", "ms": 10}
+                ]}
+                """.formatted("/" + "y".repeat(60_000), "z".repeat(41))).andExpect(status().isNoContent());
+        recorder.flushAll();
+
+        JsonNode client = read(get("/admin/perf").param("source", "client").param("window", "6h"),
+                loginAs("perf_long_admin"));
+        assertThat(routes(client)).contains("PAGE /perf-long-ok")
+                .noneMatch(route -> route.contains("yyyy") || route.contains("zzzz"));
+    }
+
     private static java.util.List<String> routes(JsonNode report) {
         java.util.List<String> routes = new java.util.ArrayList<>();
         report.path("routes").forEach(row -> routes.add(row.path("method").asText() + " " + row.path("route").asText()));

@@ -75,11 +75,4 @@ final class DebtCalculator {
         }
         return debt;
     }
-
-    private static void requireNonnegative(Money amount, String name) {
-        Objects.requireNonNull(amount, name);
-        if (amount.cents() < 0) {
-            throw new IllegalArgumentException(name + " must be nonnegative");
-        }
-    }
 }

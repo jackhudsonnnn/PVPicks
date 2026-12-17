@@ -1,7 +1,14 @@
 import { formatCents } from "@/lib/money";
 import { parse, parseNumberAndBigInt } from "lossless-json";
 import { z } from "zod";
-import { BackendError, mutationRequest, request, idSchema } from "@/lib/api-client";
+import {
+  BackendError,
+  mutationRequest,
+  request,
+  idSchema,
+  unexpectedResponse,
+  parsed,
+} from "@/lib/api-client";
 
 const uuid = idSchema;
 const integer = z.union([z.number().int().safe(), z.bigint()]).transform((value) => BigInt(value));
@@ -40,8 +47,12 @@ const settleSchema = z.object({
   createdAt: timestamp,
   rejectBy: timestamp.nullable(),
   rejectedAt: timestamp.nullable(),
+  /** When the receiver accepted it early, making it final. */
+  acceptedAt: timestamp.nullable(),
   /** Whether you can reject it now. */
   canReject: z.boolean(),
+  /** Whether you can accept it now, ending its window early (the receiver, while they could reject it). */
+  canAccept: z.boolean(),
   lines: z.array(
     z.object({
       id: uuid,
@@ -52,6 +63,10 @@ const settleSchema = z.object({
       createdAt: timestamp,
     }),
   ),
+  /** The settler's optional note; only the two of you see it. */
+  note: z.string().nullable(),
+  /** The receiver's optional reason for rejecting; null unless rejected. */
+  rejectNote: z.string().nullable(),
 });
 
 const groupSchema = z.object({
@@ -63,6 +78,14 @@ const groupSchema = z.object({
   pendingReviewRevision: uuid.nullable(),
   /** Sent settles between you still inside their reject window, newest first. */
   pendingSettles: z.array(settleSchema),
+  /** Your newest settle with this person that has a note (the settler's or a rejection's), or null. */
+  latestNote: settleSchema.nullable(),
+  /** Which settle a selection takes from its net, from your side: the server's rule. */
+  actionByNet: z.object({
+    down: z.enum(["sent", "received"]),
+    up: z.enum(["sent", "received"]),
+    even: z.enum(["sent", "received"]),
+  }),
 });
 
 const settlePageSchema = z.object({
@@ -95,9 +118,7 @@ export async function readExact<T>(response: Response, schema: z.ZodType<T, unkn
     if (error instanceof SyntaxError) throw new BackendError("The backend returned invalid JSON.");
     throw error;
   }
-  const result = schema.safeParse(value);
-  if (!result.success) throw new BackendError("The backend returned an unexpected response.");
-  return result.data;
+  return parsed(value, schema);
 }
 
 function validId(id: string) {
@@ -135,7 +156,7 @@ export async function listSettlementGroups(
         group.pendingSettles.some((settle) => !directSettle(settle, actor, group.otherUserId)),
     )
   )
-    throw new BackendError("The backend returned an unexpected response.");
+    throw unexpectedResponse();
   return groups;
 }
 
@@ -182,7 +203,7 @@ export async function receiptHistory(
     page.closed.some((line) => line.status === "unpaid") ||
     (options.tableId !== undefined && lines.some((line) => line.tableId !== options.tableId))
   )
-    throw new BackendError("The backend returned an unexpected response.");
+    throw unexpectedResponse();
   return page;
 }
 
@@ -203,8 +224,7 @@ export async function listSettles(
     ),
     settlePageSchema,
   );
-  if (page.items.some((settle) => !directSettle(settle, actor, other)))
-    throw new BackendError("The backend returned an unexpected response.");
+  if (page.items.some((settle) => !directSettle(settle, actor, other))) throw unexpectedResponse();
   return page;
 }
 
@@ -231,20 +251,35 @@ export async function createSettle(
   other: string,
   kind: SettleKind,
   lineIds: string[],
+  note: string | undefined,
   key: string,
 ): Promise<Settle> {
   validId(other);
   lineIds.forEach(validId);
   return readExact(
-    await post(`/people/${encodeURIComponent(other)}/settles`, { kind, lineIds }, key),
+    await post(
+      `/people/${encodeURIComponent(other)}/settles`,
+      { kind, lineIds, ...(note ? { note } : {}) },
+      key,
+    ),
     settleSchema,
   );
 }
 
 /** The receiver rejects a sent settle within its window; its receipts reopen. */
-export async function rejectSettle(settleId: string, key: string): Promise<void> {
+export async function rejectSettle(
+  settleId: string,
+  note: string | undefined,
+  key: string,
+): Promise<void> {
   validId(settleId);
-  await post(`/settles/${encodeURIComponent(settleId)}/reject`, undefined, key);
+  await post(`/settles/${encodeURIComponent(settleId)}/reject`, note ? { note } : undefined, key);
+}
+
+/** The receiver accepts a sent settle within its window: it's final at once and can't be rejected. */
+export async function acceptSettle(settleId: string, key: string): Promise<void> {
+  validId(settleId);
+  await post(`/settles/${encodeURIComponent(settleId)}/accept`, undefined, key);
 }
 
 /** Formats signed cents as points, exactly (two decimals, grouped). */

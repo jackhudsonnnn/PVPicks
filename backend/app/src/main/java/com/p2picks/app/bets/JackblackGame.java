@@ -237,7 +237,7 @@ final class JackblackGame implements CardGames.State {
     }
 
     boolean canSplit(JackblackRules rules, Seat seat, Hand hand) {
-        if (hand.done || hand.cards.size() != 2 || seat.splits >= rules.maxSplits()) return false;
+        if (hand.done || hand.cards.size() != 2 || !rules.splitting() || seat.splits >= 1) return false;
         if (hand.fromSplit && rank(hand.cards.getFirst()) == 'A') return false;
         return value(hand.cards.get(0)) == value(hand.cards.get(1));
     }

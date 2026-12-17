@@ -7,7 +7,9 @@ dependencies allow. No milestone has a date.
 1. **LAN watch party:** done. Real parties have run.
 2. **MVP: production:** people play from anywhere, over weeks, and their data
    must last. Security hardening and UI cleanup come first.
-3. **Later:** everything else.
+3. **Traction:** measure how the app is used, improve onboarding and
+   retention, and keep it ready for a new operator to take over.
+4. **Later:** everything else.
 
 ## Milestone 1: LAN watch party (done)
 
@@ -36,80 +38,70 @@ What it delivered:
 ## Milestone 2: MVP: production
 
 People play from anywhere, over weeks. Data is kept and backed up. Three
-tracks, in parallel where they can be:
+tracks, in parallel where they can be: security hardening, UI cleanup, and
+production setup. The production design is
+[ADR 0008](/adr/0008-production-hosting-and-sign-in) (not yet implemented):
 
-**Security hardening** (owner's list to come; what the docs already name):
+- one Lightsail server in the AWS project running the Compose stack, with
+  nightly backups;
+- players sign in with Google directly (no Cognito); the first sign-in
+  creates the account, so anyone can join, and table invite links bring
+  friends in. LAN's sign-in codes stay for local events;
+- sessions last 30 days and renew while used.
 
-- Revoking a single session ("sign out of other devices"). Freezing and
-  deleting an account already end every session.
-- Picks are stored in plaintext.
-- A security review of the production profile before launch: headers,
-  cookies, origins, secrets and exposed routes, like the LAN review. The
-  2026-12-02 audit (`audit.md`) fixed what it could ahead of prod; two items
-  wait for the production setup:
-  - Enforce the Content-Security-Policy. Caddy sends it report-only today,
-    because the SSR client inlines its hydration scripts; enforcing needs a
-    nonce per page.
-  - Decide which proxy is trusted for client addresses once the AWS chain is
-    chosen (load balancer → Caddy → backend, or load balancer → backend): set
-    Caddy's `trusted_proxies` to the VPC range and Tomcat's
-    `server.tomcat.remoteip.internal-proxies` to exactly the proxy in front,
-    and test that a forged `X-Forwarded-For` doesn't change the address the
-    throttles see. Production Redis must run with cluster mode off (the
-    sign-in throttle's scripts touch two keys) and must not evict rate keys.
+The working list, with the owner's open decisions, is `PENDING.md` in the
+repository root until the MVP ships.
 
-**UI cleanup** (owner's list to come).
+## Milestone 3: Traction
 
-**Production setup:**
+Not started. Learn how the app is used and make it easy to grow and to
+hand over.
 
-- Hosting in the AWS project (selected Region), with HTTPS on the project's
-  domain. Players sign in with Google; LAN's sign-in codes stay for local
-  events.
-- Backups, restore drills and retention for audit data, archives and outbox
-  markers. Retry records (7 days) and ended sessions (30 days) are already
-  cleaned up daily.
-- Observability: metrics and logs through OpenTelemetry (not Kafka),
-  consumer lag and a Kafka check in the admin Perf tab
-  ([Kafka & Redis](/kafka-redis), item 5). The Perf tab's own timings
-  (`perf_minutes`, 7 days) stay as the in-app view.
-- Historic sports data: a backfill job that pulls past games, snapshots and
-  player stats from the provider into the admin sports explorer, season by
-  season. It's slow (a season may take a day at the provider's rate limits),
-  so it runs in the background and resumes where it stopped.
-- More than one backend instance: one runner per scheduled job and a shared
-  sports-feed request budget in Redis (item 3).
-- Event-driven sports resolution, then the production partition count and
-  topics split by domain (items 6–7).
-- Make the sports plan a per-league setting that drives poll rate,
-  endpoints and offered modes (ADR 0005).
+- **Usage metrics** on a new admin tab: weekly active players, retention by
+  sign-up week, tables and bets per week, and modes played. Counted on the
+  server from existing data plus a small daily rollup table in PostgreSQL,
+  with no third-party tracker.
+- **Onboarding and retention** from what the metrics show: first-table
+  setup, invites, and bringing back idle tables.
+- **Ready for a new operator:** runbooks for deploy, backup, restore and key
+  rotation; the domain, Google OAuth client, provider keys and hosting held
+  in accounts that can be transferred; standard, portable parts
+  ([ADR 0008](/adr/0008-production-hosting-and-sign-in)).
 
 ## Later
 
 **Betting**
 
-- Choose Their Fate (NFL), designed on team totals of player stats; blocked
+- Predict Drive (NFL), designed on team totals of player stats; blocked
   until turnovers on downs can be detected
-  ([Player stats](/player-stats#choose-their-fate-from-team-totals-design-blocked)).
+  ([Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - Quick Pick subscriptions and copying results between tables, with
   end-to-end points-limit enforcement across copies.
-- Maybe: a host setting for who may override sports results; showing
-  host-changed outcomes in the settlement message.
-- Every mode reuses the shared pick, privacy, limit, lock, pot-splitting and
-  settlement transactions; only the feed supplies sports outcomes.
+- More mode-specific wash triggers (owner's list; see the domain rules,
+  "Wash triggers").
+- Host-override options: a table setting for whether the host may override
+  sports results they're in, and showing host-changed outcomes in the
+  settlement message (domain rules, "Sports outcomes and host overrides").
 
 **Sports data**
 
 - Check the recordings: how fast stats update, corrections after Final,
   and NFL status and quarter handling on a live Sunday.
 - Cut finished games into chunks, then remove that day's raw recordings.
+- Explore the provider's hosted MCP server
+  ([balldontlie-api/mcp](https://github.com/balldontlie-api/mcp), not yet
+  added) as a Claude tool beside `pvpicks-dev-db`, never in the backend: to
+  check real box scores behind a disputed sports result, build dev scenarios
+  from real games and catch provider API changes. Before adding it to
+  `.mcp.json`: read the key from an environment variable (never committed),
+  pick its key (its own, so lookups can't spend the poller's 5 a minute and
+  pause polling; player stats need All-Star, box scores GOAT), and deny its
+  account tools.
 
 **Social, tables and delivery**
 
-- An archive data cleanup policy.
 - Keep reactions on older loaded chat messages current. Today a change
   refreshes the newest window and the message you reacted to.
-- Ordering and gap detection beyond refetch-on-reconnect, and durable
-  consumers that record processed events.
 
 **Documentation**
 

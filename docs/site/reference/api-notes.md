@@ -6,6 +6,24 @@ paging and what's still missing. The OpenAPI file is the contract; the domain
 rules are the business rules. The [realtime contract](/reference/realtime-contract) covers the WebSocket
 destinations.
 
+## Errors
+
+Every error body is `{code, message}`. `message` is one plain sentence in the
+points language that says what to do next; clients show it as is and never
+reword it. `code` is for behavior only (for example `unauthorized` signs the
+viewer out). A 429 message ends "Try again in N seconds/minutes/hours" and the
+response carries the same wait in `Retry-After`. A request the server can't
+read (a malformed body, a missing field) gets 400
+`bad_request` "That request couldn't be read. Refresh the page and try again.";
+only a stale or broken client sends one. A write takes no body it doesn't use: one
+sent anyway is ignored. Codes with their own handling include
+`bad_idempotency_key` (a missing, empty or over-255-character `Idempotency-Key`), `bad_cursor`, `conflict` (a retry key reused with
+different details), `invalid_settings` (a card game setting out of range),
+`last_host`, `quick_picks_off`, `host_permissions`, `points_down`,
+`invite_unavailable`, `account_not_square`, `wrong_username`, `bad_csrf` (403:
+the CSRF token was rotated by a sign-in or sign-out; the client fetches a new
+one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
+
 ## By area
 
 - Every request: bodies over 128 KB (`pvpicks.request-body-limit`) get 413
@@ -14,8 +32,8 @@ destinations.
   size.
 - Authentication: the eight-hour cookie session, CSRF flow, login,
   logout and `/me`. Failed logins are throttled (429 `rate_limited` with
-  `Retry-After`); the passwordless demo sign-in is not. In dev, `/dev/demo/accounts` and `/dev/demo/sign-in` sign
-  in as any demo account without a password; like login, they ignore a stale
+  `Retry-After`); the passwordless demo sign-in is not. In dev, `/dev/demo/sign-in` signs in as any
+  demo account without a password (the demo admin when no user is named); like login, they ignore a stale
   session cookie, and so does the public `GET /config`. Anywhere else a session
   the server won't accept (expired, revoked, or wiped by a reset) gets a 401
   that also clears the cookie, so the next request is simply signed out. In
@@ -26,15 +44,17 @@ destinations.
   `GET /admin/players/{id}/code` shows the code and `POST` rotates it
   (signing the player out everywhere). Players sign in with `POST
   /auth/code`: `{username, code}` typed, or `{player, code}` from the QR
-  link (4-character codes; 10 wrong codes per player per 15 minutes, with a
-  per-address backstop; admins unlock with `DELETE
+  link (4-character codes; 10 wrong codes per player per 15 minutes, and a
+  per-address backstop for usernames that match nobody; admins unlock with `DELETE
   /admin/sign-in-lockout[/players/{id}]`) and have no password; `POST /auth/login` and `POST
   /auth/password` are for admins only. Code sign-in exists in dev and LAN
   only; production answers it 404. A right password or code also sets the
   HttpOnly `known_device` cookie, so that browser's later attempts count on
   their own budget. Showing or rotating a code is written to the admin
-  audit log. Production sign-up (probably Google
-  sign-in) and refresh tokens are still to be designed; LAN TLS is Caddy's
+  audit log. Production sign-in with Google, which
+  creates the account on first use, and 30-day sliding sessions are designed
+  but not yet implemented
+  ([ADR 0008](/adr/0008-production-hosting-and-sign-in)); LAN TLS is Caddy's
   (see [LAN watch party](/lan#accounts-and-sign-in-codes)).
 - Initial state and read APIs for tables, users, bets, games, follows, blocks,
   invitations and permissions; paginated history and chat.
@@ -42,11 +62,13 @@ destinations.
   list supplies its name, emoji, a four-member preview and the member count
   for the request card. Dev `GET /tables` returns summaries of active
   memberships (at most 100; see "Membership limits" in the domain rules): name,
-  emoji, whether you host, your own disabled permissions, a four-member
-  preview, the member count, `joinedAt` and, once there's a bet, `lastBetAt`,
-  most recent activity first. `GET /tables/{id}` returns the full table: hosts
-  see the Quick Pick code, Quick Pick subscriptions (`subscribedTo`) and all
-  disabled permissions, other members see only
+  emoji, whether you host, a four-member preview, the member count, `joinedAt`,
+  once there's a bet `lastBetAt`, and `betting` (what you may do there, with
+  the server's sentence for why not: `pickReason`, `proposeReason`, and each
+  mode and league as `{id, available, reason}`), most recent activity first.
+  `GET /tables/{id}` returns the full table, with the same `betting` and its
+  one `hostId`: the host sees the Quick Pick code, Quick Pick subscriptions
+  (`subscribedTo`), all disabled permissions and `nextHostId`, other members see only
   their own, and missing, archived and non-member tables all return 404. `GET /me/relationships` returns the caller's private
   relationship view (following, followers, friends and blocks, each newest
   first), suppressing follows across blocks and to deleted users, and
@@ -57,7 +79,7 @@ destinations.
   live first, and 503 `feed_unavailable` unless every league polled
   successfully within the freshness window (default three minutes).
   `ticker.changed` on `/user/queue/ticker` invalidates it. Responses are
-  cached in Redis for up to five seconds between feed changes. The ticker contains
+  cached in each server's memory for up to five seconds between feed changes. The ticker contains
   no bet activity.
   Feed freshness and partial-feed handling still require review.
 - Dev `GET`/`PUT /tables/{id}/last-read` supplies filtered unread count and
@@ -74,8 +96,9 @@ destinations.
   Chat changes publish a `chat.changed` invalidation on the table's chat feed.
 - Dev reaction PUT and DELETE require current membership and react permission,
   filter blocked text and GIF authors, and permit bet cards. PUT accepts one
-  ICU4J 76.1 RGI emoji sequence. A matching retry rechecks access without
-  reapplying. Reaction changes invalidate the table's chat feed.
+  ICU4J 76.1 RGI emoji sequence. They take no `Idempotency-Key`: a repeat
+  leaves the same state, so they keep no retry record. Reaction changes
+  invalidate the table's chat feed.
 - Chat sending validates the current text/GIF permission, trims text to
   1–2000 Unicode code points, refuses slurs (400 `abusive_language`, like
   polls, U2Pick text, table names and usernames) and restricts GIF IDs to
@@ -84,8 +107,8 @@ destinations.
   resending; if the message was removed or its content changed, it returns 404.
   The retry record stores a message reference, not a copy of the text. Rate
   limiting remains unimplemented.
-- Dev member-permission PUT lets hosts quietly change the four permissions of
-  current non-host members, including frozen members. Retries recheck the
+- Dev member-permission PUT lets the host quietly change the four permissions of
+  current members, including frozen members. Retries recheck the
   current host and target role without reapplying. Chat and reactions enforce
   their permissions; internal betting transactions also enforce relevant permissions.
 - Dev betting-settings PATCH lets a current host change either switch, adds
@@ -113,7 +136,8 @@ destinations.
   changes hue. Renames release the old username and affect future logins;
   existing sessions remain active. Matching retries return the current profile.
   Attributed host-change messages resolve the new name, but legacy free-text
-  messages are not rewritten. Profile outbox events are not delivered.
+  messages are not rewritten. Profile changes reach the user's followers and
+  table-mates as `profile.changed`.
 - Dev `GET /users` searches literal username substrings, excludes the caller,
   deleted users and blocks in either direction, and includes frozen users
   without exposing status. It uses 50-item username-keyset pages, not a
@@ -125,14 +149,22 @@ destinations.
   shared current membership, unexpired archive membership, direct receipts,
   or identities referenced by accessible historical chat. Unavailable
   identities return the same 404. Deleted accounts keep their authorized
-  historical identity as `Deleted user`.
-- Dev host PUT/DELETE clears restrictions on promotion, cancels the demoted
-  host's pending invitations and requires another active host for demotion.
-  Attributed host-change chat resolves current usernames at read time and
-  shows `Deleted user` for tombstones. When an account is frozen or deleted
-  and it was a table's last host, the oldest active member is promoted (or the
-  table is archived). A realtime table-view invalidation for host changes is
-  still missing.
+  historical identity as `Deleted user`. `GET /profiles?ids=` resolves up to
+  50 people by the same rule in one call (one query, `UserLookupController`),
+  leaving out the ones a single lookup would 404; the client batches the
+  lookups one screen asks for. 120 calls a minute.
+- `PUT /tables/{id}/host/{userId}` hands the one host role to another active
+  member (`tables.HostSuccession`): the new host's restrictions are cleared,
+  the old host becomes a member and their pending invitations are cancelled.
+  `DELETE /tables/{id}/members/{yourId}` is leaving; a host who leaves hands
+  the table to the most senior active player first (`nextHostId` on the
+  host's `GET /tables/{id}` names them), and with nobody to, gets
+  `member_leave_last`. Both retries replay even after the caller lost the
+  role or the seat. Host-change and leave chat lines resolve current
+  usernames at read time and show `Deleted user` for tombstones. When the
+  host's account is frozen or deleted, the most senior active player takes
+  over (or the table is archived). A realtime table-view invalidation for host
+  changes is still missing.
 - Reports, feedback and admin: `POST /reports` (one open report per person,
   a repeat updates it; 20 new a day and 10 calls an hour per reporter)
   feeds the moderation queue: `GET /admin/reports`, `GET /admin/users/flagged`
@@ -143,8 +175,7 @@ destinations.
   admins read it in an inbox (`GET /admin/feedback`, New or Done with a
   private note through the idempotent `PUT /admin/feedback/{id}`). A deleted
   account's feedback is removed.
-  `GET /admin/health` reports PostgreSQL and Redis without connection details
-  (Kafka is `NOT_CHECKED`); `GET /admin/perf/live` adds runtime gauges.
+  `GET /admin/perf/live` reports runtime gauges and feed health.
 - Admin audits: `GET /admin/users/{id}/audit` and
   `GET /admin/users/{id}/activity` leave bets still Active out of every pick
   and participation count, and record each open and search in
@@ -156,11 +187,19 @@ destinations.
   [Admin dashboard](/admin#perf).
 - Sports explorer: `GET /admin/sports/...` reads stored games, snapshots and
   player stats by New York day; read-only.
-- Dev `GET /me/debt-cap` reads the saved setting and default. Dev
-  `GET /me/debt` reads current table exposure and open receipt nets in one
-  database snapshot. Dev `PUT /me/debt-cap` requires being down nothing and whole-point
-  limits; retry protection preserves a committed outcome. Proposal, pick and
-  lock enforce limits; points-down reads have no realtime invalidation.
+- Points limits (domain rules, "Points limits"): `GET /tables/{id}/my-points-limit`
+  returns your three limits, which applies, what you're down there and the
+  room left. `PUT /tables/{id}/points-limit` (the host), `PUT
+  /tables/{id}/members/{userId}/points-limit` (the host, any member) and `PUT
+  /tables/{id}/my-points-limit` (you) take `{limitCents}` in whole points or
+  null; 409 `points_limit_too_low` names the lowest allowed. `GET /tables/{id}`
+  carries `pointsLimitCents` for everyone and `memberPointsLimits` for the host.
+  The table's limit changes as a table settings change; a member's limit as
+  `table.member.points_limit.changed.v1` (hosts and the member, or only the
+  member for their own).
+- `POST /settles/{id}/accept`: the receiver of a send still in its window
+  makes it final at once (`acceptedAt`, `canAccept` on settles); 409
+  `not_acceptable` afterwards.
 - Dev `GET`/`PUT /me/invite-preferences` read or replace the caller's policy.
   Defaults are friends `open` and following `request`; updates cancel
   ineligible pending invitations. Dev invitation responses enforce current
@@ -179,18 +218,18 @@ destinations.
   and selection plus the aggregate pick count; locked reads reveal picks. Current
   pick storage is plaintext and accessible to an operator with infrastructure access.
 - HTTP idempotency has a draft minimum 24-hour per-user guarantee, independent
-  of event-consumer markers. The dev invite-preference PUT, points-limit PUT (`/me/debt-cap`),
+  of event-consumer markers. The dev invite-preference PUT, points-limit PUTs,
   feedback POST, invitation response
-  POST, follow/block POST/DELETE, reaction PUT/DELETE, chat POST, last-read PUT
+  POST, follow/block POST/DELETE, chat POST, last-read PUT
   member-permission PUT, host PUT/DELETE, bet proposal,
   pick/clear and result POSTs, points-settlement POST, and receipt, group and
   review-acknowledgment POSTs implement it
   using a PostgreSQL transaction, keyed fingerprints and bodyless 201 or 204
   outcomes, plus a resource reference for the original chat-creation response.
   The guard checks the current account and session before
-  replay and fails closed if its key changes. It never prunes records; safe
-  commit-relative pruning, account-deletion behavior, response retention for
-  other operations, and key rotation/recovery remain to be designed. Other
+  replay and fails closed if its key changes. Records are deleted after 7 days
+  (`common.IdempotencyCleanup`); account-deletion behavior, response retention
+  for other operations, and key rotation/recovery are not designed. Other
   mutations do not have this protection. After the guarantee, clients must
   reconcile state instead of retrying an uncertain operation blindly. The
   frontend keeps an uncertain action's key in per-user local storage, shared by
@@ -214,13 +253,19 @@ destinations.
 - Realtime: STOMP at `/ws` with per-user destinations
   `/user/queue/tables/{id}`, `/user/queue/tables/{id}/bets`,
   `/user/queue/tables/{id}/chat`, `/user/queue/settlements`, `/user/queue/me`
-  and `/user/queue/ticker`. Ordering, replay and gap detection beyond
-  refetch-on-reconnect remain open.
+  and `/user/queue/ticker`. There is no replay or gap detection; clients
+  refetch on (re)connect.
 
 - `GET /tables` orders by the later of `lastBetAt` and `joinedAt` (index
   `bets_table_created_idx`), and the client sorts the same way. The list
   is refetched when you open a page or your memberships change, not on every
   bet, so the order doesn't shift while you look at it.
+
+- `GET /me/bets?q=` narrows the Tickets list to bets whose question, or a
+  player's username, contains the text (case ignored; `%`, `_` and `\` match
+  themselves). It pages with the same cursor as the unsearched list, combines
+  with `status` and `tableId`, treats a blank `q` as none, and refuses more
+  than 100 characters with a 400.
 
 - `GET /bets/{id}/live` (same access as the bet; 404 for U2Pick): what a
   sports bet's mode follows, when proposed, at lock and now, with the game's
@@ -235,17 +280,26 @@ destinations.
   `{modeId: "jackblack", wagerCents, durationSec, rules, forFun}` proposes
   (the wager is the ante, the duration the join window; the proposer is the
   first player; rules outside their limits are 400; a worst case past the
-  points limit is 409 `debt_cap_exceeded`). `PUT`/`DELETE
-  /bets/{id}/jackblack/seat` join or leave while the join window is open (no
-  body). `POST /bets/{id}/jackblack/actions` takes `hit`, `stand`, `double`
-  or `split` (your choice this step) or `deal` (the round's dealer's one
-  button); a tap after the timer ran out is ignored, and anything the game
-  doesn't allow is 409 `jackblack_refused` with the reason. `GET
-  /bets/{id}/jackblack` is the game for table members: every seat's cards
-  for everyone and whose turn it is (`turnId`, only that player's moves are
-  accepted, 409 otherwise), no shoe, and the hole card is `"??"` until it's
-  turned. `PUT /bets/{id}/pick` on a
-  Jackblack bet is 400.
+  points limit at the table is 409 `debt_cap_exceeded`). Hold'em proposes the same way
+  with `modeId: "holdem"` (the wager is the big blind).
+
+- Card games share one surface, served by the bet's mode (`CardGameController`
+  dispatching through `CardGameModes`): `PUT`/`DELETE /bets/{id}/game/seat`
+  join or leave while the join window is open (no body). `POST
+  /bets/{id}/game/actions` takes the mode's move: Jackblack's `hit`, `stand`,
+  `double`, `split` or `deal` (the round's dealer's one button); Hold'em's
+  `fold`, `check`, `call`, `raise` with `amount`, `all_in`, or a pre-move. A
+  move the mode doesn't know is 400; a tap after the timer ran out is
+  ignored, and anything the game doesn't allow is 409 `jackblack_refused` or
+  `holdem_refused` with the reason. `GET /bets/{id}/game` is the game for
+  table members, its `mode` saying which (Jackblack: every seat's cards for
+  everyone, whose turn it is, no shoe, the hole card `"??"` until it's
+  turned; Hold'em: only your own hole cards until a showdown), plus your
+  buttons as `moves` (`yourMove`, and each option's `action`, whether it's
+  `enabled`, and what it needs: a call's `amount`, a raise's `min`/`max`, a
+  pre-move's `armed`, the wording in `as`), so the client never works out
+  whose turn it is or what's allowed. `PUT /bets/{id}/pick` on a card game
+  is 400.
 
 - `GET /users/{id}/settlements?tableId=&cursor=`: your receipts with one
   person, `{open, closed, nextCursor}`. Every open receipt comes in full (you

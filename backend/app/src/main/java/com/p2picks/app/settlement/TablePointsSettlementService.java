@@ -1,5 +1,7 @@
 package com.p2picks.app.settlement;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
@@ -23,16 +25,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TablePointsSettlementService {
-    public enum Outcome { CREATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
-    public record Result(Outcome outcome, UUID settlementId) {}
+    public record Result(WriteOutcome outcome, UUID settlementId) {}
     record Settlement(UUID id, UUID tableId, UUID hostId, OffsetDateTime createdAt,
                       List<SettlementReceiptService.Line> lines) {}
-    record ReadResult(boolean authenticated, Settlement settlement) {}
-
-    static class NoEligibleBets extends RuntimeException {}
-    static class AffectedUsersChanged extends RuntimeException {
+    
+    static class NoEligibleBets extends Refusal {
+        NoEligibleBets() {
+            super(409, "no_eligible_bets", "There are no resolved bets to settle at this table.");
+        }
+    }
+    static class AffectedUsersChanged extends Refusal {
         AffectedUsersChanged() {
-            super("Affected users changed while acquiring locks; retry the transaction");
+            super(409, "settlement_affected_users_changed", "Players changed while points were being settled. Try again.");
         }
     }
 
@@ -65,27 +69,21 @@ public class TablePointsSettlementService {
                   AND NOT b.is_4fun AND b.points_settled_at IS NULL
                 """, (rs, row) -> rs.getObject("user_id", UUID.class), tableId);
         Map<UUID, String> lockedUsers = authentication.lockActiveWithTargets(jwt, hints);
-        if (lockedUsers == null) return new Result(Outcome.UNAUTHORIZED, null);
-        authentication.requireUnexpired(jwt);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, actor))) {
-            return new Result(Outcome.FORBIDDEN, null);
+            throw Refusal.forbidden("Only the host can settle points at this table.");
         }
         if (jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId).isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return new Result(Outcome.NOT_FOUND, null);
+            throw Refusal.notFound("Table or settlement not found.");
         }
         List<String> roles = jdbc.query("SELECT role FROM table_members WHERE table_id = ? AND user_id = ?",
                 (rs, row) -> rs.getString("role"), tableId, actor);
-        authentication.requireUnexpired(jwt);
-        if (roles.isEmpty()) return new Result(Outcome.NOT_FOUND, null);
-        if (!roles.getFirst().equals("HOST")) return new Result(Outcome.FORBIDDEN, null);
+        if (roles.isEmpty()) throw Refusal.notFound("Table or settlement not found.");
+        if (!roles.getFirst().equals("HOST")) throw Refusal.forbidden("Only the host can settle points at this table.");
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, OPERATION, tableId.toString(),
                 IdempotencyGuard.SuccessStatus.CREATED);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return new Result(Outcome.CONFLICT, null);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
-            return new Result(Outcome.REPLAYED, idempotency.responseReference(actor, key, OPERATION));
+            return new Result(WriteOutcome.REPLAYED, idempotency.responseReference(actor, key, OPERATION));
         }
 
         List<UUID> betIds = jdbc.query("""
@@ -140,17 +138,13 @@ public class TablePointsSettlementService {
                 Map.of("tableId", tableId, "settlementId", settlementId));
         chatMessages.settlementCard(tableId, settlementId);
         idempotency.saveResponseReference(actor, key, OPERATION, settlementId);
-        authentication.requireUnexpired(jwt);
-        return new Result(Outcome.CREATED, settlementId);
+        return new Result(WriteOutcome.DONE, settlementId);
     }
 
-    ReadResult readForHost(Jwt jwt, UUID settlementId) {
+    /** The settlement for its host, or null when it isn't theirs (or their table is gone). */
+    Settlement readForHost(Jwt jwt, UUID settlementId) {
         return jdbc.query("""
-                WITH viewer AS (
-                    SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id = u.id
-                    WHERE u.id = ? AND s.id = ? AND u.status = 'ACTIVE' AND u.role = 'PLAYER'
-                      AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
-                )
+                WITH viewer AS (SELECT ?::uuid AS id)
                 SELECT s.id AS result_id, s.table_id AS result_table_id, s.host_id AS result_host_id,
                        s.created_at AS result_created_at, l.*
                 FROM viewer
@@ -161,9 +155,9 @@ public class TablePointsSettlementService {
                 LEFT JOIN settlement_lines l ON l.settlement_id = s.id
                 ORDER BY l.created_at, l.id
                 """, rs -> {
-                    if (!rs.next()) return new ReadResult(false, null);
+                    if (!rs.next()) return null;
                     UUID id = rs.getObject("result_id", UUID.class);
-                    if (id == null) return new ReadResult(true, null);
+                    if (id == null) return null;
                     UUID tableId = rs.getObject("result_table_id", UUID.class);
                     UUID hostId = rs.getObject("result_host_id", UUID.class);
                     OffsetDateTime createdAt = rs.getObject("result_created_at", OffsetDateTime.class);
@@ -171,7 +165,7 @@ public class TablePointsSettlementService {
                     do {
                         if (rs.getObject("id", UUID.class) != null) lines.add(SettlementReceiptService.line(rs));
                     } while (rs.next());
-                    return new ReadResult(true, new Settlement(id, tableId, hostId, createdAt, List.copyOf(lines)));
-                }, UUID.fromString(jwt.getSubject()), UUID.fromString(jwt.getId()), settlementId);
+                    return new Settlement(id, tableId, hostId, createdAt, List.copyOf(lines));
+                }, UUID.fromString(jwt.getSubject()), settlementId);
     }
 }

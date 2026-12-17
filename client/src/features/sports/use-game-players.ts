@@ -8,7 +8,6 @@ export function useGamePlayers(userId: string, gameId: string | null) {
     queryKey: userKey(userId, "game-players", gameId ?? ""),
     queryFn: ({ signal }) => getGamePlayers(gameId ?? "", signal),
     enabled: gameId !== null,
-    retry: false,
     refetchInterval: 30_000,
   });
 }

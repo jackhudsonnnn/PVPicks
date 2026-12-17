@@ -1,10 +1,12 @@
 package com.p2picks.app.demo;
 
+import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.bets.BetLockService;
 import com.p2picks.app.bets.BetPickService;
 import com.p2picks.app.bets.SportsProposalService;
 import com.p2picks.app.bets.SportsResolutionService;
+import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.bets.U2PickDefinition;
 import com.p2picks.app.bets.U2PickProposalService;
 import com.p2picks.app.bets.U2PickResolutionService;
@@ -12,7 +14,6 @@ import com.p2picks.app.demo.DemoRoster.DemoUser;
 import com.p2picks.app.feedback.FeedbackService;
 import com.p2picks.app.moderation.ReportService;
 import com.p2picks.app.security.PasswordlessSignIn;
-import com.p2picks.app.settlement.DebtCapService;
 import com.p2picks.app.settlement.SettleRules;
 import com.p2picks.app.settlement.SettleService;
 import com.p2picks.app.settlement.SettlementReviewService;
@@ -78,7 +79,6 @@ public class DemoHistory {
     private final TablePointsSettlementService points;
     private final SettleService settles;
     private final SettlementReviewService reviews;
-    private final DebtCapService caps;
     private final ReportService reports;
     private final FeedbackService feedback;
     private final Map<UUID, DemoUser> bots = DemoRoster.users().stream()
@@ -89,7 +89,7 @@ public class DemoHistory {
             SportsProposalService sportsBets, BetPickService picks, BetLockService locks,
             U2PickResolutionService u2pickResults, SportsResolutionService sportsResults,
             TablePointsSettlementService points, SettleService settles, SettlementReviewService reviews,
-            DebtCapService caps, ReportService reports, FeedbackService feedback) {
+            ReportService reports, FeedbackService feedback) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
         this.json = json;
@@ -105,7 +105,6 @@ public class DemoHistory {
         this.points = points;
         this.settles = settles;
         this.reviews = reviews;
-        this.caps = caps;
         this.reports = reports;
         this.feedback = feedback;
     }
@@ -116,7 +115,6 @@ public class DemoHistory {
     /** Seeds the history into a freshly seeded world. Each step is its own transaction, as live requests are. */
     public Summary seed() {
         Run run = new Run(clock.instant());
-        run.uncap(List.of(DemoWorld.PRO, DemoWorld.INTERMEDIATE));
         run.history(DemoWorld.PRO, PRO_DAYS, 3.6, Integer.MAX_VALUE);
         run.history(DemoWorld.INTERMEDIATE, 45, 1.0, INTERMEDIATE_TICKETS);
         run.settleUp(DemoWorld.INTERMEDIATE);
@@ -155,15 +153,6 @@ public class DemoHistory {
 
         String key() {
             return UUID.randomUUID().toString();
-        }
-
-        /** No debt caps for the main accounts and everyone they play with, so a losing streak can't stop the story. */
-        void uncap(List<UUID> users) {
-            Set<UUID> everyone = new HashSet<>(users);
-            for (UUID user : users) {
-                for (TableInfo table : tables(user)) everyone.addAll(table.members());
-            }
-            for (UUID user : everyone) caps.replace(as(user), key(), null);
         }
 
         /** The user's tables, except Mosh Pit: it has no seeded past, so the pro's story stays as documented. */
@@ -262,7 +251,7 @@ public class DemoHistory {
             try {
                 if (game != null) {
                     boolean total = random.nextBoolean();
-                    mode = total ? "total_disaster" : "give_and_take";
+                    mode = total ? "totals" : "spreads";
                     line = total ? BigDecimal.valueOf(game.total() + random.nextInt(21) - 10).add(new BigDecimal("0.5"))
                             : BigDecimal.valueOf(1 + random.nextInt(8)).add(new BigDecimal("0.5"))
                                     .multiply(BigDecimal.valueOf(random.nextBoolean() ? 1 : -1));
@@ -300,7 +289,7 @@ public class DemoHistory {
                 String choice = BotMind.pick(random, bot == null ? DemoProfile.PickStyle.RANDOM
                         : bot.profile().pickStyle(), mode, line, choices, counts);
                 try {
-                    if (picks.change(as(picker), bet, choice, key()) == BetPickService.Outcome.UPDATED) {
+                    if (picks.change(as(picker), bet, choice, key()) == WriteOutcome.DONE) {
                         counts.merge(choice, 1, Integer::sum);
                     }
                 } catch (RuntimeException refused) {
@@ -375,14 +364,14 @@ public class DemoHistory {
 
         void settle(UUID actor, UUID other, UUID line, SettleRules.Kind kind) {
             try {
-                settles.create(as(actor), other, kind, List.of(line), key());
+                settles.create(as(actor), other, kind, List.of(line), null, key());
             } catch (SettlementReviewService.ReviewRequired required) {
                 List<UUID> pending = jdbc.queryForList("""
                         SELECT revision FROM settlement_pair_reviews
                         WHERE user_id = ? AND other_user_id = ? AND reviewed_at IS NULL
                         """, UUID.class, actor, other);
                 if (!pending.isEmpty()) reviews.acknowledge(as(actor), other, pending.getFirst(), key());
-                settles.create(as(actor), other, kind, List.of(line), key());
+                settles.create(as(actor), other, kind, List.of(line), null, key());
             }
         }
 
@@ -492,9 +481,13 @@ public class DemoHistory {
                 UUID[] pair = from.get(random.nextInt(from.size()));
                 if (!reporters.add(pair[0])) continue;
                 String[] note = notes[filed];
-                var outcome = reports.submit(as(pair[0]), key(),
-                        new ReportService.Submission(pair[1], note[0], note[1], pair[2], null));
-                if (outcome == ReportService.Outcome.CREATED) filed++;
+                try {
+                    reports.submit(as(pair[0]), key(),
+                            new ReportService.Submission(pair[1], note[0], note[1], pair[2], null));
+                    filed++;
+                } catch (Refusal refused) {
+                    // Not a report this pair can file; try another.
+                }
             }
             return filed;
         }

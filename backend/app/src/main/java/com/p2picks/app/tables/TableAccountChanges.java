@@ -5,6 +5,7 @@ import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -15,8 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
  * What tables do when an account stops being active (frozen or deleted). Callers hold the account's user lock
  * and run inside their transaction; this locks each affected table (users, then table, the documented order).
  *
- * <p>Host recovery: a table whose last active host is gone gets a new host, the member who joined earliest among
- * those still active, announced in chat like any promotion. If nobody active is left, the table is archived
+ * <p>Host recovery: a table whose host is frozen or gone gets a new host, the member who joined earliest among
+ * those still active (`HostSuccession`), announced in chat like any handover; a frozen host becomes a member. If nobody active is left, the table is archived
  * (former members keep read-only chat for 90 days), even with open bets, since no one could settle them.
  */
 @Component
@@ -25,16 +26,18 @@ public class TableAccountChanges {
     private final ChatMessageWriter chatMessages;
     private final Outbox outbox;
     private final QuickPickSubscriptions subscriptions;
+    private final HostSuccession succession;
 
     TableAccountChanges(JdbcTemplate jdbc, ChatMessageWriter chatMessages, Outbox outbox,
-            QuickPickSubscriptions subscriptions) {
+            QuickPickSubscriptions subscriptions, HostSuccession succession) {
         this.jdbc = jdbc;
         this.chatMessages = chatMessages;
         this.outbox = outbox;
         this.subscriptions = subscriptions;
+        this.succession = succession;
     }
 
-    /** The account was frozen: it stays a member everywhere, but tables it hosted may need a new host. */
+    /** The account was frozen: it stays a member everywhere, but tables it hosted get a new host. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void deactivated(UUID userId) {
         for (UUID table : hostedTables(userId)) {
@@ -45,7 +48,7 @@ public class TableAccountChanges {
 
     /**
      * The account is being deleted: it leaves every current table (its archived memberships are dropped too),
-     * pending invitations to or from it are cancelled, its tomatoes are removed, and tables it hosted are recovered.
+     * pending invitations to or from it are cancelled, and tables it hosted are recovered.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(UUID userId) {
@@ -66,7 +69,6 @@ public class TableAccountChanges {
                 UPDATE table_invites SET status = 'CANCELLED'
                 WHERE (user_id = ? OR from_id = ?) AND status = 'PENDING'
                 """, userId, userId);
-        jdbc.update("DELETE FROM tomato_throws WHERE thrower_id = ? OR target_id = ?", userId, userId);
     }
 
     private List<UUID> hostedTables(UUID userId) {
@@ -80,23 +82,14 @@ public class TableAccountChanges {
         jdbc.query("SELECT id FROM tables WHERE id = ? FOR UPDATE", rs -> { }, tableId);
     }
 
-    /** Gives the table to its earliest-joined active member if no active host remains, or archives it. */
+    /** Gives the table to its earliest-joined active member if its host is frozen or gone, or archives it. */
     private void recoverHost(UUID tableId) {
-        Boolean hasHost = jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM table_members m JOIN users u ON u.id = m.user_id
-                               WHERE m.table_id = ? AND m.role = 'HOST' AND u.status = 'ACTIVE')
-                """, Boolean.class, tableId);
-        if (Boolean.TRUE.equals(hasHost)) return;
-        List<UUID> next = jdbc.query("""
-                SELECT m.user_id FROM table_members m JOIN users u ON u.id = m.user_id
-                WHERE m.table_id = ? AND u.status = 'ACTIVE' AND u.role = 'PLAYER'
-                ORDER BY m.joined_at, m.user_id LIMIT 1 FOR UPDATE OF m
-                """, (rs, row) -> rs.getObject("user_id", UUID.class), tableId);
-        if (!next.isEmpty()) {
-            UUID host = next.getFirst();
-            jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", tableId, host);
-            outbox.append(OutboxEvent.TABLE_HOST_CHANGED, tableId, Map.of("tableId", tableId));
-            chatMessages.attributedSystem(tableId, "A member is now a host", "host_promoted", host);
+        Optional<HostSuccession.Host> host = succession.current(tableId);
+        if (host.isPresent() && host.get().active()) return;
+        UUID from = host.map(HostSuccession.Host::userId).orElse(null);
+        Optional<UUID> next = succession.next(tableId, from);
+        if (next.isPresent()) {
+            succession.hand(tableId, from, next.get());
             return;
         }
         jdbc.update("""

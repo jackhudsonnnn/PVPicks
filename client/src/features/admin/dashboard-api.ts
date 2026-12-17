@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AUDIT_ACTIONS } from "./audit-log";
-import { csrf, idSchema, read, request } from "@/lib/api-client";
+import { idSchema, read, request, write } from "@/lib/api-client";
 import { page, withCursor, type AdminPage } from "./api";
 
 const at = z.string().datetime({ offset: true });
@@ -96,7 +96,6 @@ const auditSchema = z.object({
     sendsRejectedByOthers: z.number(),
     rejectedTheirSends: z.number(),
     pendingRejectWindow: z.number(),
-    debtCapCents: z.number().nullable(),
   }),
   activity: z.array(
     z.object({
@@ -225,10 +224,8 @@ export async function listFeedback(
 
 /** Marks feedback Done or New with a private note. Idempotent, so a retry is harmless. */
 export async function updateFeedback(id: string, status: "NEW" | "DONE", note: string) {
-  await request(`/admin/feedback/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    headers: { "X-CSRF-TOKEN": await csrf(), "Content-Type": "application/json" },
-    body: JSON.stringify({ status, note: note.trim() || null }),
+  await write(`/admin/feedback/${encodeURIComponent(id)}`, "PUT", {
+    body: { status, note: note.trim() || null },
   });
 }
 
@@ -300,7 +297,6 @@ const perfLive = z.object({
     processors: z.number(),
     javaVersion: z.string(),
   }),
-  outbox: z.object({ pending: z.number(), oldestPendingSeconds: z.number().nullable() }),
   feeds: z.array(
     z.object({
       league: z.string(),
@@ -314,19 +310,6 @@ type PerfLive = z.infer<typeof perfLive>;
 
 export async function getPerfLive(signal?: AbortSignal): Promise<PerfLive> {
   return read(await request("/admin/perf/live", options(signal)), perfLive);
-}
-
-const dependency = z.enum(["UP", "DOWN", "OUT_OF_SERVICE", "UNKNOWN"]);
-const health = z.object({
-  checkedAt: at,
-  postgres: dependency,
-  redis: dependency,
-  kafka: z.literal("NOT_CHECKED"),
-});
-type AdminHealth = z.infer<typeof health>;
-
-export async function getAdminHealth(signal?: AbortSignal): Promise<AdminHealth> {
-  return read(await request("/admin/health", options(signal)), health);
 }
 
 // ---- Sports -----------------------------------------------------------------------------------
@@ -480,10 +463,10 @@ export async function getSignInLockouts(signal?: AbortSignal): Promise<SignInLoc
 
 /** Unlocks one player (`playerId`), or every counter when omitted. */
 export async function clearSignInLockout(playerId?: string) {
-  await request(
+  await write(
     playerId
       ? `/admin/sign-in-lockout/players/${encodeURIComponent(playerId)}`
       : "/admin/sign-in-lockout",
-    { method: "DELETE", headers: { "X-CSRF-TOKEN": await csrf() } },
+    "DELETE",
   );
 }

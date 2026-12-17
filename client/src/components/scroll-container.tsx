@@ -7,11 +7,11 @@ import { cn } from "@/lib/utils";
  * Shared scrollable region. Use it for any list that can grow with more data
  * instead of hand-writing `overflow-*` classes.
  *
- * - `isVisible`    (default true)  — show the bordered, tinted box. Pass false for a bare scroll area.
- * - `isHorizontal` (default false) — side-scroll; "mobile" keeps vertical scrolling on desktop.
- * - `hasScrollbar` (default false) — show a thin scrollbar; hidden otherwise (still scrolls).
+ * - `isVisible`    (default true) : show the bordered, tinted box. Pass false for a bare scroll area.
+ * - `isHorizontal` (default false): side-scroll; "mobile" keeps vertical scrolling on desktop.
+ * - `hasScrollbar` (default false): show a thin scrollbar; hidden otherwise (still scrolls).
  *
- * - `keepPosition` (default true) — items added or removed elsewhere never move what you're looking at; see
+ * - `keepPosition` (default true): items added or removed elsewhere never move what you're looking at; see
  *                                    `useScrollAnchor`. Turn off where the list manages its own scroll (chat).
  *
  * Size, gap and layout come from `className` (e.g. `max-h-80 grid gap-2`).

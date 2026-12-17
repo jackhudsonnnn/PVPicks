@@ -21,7 +21,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.util.UrlPathHelper;
 
 /**
- * Per-account limits on the endpoints people could spam (Kafka & Redis, item 4): chat, reactions, polls,
+ * Per-account limits on the endpoints people could spam (Limits and events, item 4): chat, reactions, polls,
  * proposals, picks, search, follows, blocks, feedback, reports, creating tables, adding members and member search.
  * On top of those, every write (POST, PUT, PATCH, DELETE) counts toward one {@link #WRITES_PER_MINUTE} budget per
  * account ({@link #BACKSTOP}), and every read toward {@link #READ_BACKSTOP}. Write endpoints without a rule of their own are listed in {@link #EXEMPT} with the
@@ -43,13 +43,13 @@ public class RateLimits implements WebMvcConfigurer {
             new Rule("chat.gif-favorite", Set.of("PUT", "DELETE"), "/me/gif-favorites/*", 60, MINUTE),
             new Rule("bets.propose", Set.of("POST"), "/tables/*/bets", 10, MINUTE),
             new Rule("bets.pick", Set.of("PUT", "DELETE"), "/bets/*/pick", 30, MINUTE),
-            new Rule("bets.jackblack.seat", Set.of("PUT", "DELETE"), "/bets/*/jackblack/seat", 30, MINUTE),
-            // A hand can take many hits and splits; a decision timer runs out first.
-            new Rule("bets.jackblack.act", Set.of("POST"), "/bets/*/jackblack/actions", 60, MINUTE),
-            new Rule("bets.holdem.seat", Set.of("PUT", "DELETE"), "/bets/*/holdem/seat", 30, MINUTE),
+            new Rule("bets.game.seat", Set.of("PUT", "DELETE"), "/bets/*/game/seat", 30, MINUTE),
+            // A Jackblack hand can take many hits and splits, a Hold'em hand many raises; turn timers run out first.
+            new Rule("bets.game.act", Set.of("POST"), "/bets/*/game/actions", 120, MINUTE),
             new Rule("bets.rematch", Set.of("POST"), "/bets/*/rematch", 10, MINUTE),
-            new Rule("bets.holdem.act", Set.of("POST"), "/bets/*/holdem/actions", 120, MINUTE),
             new Rule("users.search", Set.of("GET"), "/users", 30, MINUTE),
+            // Each call resolves up to 50 people; a page of people is one or two calls.
+            new Rule("users.profiles", Set.of("GET"), "/profiles", 120, MINUTE),
             new Rule("social.follow", Set.of("POST", "DELETE"), "/follows/*", 30, MINUTE),
             new Rule("social.block", Set.of("POST", "DELETE"), "/blocks/*", 30, MINUTE),
             new Rule("feedback", Set.of("POST"), "/feedback", 5, Duration.ofHours(1)),
@@ -85,17 +85,17 @@ public class RateLimits implements WebMvcConfigurer {
             Map.entry("POST /auth/logout", "Ends your own session."),
             Map.entry("POST /me/delete", "Your own account, once; confirmed by typing your username."),
             Map.entry("PATCH /me/profile", "Your own profile; usernames are unique, nothing fans out."),
-            Map.entry("PUT /me/debt-cap", "Your own setting."),
             Map.entry("PUT /me/invite-preferences", "Your own setting."),
             Map.entry("POST /invites/*/respond", "Once per request; requests are capped at 100 waiting."),
             Map.entry("PUT /tables/*/last-read", "Your own read marker; idempotent."),
-            Map.entry("POST /tables/*/tomatoes", "A 5-second cooldown per thrower and table (TomatoService)."),
             Map.entry("PATCH /tables/*", "Hosts only."),
             Map.entry("DELETE /tables/*", "Hosts only, once."),
             Map.entry("PATCH /tables/*/settings", "Hosts only."),
-            Map.entry("PUT /tables/*/hosts/*", "Hosts only."),
-            Map.entry("DELETE /tables/*/hosts/*", "Hosts only."),
+            Map.entry("PUT /tables/*/host/*", "The host only, and each handover gives the role away."),
             Map.entry("PUT /tables/*/members/*/permissions", "Hosts only."),
+            Map.entry("PUT /tables/*/members/*/points-limit", "Hosts only."),
+            Map.entry("PUT /tables/*/points-limit", "Hosts only."),
+            Map.entry("PUT /tables/*/my-points-limit", "Your own setting at one of your tables."),
             Map.entry("DELETE /tables/*/members/*", "Hosts, or leaving yourself; once per member."),
             Map.entry("PUT /tables/*/quick-picks", "Hosts only."),
             Map.entry("POST /tables/*/quick-picks/share", "Hosts only."),
@@ -106,6 +106,7 @@ public class RateLimits implements WebMvcConfigurer {
             Map.entry("POST /bets/*/override", "Hosts only, until points are settled."),
             Map.entry("POST /people/*/settles", "3 sends a day per pair (SettleRules)."),
             Map.entry("POST /settles/*/reject", "Once per send, within its 48-hour window."),
+            Map.entry("POST /settles/*/accept", "Once per send, within its 48-hour window."),
             Map.entry("POST /users/*/settlement-review/acknowledge", "Once per balance revision."),
             Map.entry("POST /admin/players", "Admins only."),
             Map.entry("POST /admin/players/*/code", "Admins only; rotating signs the player out."),
@@ -134,7 +135,17 @@ public class RateLimits implements WebMvcConfigurer {
         if (enabled) registry.addInterceptor(new Interceptor(limiter, RULES, List.of(BACKSTOP, READ_BACKSTOP)));
     }
 
-    /** Checks each request against the first matching rule, then against every backstop that matches it. */
+    /**
+     * What a signed-out browser calls to sign in. Signed out, the backstops count per address, and on LAN every phone
+     * shares one (Docker Desktop), so one guest spending them would stop the whole party signing in. These routes skip
+     * the backstops then; the sign-in throttle ({@code security.LoginThrottle}) limits the guesses.
+     */
+    static final Set<String> SIGN_IN = Set.of("GET /auth/csrf", "GET /config", "POST /auth/login", "POST /auth/code");
+
+    /**
+     * Checks each request against the first matching rule, then against every backstop that matches it, except a
+     * signed-out {@link #SIGN_IN} request.
+     */
     public static final class Interceptor implements HandlerInterceptor {
         private static final AntPathMatcher PATHS = new AntPathMatcher();
         private static final Pattern VARIABLE = Pattern.compile("\\{[^}]+}");
@@ -165,10 +176,18 @@ public class RateLimits implements WebMvcConfigurer {
                 if (!allowed(rule, request, response)) return false;
                 break;
             }
+            if (signedOut() && SIGN_IN.contains(("HEAD".equals(request.getMethod()) ? "GET" : request.getMethod())
+                    + " " + path)) {
+                return true;
+            }
             for (Rule backstop : backstops) {
                 if (matches(backstop, request.getMethod(), path) && !allowed(backstop, request, response)) return false;
             }
             return true;
+        }
+
+        private static boolean signedOut() {
+            return !(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken);
         }
 
         static boolean matches(Rule rule, String method, String path) {
@@ -197,12 +216,9 @@ public class RateLimits implements WebMvcConfigurer {
             RateLimiter.Decision decision = limiter.acquire(rule.bucket(), subject(request), rule.limit(),
                     rule.window());
             if (decision.allowed()) return true;
-            response.setStatus(429);
             response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
-            response.setHeader("Cache-Control", "no-store");
-            response.setContentType("application/json");
-            response.getWriter().write("{\"code\":\"rate_limited\",\"message\":\"You're doing that too often. "
-                    + "Wait a moment and try again.\"}");
+            ApiErrors.write(response, 429, "rate_limited", "You're doing that too often. Try again "
+                    + ApiErrors.in(Math.max(1, decision.retryAfterSeconds())) + ".");
             return false;
         }
 

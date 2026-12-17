@@ -37,8 +37,9 @@ fi
 
 read -r -s -p "Password for admin $admin: " password
 echo
-login_body="$(python3 -c 'import json, sys; print(json.dumps({"username": sys.argv[1], "password": sys.argv[2]}))' \
-    "$admin" "$password")"
+# The password goes in on stdin (printf is a builtin), never as an argument other users could see in `ps`.
+login_body="$(printf '%s' "$password" \
+    | python3 -c 'import json, sys; print(json.dumps({"username": sys.argv[1], "password": sys.stdin.read()}))' "$admin")"
 unset password
 status="$(curl -sS -o /dev/null -w '%{http_code}' -c "$jar" -b "$jar" -H "Origin: $base" \
     -H "X-CSRF-TOKEN: $(csrf)" -H "Content-Type: application/json" --data-binary @- "$base/api/auth/login" \

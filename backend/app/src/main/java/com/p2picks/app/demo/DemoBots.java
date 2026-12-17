@@ -25,7 +25,6 @@ import com.p2picks.app.sports.PlayerStatsLookup;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -158,23 +157,24 @@ public class DemoBots {
     }
 
     private World world(Instant now) {
-        Map<String, UUID> main = new HashMap<>();
-        jdbc.query("SELECT id, username::text AS name FROM users WHERE username::text = ANY (?::text[]) AND status = 'ACTIVE'",
-                rs -> { main.put(rs.getString("name"), rs.getObject("id", UUID.class)); },
-                "{" + String.join(",", MAIN_PLAYERS) + "}");
-        Set<UUID> mainIds = new HashSet<>(main.values());
+        // By their fixed demo ids, not usernames: a main account renamed in the app still counts.
+        Set<UUID> mainIds = new HashSet<>(jdbc.queryForList(
+                "SELECT id FROM users WHERE id = ANY (?::uuid[]) AND status = 'ACTIVE'", UUID.class, BotKit.array(MAIN_PLAYERS.stream().map(DemoRoster::idFor).toList())));
         Set<UUID> botIds = new HashSet<>(jdbc.queryForList(
                 "SELECT id FROM users WHERE id = ANY (?::uuid[]) AND status = 'ACTIVE'", UUID.class, BotKit.array(bots.keySet())));
         Map<UUID, Table> tables = new LinkedHashMap<>();
         jdbc.query("""
-                SELECT DISTINCT t.id, t.hosts_only_bets, t.u2pick_enabled, t.jackblack_access, t.holdem_access
+                SELECT DISTINCT t.id, t.hosts_only_bets, t.u2pick_enabled, t.jackblack_enabled, t.holdem_enabled,
+                       t.sports_modes_off, t.leagues_off
                 FROM tables t
                 JOIN table_members m ON m.table_id = t.id
                 WHERE t.archived_at IS NULL AND m.user_id = ANY (?::uuid[])
                 """, rs -> {
                     UUID id = rs.getObject("id", UUID.class);
                     tables.put(id, new Table(id, rs.getBoolean("hosts_only_bets"), rs.getBoolean("u2pick_enabled"),
-                            rs.getString("jackblack_access"), rs.getString("holdem_access")));
+                            rs.getBoolean("jackblack_enabled"), rs.getBoolean("holdem_enabled"),
+                            List.of((String[]) rs.getArray("sports_modes_off").getArray()),
+                            List.of((String[]) rs.getArray("leagues_off").getArray())));
                 }, BotKit.array(mainIds));
         List<Member> members = tables.isEmpty() ? List.of() : jdbc.query("""
                 SELECT table_id, user_id, role, can_bet, can_text, can_react, can_send_gifs FROM table_members
@@ -182,7 +182,7 @@ public class DemoBots {
                 """, (rs, row) -> new Member(rs.getObject("table_id", UUID.class), rs.getObject("user_id", UUID.class),
                         rs.getString("role").equals("HOST"), rs.getBoolean("can_bet"), rs.getBoolean("can_text"),
                         rs.getBoolean("can_react"), rs.getBoolean("can_send_gifs")), BotKit.array(tables.keySet()));
-        UUID pro = main.get("pro");
+        UUID pro = mainIds.contains(DemoWorld.PRO) ? DemoWorld.PRO : null;
         Set<UUID> proTables = members.stream().filter(m -> m.user().equals(pro)).map(Member::table)
                 .collect(Collectors.toSet());
         members = members.stream().filter(m -> !bots.containsKey(m.user()) || botIds.contains(m.user())).toList();

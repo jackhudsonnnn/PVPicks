@@ -50,32 +50,12 @@ class RealtimeConsumerTest {
         public Set<UUID> profileAudience(UUID user) {
             return Set.of(HOST);
         }
-
-        public Set<UUID> betPlayers(UUID bet) {
-            return Set.of(MEMBER);
-        }
     };
-
-    @Test
-    void lockAndResultAlsoTellEachPlayerTheirBalanceChanged() {
-        for (OutboxEvent type : List.of(OutboxEvent.BET_LOCKED, OutboxEvent.BET_RESOLVED)) {
-            List<RealtimeConsumer.Route> routes = routes(type, Map.of("tableId", TABLE, "betId", BET));
-            assertThat(routes).hasSize(2);
-            assertThat(routes.getFirst().invalidation().type()).isEqualTo("bet.changed");
-            assertThat(routes.get(1)).satisfies(route -> {
-                assertThat(route.userId()).isEqualTo(MEMBER);
-                assertThat(route.destination()).isEqualTo(RealtimeGateway.PERSONAL_DESTINATION);
-                assertThat(route.invalidation().type()).isEqualTo("balance.changed");
-                assertThat(route.invalidation().tableId()).isNull();
-                assertThat(route.invalidation().resourceId()).isNull();
-            });
-        }
-    }
 
     @Test
     void betEventsInvalidateTheBetForTableMembers() {
         for (OutboxEvent type : List.of(OutboxEvent.BET_CREATED, OutboxEvent.BET_PICK_COUNT_CHANGED,
-                OutboxEvent.BET_CARD_GAME_CHANGED)) {
+                OutboxEvent.BET_CARD_GAME_CHANGED, OutboxEvent.BET_LOCKED, OutboxEvent.BET_RESOLVED)) {
             assertThat(routes(type, Map.of("tableId", TABLE, "betId", BET))).singleElement().satisfies(route -> {
                 assertThat(route.tableId()).isEqualTo(TABLE);
                 assertThat(route.tableFeed()).isEqualTo(RealtimeGateway.TableFeed.BETS);
@@ -102,24 +82,15 @@ class RealtimeConsumerTest {
                 Map.of("userId", PAYER, "otherUserId", PAYEE, "beforeCents", 100, "afterCents", -25));
         assertThat(routes).extracting(RealtimeConsumer.Route::userId).containsExactlyInAnyOrder(PAYER, PAYEE);
         for (RealtimeConsumer.Route route : routes) {
-            assertThat(JSON.valueToTree(route.invalidation()).toString())
+            com.fasterxml.jackson.databind.node.ObjectNode sent = JSON.valueToTree(route.invalidation());
+            // The eventId comes from a random event id, so it can contain "100" by chance; no amount goes there.
+            sent.remove("eventId");
+            assertThat(sent.toString())
                     .doesNotContain("100").doesNotContain("-25").doesNotContain(PAYEE.toString());
         }
         assertThat(routes(OutboxEvent.SETTLEMENT_LINE_CHANGED,
                 Map.of("lineId", UUID.randomUUID(), "payerId", PAYER, "payeeId", PAYEE)))
                 .extracting(RealtimeConsumer.Route::userId).containsExactlyInAnyOrder(PAYER, PAYEE);
-    }
-
-    @Test
-    void tomatoThrowsInvalidateTheTableViewNamingOnlyTheTable() {
-        assertThat(routes(OutboxEvent.TABLE_TOMATO_THROWN, Map.of("tableId", TABLE)))
-                .singleElement().satisfies(route -> {
-                    assertThat(route.tableFeed()).isEqualTo(RealtimeGateway.TableFeed.VIEW);
-                    assertThat(route.onlyUsers()).isNull();
-                    assertThat(route.invalidation().type()).isEqualTo(Invalidation.TOMATOES_CHANGED);
-                    assertThat(route.invalidation().tableId()).isEqualTo(TABLE);
-                    assertThat(route.invalidation().resourceId()).isNull();
-                });
     }
 
     @Test

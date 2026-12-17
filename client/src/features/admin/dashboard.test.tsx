@@ -1,13 +1,13 @@
-import { renderWithQuery } from "@/test/render";
+import { signInForTests } from "@/test/signed-in";
+import { renderWithQuery, testQueryClient } from "@/test/render";
 import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UserAuditView } from "./audit";
 import {
   getPerf,
   getPerfLive,
-  getAdminHealth,
   getSignInLockouts,
   getSportsGame,
   getUserAudit,
@@ -37,7 +37,6 @@ vi.mock("./dashboard-api", async (importOriginal) => ({
   updateFeedback: vi.fn(),
   getPerf: vi.fn(),
   getPerfLive: vi.fn(),
-  getAdminHealth: vi.fn(),
   getSignInLockouts: vi.fn(),
   listSportsLeagues: vi.fn(),
   listSportsDays: vi.fn(),
@@ -47,6 +46,7 @@ vi.mock("./dashboard-api", async (importOriginal) => ({
 }));
 
 const admin = { id: "123e4567-e89b-42d3-a456-426614174000", username: "admin", hue: 4 };
+beforeEach(() => signInForTests(admin));
 const playerId = "123e4567-e89b-42d3-a456-426614174001";
 const otherId = "123e4567-e89b-42d3-a456-426614174002";
 const tableId = "123e4567-e89b-42d3-a456-426614174003";
@@ -127,7 +127,6 @@ const audit: UserAudit = {
     sendsRejectedByOthers: 1,
     rejectedTheirSends: 0,
     pendingRejectWindow: 0,
-    debtCapCents: null,
   },
   activity: Array.from({ length: 30 }, (_, i) => ({
     date: `2026-10-${String(i + 1).padStart(2, "0")}`,
@@ -184,7 +183,6 @@ describe("user audit", () => {
     const onOpenReports = vi.fn();
     wrap(
       <UserAuditView
-        user={admin}
         playerId={playerId}
         onBack={() => {}}
         onOpenReports={onOpenReports}
@@ -245,9 +243,9 @@ describe("feedback inbox", () => {
     });
     vi.mocked(updateFeedback).mockResolvedValue();
     const onOpenPlayer = vi.fn();
-    wrap(<FeedbackInbox user={admin} onOpenPlayer={onOpenPlayer} />);
+    wrap(<FeedbackInbox onOpenPlayer={onOpenPlayer} />);
     expect(await screen.findByText("The ticker froze")).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("New · 1");
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("New (1)");
     fireEvent.click(screen.getByRole("button", { name: "dana" }));
     expect(onOpenPlayer).toHaveBeenCalledWith(playerId);
     fireEvent.change(screen.getByLabelText("Private note"), { target: { value: "fixed in 1.2" } });
@@ -299,12 +297,6 @@ describe("perf", () => {
       address: { wrongCodes: 3, locked: false, resetsAt: null },
       players: [],
     });
-    vi.mocked(getAdminHealth).mockResolvedValue({
-      checkedAt: at,
-      postgres: "UP",
-      redis: "UP",
-      kafka: "NOT_CHECKED",
-    });
     vi.mocked(getPerfLive).mockResolvedValue({
       checkedAt: at,
       startedAt: "2026-11-17T10:00:00Z",
@@ -320,11 +312,10 @@ describe("perf", () => {
         processors: 8,
         javaVersion: "21",
       },
-      outbox: { pending: 0, oldestPendingSeconds: null },
       feeds: [{ league: "NBA", lastSuccessAt: at, lastFailureAt: null, lastFailure: null }],
     });
     const onChange = vi.fn();
-    wrap(<PerfTab user={admin} window="1h" source="server" route={null} onChange={onChange} />);
+    wrap(<PerfTab window="1h" source="server" route={null} onChange={onChange} />);
     expect(await screen.findByText("2h 0m")).toBeInTheDocument();
     expect(screen.getByText("2/10")).toBeInTheDocument();
     expect(screen.getByText("512.0 MB")).toBeInTheDocument();
@@ -360,7 +351,7 @@ const game: SportsGame = {
   status: "LIVE",
   startsAt: "2026-11-17T00:30:00Z",
   period: 2,
-  clock: "5:00",
+  clock: "Q2 5:00",
   away: { abbreviation: "NYK", name: "Knicks", city: "New York", score: 48, periods: [30, 18] },
   home: { abbreviation: "BOS", name: "Celtics", city: "Boston", score: 50, periods: [25, 25] },
   observedAt: at,
@@ -390,7 +381,7 @@ describe("sports explorer", () => {
       game,
       firstObservedAt: at,
       players: [],
-      bets: [{ mode: "total_disaster", status: "ACTIVE", count: 1 }],
+      bets: [{ mode: "totals", status: "ACTIVE", count: 1 }],
     });
     vi.mocked(listGameSnapshots).mockResolvedValue([
       {
@@ -398,7 +389,7 @@ describe("sports explorer", () => {
         status: "LIVE",
         providerState: null,
         period: 1,
-        clock: "0:00",
+        clock: "Q1 0:00",
         homeScore: 25,
         awayScore: 30,
         homePeriods: [25],
@@ -409,7 +400,7 @@ describe("sports explorer", () => {
         status: "LIVE",
         providerState: null,
         period: 2,
-        clock: "5:00",
+        clock: "Q2 5:00",
         homeScore: 50,
         awayScore: 48,
         homePeriods: [25, 25],
@@ -427,14 +418,14 @@ describe("sports explorer", () => {
       selection = next;
       view.rerender(
         <QueryClientProvider client={client}>
-          <SportsTab user={admin} selection={selection} onSelect={onSelect} />
+          <SportsTab selection={selection} onSelect={onSelect} />
         </QueryClientProvider>,
       );
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testQueryClient();
     const view = render(
       <QueryClientProvider client={client}>
-        <SportsTab user={admin} selection={selection} onSelect={onSelect} />
+        <SportsTab selection={selection} onSelect={onSelect} />
       </QueryClientProvider>,
     );
     // NBA until another league is picked from the dropdown.
@@ -443,7 +434,7 @@ describe("sports explorer", () => {
     fireEvent.click(await screen.findByRole("button", { name: /NYK @ BOS/ }));
     expect(selection).toMatchObject({ league: "NBA", day: "2026-11-16", game: "NBA-1" });
     expect(await screen.findByText(/live, every 5 s/)).toBeInTheDocument();
-    expect(screen.getByText("Total Disaster · active · 1")).toBeInTheDocument();
+    expect(screen.getByText("Totals, active, 1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
     expect(await screen.findByText(/Snapshot 2 of 2/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Previous snapshot" }));

@@ -32,7 +32,14 @@ describe("QR sign-in link", () => {
   });
 
   it("explains a code that no longer works", async () => {
-    vi.mocked(signInWithCode).mockRejectedValue(new BackendError("x", 401));
+    vi.mocked(signInWithCode).mockRejectedValue(
+      new BackendError(
+        "x",
+        401,
+        "invalid_code",
+        "This QR code no longer works. Ask the admin for your current one.",
+      ),
+    );
     render(<CodeLinkSignIn onDone={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("no longer works");
     expect(window.location.hash).toBe("");

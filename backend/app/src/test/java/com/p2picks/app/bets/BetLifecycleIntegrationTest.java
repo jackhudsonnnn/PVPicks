@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -72,7 +73,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                                   wager_cents, is_4fun, locks_at, winning_choice, called_by)
                 VALUES (?, ?, ?, 'u2pick', NULL, '{}'::jsonb, 'Custom?', '["Yes","No"]'::jsonb,
                         100, false, now() + interval '1 minute', 'Yes', ?),
-                       (?, ?, ?, 'either_or', 'game-1', '{}'::jsonb, 'Sports?', '["Pass","Run"]'::jsonb,
+                       (?, ?, ?, 'totals', 'game-1', '{}'::jsonb, 'Sports?', '["Pass","Run"]'::jsonb,
                         100, false, now() + interval '1 minute', NULL, NULL)
                 """, customBet, table, host, host, sportsBet, table, host);
         jdbc.update("""
@@ -95,7 +96,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(json.readTree(empty.getResponse().getContentAsString())).isEmpty();
         MvcResult list = mvc.perform(get("/tables/" + table + "/bets").cookie(memberSession))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(list.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(list.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode bets = json.readTree(list.getResponse().getContentAsString());
         assertThat(bets.size()).isEqualTo(2);
         for (JsonNode bet : bets) {
@@ -129,6 +130,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Bet").validate(lockedSports)).isEmpty();
         assertThat(lockedSports.path("myParticipation").asText()).isEqualTo("not_joined");
+        assertThat(lockedSports.has("viewerIfWin")).as("nothing riding, nothing to win").isFalse();
         assertThat(lockedSports.path("picks").get(0).path("choice").asText()).isEqualTo("Pass");
 
         jdbc.update("UPDATE bets SET status = 'WASHED', closed_at = now(), wash_reason = 'No winner' WHERE id = ?",
@@ -188,8 +190,8 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 json.createObjectNode(), 125, 30, false, U2PickSettler.Rule.HOSTS);
         UUID bet = u2PickProposals.create(hostJwt, table, proposal, "flow-propose").betId();
         assertThat(bet).isNotNull();
-        assertThat(betPicks.change(hostJwt, bet, "Yes", "flow-host-pick")).isEqualTo(BetPickService.Outcome.UPDATED);
-        assertThat(betPicks.change(playerJwt, bet, "No", "flow-player-pick")).isEqualTo(BetPickService.Outcome.UPDATED);
+        assertThat(betPicks.change(hostJwt, bet, "Yes", "flow-host-pick")).isEqualTo(WriteOutcome.DONE);
+        assertThat(betPicks.change(playerJwt, bet, "No", "flow-player-pick")).isEqualTo(WriteOutcome.DONE);
         assertThatThrownBy(() -> u2PickResolution.resolve(hostJwt, bet, "Yes", "flow-too-early"))
                 .isInstanceOf(U2PickResolutionService.Closed.class);
         JsonNode active = json.readTree(mvc.perform(get("/bets/" + bet).cookie(hostCookie))
@@ -203,28 +205,30 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(pending.path("status").asText()).isEqualTo("PENDING");
         assertThat(pending.path("picks").size()).isEqualTo(2);
+        // Each player's share if their pick wins: the same number resolution pays.
+        assertThat(pending.path("viewerIfWin").path("upCents").asLong()).isEqualTo(125);
+        assertThat(json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("viewerIfWin").path("upCents").asLong())
+                .isEqualTo(125);
         assertThat(u2PickResolution.resolve(hostJwt, bet, "Yes", "flow-result"))
-                .isEqualTo(U2PickResolutionService.Outcome.RESOLVED);
+                .isEqualTo(WriteOutcome.DONE);
         JsonNode result = json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(result.path("status").asText()).isEqualTo("SETTLED");
         assertThat(result.path("pointsSettled").asBoolean()).isFalse();
         assertThat(result.path("deltasCents").path(host.toString()).asLong()).isEqualTo(125);
         assertThat(result.path("deltasCents").path(player.toString()).asLong()).isEqualTo(-125);
-        JsonNode debt = json.readTree(mvc.perform(get("/me/debt").cookie(playerCookie))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(debt.path("debtCents").asLong()).isEqualTo(125);
+        assertThat(result.has("viewerIfWin")).as("only while it's riding").isFalse();
+        assertThat(downAt(playerCookie, table)).isEqualTo(125);
         var settlement = pointsSettlement.settle(hostJwt, table, "flow-points");
-        assertThat(settlement.outcome()).isEqualTo(TablePointsSettlementService.Outcome.CREATED);
+        assertThat(settlement.outcome()).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("""
                 SELECT amount_cents FROM settlement_lines WHERE settlement_id = ? AND payer_id = ? AND payee_id = ?
                 """, Long.class, settlement.settlementId(), player, host)).isEqualTo(125);
         JsonNode settled = json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(settled.path("pointsSettled").asBoolean()).isTrue();
-        debt = json.readTree(mvc.perform(get("/me/debt").cookie(playerCookie))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(debt.path("debtCents").asLong()).isEqualTo(125);
+        assertThat(downAt(playerCookie, table)).as("its receipt counts until it's settled").isEqualTo(125);
     }
 
     @Test
@@ -264,7 +268,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                         .header("Idempotency-Key", "http-outside").contentType(MediaType.APPLICATION_JSON).content(proposal))
                 .andExpect(status().isNotFound());
         for (String invalid : List.of(
-                proposal.replace("\"u2pick\"", "\"either_or\""),
+                proposal.replace("\"u2pick\"", "\"totals\""),
                 proposal.replace("\"durationSec\":30", "\"durationSec\":29"),
                 proposal.replace("\"wagerCents\":125", "\"wagerCents\":125.0"),
                 proposal.replace("\"choices\":[\" Yes \",\"No\"]", "\"choices\":[\"Yes\",\" yes \"]"),
@@ -279,7 +283,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                         .header("Idempotency-Key", "http-proposal").contentType(MediaType.APPLICATION_JSON).content(proposal))
                 .andExpect(status().isCreated()).andReturn();
-        assertThat(created.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(created.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode betView = json.readTree(created.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Bet").validate(betView)).isEmpty();
         assertThat(betView.path("question").asText()).isEqualTo("Who wins?");

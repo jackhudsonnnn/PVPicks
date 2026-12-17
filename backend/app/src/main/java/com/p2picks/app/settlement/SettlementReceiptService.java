@@ -30,7 +30,7 @@ public class SettlementReceiptService {
     /** Closed receipts page this many at a time; open ones always come in full (you need them all to settle). */
     static final int PAGE = 20;
 
-    record History(boolean authenticated, boolean player, List<Line> open, List<Line> closed, String nextCursor) {}
+    record History(List<Line> open, List<Line> closed, String nextCursor) {}
 
     private final JdbcTemplate jdbc;
 
@@ -52,13 +52,6 @@ public class SettlementReceiptService {
             beforeId = UUID.fromString(parts.get(1));
         }
         UUID viewer = UUID.fromString(jwt.getSubject());
-        List<String> roles = jdbc.queryForList("""
-                SELECT u.role FROM users u JOIN auth_sessions s ON s.user_id = u.id
-                WHERE u.id = ? AND s.id = ? AND u.status = 'ACTIVE'
-                  AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
-                """, String.class, viewer, UUID.fromString(jwt.getId()));
-        if (roles.isEmpty()) return new History(false, false, List.of(), List.of(), null);
-        if (!roles.getFirst().equals("PLAYER")) return new History(true, false, List.of(), List.of(), null);
         String pair = """
                 SELECT l.* FROM settlement_lines l
                 WHERE ((l.payer_id = ? AND l.payee_id = ?) OR (l.payee_id = ? AND l.payer_id = ?))
@@ -81,7 +74,7 @@ public class SettlementReceiptService {
             Line last = closed.getLast();
             next = PageCursor.encode(last.createdAt(), last.id());
         }
-        return new History(true, true, List.copyOf(open), List.copyOf(closed), next);
+        return new History(List.copyOf(open), List.copyOf(closed), next);
     }
 
     static Line line(ResultSet rs) throws SQLException {

@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { HUE_BG } from "./hue";
-import type { User } from "./api";
 import { usePerson } from "./use-person";
+import { useUser } from "./session";
 
 const SIZES = {
   xs: "size-6 text-[10px]",
@@ -12,20 +12,15 @@ const SIZES = {
 
 export function PersonAvatar({
   id,
-  user,
-  expire,
-  queryKey,
   size = "sm",
   className,
 }: {
   id: string;
-  user: User;
-  expire: () => void;
-  queryKey: readonly string[];
   size?: keyof typeof SIZES;
   className?: string;
 }) {
-  const person = usePerson(id, user, expire, queryKey);
+  const user = useUser();
+  const person = usePerson(id);
   // Your own avatar shows your username's initials, not "YO".
   const label = id === user.id ? user.username : person?.name;
   return (
@@ -48,22 +43,18 @@ export function AvatarStack({
   ids,
   max = 4,
   total = ids.length,
-  ...person
 }: {
   ids: string[];
   max?: number;
   /** Everyone in the group, when `ids` is only a preview of it (for the "+N"). */
   total?: number;
-  user: User;
-  expire: () => void;
-  queryKey: readonly string[];
 }) {
   const shown = ids.slice(0, max);
   const extra = Math.max(0, total - shown.length);
   return (
     <div className="flex -space-x-2">
       {shown.map((id) => (
-        <PersonAvatar key={id} id={id} size="xs" {...person} />
+        <PersonAvatar key={id} id={id} size="xs" />
       ))}
       {extra > 0 && (
         <span className="inline-flex size-6 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground ring-2 ring-background">

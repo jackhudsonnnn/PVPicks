@@ -48,7 +48,10 @@ NFL responses have no
 clock or quarter field, so the period is the latest quarter with a score
 (overtime is period 5) and the label stands in for the clock; this still needs
 checking against live NFL games. Games without a readable start time or teams
-are skipped. Score bets resolve from these games (ADR 0005 and the domain
+are skipped. Whatever the source (this feed, the demo games, dev recordings),
+`FeedGame` turns a live game's clock into the one label every reader shows as
+is: the quarter and the time left (`"Q3 4:00"`, `"OT 2:10"`, `"OT2 0:45"`),
+`"Half"`, `"End Q3"`, or the quarter alone when there's no time (the NFL). Score bets resolve from these games (ADR 0005 and the domain
 rules).
 
 When `PVPICKS_SPORTS_RECORDING_DIR` is set, every raw response is saved as its

@@ -1,7 +1,10 @@
 package com.p2picks.app.feedback;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
 
+import com.p2picks.app.common.ApiErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.PageCursor;
 import com.p2picks.app.common.PostgresText;
@@ -15,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -68,7 +70,7 @@ class AdminFeedbackController {
                 beforeId = UUID.fromString(parts.get(1));
             }
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-            return error(400, "bad_request", "Invalid cursor.");
+            return ApiErrors.badCursor();
         }
         String wanted = status.equals("all") ? null : status.toUpperCase();
         List<Item> items = new ArrayList<>(jdbc.query("""
@@ -97,46 +99,40 @@ class AdminFeedbackController {
         body.put("items", items);
         body.put("nextCursor", next);
         body.put("counts", counts);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().body(body);
     }
 
     /** Sets the item's status and note ({"status": "NEW" | "DONE", "note": string | null}). Repeating it is harmless. */
     @PutMapping("/admin/feedback/{feedbackId}")
     ResponseEntity<?> update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID feedbackId,
             @RequestBody JsonNode input) {
-        if (!input.isObject() || !input.path("status").isTextual()
-                || !Set.of("NEW", "DONE").contains(input.path("status").textValue())
-                || input.has("note") && !input.path("note").isNull() && !input.path("note").isTextual()) {
+        var body = JsonBodies.read(input, UpdateBody.class);
+        if (!Set.of("NEW", "DONE").contains(body.status())) {
             return error(400, "bad_request", "Send a status of NEW or DONE and an optional note.");
         }
-        String note = input.path("note").isTextual() ? PostgresText.trim(input.path("note").textValue()) : "";
+        String note = body.note() == null ? "" : PostgresText.trim(body.note());
         if (note.length() > NOTE_LIMIT || !PostgresText.valid(note)) {
             return error(400, "bad_request", "Notes are up to " + NOTE_LIMIT + " characters.");
         }
-        String status = input.path("status").textValue();
-        try {
-            Integer updated = transactions.execute(tx -> {
-                if (!authentication.lockActive(jwt)) return null;
-                int rows = jdbc.update("""
-                        UPDATE feedback SET status = ?, admin_note = ?,
-                            handled_by = CASE WHEN ? = 'DONE' THEN ?::uuid END,
-                            handled_at = CASE WHEN ? = 'DONE' THEN COALESCE(
-                                CASE WHEN status = 'DONE' THEN handled_at END, now()) END
-                        WHERE id = ?
-                        """, status, note.isEmpty() ? null : note, status, UUID.fromString(jwt.getSubject()), status,
-                        feedbackId);
-                authentication.requireUnexpired(jwt);
-                return rows;
-            });
-            if (updated == null) return error(401, "unauthorized", "Authentication required or credentials invalid.");
-            if (updated == 0) return error(404, "not_found", "Not found.");
-            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-        } catch (MutationAuthentication.ExpiredSession expired) {
-            return error(401, "unauthorized", "Authentication required or credentials invalid.");
-        }
+        String status = body.status();
+        Integer updated = transactions.execute(tx -> {
+            authentication.lockActive(jwt);
+            return jdbc.update("""
+                    UPDATE feedback SET status = ?, admin_note = ?,
+                        handled_by = CASE WHEN ? = 'DONE' THEN ?::uuid END,
+                        handled_at = CASE WHEN ? = 'DONE' THEN COALESCE(
+                            CASE WHEN status = 'DONE' THEN handled_at END, now()) END
+                    WHERE id = ?
+                    """, status, note.isEmpty() ? null : note, status, UUID.fromString(jwt.getSubject()), status,
+                    feedbackId);
+        });
+        if (updated == null || updated == 0) return error(404, "not_found", "That feedback isn't here anymore.");
+        return ResponseEntity.noContent().build();
     }
 
     private static Instant instant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
     }
+
+    record UpdateBody(@JsonProperty(required = true) String status, String note) {}
 }

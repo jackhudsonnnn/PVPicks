@@ -1,11 +1,13 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.common.PostgresText;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.DebtQuery;
+import com.p2picks.app.settlement.PointsLimits;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,61 +18,63 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class BetPickService {
-    public enum Outcome { UPDATED, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
+    static class Closed extends Refusal {
+        Closed() {
+            super(409, "bet_closed", "The pick window has closed. Refresh the bet before continuing.");
+        }
+    }
 
-    static class Closed extends RuntimeException {}
-    static class InvalidChoice extends RuntimeException {}
-    static class DebtCapExceeded extends RuntimeException {}
+    static class InvalidChoice extends Refusal {
+        InvalidChoice() {
+            super(400, "invalid_choice", "That pick isn't one of the bet's choices.");
+        }
+    }
+
+    static class DebtCapExceeded extends Refusal {
+        DebtCapExceeded(PointsLimits.Source source) {
+            super(409, "debt_cap_exceeded", "This pick would put you past " + source.noun() + ".");
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final DebtQuery debt;
+    private final PointsLimits limits;
     private final Outbox outbox;
 
     BetPickService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            DebtQuery debt, Outbox outbox) {
+            PointsLimits limits, Outbox outbox) {
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.debt = debt;
+        this.limits = limits;
         this.outbox = outbox;
     }
 
     // A null choice clears a pick; it never creates participation.
     @Transactional
-    public Outcome change(Jwt jwt, UUID betId, String choice, String key) {
+    public WriteOutcome change(Jwt jwt, UUID betId, String choice, String key) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         if (choice != null && (!PostgresText.valid(choice) || PostgresText.trim(choice).isEmpty())) {
             throw new InvalidChoice();
         }
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        authentication.lockActive(jwt);
         String role = jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId);
-        if (!"PLAYER".equals(role)) return Outcome.FORBIDDEN;
+        if (!"PLAYER".equals(role)) throw BetRefusals.forbidden();
 
         List<UUID> tableIds = jdbc.query("SELECT table_id FROM bets WHERE id = ?",
                 (rs, row) -> rs.getObject("table_id", UUID.class), betId);
-        if (tableIds.isEmpty()) return Outcome.NOT_FOUND;
+        if (tableIds.isEmpty()) throw BetRefusals.notFound();
         UUID tableId = tableIds.getFirst();
         List<UUID> tables = jdbc.query("SELECT id FROM tables WHERE id = ? AND archived_at IS NULL FOR UPDATE",
                 (rs, row) -> rs.getObject("id", UUID.class), tableId);
-        if (tables.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
+        if (tables.isEmpty()) throw BetRefusals.notFound();
         List<Boolean> permissions = jdbc.query("""
                 SELECT can_bet FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getBoolean("can_bet"), tableId, userId);
-        if (permissions.isEmpty()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.NOT_FOUND;
-        }
-        if (!permissions.getFirst()) {
-            authentication.requireUnexpired(jwt);
-            return Outcome.FORBIDDEN;
-        }
+        if (permissions.isEmpty()) throw BetRefusals.notFound();
+        if (!permissions.getFirst()) throw BetRefusals.forbidden();
         List<Bet> bets = jdbc.query("""
                 SELECT status, wager_cents, is_4fun, mode FROM bets WHERE id = ? AND table_id = ? FOR UPDATE
                 """, (rs, row) -> new Bet(rs.getString("status"), rs.getLong("wager_cents"),
@@ -80,9 +84,7 @@ public class BetPickService {
         String operation = choice == null ? "bet.pick.clear.v1" : "bet.pick.put.v1";
         String request = choice == null ? betId.toString() : betId + "|" + choice;
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation, request);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         Bet bet = bets.getFirst();
         // The card games are played on their tickets (JackblackService, HoldemService), never picked.
         if (bet.mode().equals(JackblackService.MODE) || bet.mode().equals(HoldemService.MODE)) {
@@ -94,7 +96,9 @@ public class BetPickService {
             Boolean valid = jdbc.queryForObject("SELECT jsonb_exists(choices, ?) FROM bets WHERE id = ?",
                     Boolean.class, choice, betId);
             if (!Boolean.TRUE.equals(valid)) throw new InvalidChoice();
-            if (!debt.canRiskForLockedUser(userId, bet.wager(), bet.forFun())) throw new DebtCapExceeded();
+            limits.blocked(userId, tableId, betId, bet.wager(), bet.forFun()).ifPresent(source -> {
+                throw new DebtCapExceeded(source);
+            });
         }
 
         List<String> previous = jdbc.query("SELECT choice FROM picks WHERE bet_id = ? AND user_id = ?",
@@ -121,8 +125,7 @@ public class BetPickService {
                         Map.of("tableId", tableId, "betId", betId));
             }
         }
-        authentication.requireUnexpired(jwt);
-        return Outcome.UPDATED;
+        return WriteOutcome.DONE;
     }
 
     private void requireBeforeDeadline(UUID betId) {

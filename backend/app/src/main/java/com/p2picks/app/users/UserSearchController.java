@@ -1,15 +1,13 @@
 package com.p2picks.app.users;
 
+import com.p2picks.app.common.Usernames;
 import static com.p2picks.app.common.ApiErrors.error;
 
-import com.p2picks.app.common.PostgresText;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -34,8 +32,8 @@ class UserSearchController {
                 || parameters.keySet().stream().anyMatch(key -> !List.of("query", "cursor").contains(key))) {
             return error(400, "bad_request", "Provide a valid query and cursor.");
         }
-        String query = PostgresText.trim(parameters.getFirst("query")).toLowerCase(Locale.ROOT);
-        if (!query.matches("[a-z0-9_]{1,15}")) return error(400, "bad_request", "Provide a valid query and cursor.");
+        String query = Usernames.normalize(parameters.getFirst("query"));
+        if (!Usernames.searchTerm(query)) return error(400, "bad_request", "Provide a valid query and cursor.");
         String after = "";
         if (parameters.containsKey("cursor")) {
             try {
@@ -43,7 +41,7 @@ class UserSearchController {
                 if (cursor.length() > 20) throw new IllegalArgumentException();
                 byte[] bytes = Base64.getUrlDecoder().decode(cursor);
                 after = new String(bytes, StandardCharsets.US_ASCII);
-                if (!after.matches("[a-z0-9_]{3,15}")
+                if (!Usernames.valid(after)
                         || !Base64.getUrlEncoder().withoutPadding().encodeToString(bytes).equals(cursor)) {
                     throw new IllegalArgumentException();
                 }
@@ -53,8 +51,7 @@ class UserSearchController {
         }
         List<UserRow> rows = jdbc.query("""
                 SELECT found.id, found.username, found.hue
-                FROM auth_sessions session
-                JOIN users viewer ON viewer.id = session.user_id
+                FROM users viewer
                 LEFT JOIN LATERAL (
                     SELECT u.id, u.username::text AS username, u.hue
                     FROM users u
@@ -69,14 +66,12 @@ class UserSearchController {
                     ORDER BY u.username::text COLLATE "C"
                     LIMIT 51
                 ) found ON true
-                WHERE session.id = ? AND viewer.id = ? AND session.revoked_at IS NULL
-                  AND session.expires_at > now() AND viewer.status = 'ACTIVE'
+                WHERE viewer.id = ?
                 ORDER BY found.username COLLATE "C"
                 """, (rs, row) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     return new UserRow(id == null ? null : new User(id, rs.getString("username"), rs.getInt("hue")));
-                }, query, after, UUID.fromString(jwt.getId()), UUID.fromString(jwt.getSubject()));
-        if (rows.isEmpty()) return error(401, "unauthorized", "Authentication required or credentials invalid.");
+                }, query, after, UUID.fromString(jwt.getSubject()));
         List<User> users = new ArrayList<>();
         for (UserRow row : rows) if (row.user() != null) users.add(row.user());
         String nextCursor = null;
@@ -85,9 +80,8 @@ class UserSearchController {
             nextCursor = Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(users.getLast().username().getBytes(StandardCharsets.US_ASCII));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Page(List.copyOf(users), nextCursor));
+        return ResponseEntity.ok().body(new Page(List.copyOf(users), nextCursor));
     }
-
 
     private record User(UUID id, String username, int hue) {}
     private record UserRow(User user) {}

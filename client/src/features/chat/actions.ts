@@ -1,6 +1,6 @@
-import { useRef } from "react";
 import { z } from "zod";
-import { backendErrorMessage, idSchema } from "@/lib/api-client";
+import { useUser } from "@/features/people";
+import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
 import { createPoll, sendChatMessage, setReaction, setVote } from "./api";
 
@@ -37,27 +37,14 @@ const intentSchema = z.discriminatedUnion("kind", [
 type ChatIntent = z.infer<typeof intentSchema>;
 
 /** Sending, polls and reacting, with the same retry-key safety as bets and receipts. */
-export function useChatActions(
-  userId: string,
-  refresh: (intent: ChatIntent | null) => Promise<void>,
-  expire: () => void,
-) {
-  // The intent being executed, so the refresh after it can target the affected message.
-  const last = useRef<ChatIntent | null>(null);
+export function useChatActions(refresh: (intent: ChatIntent) => Promise<void>) {
+  const user = useUser();
   return useRetryableMutation({
-    storageKey: `p2picks:chat-action:${userId}`,
+    storageKey: `p2picks:chat-action:${user.id}`,
     intentSchema,
-    refresh: () => refresh(last.current),
-    expire,
+    refresh,
     checkDescription: "the chat",
-    errorMessage: (error) =>
-      error.status === 403
-        ? "You don't have permission to do that at this table."
-        : error.status === 404
-          ? "That message or table is no longer available."
-          : backendErrorMessage(error),
     execute: async (intent, key) => {
-      last.current = intent;
       if (intent.kind === "send") await sendChatMessage(intent.tableId, intent.message, key);
       else if (intent.kind === "poll")
         await createPoll(
@@ -66,7 +53,7 @@ export function useChatActions(
           key,
         );
       else if (intent.kind === "vote") await setVote(intent.messageId, intent.option, key);
-      else await setReaction(intent.messageId, intent.emoji, key);
+      else await setReaction(intent.messageId, intent.emoji);
     },
   });
 }

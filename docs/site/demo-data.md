@@ -9,10 +9,11 @@ how you get a clean slate.
 
 ## Signing in
 
-There are no dev passwords. In the dev profile, the sign-in page lists quick
-buttons for **newbie**, **intermediate**, **pro** and **admin**, plus a search
-over every demo user, and signs you in as whoever you pick
-(`GET /dev/demo/accounts`, `POST /dev/demo/sign-in`). Demo players also have
+There are no dev passwords. In the dev profile, the sign-in page looks like
+production's: one **Continue with Google** button. Until Google sign-in is
+built, it signs you in as the demo **admin** (`POST /dev/demo/sign-in` without
+a user), and every player card in the admin portal has **Sign in as**, which
+switches to that player (the same endpoint with their id). Demo players also have
 real sign-in codes, like LAN players (the admin's Users cards show them, and
 their QR links work on the same machine). `provision-dev.sh --init` makes only the signing and
 retry keys.
@@ -43,11 +44,13 @@ the bots hold them:
   has 20 or fewer Pending. Score bets settle from their games, so the count
   dips when a demo game ends and climbs as you join bets.
 - **Jackblack.** About one proposal in seven is a Jackblack game (where the
-  table's "Who can propose Jackblack" lets it), with rules varied a little,
+  table has Jackblack on), with rules varied a little,
   an ante up to 2 points and a 60-second join window. Bots join open games
   like they join bets (`joinBetChance`), choose each step 1–3 seconds after
   the cards come out with a simple basic strategy (`demo/JackblackBot`:
-  split aces and eights, double 10 or 11 against a weak dealer card, stand
+  split pairs by the usual chart (aces and eights always; nines, sevens,
+  sixes, fours, threes and twos against the right dealer cards; never tens
+  or fives), so splits come up every few dozen hands, double 10 or 11 against a weak dealer card, stand
   on 17+, soft 18+, and 13–16 against a dealer 2–6), and tap the dealer's
   button a moment after each card on their rounds. They never "pick" on
   Jackblack.
@@ -67,7 +70,7 @@ variation from a fixed seed, so a reset rebuilds the same world.
 | | `reportChance` | 0.01 | Reports that trash talk. |
 | Betting | `joinBetChance` | 0.5 | Picks on an open bet they can see. |
 | | `proposalsPerHour` | 0.3 | Proposes a bet in one of their tables. |
-| | `modes`, `leagues` | all | Modes and leagues they propose (`u2pick`, `total_disaster`, `give_and_take`). |
+| | `modes`, `leagues` | all | Modes and leagues they propose (`u2pick`, `totals`, `spreads`). |
 | | `pickStyle` | `RANDOM` | `FAVORITE`, `UNDERDOG`, `HOME`, `RANDOM` or `CONTRARIAN` (against the table). |
 | | `wager` | 1–5 pts | Wager range when they propose (the bet rule caps it at 10). |
 | | `reactionSeconds` | 10–120 | Delay before acting, so nothing happens instantly. |
@@ -133,7 +136,7 @@ they do:
 | When | What | Where |
 |---|---|---|
 | An open bet they can see | Join it (`joinBetChance`), picking a side by `pickStyle`, before it locks | Tables with newbie, intermediate or pro |
-| At their own pace, or to top up | Propose a sports bet on a live or upcoming game (dev or real) in any mode they like (`modes`): score modes, Either Or, Prop Hunt, King Of The Hill (games with players), Scorcerer (live NFL); or a canned U2Pick | The pro's tables only, so intermediate keeps a quiet history |
+| At their own pace, or to top up | Propose a sports bet on a live or upcoming game (dev or real) in any mode they like (`modes`): score modes, Player Props, King Of The Hill (games with players; each player's own stat half the time), Next Score (live NFL); or a canned U2Pick | The pro's tables only, so intermediate keeps a quiet history |
 | A U2Pick locked 5–30 minutes ago | Call the result, if its settler rule allows them | Tables with a main account |
 | Six or more bets waiting for points settlement | The demo host settles the table's points, at most hourly | Tables a demo user hosts |
 | Online | Chat (`messagesPerHour`, `gifChance`), react to recent messages (`reactionChance`) | Tables with a main account |
@@ -165,7 +168,7 @@ Each club has a fixed roster of eight made-up players, and every live or
 finished demo game has a box score built from the same minute-by-minute
 scoring: points (NBA) or touchdowns, field goals and extra points (NFL, the
 kicker carries the kicks) follow the score, and the other
-stats grow with the clock. So the player modes and Scorcerer work on demo
+stats grow with the clock. So the player modes and Next Score work on demo
 games at any hour.
 
 Finished dev games leave the ticker an hour after they end. The scenario files
@@ -192,8 +195,8 @@ Chat positions and receipt lines are normally immutable, so their guards are
 off only inside the backdating transaction. Ledger and settlement rows keep
 the time of the reset (nothing shows them).
 
-The main accounts and everyone in their tables have no points limit, so a losing
-streak can't stop the story. One main account's history never includes
+Tables start with no points limits, so a losing streak can't stop the story.
+One main account's history never includes
 another's picks, which keeps intermediate's short. A reset takes about 15
 seconds.
 
@@ -203,12 +206,12 @@ seconds.
 
 1. pauses the bots;
 2. wipes app data: users, sessions, social, tables, bets, chat, ledger,
-   settlements, moderation, feedback, the LAN party record and the outbox, in one transaction that retries up to 5 times if it deadlocks with a background job;
+   settlements, moderation, feedback, the LAN party record and the limit counters, in one transaction that retries up to 5 times if it deadlocks with a background job;
 3. keeps sports data (real games, players and stats) so the ticker isn't
    empty, and request timings (`perf_minutes`);
 4. reseeds the world in one transaction, then the history through the
    services, and clears the bots' sessions, plans and decisions;
-5. signs everyone out, you included, and returns you to the sign-in picker.
+5. signs everyone out, you included, and returns you to the sign-in page.
 
 The backend also seeds an empty database (no users) on startup. Ledger and
 settlement tables are append-only and refuse TRUNCATE; reset turns their

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,38 +16,33 @@ import { SegmentedTabs } from "@/components/segmented-tabs";
 import { ActionStatus } from "@/components/action-status";
 import { TABLE_EMOJIS } from "@/features/tables/emojis";
 import { backendErrorMessage } from "@/lib/api-client";
-import { userKey } from "@/lib/query-keys";
-import { type User, PersonName } from "@/features/people";
+import { PersonName, useUser } from "@/features/people";
 import { useRelationships } from "@/features/social";
 import { useTableActions } from "@/features/tables/actions";
-import { TABLE_NAME_LIMIT, tableNameProblem } from "@/features/tables/rules";
+import { useFormRules } from "@/lib/app-mode";
+import { charCount, textProblem } from "@/lib/form-rules";
 import { useNewcomer } from "@/features/tables/newcomer";
 import { FindFriendsDialog } from "@/components/find-friends-dialog";
 
 /** "New table": name, icon, and people who follow you to ask along. */
-export function CreateTableDialog({ user, expire }: { user: User; expire: () => void }) {
-  const queryClient = useQueryClient();
+export function CreateTableDialog() {
+  const user = useUser();
   const relationships = useRelationships(user.id);
   const [open, setOpen] = useState(false);
   const newcomer = useNewcomer(user.id);
-  const actions = useTableActions(
-    user.id,
-    async () => {
-      await queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-    },
-    expire,
-  );
+  const actions = useTableActions();
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState(TABLE_EMOJIS[0]!);
   const [members, setMembers] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const candidates = relationships.data?.followerIds ?? [];
-  const length = [...name.trim()].length;
+  const nameRule = useFormRules()?.tableName;
+  const length = charCount(name.trim());
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const invalid = tableNameProblem(name);
+    const invalid = textProblem(nameRule, name);
     setProblem(invalid);
     if (invalid) return;
     actions.start({ kind: "create", name: name.trim(), emoji, memberIds: members });
@@ -86,15 +80,17 @@ export function CreateTableDialog({ user, expire }: { user: User; expire: () => 
               <div className="space-y-1">
                 <div className="flex items-baseline justify-between">
                   <Label htmlFor="table-name">Table name</Label>
-                  <span
-                    className={
-                      length > TABLE_NAME_LIMIT
-                        ? "font-mono text-xs text-loss"
-                        : "font-mono text-xs text-muted-foreground"
-                    }
-                  >
-                    {length}/{TABLE_NAME_LIMIT}
-                  </span>
+                  {nameRule && (
+                    <span
+                      className={
+                        length > nameRule.max
+                          ? "font-mono text-xs text-loss"
+                          : "font-mono text-xs text-muted-foreground"
+                      }
+                    >
+                      {length}/{nameRule.max}
+                    </span>
+                  )}
                 </div>
                 <Input
                   id="table-name"
@@ -132,12 +128,7 @@ export function CreateTableDialog({ user, expire }: { user: User; expire: () => 
                           }
                         />
                         <Label htmlFor={`invite-${id}`}>
-                          <PersonName
-                            id={id}
-                            user={user}
-                            expire={expire}
-                            queryKey={userKey(user.id, "people")}
-                          />
+                          <PersonName id={id} />
                         </Label>
                       </li>
                     ))}

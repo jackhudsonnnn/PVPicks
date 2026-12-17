@@ -18,7 +18,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-/** The Redis limiter against the test Redis, and the interceptor's matching, keys and 429 response. */
+/** The limiter against the test database, and the interceptor's matching, keys and 429 response. */
 class RateLimitsIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private RateLimiter limiter;
@@ -191,6 +191,26 @@ class RateLimitsIntegrationTest extends IntegrationTestSupport {
     void everyRuleCoversARealRoute() {
         assertThat(RateLimits.RULES).allSatisfy(rule -> assertThat(rule.limit()).isPositive());
         assertThat(RateLimits.RULES).extracting(RateLimits.Rule::bucket).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void signingInNeverSpendsTheSharedAddressBackstops() throws Exception {
+        // On LAN every phone shares one address, so a signed-out backstop is party-wide: one guest spending it would
+        // stop everyone else from signing in. Sign-in has its own throttle (LoginThrottle) instead.
+        String bucket = "test.signin." + UUID.randomUUID();
+        RateLimits.Interceptor interceptor = new RateLimits.Interceptor(limiter, List.of(), List.of(
+                new RateLimits.Rule(bucket + ".writes", Set.of("POST"), "/**", 1, Duration.ofMinutes(1)),
+                new RateLimits.Rule(bucket + ".reads", Set.of("GET"), "/**", 1, Duration.ofMinutes(1))));
+        for (int i = 0; i < 3; i++) {
+            for (String[] call : new String[][] {{"GET", "/auth/csrf"}, {"HEAD", "/auth/csrf"}, {"GET", "/config"},
+                    {"POST", "/auth/login"}, {"POST", "/auth/code"}}) {
+                assertThat(interceptor.preHandle(routed(call[0], call[1]), new MockHttpServletResponse(), null))
+                        .as(call[0] + " " + call[1] + " signed out").isTrue();
+            }
+        }
+        assertThat(interceptor.preHandle(routed("POST", "/auth/logout"), new MockHttpServletResponse(), null)).isTrue();
+        assertThat(interceptor.preHandle(routed("POST", "/auth/logout"), new MockHttpServletResponse(), null))
+                .as("other signed-out requests still share the address's backstop").isFalse();
     }
 
     /** A request as the dispatcher sees it after routing: MVC has matched it and recorded the route's pattern. */

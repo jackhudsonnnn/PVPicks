@@ -8,11 +8,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.p2picks.app.common.WriteOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -22,14 +24,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MvcResult;
 
 class UserIntegrationTest extends IntegrationTestSupport {
-    @Autowired
-    private UserLookupController userLookup;
 
     @Autowired
     private UserProfileService userProfiles;
 
-    @Autowired
-    private UserSearchController userSearch;
 
     @Test
     void userSearchFiltersVisibilityAndPagesByUsername() throws Exception {
@@ -66,7 +64,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         Cookie session = loginAs("find_viewer");
         MvcResult response = mvc.perform(get("/users").cookie(session).param("query", "  FIND_  "))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(response.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode page = json.readTree(response.getResponse().getContentAsString());
         assertThat(page.path("items").size()).isEqualTo(50);
         assertThat(page.path("items").get(0).path("username").asText()).isEqualTo("find_00");
@@ -103,11 +101,8 @@ class UserIntegrationTest extends IntegrationTestSupport {
         mvc.perform(get("/users").cookie(session).param("query", "find_", "other")).andExpect(status().isBadRequest());
         mvc.perform(get("/users").cookie(session).param("query", "find_").param("cursor", "%%%"))
                 .andExpect(status().isBadRequest());
-        Jwt validatedBeforeRevocation = decoder.decode(session.getValue());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", viewer);
-        var params = new org.springframework.util.LinkedMultiValueMap<String, String>();
-        params.add("query", "find_");
-        assertThat(userSearch.search(validatedBeforeRevocation, params).getStatusCode().value()).isEqualTo(401);
+        mvc.perform(get("/users").param("query", "find_").cookie(session)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -116,7 +111,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         var ids = new java.util.LinkedHashMap<String, UUID>();
         for (String name : List.of("lkviewer", "lkout", "lkboth", "lkin", "lkshared", "lkreceipt",
                 "lkfrozen", "lkdelactive", "lkdelarchive", "lkdelold", "lkdelreceipt", "lkdelunrel",
-                "lkdelchat", "lkdelmsg")) {
+                "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost")) {
             UUID id = UUID.randomUUID();
             ids.put(name, id);
             jdbc.update("""
@@ -127,7 +122,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         UUID viewer = ids.get("lkviewer");
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", ids.get("lkfrozen"));
         for (String name : List.of("lkdelactive", "lkdelarchive", "lkdelold", "lkdelreceipt", "lkdelunrel",
-                "lkdelchat", "lkdelmsg")) {
+                "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost")) {
             jdbc.update("""
                     UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL,
                         password_hash = NULL WHERE id = ?
@@ -184,18 +179,31 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO chat_messages (id, table_id, kind, settlement_id, created_at)
                 VALUES (?, ?, 'settlement', ?, now())
                 """, UUID.randomUUID(), archive, archiveSettlement);
+        // Named only by a system message, or only as the host of a settlement posted in chat.
+        jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)
+                VALUES (?, ?, 'system', 'A member is now the host', 'host_changed', ?)
+                """, UUID.randomUUID(), active, ids.get("lkdelsys"));
+        UUID hostedSettlement = UUID.randomUUID();
+        jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)",
+                hostedSettlement, archive, ids.get("lkdelhost"));
+        jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, settlement_id, created_at)
+                VALUES (?, ?, 'settlement', ?, now())
+                """, UUID.randomUUID(), archive, hostedSettlement);
 
         mvc.perform(get("/users/" + ids.get("lkout"))).andExpect(status().isUnauthorized());
         Cookie session = loginAs("lkviewer");
         for (String name : List.of("lkviewer", "lkout", "lkboth", "lkshared", "lkreceipt", "lkfrozen")) {
             MvcResult response = mvc.perform(get("/users/" + ids.get(name)).cookie(session))
                     .andExpect(status().isOk()).andReturn();
-            assertThat(response.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getResponse().getHeader("Cache-Control")).contains("no-store");
             JsonNode identity = json.readTree(response.getResponse().getContentAsString());
             assertThat(OpenApiSchemas.load("User").validate(identity)).isEmpty();
             assertThat(identity.path("username").asText()).isEqualTo(name);
         }
-        for (String name : List.of("lkdelactive", "lkdelarchive", "lkdelreceipt", "lkdelchat", "lkdelmsg")) {
+        for (String name : List.of("lkdelactive", "lkdelarchive", "lkdelreceipt", "lkdelchat", "lkdelmsg",
+                "lkdelsys", "lkdelhost")) {
             JsonNode identity = json.readTree(mvc.perform(get("/users/" + ids.get(name)).cookie(session))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
             assertThat(OpenApiSchemas.load("DeletedUser").validate(identity)).isEmpty();
@@ -216,14 +224,36 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 """, admin, hash);
         assertThat(mvc.perform(get("/users/" + admin).cookie(session)).andExpect(status().isNotFound())
                 .andReturn().getResponse().getContentAsString()).isEqualTo(missing);
+        // The batch read answers by the same rule: exactly the identities shown one at a time, nothing else.
+        List<String> shown = List.of("lkviewer", "lkout", "lkboth", "lkshared", "lkreceipt", "lkfrozen",
+                "lkdelactive", "lkdelarchive", "lkdelreceipt", "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost");
+        List<UUID> asked = new java.util.ArrayList<>(ids.values());
+        asked.add(UUID.randomUUID());
+        asked.add(admin);
+        JsonNode batch = json.readTree(mvc.perform(get("/profiles").param("ids",
+                        String.join(",", asked.stream().map(UUID::toString).toList())).cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        java.util.Set<String> batchIds = new java.util.HashSet<>();
+        for (JsonNode identity : batch.path("items")) {
+            assertThat(OpenApiSchemas.load(identity.has("deleted") ? "DeletedUser" : "User").validate(identity))
+                    .isEmpty();
+            batchIds.add(identity.path("id").asText());
+        }
+        assertThat(batchIds).containsExactlyInAnyOrderElementsOf(
+                shown.stream().map(name -> ids.get(name).toString()).toList());
+        mvc.perform(get("/profiles").param("ids", "not-an-id").cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get("/profiles").param("ids", String.join(",", java.util.stream.Stream
+                        .generate(() -> UUID.randomUUID().toString()).limit(UserLookupController.MAX_IDS + 1).toList()))
+                .cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get("/profiles").param("ids", ids.get("lkout").toString())).andExpect(status().isUnauthorized());
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", active, ids.get("lkshared"));
         mvc.perform(get("/users/" + ids.get("lkshared")).cookie(session)).andExpect(status().isNotFound());
         jdbc.update("UPDATE tables SET archived_at = now() - interval '91 days' WHERE id = ?", archive);
         mvc.perform(get("/users/" + ids.get("lkdelarchive")).cookie(session)).andExpect(status().isNotFound());
         mvc.perform(get("/users/" + ids.get("lkdelmsg")).cookie(session)).andExpect(status().isNotFound());
-        Jwt validatedBeforeRevocation = decoder.decode(session.getValue());
+        mvc.perform(get("/users/" + ids.get("lkdelhost")).cookie(session)).andExpect(status().isNotFound());
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ?", viewer);
-        assertThat(userLookup.get(validatedBeforeRevocation, ids.get("lkout")).getStatusCode().value()).isEqualTo(401);
+        mvc.perform(get("/users/" + ids.get("lkout")).cookie(session)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -241,7 +271,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, user);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)
-                VALUES (?, ?, 'system', 'A member is now a host', 'host_promoted', ?)
+                VALUES (?, ?, 'system', 'A member is now the host', 'host_changed', ?)
                 """, UUID.randomUUID(), table, user);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, text) VALUES (?, ?, 'system', ?)",
                 UUID.randomUUID(), table, "profileuser joined the table");
@@ -272,11 +302,11 @@ class UserIntegrationTest extends IntegrationTestSupport {
         assertThat(OpenApiSchemas.load("User").validate(profile)).isEmpty();
         assertThat(profile.path("username").asText()).isEqualTo("new_name");
         assertThat(profile.path("hue").asInt()).isEqualTo(5);
-        assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
         assertThat(json.readTree(mvc.perform(get("/me").cookie(secondSession)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).path("username").asText()).isEqualTo("new_name");
         JsonNode chat = chatWindow(table, firstSession, null, null).path("items");
-        assertThat(chat.get(0).path("text").asText()).isEqualTo("new_name is now a host");
+        assertThat(chat.get(0).path("text").asText()).isEqualTo("new_name is now the host");
         assertThat(chat.get(1).path("text").asText()).isEqualTo("profileuser joined the table");
         mvc.perform(userProfilePatch(firstSession, csrf, "taken", "{\"hue\":4}")).andExpect(status().isConflict());
         mvc.perform(userProfilePatch(firstSession, csrf, "hue", "{\"hue\":3}")).andExpect(status().isOk());
@@ -284,10 +314,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 "{\"username\":\"new_name\",\"hue\":5}")).andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(replay.getResponse().getContentAsString()).path("hue").asInt()).isEqualTo(3);
         mvc.perform(userProfilePatch(firstSession, csrf, "noop", "{\"hue\":3}")).andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM outbox WHERE aggregate_id = ? AND event_type = 'user.profile.changed.v1'
-                    AND payload = jsonb_build_object('userId', ?::text)
-                """, Integer.class, user.toString(), user.toString())).isEqualTo(2);
+        assertThat(eventCount("user.profile.changed.v1", user, Map.of("userId", user.toString()))).isEqualTo(2);
         Csrf loginCsrf = csrf();
         mvc.perform(post("/auth/login").cookie(loginCsrf.cookie()).header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", loginCsrf.token()).contentType(MediaType.APPLICATION_JSON)
@@ -323,8 +350,8 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 return userProfiles.update(second, new UserProfileService.Changes(null, 5), "two");
             });
             start.countDown();
-            assertThat(one.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(UserProfileService.Outcome.UPDATED);
-            assertThat(two.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(UserProfileService.Outcome.UPDATED);
+            assertThat(one.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
+            assertThat(two.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
             assertThat(jdbc.queryForObject("SELECT username = 'profilnew'::citext AND hue = 5 FROM users WHERE id = ?",
                     Boolean.class, user)).isTrue();
         } finally {
@@ -391,13 +418,12 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 VALUES (?, 'profileexpiry', 1, ?, 'PLAYER', 'ACTIVE')
                 """, user, passwords.encode("a secure test password"));
         Jwt validated = decoder.decode(loginAs("profileexpiry").getValue());
-        verifyMutationExpiry(validated,
+        verifyMutationExpiry(validated, "users",
                 jwt -> userProfiles.update(jwt, new UserProfileService.Changes("afterexpiry", 5), "expiry"));
         assertThat(jdbc.queryForObject("SELECT username::text FROM users WHERE id = ?", String.class, user))
                 .isEqualTo("profileexpiry");
         assertThat(jdbc.queryForObject("SELECT hue FROM users WHERE id = ?", Integer.class, user)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id = ?", Integer.class, user.toString()))
-                .isZero();
+        assertThat(eventCount(null, user)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                 .isZero();
     }

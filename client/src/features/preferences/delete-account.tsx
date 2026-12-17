@@ -15,7 +15,6 @@ import {
 import { SettingsSection } from "@/components/settings";
 import { backendErrorMessage } from "@/lib/api-client";
 import { deleteAccount } from "./api";
-import { deletionProblem } from "./delete-rules";
 
 /**
  * Deleting your account, on the Account tab. Confirmed by typing your username; the server refuses until you're square
@@ -42,7 +41,7 @@ export function DeleteAccountSection({
       setOpen(false);
       onDeleted();
     } catch (error) {
-      setProblem(deletionProblem(error) ?? backendErrorMessage(error));
+      setProblem(backendErrorMessage(error));
     } finally {
       setBusy(false);
     }

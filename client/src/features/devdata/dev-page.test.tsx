@@ -1,9 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "@/test/render";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { devAction, getDemo, getDevSports, resetDemo } from "./api";
 import { DevPage } from "./dev-page";
+import { getConfig } from "@/lib/config-api";
+import { testConfig } from "@/test/form-rules";
 
+vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   getDevSports: vi.fn(),
@@ -18,9 +22,7 @@ const onReset = vi.fn();
 
 function renderPage() {
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={testQueryClient()}>
       <DevPage scope={user.id} onReset={onReset} />
     </QueryClientProvider>,
   );
@@ -28,6 +30,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(getConfig).mockResolvedValue(testConfig("dev"));
   vi.mocked(devAction).mockResolvedValue();
   vi.mocked(getDemo).mockResolvedValue(null);
   vi.mocked(resetDemo).mockResolvedValue();

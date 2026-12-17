@@ -15,8 +15,8 @@ public record StatLine(League league, String gameProviderId, FeedPlayer player, 
                        Map<String, Integer> stats) {
     /** Canonical stats per league, in the order the proposal sheet offers them. */
     public static final Map<League, List<Stat>> STATS = Map.of(
-            League.NBA, List.of(new Stat("points", "Points"), new Stat("rebounds", "Rebounds"),
-                    new Stat("assists", "Assists"), new Stat("threes", "3-Pointers Made"),
+            League.NBA, List.of(new Stat("points", "Points Scored"), new Stat("rebounds", "Rebounds"),
+                    new Stat("assists", "Assists"), new Stat("threes", "Threes Made"),
                     new Stat("stocks", "Steals + Blocks")),
             League.NFL, List.of(new Stat("passing_yards", "Passing Yards"),
                     new Stat("rushing_yards", "Rushing Yards"), new Stat("receiving_yards", "Receiving Yards"),
@@ -25,7 +25,7 @@ public record StatLine(League league, String gameProviderId, FeedPlayer player, 
     public record Stat(String key, String label) {}
 
     /**
-     * Scoring keys that aren't offered as bet stats: Scorcerer sums them per team to tell what scored. NFL: kickers'
+     * Scoring keys that aren't offered as bet stats: Next Score sums them per team to tell what scored. NFL: kickers'
      * field goals and extra points (with {@code touchdowns}); NBA: made 2-pointers and free throws (with
      * {@code threes}).
      */
@@ -50,7 +50,7 @@ public record StatLine(League league, String gameProviderId, FeedPlayer player, 
         stats.put("assists", count(row, "ast"));
         stats.put("threes", count(row, "fg3m"));
         stats.put("stocks", count(row, "stl") + count(row, "blk"));
-        // Made field goals include threes; Scorcerer counts the rest as twos, and free throws apart.
+        // Made field goals include threes; Next Score counts the rest as twos, and free throws apart.
         stats.put("twos", count(row, "fgm") - count(row, "fg3m"));
         stats.put("free_throws", count(row, "ftm"));
         return new StatLine(League.NBA, game, player, minutesPlayed(row.path("min").asText("")), stats);

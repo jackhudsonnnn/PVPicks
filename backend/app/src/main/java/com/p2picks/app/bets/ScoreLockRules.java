@@ -10,8 +10,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Total Disaster's lock wash (domain rules, "Wash triggers"): a combined score that already passed the line before
- * picks locked decides the bet before anyone could react, as Prop Hunt's line rule does.
+ * Totals' lock wash (domain rules, "Wash triggers"): a combined score that already passed the line before
+ * picks locked decides the bet before anyone could react, as Player Props' line rule does.
  */
 @Component
 class ScoreLockRules implements LockWashRule {
@@ -27,7 +27,7 @@ class ScoreLockRules implements LockWashRule {
 
     @Override
     public Optional<String> washAtLock(UUID betId, String mode) {
-        if (!mode.equals("total_disaster")) return Optional.empty();
+        if (!mode.equals("totals")) return Optional.empty();
         var row = jdbc.queryForMap("SELECT game_id, config::text AS config, includes_overtime FROM bets WHERE id = ?",
                 betId);
         Optional<GameLookup.Game> game = games.find((String) row.get("game_id"));

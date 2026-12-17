@@ -31,6 +31,26 @@ class LanSecurityTest {
         return response.getStatus();
     }
 
+    private static int get(OriginFilter filter, String origin, boolean websocket) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", websocket ? "/ws" : "/tables");
+        if (origin != null) request.addHeader("Origin", origin);
+        if (websocket) request.addHeader("Upgrade", "websocket");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response.getStatus();
+    }
+
+    @Test
+    void webSocketHandshakesNeedTheOriginToo() throws Exception {
+        OriginFilter lan = new OriginFilter("https://lan.p2picks.com", true);
+        assertThat(get(lan, "https://lan.p2picks.com", true)).isEqualTo(200);
+        assertThat(get(lan, "https://evil.example.com", true)).isEqualTo(403);
+        assertThat(get(lan, "https://evil.example yes", true)).as("malformed, refused before Spring parses it")
+                .isEqualTo(403);
+        assertThat(get(lan, null, true)).isEqualTo(403);
+        assertThat(get(lan, "https://evil.example.com", false)).as("plain reads are unaffected").isEqualTo(200);
+    }
+
     @Test
     void devAcceptsBothLoopbackNamesOnItsPortAndLanOnlyItsOrigin() throws Exception {
         OriginFilter dev = new OriginFilter("http://127.0.0.1:5173", false);

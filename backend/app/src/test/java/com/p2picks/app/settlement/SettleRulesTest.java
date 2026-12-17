@@ -51,9 +51,10 @@ class SettleRulesTest {
     @Test
     void aSendCanBeRejectedOnlyWithinItsWindow() {
         OffsetDateTime by = NOW.plus(SettleRules.REJECT_WINDOW);
-        assertThat(SettleRules.rejectable("sent", by, null, NOW)).isTrue();
-        assertThat(SettleRules.rejectable("sent", by, null, by)).isFalse();
-        assertThat(SettleRules.rejectable("sent", by, NOW, NOW)).isFalse();
-        assertThat(SettleRules.rejectable("received", null, null, NOW)).isFalse();
+        assertThat(SettleRules.rejectable("sent", by, null, null, NOW)).isTrue();
+        assertThat(SettleRules.rejectable("sent", by, null, NOW, NOW)).as("accepted").isFalse();
+        assertThat(SettleRules.rejectable("sent", by, null, null, by)).isFalse();
+        assertThat(SettleRules.rejectable("sent", by, NOW, null, NOW)).isFalse();
+        assertThat(SettleRules.rejectable("received", null, null, null, NOW)).isFalse();
     }
 }

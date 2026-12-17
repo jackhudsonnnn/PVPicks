@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { BookOpen, TriangleAlert } from "lucide-react";
+import { BookOpen, Info, TriangleAlert } from "lucide-react";
 import { ActionStatus } from "@/components/action-status";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
 import { ConfirmAction } from "@/components/confirm-action";
@@ -19,10 +19,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { backendErrorMessage } from "@/lib/api-client";
+import { useFormRules } from "@/lib/app-mode";
 import { dateTimeLabel } from "@/lib/time";
-import { useExpireOnUnauthorized } from "@/lib/use-session-expiry";
 import { cn } from "@/lib/utils";
-import { type User, usePerson } from "@/features/people";
+import { usePerson, useUser } from "@/features/people";
 import { useTableNames } from "@/features/tables";
 import type { useSettlementActions } from "./actions";
 import {
@@ -39,8 +39,6 @@ export type Actions = ReturnType<typeof useSettlementActions>;
 type Tab = "settle" | "history";
 
 interface LedgerProps {
-  user: User;
-  expire: () => void;
   /** Everything open with this person: receipts, net, any balance change to review, settles still in their window. */
   group: SettlementGroup;
   actions: Actions;
@@ -53,8 +51,8 @@ interface LedgerProps {
  * it's even; final). History: every settle, newest first.
  */
 export function LedgerDialog(props: LedgerProps) {
-  const { user, expire, group, queryKey } = props;
-  const person = usePerson(group.otherUserId, user, expire, queryKey);
+  const { group } = props;
+  const person = usePerson(group.otherUserId);
   const name = person?.name ?? "them";
   const net = group.netCents;
   const points = formatPoints(net < 0n ? -net : net);
@@ -92,10 +90,13 @@ export function LedgerDialog(props: LedgerProps) {
 
 function LedgerBody(props: LedgerProps & { name: string }) {
   const { group, actions } = props;
+  // Nothing open: Settle has nothing to show, so History is the only tab.
+  const nothingOpen = group.lines.length === 0;
   // A settle you can still reject is the thing to see first.
-  const [tab, setTab] = useState<Tab>(
-    group.pendingSettles.some((settle) => settle.canReject) ? "history" : "settle",
+  const [chosen, setTab] = useState<Tab>(
+    nothingOpen || group.pendingSettles.some((settle) => settle.canReject) ? "history" : "settle",
   );
+  const tab: Tab = nothingOpen ? "history" : chosen;
   return (
     <div className="flex min-h-0 flex-col gap-3">
       {/* Also shown here: the dialog covers the copy on the page. */}
@@ -108,7 +109,7 @@ function LedgerBody(props: LedgerProps & { name: string }) {
         size="sm"
         ariaLabel="Ledger"
         tabs={[
-          { id: "settle", label: "Settle" },
+          { id: "settle", label: "Settle", disabled: nothingOpen },
           { id: "history", label: "History" },
         ]}
         value={tab}
@@ -131,7 +132,8 @@ const ACTION_COPY: Record<SettleKind, { label: (amount: string) => string; confi
   },
 };
 
-function SettleTab({ user, group, actions, name }: LedgerProps & { name: string }) {
+function SettleTab({ group, actions, name }: LedgerProps & { name: string }) {
+  const user = useUser();
   const other = group.otherUserId;
   const review = group.pendingReviewRevision;
   const tableName = useTableNames(user.id);
@@ -139,7 +141,8 @@ function SettleTab({ user, group, actions, name }: LedgerProps & { name: string 
   // Only receipts that are still open: a refresh drops any that closed meanwhile.
   const selection = group.lines.filter((line) => chosen.has(line.id));
   const net = selectionNet(selection, user.id);
-  const kinds = selectionActions(selection, user.id);
+  const kinds = selectionActions(selection, user.id, group.actionByNet);
+  const noteRule = useFormRules()?.settleNote;
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const allChosen = group.lines.length > 0 && selection.length === group.lines.length;
   const amount = formatPoints(net < 0n ? -net : net);
@@ -153,8 +156,14 @@ function SettleTab({ user, group, actions, name }: LedgerProps & { name: string 
     });
   }
 
-  function settle(kind: SettleKind) {
-    actions.start({ kind: "settle", other, settle: kind, lineIds: selection.map((l) => l.id) });
+  function settle(kind: SettleKind, note: string | undefined) {
+    actions.start({
+      kind: "settle",
+      other,
+      settle: kind,
+      lineIds: selection.map((l) => l.id),
+      ...(note ? { note } : {}),
+    });
     setChosen(new Set());
   }
 
@@ -193,6 +202,16 @@ function SettleTab({ user, group, actions, name }: LedgerProps & { name: string 
               }
             />
             Select all ({group.lines.length})
+            {group.latestNote && (
+              <span className="ml-auto">
+                <NotesButton
+                  settle={group.latestNote}
+                  viewerId={user.id}
+                  name={name}
+                  label={`Latest note with ${name}`}
+                />
+              </span>
+            )}
           </label>
           <ScrollContainer isVisible={false} className="min-h-0 divide-y divide-border">
             {group.lines.map((line) => (
@@ -230,7 +249,8 @@ function SettleTab({ user, group, actions, name }: LedgerProps & { name: string 
                   title={`${ACTION_COPY[kind].label(amount)}?`}
                   description={ACTION_COPY[kind].confirm}
                   disabled={blocked || !!review}
-                  onConfirm={() => settle(kind)}
+                  note={{ label: `A note for ${name} (optional)`, rule: noteRule }}
+                  onConfirm={(note) => settle(kind, note)}
                 />
               ))}
             </div>
@@ -279,23 +299,15 @@ function ReceiptChoice({
   );
 }
 
-function HistoryTab({
-  user,
-  expire,
-  group,
-  actions,
-  queryKey,
-  name,
-}: LedgerProps & { name: string }) {
+function HistoryTab({ group, actions, queryKey, name }: LedgerProps & { name: string }) {
+  const user = useUser();
   const other = group.otherUserId;
   const history = useInfiniteQuery({
     queryKey: [...queryKey, "settles", other],
     queryFn: ({ pageParam, signal }) => listSettles(user.id, other, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
   });
-  useExpireOnUnauthorized([history.error], expire);
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const settles = history.data?.pages.flatMap((page) => page.items) ?? [];
   if (history.isPending) return <LoadingList label="Loading history" rows={3} />;
@@ -312,7 +324,15 @@ function HistoryTab({
               viewerId={user.id}
               name={name}
               blocked={blocked}
-              onReject={() => actions.start({ kind: "reject", other, settleId: settle.id })}
+              onReject={(note) =>
+                actions.start({
+                  kind: "reject",
+                  other,
+                  settleId: settle.id,
+                  ...(note ? { note } : {}),
+                })
+              }
+              onAccept={() => actions.start({ kind: "accept", other, settleId: settle.id })}
             />
           </AnimatedItem>
         ))}
@@ -347,38 +367,113 @@ function SettleRow({
   name,
   blocked,
   onReject,
+  onAccept,
 }: {
   settle: Settle;
   viewerId: string;
   name: string;
   blocked: boolean;
-  onReject: () => void;
+  onReject: (note?: string) => void;
+  onAccept: () => void;
 }) {
   const receiver = settle.otherId === viewerId ? "You" : name;
+  const noteRule = useFormRules()?.settleNote;
   const count = settle.lines.length;
   return (
     <div className={cn("flex flex-wrap items-center gap-3", settle.rejectedAt && "opacity-65")}>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{settleSentence(settle, viewerId, name)}</p>
         <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          {dateTimeLabel(settle.createdAt)} · {count} {count === 1 ? "receipt" : "receipts"}
+          {dateTimeLabel(settle.createdAt)}, {count} {count === 1 ? "receipt" : "receipts"}
           {settle.rejectedAt
-            ? ` · Rejected by ${receiver === "You" ? "you" : receiver}`
-            : settle.rejectBy && Date.parse(settle.rejectBy) > Date.now()
-              ? ` · Can be rejected for ${hoursLeft(settle.rejectBy, Date.now())}h`
-              : ""}
+            ? `. Rejected by ${receiver === "You" ? "you" : receiver}`
+            : settle.acceptedAt
+              ? `. Accepted by ${receiver === "You" ? "you" : receiver}`
+              : settle.rejectBy && Date.parse(settle.rejectBy) > Date.now()
+                ? `. Can be rejected for ${hoursLeft(settle.rejectBy, Date.now())}h`
+                : ""}
         </p>
       </div>
+      <NotesButton settle={settle} viewerId={viewerId} name={name} />
+      {settle.canAccept && (
+        <ConfirmAction
+          label="Accept"
+          title="Accept this settle-up?"
+          description="It becomes final now and can't be rejected later."
+          disabled={blocked}
+          onConfirm={() => onAccept()}
+        />
+      )}
       {settle.canReject && (
         <ConfirmAction
           label="Reject"
           title="Reject this settle-up?"
           description={`Only if you don't agree these are settled. Its receipts reopen, and ${name} can settle again.`}
           disabled={blocked}
+          note={{ label: `Why, for ${name} (optional)`, rule: noteRule }}
           onConfirm={onReject}
         />
       )}
     </div>
+  );
+}
+
+/** The (i) on a settle-up with notes: the settler's, and the reason it was rejected. Nothing without notes. */
+function NotesButton({
+  settle,
+  viewerId,
+  name,
+  label = "Notes on this settle-up",
+}: {
+  settle: Settle;
+  viewerId: string;
+  name: string;
+  label?: string;
+}) {
+  const notes = [
+    settle.note && {
+      who: settle.senderId === viewerId ? "You" : name,
+      when: "with the settle-up",
+      text: settle.note,
+    },
+    settle.rejectNote && {
+      who: settle.otherId === viewerId ? "You" : name,
+      when: "when rejecting it",
+      text: settle.rejectNote,
+    },
+  ].filter((note): note is { who: string; when: string; text: string } => !!note);
+  if (notes.length === 0) return null;
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 text-muted-foreground"
+          aria-label={label}
+        >
+          <Info />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-sm">
+        <DialogHeader className="text-left">
+          <DialogTitle>Notes</DialogTitle>
+          <DialogDescription>
+            {settleSentence(settle, viewerId, name)}, {dateTimeLabel(settle.createdAt)}
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-3">
+          {notes.map((note) => (
+            <li key={note.when} className="space-y-1">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                {note.who}, {note.when}
+              </p>
+              <p className="whitespace-pre-wrap break-words text-sm">{note.text}</p>
+            </li>
+          ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
   );
 }
 

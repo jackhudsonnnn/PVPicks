@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Changing your own password. Only admins have passwords; players sign in with a code ({@link SignInCodes}). */
 @Service
 class PasswordService {
-    enum ChangeResult { CHANGED, WRONG_PASSWORD, UNAUTHORIZED, NOT_ADMIN }
+    enum ChangeResult { CHANGED, WRONG_PASSWORD, NOT_ADMIN }
 
     private final Sessions sessions;
     private final MutationAuthentication authentication;
@@ -35,7 +35,7 @@ class PasswordService {
 
     @Transactional
     ChangeResult change(Jwt jwt, String current, String next) {
-        if (!authentication.lockActive(jwt)) return ChangeResult.UNAUTHORIZED;
+        authentication.lockActive(jwt);
         UUID user = UUID.fromString(jwt.getSubject());
         if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT role = 'ADMIN' FROM users WHERE id = ?", Boolean.class,
                 user))) {
@@ -43,7 +43,6 @@ class PasswordService {
         }
         if (!sessions.matches(user, current)) return ChangeResult.WRONG_PASSWORD;
         sessions.changePassword(user, UUID.fromString(jwt.getId()), next);
-        authentication.requireUnexpired(jwt);
         return ChangeResult.CHANGED;
     }
 }

@@ -1,5 +1,5 @@
 /**
- * Delivery: publishes committed outbox events to Kafka and turns them into realtime invalidations for
+ * Delivery: listens for committed events (PostgreSQL NOTIFY) and turns them into realtime invalidations for
  * authorized WebSocket (STOMP) subscribers. HTTP reads stay authoritative; delivery is best effort.
  *
  * <p>Public types in this package are the module API; everything else is package-private.

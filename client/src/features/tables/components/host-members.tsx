@@ -1,4 +1,5 @@
 /** The Host panel's members: roles and permissions per member, and adding players. */
+import { plural } from "@/lib/plural";
 import { useRef } from "react";
 import { ChevronRight, Crown, Heart, Plus, UserMinus } from "lucide-react";
 import {
@@ -26,21 +27,23 @@ import { ScrollContainer } from "@/components/scroll-container";
 import { PageEdge } from "@/components/client-pages";
 import { useClientPages } from "@/components/use-client-pages";
 import { SettingRow, SettingsSection } from "@/components/settings";
-import { PersonAvatar, usePerson } from "@/features/people";
+import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { addableFollowers } from "@/features/tables/rules";
 import { useRelationships } from "@/features/social";
 import { PERMISSIONS, PanelProps, busy, hasOpenBets } from "./host-shared";
 import { PersonLabel } from "./host-panel";
+import { PointsLimitControl } from "./points-limit";
+import { ActionStatus } from "@/components/action-status";
+import { ConfirmAction } from "@/components/confirm-action";
 import { LoadingList } from "@/components/loading";
 
 export function MemberButton({
   id,
   onOpen,
   table,
-  ...people
 }: PanelProps & { id: string; onOpen: () => void }) {
-  const person = usePerson(id, people.user, people.expire, people.peopleKey);
-  const host = table.hostIds.includes(id);
+  const person = usePerson(id);
+  const host = table.hostId === id;
   const limits = table.disabledPermissions[id]?.length ?? 0;
   return (
     <button
@@ -48,14 +51,7 @@ export function MemberButton({
       onClick={onOpen}
       className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-raised sm:px-5"
     >
-      <PersonAvatar
-        id={id}
-        size="sm"
-        className="ring-surface"
-        user={people.user}
-        expire={people.expire}
-        queryKey={people.peopleKey}
-      />
+      <PersonAvatar id={id} size="sm" className="ring-surface" />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-1.5 break-words text-sm font-semibold">
           {person?.name ?? "…"}
@@ -63,12 +59,7 @@ export function MemberButton({
         </span>
         <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
           {host ? "Host" : "Member"}
-          {limits > 0 && (
-            <span className="text-status-pending">
-              {" "}
-              · {limits} limit{limits === 1 ? "" : "s"}
-            </span>
-          )}
+          {limits > 0 && <span className="text-status-pending">, {plural(limits, "limit")}</span>}
         </span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -76,38 +67,34 @@ export function MemberButton({
   );
 }
 
-/** Host popup for one member: host role, permissions and removing them from the table. */
+/**
+ * The host's popup for one member: their permissions and points limit, making them the host (after a confirm) and
+ * removing them from the table.
+ */
 export function MemberSettingsDialog({
   userId,
   onOpenChange,
   ...props
 }: PanelProps & { userId: string | null; onOpenChange: (open: boolean) => void }) {
-  const { table, bets, tableActions, user, expire, peopleKey } = props;
+  const user = useUser();
+  const { table, bets, tableActions } = props;
   const focusPermissions = useRef(false);
   const open = !!userId && table.memberIds.includes(userId);
   const id = userId ?? user.id;
-  const person = usePerson(id, user, expire, peopleKey);
+  const person = usePerson(id);
   const name = person?.name ?? "…";
   const you = id === user.id;
-  const host = table.hostIds.includes(id);
+  const host = table.hostId === id;
   const disabled = busy(tableActions);
-  const canHostToggle = !host || table.hostIds.length > 1;
   const canLimit = !host;
   const off = table.disabledPermissions[id] ?? [];
   const removalBlocked = hasOpenBets(bets);
-  const hostHelp = host
-    ? table.hostIds.length === 1
-      ? "A table always keeps one host. Make someone else a host first."
-      : you
-        ? "Step down and go back to being a member."
-        : "They'll go back to being a member."
-    : "Hosts can change table settings, add or remove players and settle points.";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         <DialogHeader className="flex-row items-center gap-3 space-y-0 border-b px-5 py-4 text-left">
-          <PersonAvatar id={id} size="md" user={user} expire={expire} queryKey={peopleKey} />
+          <PersonAvatar id={id} size="md" />
           <div className="min-w-0">
             <DialogTitle className="flex flex-wrap items-center gap-1.5 break-words">
               {name}
@@ -119,31 +106,54 @@ export function MemberSettingsDialog({
           </div>
         </DialogHeader>
         <ScrollContainer isVisible={false} className="min-h-0 flex-1 space-y-4 p-4">
-          <SettingsSection title="Role">
-            <SettingRow
-              icon={Crown}
-              htmlFor="member-host"
-              label="Host"
-              description={hostHelp}
-              disabled={!canHostToggle}
-              control={
-                <Switch
-                  id="member-host"
-                  checked={host}
-                  disabled={!canHostToggle || disabled}
-                  onCheckedChange={(on) =>
-                    tableActions.start({ kind: "host", tableId: table.id, userId: id, host: on })
-                  }
-                />
-              }
-            />
-          </SettingsSection>
+          {/* Also shown here: the dialog covers the copy in the Host panel. */}
+          <ActionStatus
+            actions={tableActions}
+            pendingText="A table change may not have been saved."
+            checkText="Check this member's settings first."
+          />
+          {!you && (
+            <SettingsSection
+              title="Host"
+              description="A table has one host, who changes its settings, adds and removes players and settles points."
+            >
+              <div className="px-4 py-3.5 sm:px-5">
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button size="sm" variant="outline" disabled={disabled}>
+                      <Crown /> Make host
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Make {name} the host?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        You become a member and only they can make you host again. They settle
+                        results from now on; settle-ups you already made stay with you.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => {
+                          tableActions.start({ kind: "host", tableId: table.id, userId: id });
+                          onOpenChange(false);
+                        }}
+                      >
+                        Make host
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </SettingsSection>
+          )}
           <SettingsSection
             title="Permissions"
             description={
               canLimit
-                ? `Turn things off for ${you ? "you" : name} at this table. Only hosts and they see this.`
-                : "Hosts can always do everything."
+                ? `Turn things off for ${name} at this table. Only you and they see this.`
+                : "The host can always do everything."
             }
           >
             {PERMISSIONS.map((p) => (
@@ -173,6 +183,31 @@ export function MemberSettingsDialog({
               />
             ))}
           </SettingsSection>
+          <SettingsSection
+            title="Points limit"
+            info={
+              <p>
+                {you
+                  ? "Only you see this. The lowest of the table's, this one and your own applies. It can't go below what you have riding here."
+                  : `Only you and ${name} see this. The lowest of the table's, this one and their own applies. It can't go below what they have riding here.`}
+              </p>
+            }
+          >
+            <PointsLimitControl
+              label={you ? "For you" : `For ${name}`}
+              valueCents={table.memberPointsLimits?.[id] ?? null}
+              disabled={disabled}
+              onSave={(limitCents) =>
+                tableActions.start({
+                  kind: "points-limit",
+                  tableId: table.id,
+                  scope: "member",
+                  userId: id,
+                  limitCents,
+                })
+              }
+            />
+          </SettingsSection>
           {!you && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
@@ -198,16 +233,14 @@ export function MemberSettingsDialog({
                 <AlertDialogHeader>
                   <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    {host
-                      ? "Remove their host role before removing them."
-                      : removalBlocked
-                        ? "Members can't be removed while bets are active, pending or awaiting points settlement. You can turn off their permissions instead."
-                        : `They leave ${table.name} right away. Their bets, ledger and receipts stay. You can add them back later.`}
+                    {removalBlocked
+                      ? "Members can't be removed while bets are active, pending or awaiting points settlement. You can turn off their permissions instead."
+                      : `They leave ${table.name} right away. Their bets, ledger and receipts stay. You can add them back later.`}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  {host ? null : removalBlocked ? (
+                  {removalBlocked ? (
                     <AlertDialogCancel onClick={() => (focusPermissions.current = true)}>
                       Adjust permissions
                     </AlertDialogCancel>
@@ -232,8 +265,9 @@ export function MemberSettingsDialog({
 }
 
 /** Friends and followers who aren't here yet; their settings decide whether they join or get a request. */
-export function AddPlayersSection({ table, tableActions, ...people }: PanelProps) {
-  const relationships = useRelationships(people.user.id);
+export function AddPlayersSection({ table, tableActions }: PanelProps) {
+  const user = useUser();
+  const relationships = useRelationships(user.id);
   const data = relationships.data;
   const candidates = data ? addableFollowers(table, data.followerIds, data.blockedIds) : [];
   const friends = candidates.filter((id) => data?.followingIds.includes(id));
@@ -242,27 +276,32 @@ export function AddPlayersSection({ table, tableActions, ...people }: PanelProps
   const add = (userIds: string[]) =>
     tableActions.start({ kind: "add", tableId: table.id, userIds });
   return (
-    <SettingsSection
-      title="Add players"
-      description="People who follow you. Their settings decide if they join right away or get a request."
-    >
+    <SettingsSection title="Add players">
       <div className="grid grid-cols-2 gap-2 px-4 py-3 sm:px-5">
-        <Button
-          size="sm"
-          variant="outline"
+        <ConfirmAction
+          label={
+            <>
+              <Heart /> All friends ({friends.length})
+            </>
+          }
+          title={`Add ${friends.length === 1 ? "" : "all "}${plural(friends.length, "friend")}?`}
+          description={`Friends whose settings allow it join ${table.name} right away; the rest get a request.`}
+          confirmLabel={`Add ${friends.length}`}
           disabled={friends.length === 0 || disabled}
-          onClick={() => add(friends)}
-        >
-          <Heart /> All friends · {friends.length}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
+          onConfirm={() => add(friends)}
+        />
+        <ConfirmAction
+          label={
+            <>
+              <Plus /> All followers ({candidates.length})
+            </>
+          }
+          title={`Add ${candidates.length === 1 ? "" : "all "}${plural(candidates.length, "follower")}?`}
+          description={`Followers whose settings allow it join ${table.name} right away; the rest get a request.`}
+          confirmLabel={`Add ${candidates.length}`}
           disabled={candidates.length === 0 || disabled}
-          onClick={() => add(candidates)}
-        >
-          <Plus /> All followers · {candidates.length}
-        </Button>
+          onConfirm={() => add(candidates)}
+        />
       </div>
       {relationships.isPending ? (
         <LoadingList
@@ -285,17 +324,10 @@ export function AddPlayersSection({ table, tableActions, ...people }: PanelProps
                   key={id}
                   className="flex items-center gap-3 px-4 py-2.5 sm:px-5"
                 >
-                  <PersonAvatar
-                    id={id}
-                    size="sm"
-                    className="ring-surface"
-                    user={people.user}
-                    expire={people.expire}
-                    queryKey={people.peopleKey}
-                  />
+                  <PersonAvatar id={id} size="sm" className="ring-surface" />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-semibold">
-                      <PersonLabel id={id} {...people} />
+                      <PersonLabel id={id} />
                     </span>
                     <span className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                       {friends.includes(id) ? (

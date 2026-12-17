@@ -1,5 +1,7 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.common.WriteOutcome;
+import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -7,7 +9,7 @@ import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.DebtQuery;
+import com.p2picks.app.settlement.PointsLimits;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -35,17 +37,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 class CardGames {
     private static final Logger log = LoggerFactory.getLogger(CardGames.class);
-    public enum Outcome { DONE, REPLAYED, CONFLICT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND }
-
-    /** Something the game's state doesn't allow right now (409); the message is shown to the player. */
-    static class Refused extends RuntimeException {
-        Refused(String message) {
-            super(message);
+    /**
+     * Something the game's state doesn't allow right now: 409 {@code <scope>_refused} (the mode, or "rematch"), with
+     * the message shown to the player.
+     */
+    static class Refused extends Refusal {
+        Refused(String scope, String message) {
+            super(409, scope + "_refused", message);
         }
     }
 
-    /** The player's points limit can't cover the game's worst case (409). */
-    static class DebtCapExceeded extends RuntimeException {}
+    /** The player's points limit at the table can't cover the game's worst case. */
+    static class DebtCapExceeded extends Refusal {
+        DebtCapExceeded(PointsLimits.Source source) {
+            super(409, "debt_cap_exceeded", source.sentenceNoun() + " can't cover this game's worst case.");
+        }
+    }
 
     /** Players changed between reading and locking them; the caller retries. */
     static class PlayersChanged extends RuntimeException {}
@@ -90,17 +97,17 @@ class CardGames {
     private final ObjectMapper json;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final DebtQuery debt;
+    private final PointsLimits limits;
     private final Outbox outbox;
     private final BetResolutionWriter resolutions;
 
     CardGames(JdbcTemplate jdbc, ObjectMapper json, MutationAuthentication authentication,
-            IdempotencyGuard idempotency, DebtQuery debt, Outbox outbox, BetResolutionWriter resolutions) {
+            IdempotencyGuard idempotency, PointsLimits limits, Outbox outbox, BetResolutionWriter resolutions) {
         this.jdbc = jdbc;
         this.json = json;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.debt = debt;
+        this.limits = limits;
         this.outbox = outbox;
         this.resolutions = resolutions;
     }
@@ -120,28 +127,24 @@ class CardGames {
      * the proposer included (the game deals for whoever's in). Everyone's held risk is repriced for the new count, and a joiner's has to fit their points limit.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    Outcome seat(String mode, Jwt jwt, UUID betId, boolean joining, String key, Risk risk) {
+    WriteOutcome seat(String mode, Jwt jwt, UUID betId, boolean joining, String key, Risk risk) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         UUID userId = UUID.fromString(jwt.getSubject());
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
+        authentication.lockActive(jwt);
         if (!"PLAYER".equals(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId))) {
-            return Outcome.FORBIDDEN;
+            throw BetRefusals.forbidden();
         }
         Bet bet = lockTableAndBet(mode, betId);
-        if (bet == null) return Outcome.NOT_FOUND;
+        if (bet == null) throw BetRefusals.notFound();
         List<Boolean> member = jdbc.query("""
                 SELECT can_bet FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getBoolean("can_bet"), bet.tableId(), userId);
-        authentication.requireUnexpired(jwt);
-        if (member.isEmpty()) return Outcome.NOT_FOUND;
-        if (!member.getFirst()) return Outcome.FORBIDDEN;
+        if (member.isEmpty()) throw BetRefusals.notFound();
+        if (!member.getFirst()) throw BetRefusals.forbidden();
         String operation = "bet." + mode + (joining ? ".join.v1" : ".leave.v1");
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, operation, betId.toString());
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
-        if (!bet.status().equals("ACTIVE") || !bet.open()) throw new Refused("The cards are already out.");
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
+        if (!bet.status().equals("ACTIVE") || !bet.open()) throw new Refused(mode, "The cards are already out.");
 
         List<UUID> players = players(betId);
         boolean in = players.contains(userId);
@@ -150,9 +153,11 @@ class CardGames {
             changed = drop(betId, userId);
             reprice(bet, risk, players.size() - 1);
         } else if (joining && !in) {
-            if (players.size() >= bet.config().path("maxPlayers").asInt()) throw new Refused("The game is full.");
+            if (players.size() >= bet.config().path("maxPlayers").asInt()) throw new Refused(mode, "The game is full.");
             long cents = bet.forFun() ? 0 : risk.cents(bet, players.size() + 1);
-            if (!debt.canRiskForLockedUser(userId, cents, bet.forFun())) throw new DebtCapExceeded();
+            limits.blocked(userId, bet.tableId(), betId, cents, bet.forFun()).ifPresent(source -> {
+                throw new DebtCapExceeded(source);
+            });
             jdbc.update("""
                     INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)
                     ON CONFLICT (bet_id, user_id) DO NOTHING
@@ -162,8 +167,7 @@ class CardGames {
             reprice(bet, risk, players.size() + 1);
         }
         if (changed != 0) changed(bet.tableId(), betId);
-        authentication.requireUnexpired(jwt);
-        return Outcome.DONE;
+        return WriteOutcome.DONE;
     }
 
     /** Players in joining order. */
@@ -210,7 +214,7 @@ class CardGames {
                 dropped = false;
                 long cents = risk.cents(bet, players.size());
                 for (int i = players.size() - 1; i >= 0; i--) {
-                    if (!debt.canRiskForLockedUser(players.get(i), cents, false)) {
+                    if (limits.blocked(players.get(i), bet.tableId(), bet.id(), cents, false).isPresent()) {
                         drop(bet.id(), players.remove(i));
                         dropped = true;
                         break;
@@ -255,38 +259,38 @@ class CardGames {
      * own refusals ({@link NotAllowed}) reach the player; any other failure stays a server error.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    <G extends State> Outcome act(String mode, Class<G> type, Jwt jwt, UUID betId, String key, String request,
+    <G extends State> WriteOutcome act(String mode, Class<G> type, Jwt jwt, UUID betId, String key, String request,
             Timeout<G> timeout, Move<G> move) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         UUID userId = UUID.fromString(jwt.getSubject());
         List<UUID> players = players(betId);
         if (!players.contains(userId)) {
-            return jdbc.queryForList("SELECT id FROM bets WHERE id = ?", UUID.class, betId).isEmpty()
-                    ? Outcome.NOT_FOUND : Outcome.FORBIDDEN;
+            // Someone watching at the table isn't playing; to anyone else the game doesn't exist (a 404, like reads).
+            throw Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM bets b JOIN tables t ON t.id = b.table_id AND t.archived_at IS NULL
+                                   JOIN table_members m ON m.table_id = b.table_id AND m.user_id = ?
+                                   WHERE b.id = ?)
+                    """, Boolean.class, userId, betId)) ? BetRefusals.forbidden() : BetRefusals.notFound();
         }
         Bet bet = lockGame(mode, betId, players);
-        if (!authentication.lockActive(jwt)) return Outcome.UNAUTHORIZED;
-        authentication.requireUnexpired(jwt);
-        if (bet == null) return Outcome.NOT_FOUND;
+        authentication.lockActive(jwt);
+        if (bet == null) throw BetRefusals.notFound();
         IdempotencyGuard.Claim claim = idempotency.claim(userId, key, "bet." + mode + ".act.v1",
                 betId + "|" + request);
-        authentication.requireUnexpired(jwt);
-        if (claim == IdempotencyGuard.Claim.CONFLICT) return Outcome.CONFLICT;
-        if (claim == IdempotencyGuard.Claim.REPLAY) return Outcome.REPLAYED;
-        if (!bet.status().equals("PENDING")) throw new Refused("This game is over.");
+        if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
+        if (!bet.status().equals("PENDING")) throw new Refused(mode, "This game is over.");
         G game = load(betId, type);
-        if (game == null) throw new Refused("The cards aren't out yet.");
+        if (game == null) throw new Refused(mode, "The cards aren't out yet.");
         long now = now();
         if (!timeout.apply(bet, game, now)) {
             try {
                 move.apply(bet, game, userId, now);
             } catch (NotAllowed refused) {
-                throw new Refused(refused.getMessage());
+                throw new Refused(mode, refused.getMessage());
             }
         }
         save(bet, game);
-        authentication.requireUnexpired(jwt);
-        return Outcome.DONE;
+        return WriteOutcome.DONE;
     }
 
     /** Applies a lapsed timer (the worker). Returns whether the game moved on. */

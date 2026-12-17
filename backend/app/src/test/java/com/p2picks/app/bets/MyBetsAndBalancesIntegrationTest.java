@@ -229,21 +229,74 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void myBalanceSumsEveryTableAndOpenReceipts() throws Exception {
-        seed("mine");
-        whatIfBets();
-        insertDebtReceipt(tableA, host, host, member, 300, "unpaid");
-        insertDebtReceipt(tableA, host, host, member, 500, "paid");
-        // An archived table no longer counts.
-        UUID gone = bet(archived, "Gone?", "PENDING", 5, false);
-        jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", gone, member);
-        jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", gone, member);
+    void theLiveListCarriesTheNewestWaitingResultsAndTheCountCoversAll() throws Exception {
+        seed("lvcap");
+        Cookie session = loginAs("lvcaphost");
+        int waiting = BetReadController.LIVE_RESOLVED + 5;
+        java.util.List<String> newestFirst = new java.util.ArrayList<>();
+        for (int i = 0; i < waiting; i++) {
+            UUID id = bet(tableA, "Done " + i, "SETTLED", 100 + i, false);
+            jdbc.update("UPDATE bets SET closed_at = now() - make_interval(mins => ?) WHERE id = ?", i, id);
+            newestFirst.add(id.toString());
+        }
+        bet(tableA, "Settled for fun", "SETTLED", 1, true);
+        bet(tableA, "Washed: moves no points", "WASHED", 1, false);
+        UUID settledPoints = bet(tableA, "Points settled", "SETTLED", 1, false);
+        jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", settledPoints);
+        java.util.Set<String> open = java.util.Set.of(bet(tableA, "Open", "ACTIVE", 5, false).toString(),
+                bet(tableA, "Waiting on a call", "PENDING", 6, false).toString());
 
-        mvc.perform(get("/me/balance")).andExpect(status().isUnauthorized());
-        assertThat(read("/me/balance", loginAs("minemember")).path("balanceCents").asLong())
-                .isEqualTo(150 - 100 - 800 + 300);
-        assertThat(read("/me/balance", loginAs("minehost")).path("balanceCents").asLong())
-                .isEqualTo(-150 - 100 - 300);
-        assertThat(read("/me/balance", loginAs("mineout")).path("balanceCents").asLong()).isZero();
+        java.util.Set<String> live = new java.util.HashSet<>();
+        read("/tables/" + tableA + "/bets", session).forEach(bet -> live.add(bet.path("id").asText()));
+        java.util.Set<String> expected = new java.util.HashSet<>(open);
+        expected.addAll(newestFirst.subList(0, BetReadController.LIVE_RESOLVED));
+        assertThat(live).isEqualTo(expected);
+
+        assertThat(read("/tables/" + tableA + "/points-settlement", session).path("waitingBets").asInt())
+                .isEqualTo(waiting);
+        mvc.perform(get("/tables/" + foreign + "/points-settlement").cookie(session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/tables/" + tableA + "/points-settlement")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void myBetsSearchesQuestionsAndPlayersAPageAtATime() throws Exception {
+        seed("mysearch");
+        UUID lebron = bet(tableA, "Will LeBron score 30?", "SETTLED", 30, false);
+        UUID rain = bet(tableB, "Rain at kickoff?", "SETTLED", 20, false);
+        UUID literal = bet(tableA, "100% sure_thing?", "SETTLED", 10, false);
+        UUID lebronToo = bet(tableB, "lebron or bust?", "SETTLED", 5, false);
+        bet(foreign, "LeBron at someone else's table?", "SETTLED", 1, false);
+        jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", rain, host);
+        Cookie session = loginAs("mysearchmember");
+
+        // A question, ignoring case, newest first and a page at a time; never another player's table.
+        JsonNode first = search(session, "LEBRON", "limit", "1");
+        assertThat(ids(first)).containsExactly(lebronToo.toString());
+        JsonNode next = search(session, "LEBRON", "limit", "1", "cursor", first.path("nextCursor").asText());
+        assertThat(ids(next)).containsExactly(lebron.toString());
+        assertThat(next.path("nextCursor").isNull()).isTrue();
+        // Who's in, by username; % and _ are matched as themselves, not as wildcards.
+        assertThat(ids(search(session, "mysearchhost"))).containsExactly(rain.toString());
+        assertThat(ids(search(session, "0% sure_"))).containsExactly(literal.toString());
+        assertThat(ids(search(session, "%"))).containsExactly(literal.toString());
+        // Blank is no search; too long is refused.
+        assertThat(ids(search(session, "  "))).hasSize(4);
+        mvc.perform(get("/me/bets").param("q", "x".repeat(101)).cookie(session))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** Settled bets matching {@code q}, with any further query parameters as name, value pairs. */
+    private JsonNode search(Cookie session, String q, String... more) throws Exception {
+        var request = get("/me/bets").param("status", "SETTLED").param("q", q).cookie(session);
+        for (int i = 0; i < more.length; i += 2) request.param(more[i], more[i + 1]);
+        return json.readTree(mvc.perform(request).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+    }
+
+    private static List<String> ids(JsonNode page) {
+        List<String> ids = new ArrayList<>();
+        page.path("items").forEach(item -> ids.add(item.path("id").asText()));
+        return ids;
     }
 }

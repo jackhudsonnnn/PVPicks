@@ -1,7 +1,9 @@
+import { useLatest } from "./use-latest";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { BackendError, backendErrorMessage } from "./api-client";
+import { expireIfUnauthorized } from "./session-expiry";
 
 const safeRetryMs = 23 * 60 * 60 * 1000;
 
@@ -10,9 +12,7 @@ export function useRetryableMutation<Intent>({
   intentSchema,
   execute,
   refresh,
-  expire,
   checkDescription,
-  errorMessage = backendErrorMessage,
 }: {
   storageKey: string;
   intentSchema: z.ZodType<Intent>;
@@ -21,10 +21,9 @@ export function useRetryableMutation<Intent>({
    * silent: the refreshed screen shows what changed.
    */
   execute: (intent: Intent, key: string) => Promise<string | void>;
-  refresh: () => Promise<void>;
-  expire: () => void;
+  /** Reloads what the action can change; runs once its outcome is known or the saved action is cleared. */
+  refresh: (intent: Intent) => Promise<unknown> | void;
   checkDescription: string;
-  errorMessage?: (error: BackendError) => string;
 }) {
   const pendingSchema = z.object({
     intent: intentSchema,
@@ -47,18 +46,20 @@ export function useRetryableMutation<Intent>({
     }
   }
   const [saved, setSaved] = useState(load);
+  const reload = useLatest(load);
   useEffect(() => {
     function sync(event: StorageEvent) {
-      if (event.key === storageKey || event.key === null) setSaved(load());
+      if (event.key === storageKey || event.key === null) setSaved(reload.current());
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-    // load only reads storageKey and the schema, which are fixed per key.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey]);
+  }, [storageKey, reload]);
   const [message, setMessage] = useState<string | null>(null);
   const [succeeded, setSucceeded] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The action being sent, until the screen has the server's answer: screens show it at once (a pick lights up on tap)
+  // and fall back to the server's state if it's refused.
+  const [sending, setSending] = useState<Intent | null>(null);
   const locked = useRef(false);
 
   function persist(pending: Pending | null): boolean {
@@ -86,30 +87,37 @@ export function useRetryableMutation<Intent>({
     setBusy(true);
     setMessage(null);
     setSucceeded(false);
+    setSending(pending.intent);
     try {
       const note = await execute(pending.intent, pending.key);
       if (persist(null)) {
         setSucceeded(true);
         if (note) toast.success(note);
-        void refresh();
       }
+      // Shown as sent until the refreshed screen has it, so it doesn't flick back in between.
+      void Promise.resolve(refresh(pending.intent)).finally(() =>
+        setSending((current) => (current === pending.intent ? null : current)),
+      );
     } catch (error) {
-      if (error instanceof BackendError && [400, 401, 403, 404, 409].includes(error.status ?? 0)) {
+      setSending(null);
+      // A refusal (including a limit's 429) means the action didn't happen: show the server's message.
+      if (
+        error instanceof BackendError &&
+        [400, 401, 403, 404, 409, 429].includes(error.status ?? 0)
+      ) {
         if (retrying) {
-          if (error.status === 401) expire();
-          else {
+          if (!expireIfUnauthorized(error)) {
             setMessage(
               `The retry was rejected, but the original action may have succeeded. Check ${checkDescription} before clearing it.`,
             );
-            void refresh();
+            void refresh(pending.intent);
           }
         } else if (persist(null)) {
-          if (error.status === 401) expire();
-          else {
-            toast.error(errorMessage(error));
-            void refresh();
+          if (!expireIfUnauthorized(error)) {
+            toast.error(backendErrorMessage(error));
+            void refresh(pending.intent);
           }
-        } else if (error.status === 401) expire();
+        } else expireIfUnauthorized(error);
       } else {
         setMessage(
           "The action's outcome is unknown. Retry the same action before making other changes.",
@@ -133,6 +141,8 @@ export function useRetryableMutation<Intent>({
     storageError: saved.error,
     message,
     busy,
+    /** The action on its way to the server (or just accepted, until the screen refreshes); null otherwise. */
+    sending,
     start: (intent: Intent) => {
       if (locked.current || saved.pending || saved.error) return;
       const pending = { intent, key: crypto.randomUUID(), createdAt: Date.now() };
@@ -144,7 +154,7 @@ export function useRetryableMutation<Intent>({
     clearAfterReview: () => {
       if (!busy && saved.pending && persist(null)) {
         toast(`Saved action cleared. Check ${checkDescription} before making changes.`);
-        void refresh();
+        void refresh(saved.pending.intent);
       }
     },
   };

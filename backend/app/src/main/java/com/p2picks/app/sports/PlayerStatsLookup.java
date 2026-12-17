@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Read-only access to stored players, per-game stat lines and their history, and a game's score history, for the
- * player modes and Scorcerer (bets module). Stats are canonical keys ({@link StatLine#STATS}); a missing key is 0.
+ * player modes and Next Score (bets module). Stats are canonical keys ({@link StatLine#STATS}); a missing key is 0.
  */
 @Service
 public class PlayerStatsLookup {
@@ -128,7 +128,7 @@ public class PlayerStatsLookup {
     }
 
     /**
-     * One team's scoring plays as its players' stat lines count them: the two kinds Scorcerer bets on ({@code big}
+     * One team's scoring plays as its players' stat lines count them: the two kinds Next Score bets on ({@code big}
      * and {@code small}) and the one-pointers it ignores. NFL: touchdowns, field goals, extra points. NBA: 3-pointers,
      * 2-pointers, free throws.
      */

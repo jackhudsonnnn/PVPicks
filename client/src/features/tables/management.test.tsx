@@ -1,3 +1,5 @@
+import { onSessionExpired } from "@/lib/session-expiry";
+import { signInForTests } from "@/test/signed-in";
 import { renderWithQuery } from "@/test/render";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -10,8 +12,10 @@ import {
   deleteTable,
   listTables,
   removeMember,
-  setHost,
+  handOverHost,
   setPermission,
+  setPointsLimit,
+  getMyPointsLimit,
   updateTableSettings,
 } from "./api";
 import { FriendsPage } from "@/features/social/friends";
@@ -20,7 +24,7 @@ import { TableCards } from "@/features/tables/components/table-cards";
 import { SidebarTables } from "@/features/tables/components/sidebar-tables";
 import { AboutPanel, HostPanel } from "@/features/tables/components/host-panel";
 import { useBetActions } from "@/features/bets/actions";
-import { addableFollowers, tableNameProblem } from "./rules";
+import { addableFollowers } from "./rules";
 import { peopleIn, searchTerm } from "@/features/social/rules";
 import {
   getRelationships,
@@ -31,7 +35,7 @@ import {
   setFollow,
 } from "@/features/social/api";
 import { describeOutcomes, useTableActions } from "./actions";
-import { summaryOf } from "@/test/api-fixtures";
+import { summaryOf, betting } from "@/test/api-fixtures";
 
 vi.mock("@/features/people/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/people/api")>()),
@@ -54,8 +58,10 @@ vi.mock("./api", async (importOriginal) => ({
   deleteTable: vi.fn(),
   addMembers: vi.fn(),
   removeMember: vi.fn(),
-  setHost: vi.fn(),
+  handOverHost: vi.fn(),
   setPermission: vi.fn(),
+  setPointsLimit: vi.fn(),
+  getMyPointsLimit: vi.fn(),
   listTables: vi.fn(),
 }));
 vi.mock("@/features/settlements/api", async (importOriginal) => ({
@@ -74,6 +80,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const me = { id: "123e4567-e89b-42d3-a456-426614174000", username: "me", hue: 1 };
+beforeEach(() => signInForTests(me));
 const friend = "123e4567-e89b-42d3-a456-426614174001";
 const fan = "123e4567-e89b-42d3-a456-426614174002";
 const stranger = "123e4567-e89b-42d3-a456-426614174003";
@@ -83,25 +90,33 @@ const table: Table = {
   name: "Game Night",
   emoji: "🎲",
   memberIds: [me.id, friend],
-  hostIds: [me.id],
+  hostId: me.id,
   hostsOnlyBets: false,
   u2pickEnabled: true,
   pollsEnabled: true,
-  jackblackAccess: "everyone" as const,
-  holdemAccess: "everyone" as const,
+  jackblackEnabled: true,
+  holdemEnabled: true,
+  sportsModesOff: [] as (
+    "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
+  )[],
+  leaguesOff: [] as ("NBA" | "NFL")[],
   quickPicksEnabled: false,
   quickPickSharing: false,
   disabledPermissions: { [friend]: ["gifs"] },
+  pointsLimitCents: null,
+  betting: betting(),
 };
 const expire = vi.fn();
+// A 401 anywhere ends the session through the app-wide handler.
+beforeEach(() => onSessionExpired(expire));
 
 function wrap(children: ReactNode) {
   return renderWithQuery(children);
 }
 
 function Members({ value }: { value: Table }) {
-  const tableActions = useTableActions(me.id, async () => {}, expire);
-  const betActions = useBetActions(me.id, async () => {}, expire);
+  const tableActions = useTableActions();
+  const betActions = useBetActions();
   const props = {
     table: value,
     bets: [],
@@ -109,10 +124,8 @@ function Members({ value }: { value: Table }) {
     tableActions,
     betActions,
     user: me,
-    expire,
-    peopleKey: ["backend-tables", me.id, "people"],
   };
-  return value.hostIds.includes(me.id) ? <HostPanel {...props} /> : <AboutPanel {...props} />;
+  return value.hostId === me.id ? <HostPanel {...props} /> : <AboutPanel {...props} />;
 }
 
 beforeEach(() => {
@@ -130,14 +143,19 @@ beforeEach(() => {
     blockedIds: [],
   });
   vi.mocked(listInvites).mockResolvedValue([]);
+  vi.mocked(getMyPointsLimit).mockResolvedValue({
+    tableCents: null,
+    hostCents: null,
+    ownCents: null,
+    effectiveCents: null,
+    appliedBy: null,
+    downCents: 0,
+    roomCents: null,
+  });
 });
 
 describe("rules", () => {
-  it("validates table names and usernames like the server", () => {
-    expect(tableNameProblem("  ")).toMatch(/name/);
-    expect(tableNameProblem("x".repeat(15))).toMatch(/14/);
-    expect(tableNameProblem("🙂".repeat(14))).toBeNull();
-    expect(tableNameProblem(" Game night ")).toBeNull();
+  it("validates search terms like the server", () => {
     expect(searchTerm(" Pro ")).toBe("pro");
     expect(searchTerm("no spaces")).toBeNull();
     expect(searchTerm("x".repeat(16))).toBeNull();
@@ -172,7 +190,7 @@ describe("home", () => {
         { userId: fan, outcome: "invited" },
       ],
     });
-    wrap(<CreateTableDialog user={me} expire={expire} />);
+    wrap(<CreateTableDialog />);
     fireEvent.click(screen.getByRole("button", { name: "New table" }));
     fireEvent.click(await screen.findByRole("button", { name: "Create table" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Give the table a name");
@@ -191,7 +209,7 @@ describe("home", () => {
   });
 
   it("rejects names longer than a table card fits", async () => {
-    wrap(<CreateTableDialog user={me} expire={expire} />);
+    wrap(<CreateTableDialog />);
     fireEvent.click(screen.getByRole("button", { name: "New table" }));
     fireEvent.change(await screen.findByLabelText("Table name"), {
       target: { value: "Fifteen chars!!" },
@@ -218,7 +236,7 @@ describe("home", () => {
       },
     ]);
     vi.mocked(respondToInvite).mockResolvedValue();
-    wrap(<TableCards user={me} expire={expire} />);
+    wrap(<TableCards />);
     expect(await screen.findByText("Sunday Squad")).toBeInTheDocument();
     expect(await screen.findByText("No messages yet")).toBeInTheDocument();
     expect(await screen.findByText("friend wants you at this table. Accept?")).toBeInTheDocument();
@@ -284,7 +302,7 @@ describe("table list with the desktop sidebar", () => {
   it("on Home shows Requests with My tables off, newest first, and answers them from the sidebar", async () => {
     vi.mocked(listInvites).mockResolvedValue([older, newer]);
     vi.mocked(respondToInvite).mockResolvedValue();
-    wrap(<SidebarTables user={me} pathname="/" expire={expire} />);
+    wrap(<SidebarTables pathname="/" />);
     expect(await screen.findByRole("tab", { name: "Requests", selected: true })).toBeEnabled();
     expect(screen.getByRole("tab", { name: "My tables" })).toBeDisabled();
     const rows = await screen.findAllByRole("button", { name: /Request to join/ });
@@ -307,7 +325,7 @@ describe("table list with the desktop sidebar", () => {
   });
 
   it("on Home shows nothing without requests", async () => {
-    const { container } = wrap(<SidebarTables user={me} pathname="/" expire={expire} />);
+    const { container } = wrap(<SidebarTables pathname="/" />);
     await waitFor(() => expect(listInvites).toHaveBeenCalled());
     await waitFor(() => expect(listTables).toHaveBeenCalled());
     expect(screen.queryByText("Requests")).not.toBeInTheDocument();
@@ -317,7 +335,7 @@ describe("table list with the desktop sidebar", () => {
 
   it("elsewhere switches between My tables (by most recent bet) and Requests", async () => {
     vi.mocked(listInvites).mockResolvedValue([older, newer]);
-    wrap(<SidebarTables user={me} pathname="/friends" expire={expire} />);
+    wrap(<SidebarTables pathname="/friends" />);
     expect(
       await screen.findByRole("tab", { name: "My tables", selected: true }),
     ).toBeInTheDocument();
@@ -333,7 +351,7 @@ describe("table list with the desktop sidebar", () => {
   });
 
   it("elsewhere turns Requests off when there are none", async () => {
-    wrap(<SidebarTables user={me} pathname="/friends" expire={expire} />);
+    wrap(<SidebarTables pathname="/friends" />);
     expect(await screen.findByText("Busy")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "My tables", selected: true })).toBeEnabled();
     expect(screen.getByRole("tab", { name: "Requests" })).toBeDisabled();
@@ -352,7 +370,7 @@ describe("table list with the desktop sidebar", () => {
       ),
     );
     vi.mocked(listTables).mockResolvedValue(many);
-    wrap(<SidebarTables user={me} pathname="/friends" expire={expire} />);
+    wrap(<SidebarTables pathname="/friends" />);
     expect(await screen.findByText("Table 0")).toBeInTheDocument();
     expect(screen.getByText("Table 19")).toBeInTheDocument();
     expect(screen.queryByText("Table 20")).not.toBeInTheDocument();
@@ -363,7 +381,7 @@ describe("table list with the desktop sidebar", () => {
 
   it("leaves requests off Home's table cards", async () => {
     vi.mocked(listInvites).mockResolvedValue([newer]);
-    wrap(<TableCards user={me} expire={expire} />);
+    wrap(<TableCards />);
     expect(await screen.findByText("Busy")).toBeInTheDocument();
     expect(screen.queryByText("Newer Ask")).not.toBeInTheDocument();
   });
@@ -392,7 +410,7 @@ describe("Home table cards without the sidebar", () => {
         lastBetAt: "2026-11-16T00:00:00Z",
       }),
     ]);
-    wrap(<TableCards user={me} expire={expire} />);
+    wrap(<TableCards />);
     expect(await screen.findByRole("heading", { name: "Tables" })).toBeInTheDocument();
     const requests = within(await screen.findByRole("group", { name: "Requests" }));
     expect(
@@ -414,24 +432,22 @@ describe("friends", () => {
   it("opens on Find, then lists followers to follow back, with no counts or Friends tab", async () => {
     vi.mocked(setFollow).mockResolvedValue();
     vi.mocked(setBlock).mockResolvedValue();
-    wrap(<FriendsPage user={me} expire={expire} />);
+    wrap(<FriendsPage />);
     const tabs = await screen.findAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(
       expect.arrayContaining(["Find", "Followers", "Following", "Blocked"]),
     );
     expect(screen.getByRole("tab", { name: "Find" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("tab", { name: /Friends|Requests|·/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Friends|Requests|\(\d+\)/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "My network" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Followers" }));
     // Cards in a sideways row, like the settle-ups.
-    const row = await screen.findByLabelText(/Everyone who follows you/);
+    const row = await screen.findByLabelText("Followers", { selector: "[data-scroll-direction]" });
     expect(row).toHaveAttribute("data-scroll-direction", "horizontal");
     expect(await within(row).findByText("friend")).toBeInTheDocument();
     expect(await within(row).findByText("fan")).toBeInTheDocument();
+    // Following is easy to undo, so it doesn't ask.
     fireEvent.click(screen.getByRole("button", { name: "Follow" }));
-    expect(await screen.findByText(/so you'll be friends/)).toBeInTheDocument();
-    expect(setFollow).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(setFollow).toHaveBeenCalledWith(fan, true, expect.any(String)));
     // Followers come newest first: friend, then fan.
     fireEvent.click(screen.getAllByRole("button", { name: "Block" }).at(-1)!);
@@ -448,7 +464,7 @@ describe("friends", () => {
     });
     vi.mocked(setFollow).mockResolvedValue();
     vi.mocked(setBlock).mockResolvedValue();
-    wrap(<FriendsPage user={me} expire={expire} />);
+    wrap(<FriendsPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "Following" }));
     fireEvent.click(await screen.findByRole("button", { name: "Unfollow" }));
     expect(await screen.findByText(/no longer be friends/)).toBeInTheDocument();
@@ -468,7 +484,7 @@ describe("friends", () => {
       items: [{ id: stranger, username: "stranger", hue: 2 }],
       nextCursor: null,
     });
-    wrap(<FriendsPage user={me} expire={expire} />);
+    wrap(<FriendsPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "Find" }));
     fireEvent.change(screen.getByLabelText("Search usernames"), { target: { value: "bad name!" } });
     expect(screen.getByText(/up to 15 letters/)).toBeInTheDocument();
@@ -488,8 +504,8 @@ describe("friends", () => {
 });
 
 describe("table members", () => {
-  it("lets a host manage roles, permissions and membership", async () => {
-    vi.mocked(setHost).mockResolvedValue();
+  it("lets the host manage permissions and membership, and hand over hosting after a confirm", async () => {
+    vi.mocked(handOverHost).mockResolvedValue();
     vi.mocked(setPermission).mockResolvedValue();
     vi.mocked(removeMember).mockResolvedValue();
     wrap(<Members value={table} />);
@@ -506,10 +522,10 @@ describe("table members", () => {
         expect.any(String),
       ),
     );
-    fireEvent.click(dialog.getByLabelText(/^Host/));
-    await waitFor(() =>
-      expect(setHost).toHaveBeenCalledWith(table.id, friend, true, expect.any(String)),
-    );
+    fireEvent.click(dialog.getByRole("button", { name: /Make host/ }));
+    expect(await screen.findByText("Make friend the host?")).toBeInTheDocument();
+    expect(handOverHost).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(dialog.getByRole("button", { name: /Remove from table/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() =>
@@ -528,12 +544,37 @@ describe("table members", () => {
     expect(await screen.findByText("1 invited.")).toBeInTheDocument();
   });
 
+  it("asks before adding every follower at once", async () => {
+    vi.mocked(addMembers).mockResolvedValue([{ userId: fan, outcome: "invited" }]);
+    wrap(<Members value={table} />);
+    expect(await screen.findByText("fan")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /All followers \(1\)/ }));
+    const confirm = within(await screen.findByRole("alertdialog"));
+    expect(confirm.getByText("Add 1 follower?")).toBeInTheDocument();
+    fireEvent.click(confirm.getByRole("button", { name: "Cancel" }));
+    expect(addMembers).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /All followers \(1\)/ }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Add 1" }),
+    );
+    await waitFor(() =>
+      expect(addMembers).toHaveBeenCalledWith(table.id, [fan], expect.any(String)),
+    );
+  });
+
   it("changes settings and deletes the table, explaining blocked deletions", async () => {
     vi.mocked(updateTableSettings).mockResolvedValue();
     const { BackendError } = await import("@/lib/api-client");
-    vi.mocked(deleteTable).mockRejectedValue(new BackendError("x", 409, "table_archive_unsettled"));
+    vi.mocked(deleteTable).mockRejectedValue(
+      new BackendError(
+        "x",
+        409,
+        "table_archive_unsettled",
+        "The table can't be deleted while bets are active, pending or awaiting points settlement.",
+      ),
+    );
     wrap(<Members value={table} />);
-    fireEvent.click(screen.getByLabelText(/^Only hosts start bets/));
+    fireEvent.click(screen.getByLabelText(/^Only the host starts bets/));
     await waitFor(() =>
       expect(updateTableSettings).toHaveBeenCalledWith(
         table.id,
@@ -547,11 +588,139 @@ describe("table members", () => {
     expect(await screen.findByText(/can't be deleted while bets are active/)).toBeInTheDocument();
   });
 
+  it("hands over hosting once confirmed", async () => {
+    vi.mocked(handOverHost).mockResolvedValue();
+    wrap(<Members value={table} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^friend/ }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: /Make host/ }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Make host" }));
+    await waitFor(() =>
+      expect(handOverHost).toHaveBeenCalledWith(table.id, friend, expect.any(String)),
+    );
+  });
+
+  it("lets a member leave, and names who takes over when the host leaves", async () => {
+    vi.mocked(removeMember).mockResolvedValue();
+    const { unmount } = wrap(<Members value={{ ...table, hostId: friend }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Leave table/ }));
+    expect(await screen.findByText("Leave Game Night?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    await waitFor(() =>
+      expect(removeMember).toHaveBeenCalledWith(table.id, me.id, expect.any(String)),
+    );
+    unmount();
+
+    wrap(<Members value={{ ...table, nextHostId: friend }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Leave table/ }));
+    expect(
+      await screen.findByText(/friend becomes the host, as the longest-standing player here/),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the host from leaving when nobody else could host", async () => {
+    wrap(<Members value={table} />);
+    expect(
+      screen.getByText("Nobody else here could host, so delete the table instead."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Leave table/ })).toBeDisabled();
+  });
+
   it("shows members read-only settings without host controls", async () => {
-    wrap(<Members value={{ ...table, hostIds: [friend] }} />);
+    wrap(<Members value={{ ...table, hostId: friend }} />);
     expect(screen.getByText("Your permissions")).toBeInTheDocument();
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Only the host starts bets/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("This table's")).not.toBeInTheDocument();
     expect(screen.queryByText("Add players")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Delete table/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("points limits", () => {
+  /** The whole-points field labelled `label`, and its form's button. */
+  function limitField(label: string, scope: ReturnType<typeof within> = within(document.body)) {
+    const input = scope.getByLabelText(label);
+    return { input, form: within(input.closest("form")!) };
+  }
+
+  it("lets a host set the table's limit and one member's", async () => {
+    vi.mocked(setPointsLimit).mockResolvedValue();
+    wrap(
+      <Members
+        value={{ ...table, pointsLimitCents: 5000, memberPointsLimits: { [friend]: 2000 } }}
+      />,
+    );
+    expect(screen.getByText(/^50\.00 points\./)).toBeInTheDocument();
+    const tableLimit = limitField("This table's");
+    fireEvent.change(tableLimit.input, { target: { value: "80" } });
+    fireEvent.click(tableLimit.form.getByRole("button", { name: "Change" }));
+    await waitFor(() =>
+      expect(setPointsLimit).toHaveBeenCalledWith(
+        { scope: "table" },
+        table.id,
+        8000,
+        expect.any(String),
+      ),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /^friend/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/^20\.00 points\./)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: /^Remove limit/ }));
+    await waitFor(() =>
+      expect(setPointsLimit).toHaveBeenCalledWith(
+        { scope: "member", userId: friend },
+        table.id,
+        null,
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("checks the number before sending it", async () => {
+    wrap(<Members value={table} />);
+    const tableLimit = limitField("This table's");
+    fireEvent.change(tableLimit.input, { target: { value: "2.5" } });
+    fireEvent.click(tableLimit.form.getByRole("button", { name: "Set limit" }));
+    expect(await screen.findByText("Enter a whole number of points.")).toBeInTheDocument();
+    expect(setPointsLimit).not.toHaveBeenCalled();
+  });
+
+  it("shows a member their limits and room, and saves their own, showing the server's refusal", async () => {
+    vi.mocked(getMyPointsLimit).mockResolvedValue({
+      tableCents: 5000,
+      hostCents: 8000,
+      ownCents: null,
+      effectiveCents: 5000,
+      appliedBy: "table",
+      downCents: 1550,
+      roomCents: 3450,
+    });
+    const { BackendError } = await import("@/lib/api-client");
+    vi.mocked(setPointsLimit).mockRejectedValue(
+      new BackendError(
+        "x",
+        409,
+        "points_limit_too_low",
+        "You're 15.50 points down here counting open bets, so your limit can't go below 16.",
+      ),
+    );
+    wrap(<Members value={{ ...table, hostId: friend }} />);
+    expect(await screen.findByText("34.50 points of room left")).toBeInTheDocument();
+    expect(screen.getByText(/under the table's limit of 50\.00/)).toBeInTheDocument();
+    expect(screen.getByText("80.00 points")).toBeInTheDocument();
+    const own = limitField("Yours");
+    fireEvent.change(own.input, { target: { value: "10" } });
+    fireEvent.click(own.form.getByRole("button", { name: "Set limit" }));
+    await waitFor(() =>
+      expect(setPointsLimit).toHaveBeenCalledWith(
+        { scope: "own" },
+        table.id,
+        1000,
+        expect.any(String),
+      ),
+    );
+    expect(await screen.findByText(/your limit can't go below 16/)).toBeInTheDocument();
   });
 });

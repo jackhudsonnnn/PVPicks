@@ -54,7 +54,7 @@ The audit shows:
 | Headline | Win rate, net points, points settled, rejected sends, reports against them, tables. |
 | Activity | Messages, picks, bets proposed and settles per New York day for the last 30 days. These are four small charts, so each keeps its own scale. |
 | Record by mode | Won, lost, washed and locked-but-waiting per mode, with a split bar and win % for each. |
-| Settle-ups | Settled while down, settled while up, their settles rejected by others, settles they rejected, settles still in the 48-hour reject window, and points limit. |
+| Settle-ups | Settled while down, settled while up, their settles rejected by others, settles they rejected, and settles still in the 48-hour reject window (not yet accepted). |
 | Moderation | Report counts and the 10 most recent reports against them and by them, read-only. Names open that player's audit, and **Open Reports** goes to the queue. |
 | People | Friends, following, followers, blocking, blocked by. |
 | Tables | Each current table: role, joined, members, and their messages, polls, bets, picks and net points there. Also how many deleted tables they were in. |
@@ -95,12 +95,10 @@ Built for spotting a slow or failing endpoint and handing it to an engineer as a
 
 **Live** refreshes every 10 seconds and shows:
 
-- **Dependencies:** PostgreSQL, Redis, and Kafka (not checked yet), plus each league's feed. A feed shows Up,
-  Stale (no success for 15 minutes) or Down with the last error.
+- **Feeds:** each league's feed: Up, Stale (no success for 15 minutes) or Down with the last error.
 - **Sign-in codes:** how many players are locked out or have wrong codes this window, the shared network
   backstop (x of 100), and **Clear all**.
-- **Runtime:** uptime, database pool (active of max, idle, waiting), heap, CPU, threads, and the outbox backlog
-  with its oldest row's age.
+- **Runtime:** uptime, database pool (active of max, idle, waiting), heap, CPU and threads.
 - **Build:** host, version and Java version, with the time read.
 
 The top row has **Source** on the left and **Window** (1h, 6h, 24h or 7d) on the right. **Source** is either:
@@ -125,14 +123,17 @@ How the numbers are kept:
   It files each request under its handler's route pattern, such as `/tables/{tableId}/bets`, never the raw path.
   Requests that never reached a handler are filed under `(no route)`. WebSocket, health and docs requests aren't
   timed.
-- **Browser timings.** `request()` in `client/src/lib/api-client.ts` records every API call in
-  `client/src/lib/perf.ts`, which also records the page load and LCP once per load. The browser sends these to
-  `POST /perf` about once a minute and when the tab hides, only while someone is signed in. The server maps each
+- **Browser timings.** `request()` in `client/src/lib/api-client.ts` records every API call in the sample buffer
+  `client/src/lib/perf-samples.ts`; `client/src/lib/perf.ts` adds the page load and LCP once per load and sends the
+  buffer to `POST /perf` about once a minute and when the tab hides, only while someone is signed in. The server maps each
   path to the server route it matches and drops paths it doesn't know. No response counts as a 5xx.
 - **Storage.** `admin.PerfRecorder` adds samples up per minute, source, method and route. It writes finished
-  minutes to `perf_minutes` (adding to a row another instance wrote) and deletes rows older than 7 days. Each row
+  minutes to `perf_minutes` (adding to a row another instance wrote) and deletes rows older than 7 days. The table
+  is unlogged: writing it skips the write-ahead log, and a database crash empties it. Each row
   holds a latency histogram (bounds 5 ms to 10 s), so percentiles are estimates accurate to the bucket.
-- **Bounds.** Each minute keeps at most 300 routes per source, so junk reports can't grow the table. A demo reset
+- **Bounds.** Each minute keeps at most 300 routes per source, so junk reports can't grow the table. Browser page
+  and LCP routes are free text, so they get their own 60 a minute, and each player can add at most 10 of them a
+  minute: one player's junk can't crowd out API timings or fill the page budget alone. A demo reset
   keeps `perf_minutes`.
 
 ## Sports
@@ -179,7 +180,7 @@ All `/admin/**` endpoints are admin-only (`security.SessionSecurity`). Full shap
 | `GET /admin/audit-log?cursor=` | `admin` | The admin audit log |
 | `GET /admin/feedback?status=&kind=&cursor=`, `PUT /admin/feedback/{id}` | `feedback` | The feedback inbox |
 | `GET /admin/perf?window=&source=&method=&route=` | `admin` | Stored request performance |
-| `GET /admin/perf/live`, `GET /admin/health` | `admin` | Runtime gauges, dependency health |
+| `GET /admin/perf/live` | `admin` | Runtime gauges and feed health |
 | `POST /perf` | `admin` | Browser timings (any signed-in account, 10 calls a minute) |
 | `GET /admin/sports/leagues`, `/days`, `/games`, `/games/{id}`, `/games/{id}/snapshots`, `/games/{id}/players/{playerId}/snapshots` | `sports` | The sports explorer |
 | `GET /admin/reports`, `GET /admin/users/flagged`, and the moderation actions | `moderation` | The moderation queue |

@@ -1,4 +1,20 @@
+import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
+
+/**
+ * Signs in on the player form with the real sign-in code: the backend test hands each player's code over in
+ * PVPICKS_TEST_CODES ("name:CODE,name:CODE"), as an admin would read it out at a party.
+ */
+export async function signInWithCode(username: string) {
+  const code = (process.env["PVPICKS_TEST_CODES"] ?? "")
+    .split(",")
+    .map((pair) => pair.split(":"))
+    .find(([name]) => name === username)?.[1];
+  if (!code) throw new Error(`No sign-in code for ${username}`);
+  fireEvent.change(await screen.findByLabelText("Username"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("Your code"), { target: { value: code } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+}
 
 export function useIsolatedBackend() {
   const port = Number(process.env["PVPICKS_TEST_PORT"]);
