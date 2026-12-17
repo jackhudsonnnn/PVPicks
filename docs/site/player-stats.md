@@ -11,21 +11,21 @@ BallDontLie serves per-player game stats for both leagues on the **All-Star**
 plan ($9.99/month per league), which the project has for the NBA and the NFL
 (bought after the GOAT trial, 2026-11). The stats update during games, so they work
 for live bets. GOAT is needed only for play-by-play, market odds and
-player props, and advanced stats. Predict Drive (how a drive ends) has
-an All-Star design for the NFL (below), but it stays "Coming soon" until
+player props, and advanced stats. Predict Drive (how a drive ends) is NFL
+only and has an All-Star design (below), but it stays "Coming soon" until
 turnovers on downs can be detected.
 Next Score works on All-Star for both leagues from team totals of player
 stats (below); NBA ones wash more often, because baskets come fast.
 
 Every endpoint the app calls (games, player stats, active players) is on
-All-Star. The LAN stack polls at All-Star rates (`PVPICKS_SPORTS_POLL_INTERVAL=PT15S`
-and `PVPICKS_SPORTS_STATS_INTERVAL=PT3S` in `.env.lan`): about 8 score and 20
-stats requests a minute, within All-Star's 60 with room for manual checks.
-Dev's defaults stay at 5 requests a minute (`PT60S` and `PT20S`), so a dev
-stack sharing the key doesn't eat into a party's budget. Set the two
+All-Star. All-Star rates are `PVPICKS_SPORTS_POLL_INTERVAL=PT15S` and
+`PVPICKS_SPORTS_STATS_INTERVAL=PT3S`: about 8 score and 20 stats requests a
+minute, within All-Star's 60 with room for manual checks. Dev's defaults stay
+at 5 requests a minute (`PT60S` and `PT20S`), so a dev stack sharing the key
+doesn't eat into another stack's budget. Set the two
 intervals in `infra/compose/.env` to poll faster in dev. The slower of the two,
 times `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (default 1), is how long after lock
-a sports bet starts counting (15 s on the LAN plan, 60 s in dev).
+a sports bet starts counting (15 s at All-Star rates, 60 s in dev).
 
 | League | Endpoint | Rows |
 |---|---|---|
@@ -259,9 +259,13 @@ That case is what the disagreement wash is for.
 
 ## Predict Drive from team totals (design, blocked)
 
-Not scheduled: after LAN, and blocked on one open problem. NFL only; NBA
-possessions (about 14 seconds each) end faster than stats update. Decided
-2026-11-15. The design uses the same team totals as
+Not scheduled, and blocked on one open problem. Decided 2026-11-15.
+
+**NFL only, never the NBA** (owner decision, 2026-12-17). An NFL drive lasts
+minutes, long enough to pick on. NBA possessions (about 14 seconds each) end
+faster than stats update, and the live NBA modes (Next Score, Totals, Player
+Props) already cover in-game bets, so GOAT's play-by-play wouldn't change
+this. The design uses the same team totals as
 [Next Score](#next-score-from-team-totals).
 
 - **Question.** How does the drive in progress when picks lock end?

@@ -1,10 +1,10 @@
 import { testQueryClient } from "@/test/render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/app";
-import { signInWithCode, useIsolatedBackend } from "@/test/isolated-backend";
+import { signInAs, useIsolatedBackend } from "@/test/isolated-backend";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("@tanstack/react-router", () => ({
@@ -19,8 +19,11 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** Opens the table page as the named player, from a fresh app. */
 async function signIn(username: string) {
-  await signInWithCode(username);
+  cleanup();
+  signInAs(username);
+  renderTable();
   // The table page loads after sign-in; give it longer than the default second on a busy test machine.
   expect(
     await screen.findByRole("button", { name: "New Bet" }, { timeout: 5000 }),
@@ -69,7 +72,6 @@ async function pick(choice: string) {
 describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and picks", () => {
   it("creates a bet and keeps two users' active picks private", async () => {
     useIsolatedBackend();
-    renderTable();
     await signIn("betuihost");
     fireEvent.click(screen.getByRole("button", { name: "New Bet" }));
     // Mode availability (GET /modes) arrives with the table page; wait until U2Pick can be picked.
@@ -103,7 +105,6 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
 describe.runIf(phase === "result")("isolated U2Pick integration: result and points", () => {
   it("lets the host call the result and settle the table's points", async () => {
     useIsolatedBackend();
-    renderTable();
     await signIn("betuihost");
     const ticket = await openTicket();
     expect(await ticket.findAllByText("1 in")).toHaveLength(2);

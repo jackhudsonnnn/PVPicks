@@ -13,7 +13,6 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mock.web.MockFilterChain;
@@ -23,7 +22,7 @@ import org.springframework.util.unit.DataSize;
 
 /**
  * The request body cap against the running server (real Tomcat, so declared lengths and chunked bodies behave as
- * they do behind Caddy). The sign-in code endpoint is the target because anyone can reach it signed out.
+ * they do behind Caddy). Google sign-up is the target because anyone can reach it signed out.
  */
 class RequestBodyLimitIntegrationTest extends IntegrationTestSupport {
     private static final String ORIGIN = "http://127.0.0.1:8080";
@@ -55,7 +54,7 @@ class RequestBodyLimitIntegrationTest extends IntegrationTestSupport {
     void aBodyThatDeclaresNoLengthAndIsNotChunkedIsCappedToo() throws Exception {
         // How an HTTP/2 body arrives: no Content-Length and no Transfer-Encoding. The test server speaks only HTTP/1.1,
         // so the filter is called directly.
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/code") {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/google/sign-up") {
             @Override
             public int getContentLength() {
                 return -1;
@@ -81,20 +80,20 @@ class RequestBodyLimitIntegrationTest extends IntegrationTestSupport {
         String cookie = csrf.headers().allValues("Set-Cookie").stream()
                 .filter(value -> value.startsWith("XSRF-TOKEN=")).findFirst().orElseThrow().split(";", 2)[0];
         String token = json.readTree(csrf.body()).path("token").asText();
-        byte[] body = ("{\"player\":\"" + UUID.randomUUID() + "\",\"code\":\"ABCD\"}").getBytes(StandardCharsets.UTF_8);
+        byte[] body = "{\"username\":\"chunky\",\"agreed\":true}".getBytes(StandardCharsets.UTF_8);
 
-        HttpResponse<String> answered = http.send(HttpRequest.newBuilder(uri("/auth/code"))
+        HttpResponse<String> answered = http.send(HttpRequest.newBuilder(uri("/auth/google/sign-up"))
                 .header("Content-Type", "application/json").header("Origin", ORIGIN)
                 .header("Cookie", cookie).header("X-CSRF-TOKEN", token)
                 .POST(BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))).build(),
                 BodyHandlers.ofString());
-        assertThat(answered.statusCode()).as("the replayed body was parsed: a wrong code, not a bad request")
-                .isEqualTo(401);
-        assertThat(json.readTree(answered.body()).path("code").asText()).isEqualTo("invalid_code");
+        assertThat(answered.statusCode()).as("the body was parsed: no sign-up waiting, not a bad request")
+                .isEqualTo(410);
+        assertThat(json.readTree(answered.body()).path("code").asText()).isEqualTo("sign_up_expired");
     }
 
     private HttpResponse<String> post(BodyPublisher body) throws Exception {
-        return http.send(HttpRequest.newBuilder(uri("/auth/code"))
+        return http.send(HttpRequest.newBuilder(uri("/auth/google/sign-up"))
                 .header("Content-Type", "application/json").header("Origin", ORIGIN).POST(body).build(),
                 BodyHandlers.ofString());
     }

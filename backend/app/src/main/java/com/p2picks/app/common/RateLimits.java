@@ -27,7 +27,7 @@ import org.springframework.web.util.UrlPathHelper;
  * account ({@link #BACKSTOP}), and every read toward {@link #READ_BACKSTOP}. Write endpoints without a rule of their own are listed in {@link #EXEMPT} with the
  * reason; a test fails when a new one is neither. Signed-out requests count by address. Over a limit, the request
  * gets 429 {@code rate_limited} with Retry-After. {@code pvpicks.rate-limits.enabled=false} turns them off (the
- * shared integration-test context does, and tests the limits directly). Sign-in has its own throttle.
+ * shared integration-test context does, and tests the limits directly).
  */
 @Configuration(proxyBeanMethods = false)
 public class RateLimits implements WebMvcConfigurer {
@@ -83,9 +83,6 @@ public class RateLimits implements WebMvcConfigurer {
      * backstop is enough. {@code RateLimitCoverageTest} fails on a write endpoint that has neither.
      */
     public static final Map<String, String> EXEMPT = Map.ofEntries(
-            Map.entry("POST /auth/login", "Sign-in throttle (failures per account name and address)."),
-            Map.entry("POST /auth/code", "Sign-in throttle (wrong codes per player, plus a per-address backstop)."),
-            Map.entry("POST /auth/password", "Sign-in throttle (failures per account and address)."),
             Map.entry("POST /auth/logout", "Ends your own session."),
             Map.entry("POST /me/delete", "Your own account, once; confirmed by typing your username."),
             Map.entry("PATCH /me/profile", "Your own profile; usernames are unique, nothing fans out."),
@@ -112,16 +109,12 @@ public class RateLimits implements WebMvcConfigurer {
             Map.entry("POST /settles/*/reject", "Once per send, within its 48-hour window."),
             Map.entry("POST /settles/*/accept", "Once per send, within its 48-hour window."),
             Map.entry("POST /users/*/settlement-review/acknowledge", "Once per balance revision."),
-            Map.entry("POST /admin/players", "Admins only."),
-            Map.entry("POST /admin/players/*/code", "Admins only; rotating signs the player out."),
             Map.entry("DELETE /admin/players/*", "Admins only; washes the player's open bets."),
             Map.entry("POST /admin/reports/*/dismiss", "Admins only, once per report."),
             Map.entry("POST /admin/reports/*/strike", "Admins only, once per report."),
             Map.entry("POST /admin/users/*/unfreeze", "Admins only."),
             Map.entry("POST /admin/users/*/clear-strikes", "Admins only."),
             Map.entry("PUT /admin/feedback/*", "Admins only; idempotent."),
-            Map.entry("DELETE /admin/sign-in-lockout", "Admins only; idempotent."),
-            Map.entry("DELETE /admin/sign-in-lockout/players/*", "Admins only; idempotent."),
             Map.entry("POST /dev/demo/sign-in", "Dev profile only."),
             Map.entry("POST /dev/demo/reset", "Dev profile only."),
             Map.entry("POST /dev/sports/*/*/*", "Dev profile only."));
@@ -140,15 +133,7 @@ public class RateLimits implements WebMvcConfigurer {
     }
 
     /**
-     * What a signed-out browser calls to sign in. Signed out, the backstops count per address, and on LAN every phone
-     * shares one (Docker Desktop), so one guest spending them would stop the whole party signing in. These routes skip
-     * the backstops then; the sign-in throttle ({@code security.LoginThrottle}) limits the guesses.
-     */
-    static final Set<String> SIGN_IN = Set.of("GET /auth/csrf", "GET /config", "POST /auth/login", "POST /auth/code");
-
-    /**
-     * Checks each request against the first matching rule, then against every backstop that matches it, except a
-     * signed-out {@link #SIGN_IN} request.
+     * Checks each request against the first matching rule, then against every backstop that matches it.
      */
     public static final class Interceptor implements HandlerInterceptor {
         private static final AntPathMatcher PATHS = new AntPathMatcher();
@@ -180,18 +165,10 @@ public class RateLimits implements WebMvcConfigurer {
                 if (!allowed(rule, request, response)) return false;
                 break;
             }
-            if (signedOut() && SIGN_IN.contains(("HEAD".equals(request.getMethod()) ? "GET" : request.getMethod())
-                    + " " + path)) {
-                return true;
-            }
             for (Rule backstop : backstops) {
                 if (matches(backstop, request.getMethod(), path) && !allowed(backstop, request, response)) return false;
             }
             return true;
-        }
-
-        private static boolean signedOut() {
-            return !(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken);
         }
 
         static boolean matches(Rule rule, String method, String path) {

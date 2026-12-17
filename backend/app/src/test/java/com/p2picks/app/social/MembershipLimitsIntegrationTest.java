@@ -41,9 +41,9 @@ class MembershipLimitsIntegrationTest extends IntegrationTestSupport {
     private UUID user(String username) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, id, username, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, id, username);
         return id;
     }
 
@@ -57,8 +57,8 @@ class MembershipLimitsIntegrationTest extends IntegrationTestSupport {
             rows.add(new Object[] {id, prefix + "c" + i});
         }
         jdbc.batchUpdate("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, 'x', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, rows);
         return ids;
     }

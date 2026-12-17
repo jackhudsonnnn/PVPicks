@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * {@code GET /config}, signed in or out: the backend's {@link AppMode} and whether Google sign-in is on, so the client
- * picks the right sign-in (Google, the demo picker in dev, sign-in codes on LAN) without guessing from which endpoints
+ * picks the right sign-in (Google, or the demo picker in dev) without guessing from which endpoints
  * exist, and every module's form rules
  * ({@link FormRules}), so the app's live hints use the server's own limits and words.
  */

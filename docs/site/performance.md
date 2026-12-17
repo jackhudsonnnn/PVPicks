@@ -30,7 +30,7 @@ fails the same way everywhere:
 
 ## Measure it yourself
 
-Dev stack only; nothing here touches LAN or prod.
+Dev stack only; nothing here touches prod.
 
 ```sh
 # A data set at the caps: cap_viewer hosts 100 tables, "Cap 001" seats 500,

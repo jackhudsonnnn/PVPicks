@@ -2,7 +2,7 @@
 --   cap_viewer sits at 100 tables (MembershipLimits.TABLES_PER_USER).
 --   "Cap 001" has 500 members (MEMBERS_PER_TABLE); the other 99 tables have 20.
 --   Every table has 300 settled bets of history, 2 Active and 3 Pending U2Picks; cap_viewer is in the live ones.
--- Run against the dev database (never LAN or prod):
+-- Run against the dev database (never prod):
 --   docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
 --     < scripts/load/seed-cap.sql
 -- It does nothing if cap_viewer already exists. `docker compose down -v` removes it with the rest of dev data.
@@ -15,11 +15,11 @@ BEGIN
         RETURN;
     END IF;
 
-    INSERT INTO users (id, username, hue, password_hash, role, status)
-    VALUES (viewer, 'cap_viewer', 1, 'dev-seed-no-password', 'PLAYER', 'ACTIVE');
-    INSERT INTO users (id, username, hue, password_hash, role, status)
+    INSERT INTO users (id, username, hue, role, status)
+    VALUES (viewer, 'cap_viewer', 1, 'PLAYER', 'ACTIVE');
+    INSERT INTO users (id, username, hue, role, status)
     SELECT ('00000000-0000-4000-8000-' || lpad(to_hex(i), 12, '0'))::uuid, 'cap_m' || lpad(i::text, 3, '0'),
-           1 + i % 5, 'dev-seed-no-password', 'PLAYER', 'ACTIVE'
+           1 + i % 5, 'PLAYER', 'ACTIVE'
     FROM generate_series(1, 499) i;
 
     INSERT INTO tables (id, name, emoji, quickpick_code)

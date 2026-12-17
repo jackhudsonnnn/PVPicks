@@ -75,7 +75,6 @@ Work through these phases in order. Don't write code until phase 1 is settled.
 - `docs/site/reference/domain-rules.md`: the mode's section (current state, not
   history).
 - `docs/site/status.md` (what's built), plus `roadmap.md` if it was listed there.
-- `docs/site/lan.md` if it changes what's in scope at a party.
 
 ## 5. Verify
 

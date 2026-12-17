@@ -101,8 +101,8 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
         mvc.perform(signUp(pending, "{\"username\":\"no\",\"agreed\":true}")).andExpect(status().isBadRequest());
         String taken = "gtaken" + Math.abs(UUID.randomUUID().hashCode() % 100000);
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, UUID.randomUUID(), taken, SignInCodes.NO_PASSWORD);
+                INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, UUID.randomUUID(), taken);
         JsonNode refused = json.readTree(mvc.perform(signUp(pending, "{\"username\":\"" + taken + "\",\"agreed\":true}"))
                 .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
         assertThat(refused.path("message").asText()).isEqualTo("Someone already has that username.");
@@ -118,10 +118,9 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
         assertThat(user.path("username").asText()).isEqualTo(username);
         assertThat(user.path("role").asText()).isEqualTo("PLAYER");
         Map<String, Object> row = jdbc.queryForMap("""
-                SELECT email::text, terms_accepted_at IS NOT NULL AS agreed, password_hash FROM users WHERE google_sub = ?
+                SELECT email::text, terms_accepted_at IS NOT NULL AS agreed FROM users WHERE google_sub = ?
                 """, sub);
-        assertThat(row).containsEntry("email", "Casey.Q@example.com").containsEntry("agreed", true)
-                .containsEntry("password_hash", SignInCodes.NO_PASSWORD);
+        assertThat(row).containsEntry("email", "Casey.Q@example.com").containsEntry("agreed", true);
         assertThat(jdbc.queryForObject("""
                 SELECT renewable AND expires_at > now() + interval '29 days' FROM auth_sessions
                 WHERE user_id = (SELECT id FROM users WHERE google_sub = ?)
@@ -165,10 +164,9 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
         // An admin whose email is no longer listed can't sign in.
         String former = "google-" + UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status, google_sub, email, terms_accepted_at)
-                VALUES (?, ?, 1, ?, 'ADMIN', 'ACTIVE', ?, 'former@example.com', now())
-                """, UUID.randomUUID(), "gf" + Math.abs(UUID.randomUUID().hashCode() % 1000000),
-                SignInCodes.NO_PASSWORD, former);
+                INSERT INTO users (id, username, hue, role, status, google_sub, email, terms_accepted_at)
+                VALUES (?, ?, 1, 'ADMIN', 'ACTIVE', ?, 'former@example.com', now())
+                """, UUID.randomUUID(), "gf" + Math.abs(UUID.randomUUID().hashCode() % 1000000), former);
         Returned refused = signInWithGoogle(former, "former@example.com", true);
         assertThat(refused.location()).isEqualTo("http://127.0.0.1:8080/welcome");
         assertThat(refused.cookie("session")).isNull();
@@ -187,10 +185,9 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
     void aFrozenAccountACancelledSignInAndAMissingRequestEachExplainThemselvesOnce() throws Exception {
         String sub = "google-" + UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status, google_sub, terms_accepted_at)
-                VALUES (?, ?, 1, ?, 'PLAYER', 'FROZEN', ?, now())
-                """, UUID.randomUUID(), "gz" + Math.abs(UUID.randomUUID().hashCode() % 1000000),
-                SignInCodes.NO_PASSWORD, sub);
+                INSERT INTO users (id, username, hue, role, status, google_sub, terms_accepted_at)
+                VALUES (?, ?, 1, 'PLAYER', 'FROZEN', ?, now())
+                """, UUID.randomUUID(), "gz" + Math.abs(UUID.randomUUID().hashCode() % 1000000), sub);
         Cookie frozen = signInWithGoogle(sub, "frozen@example.com", true).cookie("google_pending");
         MockHttpServletResponse shown = mvc.perform(get("/auth/google/pending").cookie(frozen))
                 .andExpect(status().isOk()).andReturn().getResponse();
@@ -232,9 +229,9 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
     void aGoogleSessionRenewsOnceADayWhileUsedAndOtherSessionsDont() throws Exception {
         UUID player = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status, google_sub, terms_accepted_at)
-                VALUES (?, ?, 1, ?, 'PLAYER', 'ACTIVE', ?, now())
-                """, player, "gr" + Math.abs(UUID.randomUUID().hashCode() % 1000000), SignInCodes.NO_PASSWORD,
+                INSERT INTO users (id, username, hue, role, status, google_sub, terms_accepted_at)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE', ?, now())
+                """, player, "gr" + Math.abs(UUID.randomUUID().hashCode() % 1000000),
                 "google-" + UUID.randomUUID());
         Cookie renewable = issuedTwoDaysAgo(player, true);
         MockHttpServletResponse renewed = mvc.perform(get("/me").cookie(renewable)).andExpect(status().isOk())

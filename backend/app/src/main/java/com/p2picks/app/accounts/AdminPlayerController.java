@@ -1,13 +1,8 @@
 package com.p2picks.app.accounts;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.p2picks.app.common.JsonBodies;
 import static com.p2picks.app.common.ApiErrors.error;
-import static com.p2picks.app.common.ApiErrors.unauthorized;
 
 import com.p2picks.app.common.ApiErrors;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.AdminAuditLog;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -17,26 +12,20 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The admin's player accounts: list, create (the response carries the new player's sign-in code), view a player's
- * code, rotate it (which signs the player out everywhere) and delete the account. {@code /admin/**} is admin-only (SessionSecurity).
- * No retry keys: a retried create finds the username taken, and a retried rotate just rotates again.
+ * The admin's player accounts: list them and delete one. {@code /admin/**} is admin-only (SessionSecurity).
  */
 @RestController
 class AdminPlayerController {
-    private final PlayerProvisioning players;
+    private final AdminPlayers players;
     private final AccountDeletionService deletion;
-    private final AdminAuditLog auditLog;
 
-    AdminPlayerController(PlayerProvisioning players, AccountDeletionService deletion, AdminAuditLog auditLog) {
+    AdminPlayerController(AdminPlayers players, AccountDeletionService deletion) {
         this.players = players;
         this.deletion = deletion;
-        this.auditLog = auditLog;
     }
 
     @GetMapping("/admin/players")
@@ -44,7 +33,7 @@ class AdminPlayerController {
             @RequestParam(required = false) String q) {
         if (q != null && q.length() > 15) return error(400, "bad_request", "Search up to 15 characters.");
         try {
-            PlayerProvisioning.Page page = players.players(cursor, q);
+            AdminPlayers.Page page = players.players(cursor, q);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("items", page.items());
             body.put("nextCursor", page.nextCursor());
@@ -52,23 +41,6 @@ class AdminPlayerController {
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
             return ApiErrors.badCursor();
         }
-    }
-
-    @PostMapping("/admin/players")
-    ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt, @RequestBody JsonNode input) {
-        String username = JsonBodies.read(input, CreateBody.class).username();
-        return respond(jwt, null, null, () -> players.create(jwt, username));
-    }
-
-    /** Shows a player's live code, which is enough to sign in as them: every look is in the audit log. */
-    @GetMapping("/admin/players/{playerId}/code")
-    ResponseEntity<?> code(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID playerId) {
-        return respond(jwt, AdminAuditLog.Action.REVEAL_CODE, playerId, () -> players.reveal(playerId));
-    }
-
-    @PostMapping("/admin/players/{playerId}/code")
-    ResponseEntity<?> rotate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID playerId) {
-        return respond(jwt, null, playerId, () -> players.rotate(jwt, playerId));
     }
 
     /**
@@ -80,36 +52,4 @@ class AdminPlayerController {
         AccountDeletionService.AdminResult result = deletion.deleteByAdmin(jwt, playerId);
         return ResponseEntity.ok().body(Map.of("washedBets", result.washedBets()));
     }
-
-    /**
-     * Answers a provisioning result. A read ({@code audited}: showing a code) is recorded here before it's returned,
-     * so a failed record returns nothing; actions are recorded inside their own transactions.
-     */
-    private ResponseEntity<?> respond(Jwt jwt, AdminAuditLog.Action audited, UUID playerId,
-            java.util.function.Supplier<PlayerProvisioning.Result> action) {
-        PlayerProvisioning.Result result = action.get();
-        if (audited != null && result instanceof PlayerProvisioning.Result.Code) {
-            auditLog.record(jwt, audited, playerId);
-        }
-        if (result instanceof PlayerProvisioning.Result.Done done) {
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("id", done.created().id());
-            body.put("username", done.created().username());
-            body.put("code", done.created().code());
-            return ResponseEntity.status(201).body(body);
-        }
-        if (result instanceof PlayerProvisioning.Result.Code issued) {
-            return ResponseEntity.ok().body(Map.of("code", issued.code()));
-        }
-        if (result instanceof PlayerProvisioning.Result.Invalid invalid) {
-            return error(400, "bad_request", invalid.message());
-        }
-        if (result instanceof PlayerProvisioning.Result.Taken) {
-            return error(409, "username_taken", "Someone already has that username.");
-        }
-        if (result instanceof PlayerProvisioning.Result.NotFound) return error(404, "not_found", "That player isn't here anymore.");
-        return unauthorized();
-    }
-
-    record CreateBody(@JsonProperty(required = true) String username) {}
 }

@@ -28,8 +28,8 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
     private UUID user(String username, String role) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 1, ?, ?, 'ACTIVE')
-                """, id, username, passwords.encode("a secure test password"), role);
+                INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, ?, 'ACTIVE')
+                """, id, username, role);
         return id;
     }
 

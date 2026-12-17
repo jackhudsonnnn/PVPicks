@@ -9,10 +9,10 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-/** The lan profile's transport rules: an HTTPS origin and Secure cookies; dev keeps HTTP loopback. */
-class LanSecurityTest {
+/** Production's transport rules: its one HTTPS origin and Secure cookies; dev keeps HTTP loopback. */
+class TransportSecurityTest {
     @Test
-    void lanRequiresTheHttpsOriginPlayersUse() {
+    void productionRequiresTheHttpsOriginPlayersUse() {
         new OriginFilter("https://p2picks.example.com", true);
         assertThatThrownBy(() -> new OriginFilter("http://p2picks.example.com", true))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -24,7 +24,7 @@ class LanSecurityTest {
     }
 
     private static int post(OriginFilter filter, String origin) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/code");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/logout");
         if (origin != null) request.addHeader("Origin", origin);
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(request, response, new MockFilterChain());
@@ -42,26 +42,26 @@ class LanSecurityTest {
 
     @Test
     void webSocketHandshakesNeedTheOriginToo() throws Exception {
-        OriginFilter lan = new OriginFilter("https://lan.p2picks.com", true);
-        assertThat(get(lan, "https://lan.p2picks.com", true)).isEqualTo(200);
-        assertThat(get(lan, "https://evil.example.com", true)).isEqualTo(403);
-        assertThat(get(lan, "https://evil.example yes", true)).as("malformed, refused before Spring parses it")
+        OriginFilter production = new OriginFilter("https://p2picks.com", true);
+        assertThat(get(production, "https://p2picks.com", true)).isEqualTo(200);
+        assertThat(get(production, "https://evil.example.com", true)).isEqualTo(403);
+        assertThat(get(production, "https://evil.example yes", true)).as("malformed, refused before Spring parses it")
                 .isEqualTo(403);
-        assertThat(get(lan, null, true)).isEqualTo(403);
-        assertThat(get(lan, "https://evil.example.com", false)).as("plain reads are unaffected").isEqualTo(200);
+        assertThat(get(production, null, true)).isEqualTo(403);
+        assertThat(get(production, "https://evil.example.com", false)).as("plain reads are unaffected").isEqualTo(200);
     }
 
     @Test
-    void devAcceptsBothLoopbackNamesOnItsPortAndLanOnlyItsOrigin() throws Exception {
+    void devAcceptsBothLoopbackNamesOnItsPortAndProductionOnlyItsOrigin() throws Exception {
         OriginFilter dev = new OriginFilter("http://127.0.0.1:5173", false);
         assertThat(post(dev, "http://127.0.0.1:5173")).isEqualTo(200);
         assertThat(post(dev, "http://localhost:5173")).as("Vite prints this one").isEqualTo(200);
         assertThat(post(dev, "http://localhost:5174")).isEqualTo(403);
         assertThat(post(dev, "https://evil.example.com")).isEqualTo(403);
         assertThat(post(dev, null)).isEqualTo(403);
-        OriginFilter lan = new OriginFilter("https://lan.p2picks.com", true);
-        assertThat(post(lan, "https://lan.p2picks.com")).isEqualTo(200);
-        assertThat(post(lan, "http://localhost:5173")).isEqualTo(403);
+        OriginFilter production = new OriginFilter("https://p2picks.com", true);
+        assertThat(post(production, "https://p2picks.com")).isEqualTo(200);
+        assertThat(post(production, "http://localhost:5173")).isEqualTo(403);
     }
 
     @Test

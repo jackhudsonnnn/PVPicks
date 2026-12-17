@@ -1,30 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetCsrf } from "@/lib/api-client";
 import { json, user } from "@/test/api-fixtures";
-import { currentUser, signIn, signOut } from "./api";
+import { currentUser, signOut, signUpWithGoogle } from "./api";
 
 beforeEach(() => forgetCsrf());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("session API", () => {
-  it("sends the CSRF token with login, verifies the session, then drops the rotated token", async () => {
+  it("sends the CSRF token with sign-up, verifies the session, then drops the rotated token", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(json({ token: "login-token" }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(json(user));
     vi.stubGlobal("fetch", fetch);
-    await expect(signIn("testuser", "password")).resolves.toEqual(user);
+    await expect(signUpWithGoogle("testuser", true)).resolves.toEqual(user);
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       "/api/auth/csrf",
-      "/api/auth/login",
+      "/api/auth/google/sign-up",
       "/api/me",
     ]);
     expect(fetch.mock.calls[1]?.[1]).toMatchObject({
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": "login-token" },
-      body: JSON.stringify({ username: "testuser", password: "password" }),
+      body: JSON.stringify({ username: "testuser", agreed: true }),
     });
   });
 
@@ -42,17 +42,19 @@ describe("session API", () => {
     });
   });
 
-  it("reports failed credentials separately from an unverifiable new session", async () => {
+  it("reports a refused sign-up separately from an unverifiable new session", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(json({ token: "login-token" }))
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
-      // A refused sign-in rotates nothing, so the second one reuses the token.
+      // A refused sign-up rotates nothing, so the second one reuses the token.
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 401 }));
     vi.stubGlobal("fetch", fetch);
-    await expect(signIn("testuser", "bad")).rejects.toMatchObject({ status: 401 });
-    await expect(signIn("testuser", "password")).rejects.toThrow("session could not be verified");
+    await expect(signUpWithGoogle("testuser", false)).rejects.toMatchObject({ status: 401 });
+    await expect(signUpWithGoogle("testuser", true)).rejects.toThrow(
+      "session could not be verified",
+    );
   });
 
   it("distinguishes an absent session from service failure and invalid data", async () => {

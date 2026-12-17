@@ -25,13 +25,12 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
     private final UUID archived = UUID.randomUUID();
 
     private void seed(String prefix) {
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'ADMIN', 'ACTIVE')
-                """, host, prefix + "host", hash, member, prefix + "member", hash,
-                outsider, prefix + "out", hash, admin, prefix + "admin", hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'),
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'ADMIN', 'ACTIVE')
+                """, host, prefix + "host", member, prefix + "member",
+                outsider, prefix + "out", admin, prefix + "admin");
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code, archived_at) VALUES
                 (?, 'A', 'T', ?, NULL), (?, 'B', 'T', ?, NULL), (?, 'F', 'T', ?, NULL), (?, 'X', 'T', ?, now())

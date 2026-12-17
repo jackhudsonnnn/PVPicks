@@ -1,6 +1,6 @@
 ---
 name: schema-change
-description: Pre-MVP database schema change flow for P2Picks — edit V1__baseline.sql in place, keep the API spec in step, dump LAN data, wipe dev/LAN databases, re-run tests. Use whenever a table, column, constraint, index or enum-like CHECK changes.
+description: Pre-MVP database schema change flow for P2Picks — edit V1__baseline.sql in place, keep the API spec in step, wipe the dev database, re-run tests. Use whenever a table, column, constraint, index or enum-like CHECK changes.
 ---
 
 # Changing the database schema (pre-MVP)
@@ -22,26 +22,13 @@ every V1 edit needs a wipe.
 - Update docs that describe the data (`docs/site/domain.md`,
   `reference/domain-rules.md`).
 
-## 2. Keep LAN data if it's worth it
-
-Ask the owner before wiping LAN. If they want a copy, dump it first:
-
-```sh
-docker compose -f infra/compose/docker-compose.lan.yml --env-file infra/compose/.env.lan \
-  exec -T postgres pg_dump -U p2picks p2picks > recordings/lan/$(date +%F)-lan-before-<reason>.sql
-```
-
-The existing dumps in `recordings/lan/` follow that naming.
-
-## 3. Wipe and restart
+## 2. Wipe and restart
 
 - Dev: `docker compose down -v && docker compose up -d --build`. The demo
   world reseeds on startup. The Dev page's Reset is not enough, because it
   keeps the database.
-- LAN (only with the owner's OK, never during a party):
-  `docker compose -f infra/compose/docker-compose.lan.yml --env-file infra/compose/.env.lan down -v`
 
-## 4. Verify
+## 3. Verify
 
 Run the full backend suite with the `backend-tests` skill. The integration tests
 start a fresh Postgres from V1, so they catch SQL errors. Then run the client

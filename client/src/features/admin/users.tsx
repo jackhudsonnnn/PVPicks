@@ -10,12 +10,11 @@ import { useUser } from "@/features/people";
 import { UserAuditView } from "./audit";
 import { NameTag } from "./avatar";
 import { listAuditLog } from "./dashboard-api";
-import { LockoutBanner } from "./lockout";
 import { ago, stamp } from "./format";
 import { PlayerList, SECTION_HEADING } from "./players";
 
 /**
- * Users: two sideways rows, the players (search, create, sign-in codes) and below them the admin audit log; picking a
+ * Users: two sideways rows, the players (search, audit, delete) and below them the admin audit log; picking a
  * player opens their audit underneath.
  */
 export function UsersTab({
@@ -33,7 +32,6 @@ export function UsersTab({
   }, [playerId]);
   return (
     <div className="space-y-8">
-      <LockoutBanner />
       <PlayerList
         selected={playerId}
         onOpen={(id) => openPlayer(id)}

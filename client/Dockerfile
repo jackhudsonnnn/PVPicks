@@ -1,4 +1,4 @@
-# The LAN watch party's front door (docs: LAN watch party): Caddy, with the client built in as static files. The build
+# The front door: Caddy, with the client built in as static files. The build
 # renders one shell page (_shell.html) and the browser renders every route; there's no Node server at runtime.
 FROM node:22.12-slim AS build
 WORKDIR /app

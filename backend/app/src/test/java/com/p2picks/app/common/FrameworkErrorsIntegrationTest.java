@@ -46,9 +46,9 @@ class FrameworkErrorsIntegrationTest extends IntegrationTestSupport {
     void aSignedInPlayersBadRequestsKeepTheirStatus() throws Exception {
         String username = "fwerr" + Long.toString(System.nanoTime(), 36);
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, UUID.randomUUID(), username, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, UUID.randomUUID(), username);
         Cookie session = loginAs(username);
         Csrf csrf = csrf();
 

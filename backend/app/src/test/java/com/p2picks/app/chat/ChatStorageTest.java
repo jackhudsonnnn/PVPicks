@@ -162,9 +162,9 @@ class ChatStorageTest {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, 'test-hash', 'PLAYER', 'ACTIVE'),
-                       (?, ?, 2, 'test-hash', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE'),
+                       (?, ?, 2, 'PLAYER', 'ACTIVE')
                 """, first, "u" + first.toString().substring(0, 12).replace("-", ""),
                 second, "u" + second.toString().substring(0, 12).replace("-", ""));
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Chat', 'T', ?)", table, code);

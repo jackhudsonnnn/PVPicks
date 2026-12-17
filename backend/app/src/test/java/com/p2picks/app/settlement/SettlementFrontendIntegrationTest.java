@@ -21,12 +21,11 @@ class SettlementFrontendIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID payer = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'previewhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'previewpayer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, payer, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'previewhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'previewpayer', 1, 'PLAYER', 'ACTIVE')
+                """, host, payer);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Preview', 'T', 'P4E8WA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, payer);
@@ -37,7 +36,7 @@ class SettlementFrontendIntegrationTest extends IntegrationTestSupport {
         assertThat(reviewRevision(loginAs("previewpayer"), host)).isNotNull();
 
         runFrontendTest("src/features/settlements/settlement-integration.test.tsx",
-                Map.of("PVPICKS_TEST_CODES", "previewpayer:" + signInCodes.ensure(payer)));
+                Map.of("PVPICKS_TEST_SESSIONS", "previewpayer:" + com.p2picks.app.security.TestSessions.token(context, payer)));
         assertThat(reviewRevision(loginAs("previewpayer"), host)).isNull();
         assertThat(reviewRevision(loginAs("previewhost"), payer)).isNotNull();
         // Sent through the ledger: paid now, with the host able to reject it for 48 hours.

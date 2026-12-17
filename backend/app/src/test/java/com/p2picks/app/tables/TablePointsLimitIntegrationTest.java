@@ -43,11 +43,10 @@ class TablePointsLimitIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID member = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, prefix + "h", hash, member, prefix + "m", hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, host, prefix + "h", member, prefix + "m");
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Limits', 'T', ?)", table, code());
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);

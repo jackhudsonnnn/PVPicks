@@ -39,11 +39,10 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, prefix + "h", hash, player, prefix + "p", hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, host, prefix + "h", player, prefix + "p");
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < 6; i++) code.append(CODES.charAt(RANDOM.nextInt(CODES.length())));
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Settle', 'T', ?)", table, code);
@@ -271,9 +270,9 @@ class SettleIntegrationTest extends IntegrationTestSupport {
         Pair p = pair();
         UUID outsider = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, outsider, "so" + outsider.toString().substring(0, 8), passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, outsider, "so" + outsider.toString().substring(0, 8));
         Cookie outsiderCookie = loginAs("so" + outsider.toString().substring(0, 8));
         UUID line = insertDebtReceipt(p.table(), p.host(), p.player(), p.host(), 100, "unpaid");
         Jwt hostJwt = decoder.decode(p.hostCookie().getValue());

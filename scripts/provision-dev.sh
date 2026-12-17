@@ -37,8 +37,7 @@ fi
 if [[ ! -e "$secret" ]]; then
     tmp="$(mktemp "$root/infra/compose/.env.auth.XXXXXXXX")"
     trap 'rm -f "$tmp"' EXIT
-    printf 'PVPICKS_SESSION_SECRET=%s\nPVPICKS_CODE_SECRET=%s\n' "$(openssl rand -base64 32)" \
-        "$(openssl rand -base64 32)" > "$tmp"
+    printf 'PVPICKS_SESSION_SECRET=%s\n' "$(openssl rand -base64 32)" > "$tmp"
     ln "$tmp" "$secret"
     rm "$tmp"
     trap - EXIT

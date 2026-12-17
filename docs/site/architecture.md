@@ -21,9 +21,8 @@ invalidations that the WebSocket gateway sends to authorized subscribers.
 Events are not stored: if the listener loses its connection, it reconnects
 and closes its sockets so clients refetch. The
 [realtime contract](/reference/realtime-contract) describes destinations,
-authorization and recovery. Failed sign-in counters (`security.LoginThrottle`)
-and request rate limits (`common.RateLimiter`) share an unlogged `counters`
-table (`common.Counters`), and the ticker cache (`sports.TickerCache`) lives
+authorization and recovery. Request rate limits (`common.RateLimiter`) keep
+their counts in an unlogged `counters` table (`common.Counters`), and the ticker cache (`sports.TickerCache`) lives
 in each instance's memory. [Limits and events](/limits-and-events) lists
 where each should and shouldn't be used next, by priority.
 
@@ -46,13 +45,12 @@ flowchart LR
   moderation --> accounts
   devdata --> sports
   demo --> sports & bets & social & chat & settlement & moderation & feedback
-  lan --> accounts & tables & social
   users & social & tables & chat & bets & settlement & sports & delivery & feedback --> shared["common + security (open)"]
 ```
 
 | Module | Owns (writes) these tables |
 |---|---|
-| `security` | `auth_sessions`, `sign_in_codes` (players' codes), `users.password_hash` (admins only) |
+| `security` | `auth_sessions`, `users.google_sub` and `users.email` (Google sign-in links accounts; emails in `PVPICKS_GOOGLE_ADMINS` sign up as admins) |
 | `users` | `users` (profile fields) |
 | `social` | `follows`, `blocks`, `invite_preferences`, `table_invites` (responses) |
 | `tables` | `tables`, `table_members`, `table_archive_members`, `quickpick_subscriptions`, `table_invites` (creation) |
@@ -62,10 +60,9 @@ flowchart LR
 | `feedback` | `feedback` (submissions and the admin inbox) |
 | `admin` | `admin_audit_log`, `perf_minutes`: player audits (read-only across modules), request timings and runtime gauges |
 | `moderation` | `reports`, `admin_user_flags` (strikes): the admin queue, strikes and unfreezing |
-| `accounts` | `users.status` (freezing, unfreezing and the deletion tombstone), and admin-created player accounts and the bootstrapped first admin. Coordinates the other modules' account cleanup through their APIs, so each module still writes only its own tables. |
-| `common` | `http_idempotency`, `http_idempotency_key_guard`, `counters` (rate limits and the sign-in throttle, `Counters`), `job_leases` (one runner per costly background job, `JobLeases`); sends events (modules call `Outbox.append`) |
+| `accounts` | `users.status` (freezing, unfreezing and the deletion tombstone) and the admin's player list. Coordinates the other modules' account cleanup through their APIs, so each module still writes only its own tables. |
+| `common` | `http_idempotency`, `http_idempotency_key_guard`, `counters` (rate limits, `Counters`), `job_leases` (one runner per costly background job, `JobLeases`); sends events (modules call `Outbox.append`) |
 | `sports` | `games`, `game_snapshots`, `players`, `player_game_stats`, `player_stat_snapshots`, `sports_feed_status`; the admin sports explorer |
-| `lan` | `lan_party`: LAN only (`pvpicks.lan.party.enabled`). Seats each new player at the party table on `accounts.PlayerCreated`, through `tables.TableProvisioning` and `social.Friendships` ([LAN watch party](/lan#the-party-table)) |
 | `config` | Nothing: `GET /config` (the app mode), the mode check before Flyway, and the dev docs endpoint |
 | `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless dev sign-in (the demo admin, or any account from the admin portal) through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, settlement and moderation services |
 | `devdata` | Nothing of its own: dev profile only, it writes `DEV-` games and stats through `sports.GameSync` and `StatsSync` from scenario files and recorded chunks |
@@ -90,40 +87,35 @@ A schema trigger (`users_role_immutable`) rejects ordinary role updates; privile
 bypass the guard. The request-level boundary alone does not stop an in-flight
 request after an out-of-band role change.
 
-## Three modes: dev, LAN, prod
+## Two modes: dev and prod
 
-The app has three settings, and the backend runs as exactly one,
-`common.AppMode` (shared, so security can use it), read from its single Spring profile:
+The backend runs as exactly one mode, `common.AppMode` (shared, so security
+can use it), read from its single Spring profile:
 
 | Mode | Profile | What's different |
 |---|---|---|
 | **dev** | `dev` | The demo world and bots, passwordless sign-in (Continue with Google stand-in, Sign in as), the Dev page, DEV games and the handbook without sign-in. HTTP on loopback. |
-| **lan** | `lan` | The one-night [LAN watch party](/lan): HTTPS behind Caddy, sign-in codes only, the party table, real feeds. |
-| **prod** | (none yet) | Not configured: the backend refuses to start without exactly one of `dev` and `lan`. |
+| **prod** | `prod` (not yet implemented) | One server at p2picks.com behind Caddy: HTTPS, Google sign-in only, real feeds ([ADR 0008](/adr/0008-production-hosting-and-sign-in)). Until it's built, the backend refuses to start without the `dev` profile. |
 
 How code is split (owner decision, 2026-11-18: reuse as much as possible):
 
 - **Shared code never asks which mode it's in.** Almost everything (bets,
   tables, chat, settlement, accounts, admin) is the same everywhere. Admin
   account deletion, for example, is in `accounts` and works in every mode.
-- **Mode-only features live in their own modules**: `demo` and `devdata`
-  (dev), `lan` (LAN). Each is switched on by a property only that mode's
-  `application-<mode>.yml` sets (`pvpicks.demo.enabled`,
-  `pvpicks.lan.party.enabled`), not by the profile name, so integration
-  tests (which all run under `dev`) can turn one on. Shared modules don't
-  depend on them; they hook in through events (`accounts.PlayerCreated`) or
-  small server-side APIs (`tables.TableProvisioning`, `social.Friendships`).
+- **Dev-only features live in their own modules**, `demo` and `devdata`.
+  Each is switched on by a property only `application-dev.yml` sets
+  (`pvpicks.demo.enabled`), not by the profile name, so integration tests
+  (which all run under `dev`) can turn one on. Shared modules don't depend
+  on them.
 - **Where shared code must differ**, it asks for the `AppMode` bean:
-  `security.SessionSecurity` (dev opens `/dev/**` and the handbook; LAN and prod keep the handbook for admins;
-  only dev and LAN take sign-in codes, so the internet-facing production host never serves `/auth/code`) and
-  `security.OriginFilter` (dev wants an HTTP loopback origin, LAN an HTTPS
-  one).
-- **Settings** that only tune behavior (intervals, throttles, cookie
-  security) stay plain properties in each mode's YAML.
+  `security.SessionSecurity` (dev opens `/dev/**` and the handbook; prod
+  keeps the handbook for admins) and `security.OriginFilter` (dev wants an
+  HTTP loopback origin, prod an HTTPS one).
+- **Settings** that only tune behavior (intervals, cookie security) stay
+  plain properties in each mode's YAML.
 - **The client** asks `GET /config` (`lib/app-mode.ts`) and branches only at
-  the edges: the sign-in screen (the Google button in dev, codes otherwise) and the
-  admin's Users tab (the party table on LAN). The admin password form is at
-  `/admin` in every mode.
+  the edges: the sign-in screen (Google when it's configured, the dev
+  stand-in otherwise). Admins sign in with Google like players, at `/admin`.
 
 ## Shared betting and mode boundaries
 
@@ -168,14 +160,13 @@ for operation-specific invariants.
 
 ## Runtime and trust boundaries
 
-Two profiles are accepted, `dev` and `lan`; production refuses to start until
-it's built. Its design is one server running the same Compose stack, with
-Google sign-in ([ADR 0008](/adr/0008-production-hosting-and-sign-in), not yet
-implemented). In dev the backend defaults to
-loopback and the Compose services publish on loopback. The `lan` profile runs
-behind Caddy, which alone listens on the network: HTTPS only, Secure cookies,
-an HTTPS origin, forwarded headers trusted from Caddy, and every dev-only
-feature off (see [LAN watch party](/lan)). The docs are unauthenticated whenever dev is active. The default binding and
+Only the `dev` profile is accepted; production refuses to start until it's
+built. Its design is one server running the same Compose stack behind Caddy,
+with Google sign-in ([ADR 0008](/adr/0008-production-hosting-and-sign-in), not
+yet implemented): HTTPS only, `__Host-` Secure cookies, an HTTPS origin,
+forwarded headers trusted from Caddy, and every dev-only feature off. In dev
+the backend defaults to loopback and the Compose services publish on
+loopback. The docs are unauthenticated whenever dev is active. The default binding and
 Compose port are local, but exposing a dev server to a network also exposes
 its documentation. This is not a production documentation-access policy.
 

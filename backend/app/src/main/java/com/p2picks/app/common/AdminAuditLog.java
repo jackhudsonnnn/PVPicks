@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 public class AdminAuditLog {
     /** What was done; the database CHECK lists the same values. */
     public enum Action {
-        VIEW_USER, SEARCH_ACTIVITY, VIEW_ACTIVITY, CREATE_PLAYER, REVEAL_CODE, ROTATE_CODE, DELETE_PLAYER,
-        CLEAR_LOCKOUT, UNFREEZE, CLEAR_STRIKES, STRIKE_REPORT, DISMISS_REPORT;
+        VIEW_USER, SEARCH_ACTIVITY, VIEW_ACTIVITY, DELETE_PLAYER, UNFREEZE, CLEAR_STRIKES, STRIKE_REPORT,
+        DISMISS_REPORT;
 
         String value() {
             return name().toLowerCase(java.util.Locale.ROOT);

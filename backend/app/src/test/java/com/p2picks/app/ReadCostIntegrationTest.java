@@ -124,8 +124,8 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
         UUID viewer = UUID.randomUUID();
         String username = "rc" + run + "_v";
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, 'no-password', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, viewer, username);
         List<UUID> tableIds = new ArrayList<>();
         List<UUID> firstMembers = new ArrayList<>();
@@ -139,8 +139,8 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
                 UUID member = UUID.randomUUID();
                 if (t == 0) firstMembers.add(member);
                 jdbc.update("""
-                        INSERT INTO users (id, username, hue, password_hash, role, status)
-                        VALUES (?, ?, 1, 'no-password', 'PLAYER', 'ACTIVE')
+                        INSERT INTO users (id, username, hue, role, status)
+                        VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
                         """, member, "rc" + run + "_" + t + "_" + m);
                 jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')",
                         table, member);

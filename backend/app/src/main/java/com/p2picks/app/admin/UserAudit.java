@@ -28,7 +28,7 @@ class UserAudit {
     static final int ACTIVITY_DAYS = 30;
 
     record Profile(UUID id, String username, Integer hue, String status, Instant createdAt, Instant deletedAt,
-            Instant lastSignInAt, int activeSessions, Instant codeRotatedAt) {}
+            Instant lastSignInAt, int activeSessions, String email) {}
 
     record Counts(int open, int resolved, int dismissed) {}
 
@@ -88,7 +88,7 @@ class UserAudit {
     private Optional<Profile> profile(UUID userId) {
         return jdbc.query("""
                 SELECT u.id, u.username::text AS username, u.hue, u.status, u.created_at, u.deleted_at,
-                       (SELECT rotated_at FROM sign_in_codes WHERE user_id = u.id) AS code_rotated_at,
+                       u.email::text AS email,
                        (SELECT max(created_at) FROM auth_sessions WHERE user_id = u.id) AS last_sign_in,
                        (SELECT count(*) FROM auth_sessions WHERE user_id = u.id AND revoked_at IS NULL
                           AND expires_at > now()) AS active_sessions
@@ -96,7 +96,7 @@ class UserAudit {
                 """, (rs, row) -> new Profile(rs.getObject("id", UUID.class), rs.getString("username"),
                         (Integer) rs.getObject("hue", Integer.class), rs.getString("status"),
                         instant(rs, "created_at"), instant(rs, "deleted_at"), instant(rs, "last_sign_in"),
-                        rs.getInt("active_sessions"), instant(rs, "code_rotated_at")), userId)
+                        rs.getInt("active_sessions"), rs.getString("email")), userId)
                 .stream().findFirst();
     }
 

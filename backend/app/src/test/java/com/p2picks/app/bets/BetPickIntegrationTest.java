@@ -31,12 +31,11 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pickhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pickplayer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pickhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pickplayer', 1, 'PLAYER', 'ACTIVE')
+                """, host, player);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Pick', 'T', 'T8R5QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
@@ -89,12 +88,11 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         UUID early = UUID.randomUUID();
         UUID late = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'latehost', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'lateearly', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'latelate', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, early, hash, late, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'latehost', 1, 'PLAYER', 'ACTIVE'), (?, 'lateearly', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'latelate', 1, 'PLAYER', 'ACTIVE')
+                """, host, early, late);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Late', 'T', 'T9R4QB')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'),
@@ -118,12 +116,11 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pickcaphost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pickcapuser', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pickcaphost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pickcapuser', 1, 'PLAYER', 'ACTIVE')
+                """, host, player);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Pick cap', 'T', 'T8R6QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
@@ -149,12 +146,11 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pickwaithost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pickwaituser', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pickwaithost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pickwaituser', 1, 'PLAYER', 'ACTIVE')
+                """, host, player);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Pick wait', 'T', 'T8R7QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);

@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import jakarta.servlet.http.Cookie;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
@@ -25,8 +24,8 @@ class AdminDeletionIntegrationTest extends IntegrationTestSupport {
 
     private Cookie admin() throws Exception {
         String username = name("adm");
-        jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 4, ?, 'ADMIN', 'ACTIVE')",
-                UUID.randomUUID(), username, passwords.encode("a secure test password"));
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 4, 'ADMIN', 'ACTIVE')",
+                UUID.randomUUID(), username);
         return loginAs(username);
     }
 
@@ -39,10 +38,12 @@ class AdminDeletionIntegrationTest extends IntegrationTestSupport {
         return mvc.perform(request).andReturn().getResponse();
     }
 
-    private UUID create(Cookie admin, String username) throws Exception {
-        MockHttpServletResponse created = send(post("/admin/players"), admin, Map.of("username", username));
-        assertThat(created.getStatus()).isEqualTo(201);
-        return UUID.fromString(json.readTree(created.getContentAsString()).path("id").asText());
+    /** A player, as Google sign-up makes one (the admin no longer creates players). */
+    private UUID create(Cookie admin, String username) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 2, 'PLAYER', 'ACTIVE')", id,
+                username);
+        return id;
     }
 
     private UUID table(UUID host, UUID... members) {
@@ -154,12 +155,5 @@ class AdminDeletionIntegrationTest extends IntegrationTestSupport {
                 .getResponse().getStatus()).isEqualTo(201);
         assertThat(jdbc.queryForObject("SELECT status FROM settlement_lines WHERE id = ?", String.class, receipt))
                 .isEqualTo("paid");
-    }
-
-    @Test
-    void withoutTheLanPartyCreatingAPlayerMakesNoTable() throws Exception {
-        UUID player = create(admin(), name("sol"));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE user_id = ?", Integer.class, player))
-                .isZero();
     }
 }

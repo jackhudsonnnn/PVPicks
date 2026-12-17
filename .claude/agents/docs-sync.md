@@ -21,11 +21,10 @@ implemented. User-facing pages follow the points language (no pay/owe/debt/money
 | Endpoints, request/response shapes | `backend/api/openapi.yaml`, `docs/site/reference/api-notes.md` |
 | Realtime events | `backend/api/realtime.schema.json`, `docs/site/reference/realtime-contract.md` |
 | Rate limits, counters, events (NOTIFY) | `docs/site/limits-and-events.md` |
-| Modules, tables, modes (dev/LAN/prod) | `docs/site/architecture.md`, `docs/site/domain.md` |
+| Modules, tables, modes (dev/prod) | `docs/site/architecture.md`, `docs/site/domain.md` |
 | Backend setup, config properties, env vars | `docs/site/backend.md`, `infra/compose/.env.example`, `README.md` |
 | Client structure, client tests | `docs/site/frontend.md`, `docs/site/reference/test-guide.md` |
 | Demo world, dev sports data | `docs/site/demo-data.md`, `docs/site/dev-sports-data.md` |
-| LAN party flow | `docs/site/lan.md`, README "Host a LAN party", `.claude/skills/lan-party` |
 | Admin dashboard | `docs/site/admin.md` |
 | Something got built, or a plan changed | `docs/site/status.md`, `docs/site/roadmap.md` |
 | An architectural decision | a new `docs/site/adr/NNNN-*.md` from `0000-template.md` |

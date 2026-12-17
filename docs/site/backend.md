@@ -2,9 +2,9 @@
 
 A Spring Boot backend for P2Picks. The `dev` profile is for local
 development: it binds to `127.0.0.1`, and you must not expose it to a
-network. The `lan` profile runs the [LAN watch party](/lan) behind Caddy
-over HTTPS. Production isn't configured, and any other profile refuses to
-start.
+network. Production (one server behind Caddy, [ADR
+0008](/adr/0008-production-hosting-and-sign-in)) isn't configured yet, and
+any other profile refuses to start.
 
 What is implemented and what is planned:
 
@@ -47,8 +47,7 @@ backend/
       accounts/           freeze/unfreeze and account deletion across modules
       devdata/            dev sports data: scenario files and recorded chunks
       demo/               the dev demo world: users, history, games, bots, reset
-      lan/                the LAN party table (lan profile only)
-      config/             the mode (dev, LAN, prod) and GET /config, Flyway, developer docs
+      config/             the mode (dev, prod) and GET /config, Flyway, developer docs
       common/  security/  shared infrastructure (open modules): IdempotencyGuard,
                           Outbox/OutboxEvent, Counters, ApiErrors, PostgresText;
                           sessions, filters, MutationAuthentication
@@ -95,7 +94,7 @@ and the security chain lets the servlet's error dispatch through, so a
 signed-in player's error is never reported as a 401 (which the client reads as
 a signed-out session). A field players type into has a `common.TextRule` (or `OptionsRule` for a
 list of answers) in its module's `*Forms` class (`ChatForms`, `BetForms`,
-`TableForms`, `ReportForms`, `FeedbackForms`, `UserForms`, `PasswordForms`):
+`TableForms`, `ReportForms`, `FeedbackForms`, `UserForms`):
 the limits and the sentence for each problem. The controller checks with it
 and answers 400 `bad_request` with that sentence, and `GET /config` sends every
 rule for the app's live hints, so the numbers and wording live in one place.
@@ -161,13 +160,13 @@ backend (serving these docs at `/docs/`) and the client. Run
   files. They're git-ignored and owner-only: never share or commit them.
 - There are no dev passwords. An empty database gets the demo world on
   startup (250 demo users (200 regulars and the 50-person crowd) plus newbie, intermediate, pro and admin), and
-  the sign-in page signs you in as anyone you pick. **Reset data** on the Dev
+  the sign-in page signs you in as the demo admin, who can Sign in as anyone. **Reset data** on the Dev
   page wipes app data (sports data stays) and reseeds it. See
   [Demo world](/demo-data). The demo exists only in the dev profile (`pvpicks.demo.enabled`
   in `application-dev.yml`; tests turn it off). Demo users are played by bots
   (`demo/DemoBots`) through the real services; `pvpicks.demo.bots.enabled=false`
-  turns them off. Players have no password (they sign in with codes); the demo
-  admin's password is `demo`.
+  turns them off. Nobody has a password: outside the demo, everyone signs in
+  with Google.
 - Keep the retry key with its database. Replacing a used key makes protected
   mutations fail closed and invalidates chat cursors; rotation and recovery are
   not implemented.
@@ -197,22 +196,23 @@ backend (serving these docs at `/docs/`) and the client. Run
 ### Run outside Compose
 
 Run `./gradlew :app:bootRun --args='--spring.profiles.active=dev'` with
-`PVPICKS_SESSION_SECRET` and `PVPICKS_CODE_SECRET` (from `.env.auth`),
+`PVPICKS_SESSION_SECRET` (from `.env.auth`),
 `PVPICKS_IDEMPOTENCY_SECRET` (from `.env.idempotency`), `PVPICKS_DATASOURCE_URL`, `PVPICKS_DB_USER`,
 and `PVPICKS_DB_PASSWORD`. Compose does not publish the service ports.
 For a browser origin other than `http://127.0.0.1:8080`, set
 `PVPICKS_DEV_ORIGIN` to the exact loopback origin (the Vite client uses
 `http://127.0.0.1:5173`).
 
-The browser flow is: `GET /auth/csrf`, then `POST /auth/code` (players) or `POST
-/auth/login` (admins) with the token in `X-CSRF-TOKEN` and a same-origin
-`Origin`; fetch a new token after sign-in and sign-out. A refused token
+The browser flow is: `GET /auth/csrf`, then sign in with Google (below), or
+in dev with `POST /dev/demo/sign-in`; every write carries the token in
+`X-CSRF-TOKEN` and a same-origin `Origin`; fetch a new token after sign-in
+and sign-out. A refused token
 answers 403 `bad_csrf` (a refused origin is `forbidden`), so the browser,
 which keeps one token, fetches a new one and resends once. A stale or revoked
 session cookie never blocks these ways in (`security.JwtCookieFilter`), so a
-player whose code was rotated can sign straight back in with the new one.
-Sessions are HttpOnly, SameSite=Strict cookies. Code, password and dev-picker
-sessions last eight hours. Google sessions (below) last 30 days for players,
+player whose session ended can sign straight back in.
+Sessions are HttpOnly, SameSite=Strict cookies. Dev-picker sessions last eight
+hours. Google sessions (below) last 30 days for players,
 renewed once a day while used (`auth_sessions.renewable`; the filter re-issues
 the cookie under the same session id, and the database allows one renewal a
 day per session whichever token is presented) but never past 90 days from
@@ -228,25 +228,18 @@ The paths that skip the filter (the ways in, health, `/config`, `/dev/*`, and
 Google sign-in's `/auth/oauth2/*` and `/auth/google/*`) are
 `JwtCookieFilter.SESSION_FREE` and `SESSION_FREE_PREFIXES`, pinned by a test: nothing private may be served
 there.
-They are `Secure` in the `lan` profile and not in dev, which uses HTTP. When
+They are `Secure` in production and not in dev, which uses HTTP. When
 secure, every cookie the server sets carries the `__Host-` prefix
-(`__Host-session`, `__Host-XSRF-TOKEN`, `__Host-known_device`, the Google
+(`__Host-session`, `__Host-XSRF-TOKEN`, the Google
 cookies; `SessionCookies.name`), so a sibling subdomain can't plant one.
-Password and code sign-in (`/auth/login`, `/auth/password`, `/auth/code`) exist
-only in dev and LAN (`SessionSecurity.passwordSignIn`); `AdminBootstrap` refuses
-to run elsewhere. Failed
-password sign-ins are
-throttled (`common.Counters`): by default 10 per account name or 50 per client address in
-15 minutes (`PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT`,
-`PVPICKS_LOGIN_THROTTLE_PER_ADDRESS`, `PVPICKS_LOGIN_THROTTLE_WINDOW`). After
-that, attempts get 429 until the window ends. Wrong sign-in codes have their own
-budget ([Limits and events](/limits-and-events)). There are no refresh tokens.
+There are no passwords, sign-in codes or refresh tokens. Sign-in's own limits
+are in [Limits and events](/limits-and-events#_1-sign-in-limits-built).
 
 #### Google sign-in
 
 Built for production ([ADR 0008](/adr/0008-production-hosting-and-sign-in));
 it's on when `PVPICKS_GOOGLE_CLIENT_ID` and `PVPICKS_GOOGLE_CLIENT_SECRET` are
-set, in any mode but LAN, and `GET /config` says `googleSignIn: true`. It's the
+set, and `GET /config` says `googleSignIn: true`. It's the
 OAuth 2 code flow with PKCE through Spring Security's client
 (`security.GoogleSignIn`):
 
@@ -288,16 +281,6 @@ Tests use `FakeGoogle`, a local stand-in that signs real ID tokens.
 
 The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
 
-### Run the LAN stack
-
-The [LAN watch party](/lan) page has the full runbook. In short, from the
-repository root: `./scripts/provision-lan.sh --init`, fill in
-`infra/compose/.env.lan`, then
-`docker compose -f infra/compose/docker-compose.lan.yml --env-file infra/compose/.env.lan up -d --build --wait`.
-It is a separate Compose project (`pvpicks-lan`) with its own volumes and
-keys. To try it on this Mac before the domain exists, set
-`PVPICKS_LAN_HOST=localhost` and `PVPICKS_LAN_TLS=internal`.
-
 ## Safety
 
 - Startup applies pending Flyway migrations. The dev environment is local and
@@ -306,7 +289,7 @@ keys. To try it on this Mac before the domain exists, set
   baseline an existing nonempty schema.
 - The schema is one file, `V1__baseline.sql` (V1–V47 squashed 2026-11-23).
   Until the MVP it's edited in place (owner decision, 2026-11-24): a schema
-  change goes into V1, and every database (dev, LAN) is wiped and recreated,
+  change goes into V1, and the dev database is wiped and recreated,
   with no migrations or compatibility code. From the MVP on, changes are new
   migrations (`V2__…`) and applied ones are never edited.
 - The database role needs permission to install the `citext` extension.
@@ -339,8 +322,8 @@ keys. To try it on this Mac before the domain exists, set
   `PVPICKS_SPORTS_PLAYERS_INTERVAL` (default `PT10M`; every fourth request
   while games are live, so it always finishes). A rate-limited response
   pauses this for a minute. Scores and player data share the plan's request
-  budget. Dev's defaults use 5 a minute (2 for scores, 3 for player data); LAN
-  polls at All-Star rates ([Player stats](/player-stats#source-and-plan)).
+  budget. Dev's defaults use 5 a minute (2 for scores, 3 for player data); the
+  All-Star plan polls faster ([Player stats](/player-stats#source-and-plan)).
 - `GET /ticker` is cached in each instance's memory. A poll that changes a
   game invalidates it when its event arrives; otherwise entries live
   `PVPICKS_TICKER_CACHE_TTL` (default `PT5S`). Code or scripts that write

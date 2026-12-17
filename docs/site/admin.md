@@ -1,14 +1,14 @@
 # Admin dashboard
 
 An admin account sees only the admin workspace. It can't join tables, bet or chat, and player APIs refuse it. To
-play, the owner creates a player account for themselves under Users. The admin signs in with a password at
-`/admin`, in every mode; nothing links there, so players only ever see their own sign-in.
+play, the owner signs up as a player with a different Google account. Admins sign in with Google like players
+(at `/` or `/admin`); a Google account whose verified email is on the server's admin list
+(`PVPICKS_GOOGLE_ADMINS`) becomes an admin when it signs up.
 
 The workspace is built for desktop, and still works on a phone. Its layout matches the player app's: a sidebar on
 desktop with the four sections (**Users**, **Reports**, **Perf**, **Sports**) and a **Handbook** link under them,
-sign out beside the logo and **Change password** at the bottom; on a phone, a top bar (handbook, change password, sign
-out) and a bottom tab bar. The handbook (these docs) opens in a new tab; on LAN and in production only an admin
-session can read it.
+sign out beside the logo; on a phone, a top bar (handbook, sign out) and a bottom tab bar. The handbook (these docs)
+opens in a new tab; in production only an admin session will be able to read it.
 
 The address bar always holds the current view: tab, player, perf window and route, sports league, day, game and
 panel. For example, `/?tab=perf&window=24h&route=GET+/tables/{tableId}`. A copied link or a screenshot of the
@@ -21,27 +21,17 @@ Code lives in `client/src/features/admin/` (one file per tab) and the backend mo
 ## Users
 
 The tab has two sideways rows of cards: **Players**, and below it the **Audit log**. Players are searchable by
-username prefix, and each card shows a player's avatar, last sign-in, strikes, open reports, frozen status and sign-in code.
-From here an admin can:
+username prefix, and each card shows a player's avatar, last sign-in, strikes, open reports and frozen status.
+A player's Google email shows only in their audit, which is logged. From here an admin can:
 
-- create a player (**New player** opens a dialog), who gets a sign-in code at once;
-- see a red banner while any player is locked out of code sign-in (10 wrong codes against them in 15 minutes),
-  and a **Locked out** chip on their card, each with **Unlock**;
-- show a player's sign-in QR code and code: blurred until **Show** on the QR (the code only reaches the browser
-  then). **Shown and selected are one rule:** the selected player's card is green, their QR is shown and their
-  audit is open, and only one player is selected at a time. Selecting a player (by name, by Show, or from the audit
-  log) shows their QR; tapping the shown QR, or their name again, deselects them and blurs it. **Copy link**
-  copies the `/signin#<playerId>.<code>` link (the id, so a rename doesn't break it) even while blurred, without
-  showing the code;
-- **Rotate** a code (after a confirmation): a new code, and the player is signed out on every device;
+- select a player (tap their name, or pick them in the audit log): the card turns green and their audit opens
+  below. Only one player is selected at a time; tapping the name again deselects them;
 - **Delete account** (after a warning that it can disrupt their tables): deletes the player outright, even with
   open bets, which wash for everyone ([Admin account deletion](/reference/domain-rules#admin-account-deletion)).
-  A toast says how many bets washed, and the username becomes free;
-- on the LAN only, see the [party table](/lan#the-party-table): a line above the cards gives its name and size (or
-  says it doesn't exist yet, or was deleted), and cards show **Host** or **At the table**.
+  A toast says how many bets washed, the username becomes free, and the person can sign up again with Google;
+- in dev with the demo on, **Sign in as** the player (see [Demo world](/demo-data)).
 
-Players scan the QR code or type their username and code to sign in, and may photograph it to get back in later. See
-[LAN watch party](/lan#accounts-and-sign-in-codes) for how codes are stored and throttled.
+Players create their own accounts by signing in with Google; the admin doesn't create them.
 
 The audit log is everything any admin saw of a player's private writing or did to their account, newest first. Picking a player (from
 either row) opens their **audit** underneath. Both rows load 50 more as you scroll toward the end.
@@ -71,9 +61,7 @@ player proposed are public in their table as soon as they're proposed, so those 
 **Logging.** Every read of a player's private writing and every action on their account is written to
 `admin_audit_log` (`common.AdminAuditLog`), unthrottled: the admin's power to moderate comes with a complete
 trail (owner decision, 2026-12-02). That covers opening an audit, every page of their writing (a search with its
-words, otherwise the filter), creating the player, showing or rotating their sign-in code (a code is the account),
-clearing their lockout, deleting them, and each report decision, strike-clearing and unfreeze. Clearing every
-lockout at once isn't tied to one player, so it goes to the server log only.
+words, otherwise the filter), deleting them, and each report decision, strike-clearing and unfreeze.
 
 ## Reports
 
@@ -96,8 +84,6 @@ Built for spotting a slow or failing endpoint and handing it to an engineer as a
 **Live** refreshes every 10 seconds and shows:
 
 - **Feeds:** each league's feed: Up, Stale (no success for 15 minutes) or Down with the last error.
-- **Sign-in codes:** how many players are locked out or have wrong codes this window, the shared network
-  backstop (x of 100), and **Clear all**.
 - **Runtime:** uptime, database pool (active of max, idle, waiting), heap, CPU and threads.
 - **Build:** host, version and Java version, with the time read.
 
@@ -173,8 +159,7 @@ All `/admin/**` endpoints are admin-only (`security.SessionSecurity`). Full shap
 | Endpoint | Module | Purpose |
 |---|---|---|
 | `GET /admin/players?q=&cursor=` | `accounts` | Players by username prefix, with strikes and open reports |
-| `POST /admin/players`, `GET`/`POST /admin/players/{id}/code`, `DELETE /admin/players/{id}` | `accounts` | Create a player, show or rotate their code, delete them |
-| `GET /admin/lan/party` | `lan` | The LAN party table (LAN only) |
+| `DELETE /admin/players/{id}` | `accounts` | Delete a player |
 | `GET /admin/users/{id}/audit` | `admin` | The audit (logged) |
 | `GET /admin/users/{id}/activity?kind=&q=&cursor=` | `admin` | What they wrote (a search is logged) |
 | `GET /admin/audit-log?cursor=` | `admin` | The admin audit log |

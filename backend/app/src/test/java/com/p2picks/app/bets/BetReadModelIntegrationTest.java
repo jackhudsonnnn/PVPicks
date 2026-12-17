@@ -22,11 +22,10 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
     private final UUID table = UUID.randomUUID();
 
     private void seed(String prefix) {
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, prefix + "h", hash, alice, prefix + "a", hash, bob, prefix + "b", hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, host, prefix + "h", alice, prefix + "a", bob, prefix + "b");
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Reads', 'T', ?)", table, code());
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')

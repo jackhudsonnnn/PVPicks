@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingList } from "@/components/loading";
 import { SegmentedTabs } from "@/components/segmented-tabs";
-import { LockoutRow } from "./lockout";
 import { backendErrorMessage } from "@/lib/api-client";
 import { userKey } from "@/lib/query-keys";
 import { useUser } from "@/features/people";
@@ -171,7 +170,6 @@ function LivePanel() {
           ))}
         </div>
       )}
-      <LockoutRow />
       {live.isPending ? (
         <LoadingList label="Loading live gauges" rows={1} rowClassName="h-20" />
       ) : live.isError ? (

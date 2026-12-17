@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 class GoogleAccounts {
+    static final String FROZEN = "This account is frozen. Talk to the admin.";
     static final String NOT_ADMIN = "This Google account isn't an admin here anymore.";
     static final String TERMS = "Confirm you're 18 or older and agree to the Terms and Privacy Policy.";
     static final String TAKEN = "Someone already has that username.";
@@ -57,7 +58,7 @@ class GoogleAccounts {
             return new Outcome.SignUp(new GoogleCookies.Pending.SignUp(googleSub, verified, settings.admin(verified)));
         }
         Account account = linked.getFirst();
-        if (account.status().equals("FROZEN")) return new Outcome.Failed(AuthenticationController.FROZEN);
+        if (account.status().equals("FROZEN")) return new Outcome.Failed(FROZEN);
         boolean admin = account.role().equals("ADMIN");
         if (admin && !settings.admin(verified)) return new Outcome.Failed(NOT_ADMIN);
         // Google's verified email follows the account if it changes there.
@@ -94,9 +95,9 @@ class GoogleAccounts {
         }
         UUID id = UUID.randomUUID();
         int inserted = jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status, google_sub, email, terms_accepted_at)
-                VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?, now()) ON CONFLICT DO NOTHING
-                """, id, username, ThreadLocalRandom.current().nextInt(1, 6), SignInCodes.NO_PASSWORD,
+                INSERT INTO users (id, username, hue, role, status, google_sub, email, terms_accepted_at)
+                VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, now()) ON CONFLICT DO NOTHING
+                """, id, username, ThreadLocalRandom.current().nextInt(1, 6),
                 admin ? "ADMIN" : "PLAYER", pending.googleSub(), pending.email());
         if (inserted == 0) {
             // The Google id was linked meanwhile (another tab), or the username is taken.

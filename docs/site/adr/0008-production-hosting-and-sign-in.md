@@ -36,10 +36,11 @@ The alternatives considered:
   move to S3 and CloudFront, which costs pennies.
 - **Sign-in:** the backend signs players in with Google directly (Spring
   Security's OAuth 2 client) and links each account to its stable Google
-  subject id. After that, the existing session cookies, known devices and
+  subject id. After that, the existing session cookies and
   sign-out apply unchanged. The first Google sign-in creates the account and
   asks for a username, so anyone can join; table invite links bring friends
-  in. LAN keeps its sign-in codes; production refuses code sign-in.
+  in. (The LAN mode, its sign-in codes and admin passwords were removed
+  afterwards, 2026-12-17: Google is the only sign-in.)
   The app stores only the Google subject id and email; email is never shown to
   other players. The first sign-in also asks the player to confirm they're 18
   or older and agree to the Terms and Privacy Policy, and stores the date.

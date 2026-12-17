@@ -26,10 +26,10 @@ class RouteAccessIntegrationTest extends IntegrationTestSupport {
      * Served to anyone: the ways in, health, the public config, and the dev page and handbook (dev only). Google's
      * pending sign-up answers only from its own signed cookie (GoogleSignInIntegrationTest).
      */
-    private static final Set<String> PUBLIC = Set.of("POST /auth/login", "POST /auth/code", "GET /auth/csrf",
+    private static final Set<String> PUBLIC = Set.of("GET /auth/csrf",
             "GET /actuator/health", "GET /config", "GET /auth/google/pending", "POST /auth/google/sign-up");
     /** Signed-in routes both an admin and a player use. */
-    private static final Set<String> EITHER_ROLE = Set.of("POST /auth/password", "GET /me", "POST /auth/logout",
+    private static final Set<String> EITHER_ROLE = Set.of("GET /me", "POST /auth/logout",
             "POST /perf");
 
     @Autowired
@@ -77,10 +77,9 @@ class RouteAccessIntegrationTest extends IntegrationTestSupport {
 
     @Test
     void everyRouteRefusesTheSignedOutAndTheWrongRole() throws Exception {
-        jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES "
-                + "(?, 'routeplayer', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'routeadmin', 1, ?, 'ADMIN', 'ACTIVE')",
-                UUID.randomUUID(), passwords.encode("a secure test password"),
-                UUID.randomUUID(), passwords.encode("a secure test password"));
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'routeplayer', 1, 'PLAYER', 'ACTIVE'), (?, 'routeadmin', 1, 'ADMIN', 'ACTIVE')",
+                UUID.randomUUID(),
+                UUID.randomUUID());
         Cookie player = loginAs("routeplayer");
         Cookie admin = loginAs("routeadmin");
         Csrf csrf = csrf();

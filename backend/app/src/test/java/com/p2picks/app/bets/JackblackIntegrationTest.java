@@ -39,9 +39,9 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         String username = prefix + Long.toString(ThreadLocalRandom.current().nextLong(1L << 30), 36);
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 3, ?, 'PLAYER', 'ACTIVE')
-                """, id, username, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 3, 'PLAYER', 'ACTIVE')
+                """, id, username);
         return new Player(id, loginAs(username));
     }
 

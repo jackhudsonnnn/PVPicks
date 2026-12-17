@@ -24,7 +24,6 @@ export const testFormRules: FormRules = {
     badPattern: "Links start with http:// or https://",
   },
   feedbackText: text(10, 1000, "Write at least 10 characters.", "Keep it under 1000 characters."),
-  password: text(12, 64, "Use at least 12 characters.", "Use at most 64 characters."),
   pollOptions: {
     count: {
       min: 2,
@@ -77,7 +76,7 @@ export const testFormRules: FormRules = {
 };
 
 /** A `GET /config` answer for tests that mock `getConfig`. */
-export const testConfig = (mode: "dev" | "lan" | "prod", googleSignIn = false) => ({
+export const testConfig = (mode: "dev" | "prod", googleSignIn = false) => ({
   mode,
   googleSignIn,
   forms: testFormRules,

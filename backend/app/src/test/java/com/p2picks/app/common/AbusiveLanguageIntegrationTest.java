@@ -36,8 +36,8 @@ class AbusiveLanguageIntegrationTest extends IntegrationTestSupport {
         String username = "clean" + Long.toString(ThreadLocalRandom.current().nextLong(1L << 30), 36);
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 2, ?, 'PLAYER', 'ACTIVE')
-                """, id, username, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 2, 'PLAYER', 'ACTIVE')
+                """, id, username);
         Cookie session = loginAs(username);
         UUID table = UUID.randomUUID();
         String alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";

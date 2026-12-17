@@ -27,13 +27,12 @@ class PollIntegrationTest extends IntegrationTestSupport {
         UUID member = UUID.randomUUID();
         UUID outsider = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pollhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pollmember', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'polloutside', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, member, hash, outsider, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pollhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pollmember', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'polloutside', 1, 'PLAYER', 'ACTIVE')
+                """, host, member, outsider);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Polls', 'T', 'P9X3QA')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')

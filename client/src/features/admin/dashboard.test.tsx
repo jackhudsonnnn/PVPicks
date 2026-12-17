@@ -8,7 +8,6 @@ import { UserAuditView } from "./audit";
 import {
   getPerf,
   getPerfLive,
-  getSignInLockouts,
   getSportsGame,
   getUserAudit,
   listFeedback,
@@ -37,7 +36,6 @@ vi.mock("./dashboard-api", async (importOriginal) => ({
   updateFeedback: vi.fn(),
   getPerf: vi.fn(),
   getPerfLive: vi.fn(),
-  getSignInLockouts: vi.fn(),
   listSportsLeagues: vi.fn(),
   listSportsDays: vi.fn(),
   listSportsGames: vi.fn(),
@@ -66,7 +64,7 @@ const audit: UserAudit = {
     deletedAt: null,
     lastSignInAt: at,
     activeSessions: 1,
-    codeRotatedAt: at,
+    email: "dana@example.com",
   },
   moderation: {
     strikes: 1,
@@ -190,6 +188,7 @@ describe("user audit", () => {
       />,
     );
     expect(await screen.findByRole("heading", { name: "dana" })).toBeInTheDocument();
+    expect(screen.getByText("dana@example.com")).toBeInTheDocument();
     expect(screen.getByText("Win rate").nextElementSibling).toHaveTextContent("75%");
     expect(screen.getByText("3–1 on 4 decided")).toBeInTheDocument();
     expect(screen.getByText(/This view is logged/)).toBeInTheDocument();
@@ -291,12 +290,6 @@ const report: PerfReport = {
 describe("perf", () => {
   it("shows live gauges, flags slow and failing routes, and drills into one", async () => {
     vi.mocked(getPerf).mockResolvedValue(report);
-    vi.mocked(getSignInLockouts).mockResolvedValue({
-      playerLimit: 10,
-      addressLimit: 100,
-      address: { wrongCodes: 3, locked: false, resetsAt: null },
-      players: [],
-    });
     vi.mocked(getPerfLive).mockResolvedValue({
       checkedAt: at,
       startedAt: "2026-11-17T10:00:00Z",

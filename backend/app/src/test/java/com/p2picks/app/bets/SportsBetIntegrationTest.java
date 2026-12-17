@@ -35,11 +35,10 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     private final String gameId = "NBA-" + providerId;
 
     private void seed(String prefix, Instant startsAt) {
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, prefix + "h", hash, alice, prefix + "a", hash, bob, prefix + "b", hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, host, prefix + "h", alice, prefix + "a", bob, prefix + "b");
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Sports', 'T', ?)", table, code());
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
@@ -271,7 +270,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         points("NBA-lw1", 20, Instant.now().minusSeconds(1200));
         Cookie aliceSession = loginAs("lwa");
         Csrf csrf = csrf();
-        // The LAN plan: scores every 15 s, stats every 3 s, multiplier 1, so bets count from 15 s after lock.
+        // The All-Star plan: scores every 15 s, stats every 3 s, multiplier 1, so bets count from 15 s after lock.
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
                 playerStats, new LiveBetWindow(Duration.ofSeconds(15), Duration.ofSeconds(3), 1));
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);

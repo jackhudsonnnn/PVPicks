@@ -23,9 +23,9 @@ class GifFavoritesIntegrationTest extends IntegrationTestSupport {
     private Cookie player(UUID id) throws Exception {
         String username = "gif" + Long.toString(ThreadLocalRandom.current().nextLong(1L << 30), 36);
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 3, ?, 'PLAYER', 'ACTIVE')
-                """, id, username, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 3, 'PLAYER', 'ACTIVE')
+                """, id, username);
         return loginAs(username);
     }
 

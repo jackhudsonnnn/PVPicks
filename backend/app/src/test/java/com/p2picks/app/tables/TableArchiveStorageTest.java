@@ -75,8 +75,8 @@ class TableArchiveStorageTest {
     private static UUID user() {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, 'test', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, user, "u" + user.toString().substring(0, 12).replace("-", ""));
         return user;
     }

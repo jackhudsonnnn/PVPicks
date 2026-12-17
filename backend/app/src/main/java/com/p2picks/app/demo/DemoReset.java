@@ -1,6 +1,5 @@
 package com.p2picks.app.demo;
 
-import com.p2picks.app.security.SignInCodes;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
@@ -12,7 +11,6 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,20 +32,15 @@ public class DemoReset {
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
-    private final PasswordEncoder passwords;
     private final Clock clock;
     private final ObjectProvider<DemoBots> bots;
     private final ObjectProvider<DemoHistory> history;
     private final ObjectProvider<DemoGames> games;
-    private final SignInCodes codes;
 
-    DemoReset(JdbcTemplate jdbc, PlatformTransactionManager transactions, PasswordEncoder passwords, Clock clock,
-            ObjectProvider<DemoBots> bots, ObjectProvider<DemoHistory> history, ObjectProvider<DemoGames> games,
-            SignInCodes codes) {
-        this.codes = codes;
+    DemoReset(JdbcTemplate jdbc, PlatformTransactionManager transactions, Clock clock,
+            ObjectProvider<DemoBots> bots, ObjectProvider<DemoHistory> history, ObjectProvider<DemoGames> games) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
-        this.passwords = passwords;
         this.clock = clock;
         this.bots = bots;
         this.history = history;
@@ -66,8 +59,6 @@ public class DemoReset {
         if (running != null) running.pause();
         try {
             Summary summary = wipeAndSeedWithRetries();
-            // Every demo player gets a sign-in code, like real players (the admin's QR cards show them).
-            codes.issueMissing();
             log.info("Demo world reset: {}", summary);
             // The pro's live score bets need the demo games on the board.
             games.ifAvailable(DemoGames::tick);
@@ -121,7 +112,7 @@ public class DemoReset {
         jdbc.execute("TRUNCATE " + String.join(", ", wiped));
         guarded.forEach(table -> jdbc.execute("ALTER TABLE " + table + " ENABLE TRIGGER USER"));
         jdbc.execute("DROP SCHEMA IF EXISTS p2picks_dev_seed CASCADE");
-        return new DemoWorld(jdbc, passwords, clock).seed();
+        return new DemoWorld(jdbc, clock).seed();
     }
 
     /** A fresh database (no users yet) gets the demo world on startup. */

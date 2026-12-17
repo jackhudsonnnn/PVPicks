@@ -1,8 +1,6 @@
 package com.p2picks.app.security;
 
-import com.p2picks.app.common.Usernames;
 import com.p2picks.app.common.AppMode;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -10,7 +8,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,11 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class Sessions {
-    /** The password was right but the account is frozen; reported only after a correct password. */
+    /** The account is frozen, so it can't sign in. */
     static class Frozen extends RuntimeException {}
 
     /**
-     * How long a session lasts. Sign-in codes, admin passwords and the dev picker: 8 hours. A player signed in with
+     * How long a session lasts. The dev picker: 8 hours. A player signed in with
      * Google: 30 days, renewed for another 30 each day it's used, up to {@link #MAX_AGE} from sign-in. An admin signed
      * in with Google: 12 hours, never renewed (owner decision, 2026-12-17; ADR 0008).
      */
@@ -54,51 +51,23 @@ class Sessions {
     record Issued(String token, Duration maxAge) {}
 
     private final JdbcTemplate jdbc;
-    private final PasswordEncoder passwords;
     private final JwtEncoder encoder;
     private final JwtDecoder decoder;
-    private final String dummyHash;
     private final String issuer;
 
-    Sessions(JdbcTemplate jdbc, PasswordEncoder passwords, JwtEncoder encoder, JwtDecoder decoder, AppMode mode) {
+    Sessions(JdbcTemplate jdbc, JwtEncoder encoder, JwtDecoder decoder, AppMode mode) {
         this.issuer = SessionSecurity.issuer(mode);
         this.jdbc = jdbc;
-        this.passwords = passwords;
         this.encoder = encoder;
         this.decoder = decoder;
-        this.dummyHash = passwords.encode("nonexistent-account");
-    }
-
-    /** Password sign-in, for admins only: players have no password and sign in with a code. */
-    @Transactional
-    public String login(String username, String password, String previousToken) {
-        String normalized = Usernames.normalize(username);
-        if (!Usernames.valid(normalized)
-                || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            return null;
-        }
-        List<Account> accounts = jdbc.query("""
-                SELECT id, password_hash, status FROM users
-                WHERE username = ?::citext AND role = 'ADMIN' AND status IN ('ACTIVE', 'FROZEN') FOR UPDATE
-                """, (rs, row) -> new Account(rs.getObject("id", UUID.class), rs.getString("password_hash"),
-                        rs.getString("status")), normalized);
-        Account account = accounts.isEmpty() ? null : accounts.getFirst();
-        // An account without a usable hash (or no account) is checked against the dummy, so timing doesn't tell.
-        boolean usable = account != null && account.passwordHash().startsWith("$2");
-        boolean matches = passwords.matches(password, usable ? account.passwordHash() : dummyHash);
-        if (!matches || !usable) {
-            return null;
-        }
-        if (account.status().equals("FROZEN")) throw new Frozen();
-        return issue(account.id(), previousToken, Lifetime.SHORT).token();
     }
 
     /**
-     * Signs in as an active account without a password: a player's sign-in code ({@link SignInCodes}) or the dev
-     * demo picker ({@link PasswordlessSignIn}). Null when there's no such account; {@link Frozen} when it's frozen.
+     * Signs in as an active account with no check of its own: the dev demo picker ({@link PasswordlessSignIn}). Null
+     * when there's no such account; {@link Frozen} when it's frozen.
      */
     @Transactional
-    String signInWithoutPassword(UUID userId, String previousToken) {
+    String signInAs(UUID userId, String previousToken) {
         List<String> status = jdbc.queryForList("""
                 SELECT status FROM users WHERE id = ? AND status IN ('ACTIVE', 'FROZEN') FOR UPDATE
                 """, String.class, userId);
@@ -139,24 +108,6 @@ class Sessions {
         return Optional.of(new Issued(token(account, session, now, expiresAt), Duration.between(now, expiresAt)));
     }
 
-    /** Whether the password matches the account's (false for an account that has none yet). */
-    boolean matches(UUID accountId, String password) {
-        if (password == null || password.getBytes(StandardCharsets.UTF_8).length > 72) return false;
-        List<String> hashes = jdbc.queryForList("SELECT password_hash FROM users WHERE id = ?", String.class,
-                accountId);
-        String hash = hashes.isEmpty() ? null : hashes.getFirst();
-        return passwords.matches(password, hash == null || !hash.startsWith("$2") ? dummyHash : hash)
-                && hash != null && hash.startsWith("$2");
-    }
-
-    /** Sets a new password and ends the account's other sessions, keeping {@code currentSession}. */
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    void changePassword(UUID accountId, UUID currentSession, String password) {
-        jdbc.update("UPDATE users SET password_hash = ? WHERE id = ?", passwords.encode(password), accountId);
-        jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ? AND id <> ? AND revoked_at IS NULL",
-                accountId, currentSession);
-    }
-
     private Issued issue(UUID accountId, String previousToken, Lifetime lifetime) {
         if (previousToken != null) {
             try {
@@ -188,6 +139,4 @@ class Sessions {
     public void revoke(UUID sessionId) {
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE id = ? AND revoked_at IS NULL", sessionId);
     }
-
-    record Account(UUID id, String passwordHash, String status) {}
 }

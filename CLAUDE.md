@@ -5,7 +5,7 @@ games, custom questions, Jackblack and Hold'em. Everything is settled in
 **points with no cash value**. React (TanStack) client + Spring Boot modular
 monolith, PostgreSQL, run with Docker Compose.
 
-Stage: pre-MVP. LAN watch parties are done; the next milestone is the MVP
+Stage: pre-MVP. The next milestone is the MVP
 (security hardening, UI cleanup, production on one Lightsail server with
 Google sign-in, ADR 0008), then Traction (usage metrics, onboarding).
 
@@ -18,7 +18,6 @@ Google sign-in, ADR 0008), then Traction (usage metrics, onboarding).
 | Client tests / lint / types | `npm --prefix client test`, `npm --prefix client run lint`, `(cd client && npx tsc --noEmit)` |
 | Backend tests | use the `backend-tests` skill (needs the project-local JDK 21) |
 | Docs dev server | `npm --prefix docs run dev` → http://127.0.0.1:5180/docs/ |
-| LAN stack | `docker compose -f infra/compose/docker-compose.lan.yml --env-file infra/compose/.env.lan …` |
 
 npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
 
@@ -35,7 +34,7 @@ npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
 
 - **Pre-MVP, no backwards compatibility.** Dev data is disposable. Replace rules
   and data shapes outright: no dual code paths or shims. Propose a wipe, and
-  dump LAN data to `recordings/` first if it's worth keeping.
+  keep a dump in `recordings/` first if the data is worth keeping.
 - **The server owns every rule.** The client renders what the API says
   (`viewerCanCall`, `actions`, …) and never re-derives permissions or outcomes.
 - **Fairness.** Every bet mode is fair to all players: no information advantage
@@ -59,6 +58,12 @@ npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
   (AskUserQuestion) on real gaps in scope, product behavior or owner-level
   trade-offs. Don't ask what the code, docs or a sensible default already answer.
   Give every option its trade-off, and mark your recommendation.
+- Talk with the owner mostly through AskUserQuestion dialogs rather than
+  questions in prose: any decision that's theirs (scope, behavior, cost,
+  accounts, which step next) goes in a dialog, recommendation first and
+  marked "(Recommended)", every option with its trade-off. The built-in
+  "Other" covers answers the options miss. Keep the chat text before a
+  dialog to the facts the options depend on.
 - When choosing between designs yourself, prefer the production-grade option,
   or the simpler one when they're comparable, and say which you chose. Favor
   standard, portable parts over vendor-specific services, and keep accounts
@@ -71,7 +76,7 @@ npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
 - `.claude/rules/`: `client.md` and `backend.md` load when you work in those
   folders, and `aws.md` holds the AWS account constraints (always loaded).
 - `.claude/skills/`: procedures (backend-tests, verify-done, new-bet-mode,
-  schema-change, lan-party, commit).
+  schema-change, commit).
 - `.claude/agents/`: read-only reviewers (fairness-auditor, copy-reviewer,
   security-auditor, docs-sync). Use them on diffs that touch their area.
 - `.mcp.json`: `pvpicks-dev-db`, a read-only SQL server for the **dev** database

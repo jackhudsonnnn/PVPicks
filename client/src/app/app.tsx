@@ -11,15 +11,7 @@ import {
   isUnauthorized,
 } from "@/lib/api-client";
 import { expireSession, onSessionExpired } from "@/lib/session-expiry";
-import {
-  CodeLinkSignIn,
-  currentUser,
-  signIn,
-  signInAs,
-  signInWithCode,
-  signOut,
-  SignIn,
-} from "@/features/auth";
+import { currentUser, signInAs, signOut, SignIn } from "@/features/auth";
 import { GamePage, HomePage, TablePage } from "@/features/tables";
 import { SignedInUser, type User } from "@/features/people";
 import { AppShell } from "./shell";
@@ -43,7 +35,6 @@ import { toast } from "sonner";
 const AdminWorkspace = lazy(() =>
   import("@/features/admin").then((m) => ({ default: m.AdminWorkspace })),
 );
-const AdminSignIn = lazy(() => import("@/features/auth").then((m) => ({ default: m.AdminSignIn })));
 const GoogleWelcome = lazy(() =>
   import("@/features/auth").then((m) => ({ default: m.GoogleWelcome })),
 );
@@ -167,21 +158,13 @@ export function App() {
   const signedInId = session.data?.id ?? null;
   useEffect(() => (signedInId ? startPerfReporting() : undefined), [signedInId]);
 
-  async function login(username: string, password: string) {
-    await startSession(await signIn(username, password));
-  }
-
   async function loginAs(userId?: string) {
     await startSession(await signInAs(userId));
   }
 
-  async function loginWithCode(username: string, code: string) {
-    await startSession(await signInWithCode({ username }, code));
-  }
-
   // Every sign-in starts on Home: the URL may still be the previous session's page (possibly another
   // account's table), and the app routes by URL.
-  async function startSession(user: Awaited<ReturnType<typeof signIn>>) {
+  async function startSession(user: Awaited<ReturnType<typeof signInAs>>) {
     await navigate({ to: "/", replace: true });
     await queryClient.cancelQueries({ queryKey: sessionKey });
     await queryClient.cancelQueries({ queryKey: tablesKey });
@@ -243,17 +226,9 @@ export function App() {
       </main>
     );
   }
-  // A player's QR link works signed in or out: opening it signs in as that player.
-  if (pathname === "/signin") return <CodeLinkSignIn onDone={startSession} />;
   if (!session.data) {
     if (pathname === "/dev" && devAvailable)
       return <SignedOutDev onReset={() => void resetWorld()} />;
-    if (pathname === "/admin")
-      return (
-        <Page>
-          <AdminSignIn login={login} notice={notice} />
-        </Page>
-      );
     // Where Google sends a browser back when it isn't simply signed in: a new account's sign-up, or why it failed.
     if (pathname === "/welcome")
       return (
@@ -264,7 +239,6 @@ export function App() {
     return (
       <SignIn
         loginAs={loginAs}
-        loginWithCode={loginWithCode}
         notice={notice}
         extras={devAvailable ? <DevLinks active={false} /> : undefined}
       />

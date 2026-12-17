@@ -5,15 +5,11 @@ export const charCount = (text: string) => [...text].length;
 
 /**
  * The server's sentence for what's wrong with `text`, or null when it fits (or the rules haven't loaded: the server
- * still checks on submit). Text is trimmed first, as the server trims it; pass `trim: false` for a password.
+ * still checks on submit). Text is trimmed first, as the server trims it.
  */
-export function textProblem(
-  rule: TextRule | undefined,
-  text: string,
-  { trim = true }: { trim?: boolean } = {},
-): string | null {
+export function textProblem(rule: TextRule | undefined, text: string): string | null {
   if (!rule) return null;
-  const value = trim ? text.trim() : text;
+  const value = text.trim();
   const length = charCount(value);
   if (length < rule.min) return rule.tooShort;
   if (length > rule.max) return rule.tooLong;

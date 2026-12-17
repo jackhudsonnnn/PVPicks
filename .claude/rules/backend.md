@@ -6,7 +6,7 @@ paths:
 # Backend rules (Spring Boot modular monolith)
 
 - **Packages by feature** under `com.p2picks.app.<feature>`. Mode-only code
-  lives in `demo`, `devdata` and `lan`, switched on by a property that only
+  lives in `demo` and `devdata`, switched on by a property that only
   that mode's profile sets. Shared modules stay unaware of it and ask the
   `AppMode` bean only where they must. Architecture: `docs/site/architecture.md`.
 - **Schema.** `V1__baseline.sql` is the only migration before the MVP. Edit it
@@ -23,7 +23,8 @@ paths:
   for admin). Every limit answers with a clear message and a retry time.
   Numbers: `docs/site/limits-and-events.md`.
 - **Visibility.** Never send another player's pick before lock, their pending
-  choice, unturned or hole cards, shoe seeds or sign-in codes. List endpoints
+  choice, unturned or hole cards, shoe seeds or emails (only the admin's logged player audit shows a
+  player's Google email). List endpoints
   return summaries, not member lists.
 - **Money math** is integer cents (the shared kernel). Leftover cents go one
   each to winners in a bet-seeded random order.

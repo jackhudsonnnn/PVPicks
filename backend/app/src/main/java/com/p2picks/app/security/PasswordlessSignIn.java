@@ -39,7 +39,7 @@ public class PasswordlessSignIn {
      */
     public Jwt session(UUID userId) {
         try {
-            String token = sessions.signInWithoutPassword(userId, null);
+            String token = sessions.signInAs(userId, null);
             return token == null ? null : decoder.decode(token);
         } catch (Sessions.Frozen frozen) {
             return null;
@@ -51,7 +51,7 @@ public class PasswordlessSignIn {
         String previousToken = this.cookies.sessionToken(request);
         String token;
         try {
-            token = sessions.signInWithoutPassword(userId, previousToken);
+            token = sessions.signInAs(userId, previousToken);
         } catch (Sessions.Frozen frozen) {
             return Result.FROZEN;
         }

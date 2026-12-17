@@ -17,23 +17,23 @@ final class OriginFilter extends OncePerRequestFilter {
     /**
      * Rejects cross-origin writes and WebSocket handshakes: only the allowed origin may POST, PUT or DELETE, or open
      * the realtime feed. Dev accepts an HTTP loopback origin
-     * (as 127.0.0.1 or localhost, same port); the lan profile requires an HTTPS origin (the LAN hostname Caddy
-     * serves), because its cookies are Secure.
+     * (as 127.0.0.1 or localhost, same port); production requires its one HTTPS origin, because its cookies are
+     * Secure.
      */
-    OriginFilter(String allowedOrigin, boolean lan) {
+    OriginFilter(String allowedOrigin, boolean httpsOnly) {
         URI origin = URI.create(allowedOrigin);
         boolean shape = origin.getHost() != null && origin.getUserInfo() == null && origin.getRawPath() != null
                 && origin.getRawPath().isEmpty() && origin.getQuery() == null && origin.getFragment() == null;
-        boolean allowed = lan ? "https".equals(origin.getScheme())
+        boolean allowed = httpsOnly ? "https".equals(origin.getScheme())
                 : "http".equals(origin.getScheme())
                         && ("127.0.0.1".equals(origin.getHost()) || "localhost".equals(origin.getHost()));
         if (!shape || !allowed) {
-            throw new IllegalArgumentException(lan ? "PVPICKS_ORIGIN must be the HTTPS origin players use"
+            throw new IllegalArgumentException(httpsOnly ? "PVPICKS_ORIGIN must be the HTTPS origin players use"
                     : "PVPICKS_DEV_ORIGIN must be an HTTP loopback origin");
         }
         // Dev: 127.0.0.1 and localhost are the same loopback address, and Vite prints the localhost one, so accept
-        // both on the configured port. LAN accepts only its one HTTPS origin.
-        if (lan) {
+        // both on the configured port. Production accepts only its one HTTPS origin.
+        if (httpsOnly) {
             this.allowedOrigins = Set.of(allowedOrigin);
         } else {
             String port = origin.getPort() < 0 ? "" : ":" + origin.getPort();

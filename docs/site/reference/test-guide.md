@@ -20,29 +20,19 @@ cover.
   `events(type, aggregate)` and `eventCount(…)`, which wait until every
   earlier commit's events have arrived and return them). Do not change the context
   configuration in a subclass; that would start a second context.
-  - `security.AuthIntegrationTest`: login, CSRF/origin, session expiry,
-    role-based route access and the failed sign-in throttle.
-    `security.LanSecurityTest`: the lan profile's HTTPS origin and Secure
-    cookies. `security.LoginThrottleIntegrationTest` runs the throttle on its
-    `counters` rows with small limits: 64 simultaneous attempts get exactly
-    the limit through, and right attempts are taken back.
-    `security.KnownDevicesTest` covers known-device cookies and that only dev
-    and LAN take sign-in codes; `AuthIntegrationTest` and
-    `accounts.SignInCodeIntegrationTest` show a known device getting in while
-    strangers' wrong guesses lock the name.
+  - `security.AuthIntegrationTest`: CSRF/origin, logout, frozen and expired
+    sessions, and role-based route access.
+    `security.TransportSecurityTest`: the HTTPS origin and Secure cookies
+    production uses. `security.GoogleSignInIntegrationTest`: the Google flow
+    against `FakeGoogle`, sign-up, admins by email, renewal and the 90-day cap.
     `common.IdempotencyCleanupIntegrationTest` and
     `security.SessionCleanupIntegrationTest` cover the daily retention jobs.
   - `admin.AdminDashboardIntegrationTest`: player audits (Active bets left
     out of counts, logging, keyword search), player search, the feedback
     inbox, server and browser timings, and the sports explorer.
     `admin.PerfBucketsTest`: latency buckets and percentile estimates.
-  - `accounts.SignInCodeIntegrationTest`: admin-created players and their
-    sign-in codes (typed with the username in any case, or by player id as
-    the QR link does; shown again to the admin; a rename keeps the QR
-    working; rotation signs out everywhere, and a stale cookie doesn't block
-    the new code; frozen accounts; the per-player lockout and the admin's
-    unlock), and that only admins have passwords. `loginAs` signs players in
-    with their id and code, and admins with the test password.
+  - `loginAs` (in `IntegrationTestSupport`) mints a session for any account
+    through `security.TestSessions`, the same way sign-in does.
   - `common.RateLimitsIntegrationTest`: the limiter on `counters`, the per-route
     interceptor (including encoded spellings of a route) and the write
     backstop. `common.RequestBodyLimitIntegrationTest` sends real HTTP to

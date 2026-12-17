@@ -21,9 +21,7 @@ describe("textProblem", () => {
     expect(textProblem(rules.feedbackLink, "tenor dot com")).toMatch(/http/);
   });
 
-  it("leaves passwords untrimmed, and stays quiet until the rules load", () => {
-    expect(textProblem(rules.password, " ".repeat(12), { trim: false })).toBeNull();
-    expect(textProblem(rules.password, "short", { trim: false })).toMatch(/12/);
+  it("stays quiet until the rules load", () => {
     expect(textProblem(undefined, "")).toBeNull();
   });
 });

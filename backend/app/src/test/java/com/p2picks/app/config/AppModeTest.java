@@ -15,14 +15,11 @@ import org.springframework.mock.env.MockEnvironment;
 class AppModeTest {
 
     @Test
-    void readsTheDevAndLanProfiles() {
+    void readsTheDevProfile() {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("dev");
         assertEquals(AppMode.DEV, AppMode.of(environment));
         assertEquals("dev", AppMode.of(environment).id());
-
-        environment.setActiveProfiles("lan");
-        assertEquals(AppMode.LAN, AppMode.of(environment));
     }
 
     @Test
@@ -33,7 +30,7 @@ class AppModeTest {
         environment.setActiveProfiles("prod");
         assertThrows(IllegalStateException.class, () -> AppMode.of(environment));
 
-        environment.setActiveProfiles("dev", "lan");
+        environment.setActiveProfiles("staging");
         assertThrows(IllegalStateException.class, () -> AppMode.of(environment));
 
         environment.setActiveProfiles("dev", "prod");

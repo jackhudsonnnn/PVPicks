@@ -21,11 +21,10 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'lockwashhost', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'lockwashuser', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'lockwashhost', 1, 'PLAYER', 'ACTIVE'), (?, 'lockwashuser', 1, 'PLAYER', 'ACTIVE')
+                """, host, player);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Washes', 'T', 'KW2WQA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
@@ -61,15 +60,14 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
         UUID frozen = UUID.randomUUID();
         UUID limited = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'lockhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'lockexact', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'lockover', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'lockfrozen', 1, ?, 'PLAYER', 'FROZEN'),
-                (?, 'locklimited', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, exact, hash, over, hash, frozen, hash, limited, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'lockhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'lockexact', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'lockover', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'lockfrozen', 1, 'PLAYER', 'FROZEN'),
+                (?, 'locklimited', 1, 'PLAYER', 'ACTIVE')
+                """, host, exact, over, frozen, limited);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Lock', 'T', 'V8R5QA')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, can_bet) VALUES
@@ -111,12 +109,11 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'locknewhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'locknewuser', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'locknewhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'locknewuser', 1, 'PLAYER', 'ACTIVE')
+                """, host, player);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'V8R9QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);

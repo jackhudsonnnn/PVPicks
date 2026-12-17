@@ -10,7 +10,7 @@ Game bets must resolve from a feed, while automated tests must be deterministic.
 ## Decision
 
 Use a `GameFeed` interface and one versioned canonical event schema.
-BallDontLie is the runtime provider in dev, LAN and production; a scripted feed
+BallDontLie is the runtime provider in dev and production; a scripted feed
 is available only in automated tests. Keep credentials outside source control.
 
 ## Consequences

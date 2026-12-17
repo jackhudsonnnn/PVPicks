@@ -100,8 +100,8 @@ class SportsIntegrationTest extends IntegrationTestSupport {
     void tickerEndpointMatchesTheContractAndReportsAnUnavailableFeed() throws Exception {
         UUID user = UUID.randomUUID();
         String name = "tk" + Long.toString(ThreadLocalRandom.current().nextLong(1L << 30), 36);
-        jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 1, ?, 'PLAYER', 'ACTIVE')",
-                user, name, passwords.encode("a secure test password"));
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')",
+                user, name);
         Cookie session = loginAs(name);
 
         jdbc.update("UPDATE sports_feed_status SET last_success_at = now() - interval '1 hour'");
@@ -127,8 +127,8 @@ class SportsIntegrationTest extends IntegrationTestSupport {
     void tickerIsServedFromTheCacheUntilTheNextCommittedFeedChange() throws Exception {
         UUID user = UUID.randomUUID();
         String name = "tc" + Long.toString(ThreadLocalRandom.current().nextLong(1L << 30), 36);
-        jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 1, ?, 'PLAYER', 'ACTIVE')",
-                user, name, passwords.encode("a secure test password"));
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')",
+                user, name);
         Cookie session = loginAs(name);
         Instant now = Instant.now();
         FeedGame live = game(League.NBA, "cache" + name, GameStatus.LIVE, now.minusSeconds(1800), 2, "8:00", 40, 38);

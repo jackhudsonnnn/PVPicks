@@ -23,20 +23,18 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'betuihost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'betuiplayer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'betuihost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'betuiplayer', 1, 'PLAYER', 'ACTIVE')
+                """, host, player);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Bet UI', 'T', 'BP8X3A')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         String file = "src/features/bets/betting-integration.test.tsx";
-        String codes = "betuihost:" + signInCodes.ensure(host) + ",betuiplayer:" + signInCodes.ensure(player);
 
         runFrontendTest(file, Map.of("PVPICKS_TEST_TABLE_ID", table.toString(), "PVPICKS_TEST_PHASE", "pick",
-                "PVPICKS_TEST_CODES", codes));
+                "PVPICKS_TEST_SESSIONS", sessions(host, player)));
         UUID bet = jdbc.queryForObject("SELECT id FROM bets WHERE table_id = ?", UUID.class, table);
         assertThat(bet).isNotNull();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, bet)).isEqualTo(2);
@@ -52,7 +50,7 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", bet);
         assertThat(locks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
         runFrontendTest(file, Map.of("PVPICKS_TEST_TABLE_ID", table.toString(), "PVPICKS_TEST_PHASE", "result",
-                "PVPICKS_TEST_CODES", codes));
+                "PVPICKS_TEST_SESSIONS", sessions(host, player)));
         assertThat(jdbc.queryForMap("""
                 SELECT status, winning_choice, points_settled_at IS NOT NULL AS settled FROM bets WHERE id = ?
                 """, bet)).containsEntry("status", "SETTLED").containsEntry("winning_choice", "Cats")
@@ -60,5 +58,11 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM settlement_lines WHERE table_id = ? AND payer_id = ? AND payee_id = ?
                 """, Integer.class, table, player, host)).isEqualTo(1);
+    }
+
+    /** Fresh sessions for both players: the pick run signs the host out, which ends that session. */
+    private String sessions(UUID host, UUID player) {
+        return "betuihost:" + com.p2picks.app.security.TestSessions.token(context, host)
+                + ",betuiplayer:" + com.p2picks.app.security.TestSessions.token(context, player);
     }
 }

@@ -34,7 +34,7 @@ const auditSchema = z.object({
     deletedAt: at.nullable(),
     lastSignInAt: at.nullable(),
     activeSessions: z.number(),
-    codeRotatedAt: at.nullable(),
+    email: z.string().nullable(),
   }),
   moderation: z.object({
     strikes: z.number(),
@@ -431,42 +431,5 @@ export async function listPlayerSnapshots(gameId: string, playerId: string, sign
       options(signal),
     ),
     z.array(statSnapshot),
-  );
-}
-
-// ---- Sign-in lockout --------------------------------------------------------------------------
-
-const codeCounter = z.object({
-  wrongCodes: z.number().int().min(0),
-  locked: z.boolean(),
-  resetsAt: at.nullable(),
-});
-const signInLockouts = z.object({
-  playerLimit: z.number().int().min(1),
-  addressLimit: z.number().int().min(1),
-  address: codeCounter,
-  players: z.array(
-    codeCounter.extend({
-      id: idSchema,
-      username: z.string().nullable(),
-      hue: z.number().int().min(1).max(5).nullable(),
-    }),
-  ),
-});
-export type SignInLockouts = z.infer<typeof signInLockouts>;
-export type PlayerLockout = SignInLockouts["players"][number];
-
-/** Players with wrong sign-in codes this window (locked first), and the shared address backstop. */
-export async function getSignInLockouts(signal?: AbortSignal): Promise<SignInLockouts> {
-  return read(await request("/admin/sign-in-lockout", options(signal)), signInLockouts);
-}
-
-/** Unlocks one player (`playerId`), or every counter when omitted. */
-export async function clearSignInLockout(playerId?: string) {
-  await write(
-    playerId
-      ? `/admin/sign-in-lockout/players/${encodeURIComponent(playerId)}`
-      : "/admin/sign-in-lockout",
-    "DELETE",
   );
 }

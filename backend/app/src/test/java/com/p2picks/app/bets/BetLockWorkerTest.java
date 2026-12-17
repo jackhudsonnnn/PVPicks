@@ -227,8 +227,8 @@ class BetLockWorkerTest {
     private UUID user(String name, String status) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, 'hash', 'PLAYER', ?)
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', ?)
                 """, id, name, status);
         return id;
     }

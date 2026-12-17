@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/app";
-import { signInWithCode, useIsolatedBackend } from "@/test/isolated-backend";
+import { signInAs, useIsolatedBackend } from "@/test/isolated-backend";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
@@ -21,13 +21,13 @@ afterEach(() => {
 describe.skipIf(!process.env["PVPICKS_TEST_PORT"])("isolated settlement integration", () => {
   it("signs in, reviews a changed balance and settles every open receipt", async () => {
     useIsolatedBackend();
+    signInAs("previewpayer");
     const client = testQueryClient();
     render(
       <QueryClientProvider client={client}>
         <App />
       </QueryClientProvider>,
     );
-    await signInWithCode("previewpayer");
     expect(await screen.findByRole("heading", { name: "Friends" })).toBeInTheDocument();
     // A balance to review shows as a yellow card.
     await waitFor(() => expect(document.querySelector("[data-tone='attention']")).not.toBeNull());

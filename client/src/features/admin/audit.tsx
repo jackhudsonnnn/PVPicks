@@ -173,6 +173,7 @@ function AuditHeader({
               )}
             </div>
             <CopyId id={profile.id} />
+            {profile.email && <p className="text-sm">{profile.email}</p>}
             <p className="text-xs text-muted-foreground">
               Joined {stamp(profile.createdAt)}, last sign-in {ago(profile.lastSignInAt)},{" "}
               {plural(profile.activeSessions, "active session")}

@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.p2picks.app.common.PostgresText;
-import com.p2picks.app.security.SignInCodes;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,7 +43,6 @@ class AccountDeletionService {
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
-    private final SignInCodes codes;
     private final AccountStatus status;
     private final BetAccountChecks bets;
     private final SettlementAccountChanges settlement;
@@ -55,14 +53,13 @@ class AccountDeletionService {
     private final AccountBetWashes washes;
     private final AdminAuditLog auditLog;
 
-    AccountDeletionService(JdbcTemplate jdbc, MutationAuthentication authentication, SignInCodes codes,
+    AccountDeletionService(JdbcTemplate jdbc, MutationAuthentication authentication,
             AccountStatus status, BetAccountChecks bets, SettlementAccountChanges settlement,
             TableAccountChanges tables, ChatAccountCleanup chat, SocialAccountCleanup social,
             FeedbackAccountCleanup feedback, AccountBetWashes washes, AdminAuditLog auditLog) {
         this.auditLog = auditLog;
         this.jdbc = jdbc;
         this.authentication = authentication;
-        this.codes = codes;
         this.status = status;
         this.bets = bets;
         this.settlement = settlement;
@@ -74,7 +71,7 @@ class AccountDeletionService {
     }
 
     /**
-     * Deletes the caller's account once they've typed their own username (players have no password to confirm
+     * Deletes the caller's account once they've typed their own username (there's no password to confirm
      * with). Refused while they're in open bets or owe or are owed anything.
      */
     @Transactional
@@ -134,10 +131,9 @@ class AccountDeletionService {
         feedback.deleted(user);
         settlement.deleted(user);
         status.revokeSessions(user);
-        codes.forget(user);
         jdbc.update("""
                 UPDATE users SET status = 'DELETED', deleted_at = clock_timestamp(), username = NULL, hue = NULL,
-                                 password_hash = NULL, google_sub = NULL, email = NULL
+                                 google_sub = NULL, email = NULL
                 WHERE id = ?
                 """, user);
     }

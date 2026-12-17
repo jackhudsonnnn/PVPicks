@@ -27,8 +27,8 @@ class ConditionalReadsIntegrationTest extends IntegrationTestSupport {
     private Cookie player() throws Exception {
         String username = "etag" + Long.toString(System.nanoTime(), 36);
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, 'test-no-password', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, UUID.randomUUID(), username);
         return loginAs(username);
     }

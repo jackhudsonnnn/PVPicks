@@ -53,14 +53,13 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID member = UUID.randomUUID();
         UUID limited = UUID.randomUUID();
         UUID admin = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'tablehost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'tablemember', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'tablelimited', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'tableadmin', 1, ?, 'ADMIN', 'ACTIVE')
-                """, host, hash, member, hash, limited, hash, admin, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'tablehost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'tablemember', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'tablelimited', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'tableadmin', 1, 'ADMIN', 'ACTIVE')
+                """, host, member, limited, admin);
         UUID table = UUID.randomUUID();
         UUID archived = UUID.randomUUID();
         UUID source = UUID.randomUUID();
@@ -194,23 +193,22 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID table = UUID.randomUUID();
         UUID viewer = UUID.randomUUID();
         UUID outsider = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'msviewer', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'msoutsider', 1, ?, 'PLAYER', 'ACTIVE')
-                """, viewer, hash, outsider, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'msviewer', 1, 'PLAYER', 'ACTIVE'), (?, 'msoutsider', 1, 'PLAYER', 'ACTIVE')
+                """, viewer, outsider);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Search', 'T', 'M5S8QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, viewer);
         List<UUID> pickers = new java.util.ArrayList<>();
         for (int i = 0; i < 55; i++) {
             UUID id = UUID.randomUUID();
             pickers.add(id);
-            jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, 1, 'x', 'PLAYER', 'ACTIVE')",
+            jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')",
                     id, "mspick" + String.format("%02d", i));
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, id);
         }
         UUID stranger = UUID.randomUUID();
-        jdbc.update("INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, 'mspicknot', 1, 'x', 'PLAYER', 'ACTIVE')",
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'mspicknot', 1, 'PLAYER', 'ACTIVE')",
                 stranger);
         Cookie session = loginAs("msviewer");
         String path = "/tables/" + table + "/members";
@@ -244,13 +242,12 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID other = UUID.randomUUID();
         UUID message = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'archhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'archmember', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'archformer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, member, hash, former, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'archhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'archmember', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'archformer', 1, 'PLAYER', 'ACTIVE')
+                """, host, member, former);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code, quickpicks_enabled, quickpick_sharing)
                 VALUES (?, 'Archived', 'T', 'A8R7QA', true, true), (?, 'Other', 'T', 'A8R7QB', true, true)
@@ -338,12 +335,11 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID added = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'archracehost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'archracemember', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, added, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'archracehost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'archracemember', 1, 'PLAYER', 'ACTIVE')
+                """, host, added);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'A8R8QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Jwt validated = decoder.decode(loginAs("archracehost").getValue());
@@ -401,13 +397,12 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID table = UUID.randomUUID();
         UUID bet = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'rmhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'rmtarget', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'rmoutside', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, target, hash, outsider, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'rmhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'rmtarget', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'rmoutside', 1, 'PLAYER', 'ACTIVE')
+                """, host, target, outsider);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Removal', 'T', 'M8R7QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, target);
@@ -490,14 +485,13 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID table = UUID.randomUUID();
         UUID bet = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'lvhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'lvsenior', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'lvjunior', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'lvfrozen', 1, ?, 'PLAYER', 'FROZEN')
-                """, host, hash, senior, hash, junior, hash, frozen, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'lvhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'lvsenior', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'lvjunior', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'lvfrozen', 1, 'PLAYER', 'FROZEN')
+                """, host, senior, junior, frozen);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Leaving', 'T', 'W8R7QA')", table);
         // The frozen member joined first, so seniority skips them for the most senior active player.
         jdbc.update("""
@@ -580,15 +574,14 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID recipient = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'hostactor', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hosttarget', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostfrozen', 1, ?, 'PLAYER', 'FROZEN'),
-                (?, 'hostoutsider', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostinvitee', 1, ?, 'PLAYER', 'ACTIVE')
-                """, actor, hash, target, hash, frozen, hash, outsider, hash, recipient, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'hostactor', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hosttarget', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostfrozen', 1, 'PLAYER', 'FROZEN'),
+                (?, 'hostoutsider', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostinvitee', 1, 'PLAYER', 'ACTIVE')
+                """, actor, target, frozen, outsider, recipient);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Hosts', 'T', 'H4R7QA')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, can_text, can_react)
@@ -659,8 +652,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 SELECT count(*) FROM chat_messages WHERE table_id = ? AND system_subject_id = ? AND text LIKE '%hosttarget%'
                 """, Integer.class, table, target)).isZero();
         jdbc.update("""
-                UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL,
-                    password_hash = NULL WHERE id = ?
+                UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL WHERE id = ?
                 """, target);
         JsonNode deleted = json.readTree(mvc.perform(get("/chat/" + table + "/messages").cookie(actorSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -688,13 +680,12 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'hostracehost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostracea', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostraceb', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, first, hash, second, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'hostracehost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostracea', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostraceb', 1, 'PLAYER', 'ACTIVE')
+                """, host, first, second);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'H4R8QA')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
@@ -734,13 +725,12 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID recipient = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'hostinvitea', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostinviteb', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostinvitec', 1, ?, 'PLAYER', 'ACTIVE')
-                """, sender, hash, other, hash, recipient, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'hostinvitea', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostinviteb', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostinvitec', 1, 'PLAYER', 'ACTIVE')
+                """, sender, other, recipient);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'H4R9QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, sender, table, other);
@@ -788,12 +778,11 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID actor = UUID.randomUUID();
         UUID other = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'hostfreezea', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostfreezeb', 1, ?, 'PLAYER', 'ACTIVE')
-                """, actor, hash, other, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'hostfreezea', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostfreezeb', 1, 'PLAYER', 'ACTIVE')
+                """, actor, other);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Freeze', 'T', 'H4F9QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, actor, table, other);
@@ -846,13 +835,12 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID recipient = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'hostexpirea', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostexpireb', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'hostexpirec', 1, ?, 'PLAYER', 'ACTIVE')
-                """, actor, hash, target, hash, recipient, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'hostexpirea', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostexpireb', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'hostexpirec', 1, 'PLAYER', 'ACTIVE')
+                """, actor, target, recipient);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', 'H4X9QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, actor, table, target);
@@ -918,16 +906,15 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID frozen = UUID.randomUUID();
         UUID blocked = UUID.randomUUID();
         UUID missing = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'createhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'createfriend', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'createfollower', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'createclosed', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'createfrozen', 1, ?, 'PLAYER', 'FROZEN'),
-                (?, 'createblocked', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, friend, hash, follower, hash, closed, hash, frozen, hash, blocked, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'createhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'createfriend', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'createfollower', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'createclosed', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'createfrozen', 1, 'PLAYER', 'FROZEN'),
+                (?, 'createblocked', 1, 'PLAYER', 'ACTIVE')
+                """, host, friend, follower, closed, frozen, blocked);
         jdbc.update("""
                 INSERT INTO follows (follower_id, followee_id) VALUES
                 (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?)
@@ -1016,9 +1003,9 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
     void concurrentTableCreationRetriesCreateOnlyOneTable() throws Exception {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'createretry', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'createretry', 1, 'PLAYER', 'ACTIVE')
+                """, user);
         Jwt jwt = decoder.decode(loginAs("createretry").getValue());
         var start = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -1053,12 +1040,11 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'create_racehost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'create_racepeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, recipient, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'create_racehost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'create_racepeer', 1, 'PLAYER', 'ACTIVE')
+                """, host, recipient);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'T9S7QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
@@ -1093,12 +1079,11 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'create_expire', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'create_expeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, recipient, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'create_expire', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'create_expeer', 1, 'PLAYER', 'ACTIVE')
+                """, host, recipient);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Wait', 'T', 'T9S8QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);

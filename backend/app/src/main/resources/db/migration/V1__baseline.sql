@@ -127,19 +127,18 @@ CREATE TABLE users (
     id uuid NOT NULL,
     username citext,
     hue smallint,
-    password_hash text,
     role text NOT NULL,
     status text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    -- Google sign-in (production): the account's stable Google subject id, the email Google verified (shown only to
-    -- the account itself), and when the player confirmed they're 18 or older and agreed to the Terms and Privacy
-    -- Policy. All null for LAN and demo accounts.
+    -- Google sign-in (production): the account's stable Google subject id, the email Google verified (never shown to
+    -- other players; admins see it in a player's logged audit), and when the player confirmed they're 18 or older and agreed to the Terms and Privacy
+    -- Policy. All null for demo accounts.
     google_sub text,
     email citext,
     terms_accepted_at timestamp with time zone,
     CONSTRAINT users_google_check CHECK (((google_sub IS NULL) OR (terms_accepted_at IS NOT NULL))),
-    CONSTRAINT users_identity_check CHECK ((((status = 'DELETED'::text) AND (deleted_at IS NOT NULL) AND (username IS NULL) AND (hue IS NULL) AND (password_hash IS NULL) AND (google_sub IS NULL) AND (email IS NULL)) OR ((status = ANY (ARRAY['ACTIVE'::text, 'FROZEN'::text])) AND (deleted_at IS NULL) AND (username IS NOT NULL) AND ((username)::text ~ '^[a-z0-9_]{3,15}$'::text) AND (hue IS NOT NULL) AND ((hue >= 1) AND (hue <= 5)) AND (password_hash IS NOT NULL) AND (password_hash <> ''::text)))),
+    CONSTRAINT users_identity_check CHECK ((((status = 'DELETED'::text) AND (deleted_at IS NOT NULL) AND (username IS NULL) AND (hue IS NULL) AND (google_sub IS NULL) AND (email IS NULL)) OR ((status = ANY (ARRAY['ACTIVE'::text, 'FROZEN'::text])) AND (deleted_at IS NULL) AND (username IS NOT NULL) AND ((username)::text ~ '^[a-z0-9_]{3,15}$'::text) AND (hue IS NOT NULL) AND ((hue >= 1) AND (hue <= 5))))),
     CONSTRAINT users_role_check CHECK ((role = ANY (ARRAY['PLAYER'::text, 'ADMIN'::text]))),
     CONSTRAINT users_status_check CHECK ((status = ANY (ARRAY['ACTIVE'::text, 'FROZEN'::text, 'DELETED'::text]))),
     CONSTRAINT users_pkey PRIMARY KEY (id),
@@ -275,7 +274,7 @@ CREATE TABLE quickpick_subscriptions (
 );
 CREATE INDEX quickpick_subscriptions_source_idx ON quickpick_subscriptions USING btree (source_table_id);
 
--- counters: fixed-window counts for rate limits and the sign-in throttle (common.Counters). Disposable, so UNLOGGED:
+-- counters: fixed-window counts for rate limits (common.Counters). Disposable, so UNLOGGED:
 -- no WAL, emptied after a crash, which only resets open windows. Expired rows are deleted daily.
 CREATE UNLOGGED TABLE counters (
     key text NOT NULL,
@@ -858,7 +857,7 @@ CREATE TABLE admin_audit_log (
     subject_id uuid NOT NULL,
     query text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT admin_audit_log_action_check CHECK ((action = ANY (ARRAY['view_user'::text, 'search_activity'::text, 'view_activity'::text, 'create_player'::text, 'reveal_code'::text, 'rotate_code'::text, 'delete_player'::text, 'clear_lockout'::text, 'unfreeze'::text, 'clear_strikes'::text, 'strike_report'::text, 'dismiss_report'::text]))),
+    CONSTRAINT admin_audit_log_action_check CHECK ((action = ANY (ARRAY['view_user'::text, 'search_activity'::text, 'view_activity'::text, 'delete_player'::text, 'unfreeze'::text, 'clear_strikes'::text, 'strike_report'::text, 'dismiss_report'::text]))),
     CONSTRAINT admin_audit_log_query_check CHECK (((query IS NULL) OR (char_length(query) <= 200))),
     CONSTRAINT admin_audit_log_pkey PRIMARY KEY (id),
     CONSTRAINT admin_audit_log_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES users(id),
@@ -892,31 +891,6 @@ CREATE UNLOGGED TABLE perf_minutes (
     CONSTRAINT perf_minutes_source_check CHECK ((source = ANY (ARRAY['server'::text, 'client'::text]))),
     CONSTRAINT perf_minutes_total_ms_check CHECK ((total_ms >= 0)),
     CONSTRAINT perf_minutes_pkey PRIMARY KEY (minute, source, method, route)
-);
-
--- sign_in_codes
-CREATE TABLE sign_in_codes (
-    user_id uuid NOT NULL,
-    lookup bytea NOT NULL,
-    sealed bytea NOT NULL,
-    rotated_at timestamp with time zone DEFAULT now() NOT NULL,
-    rotated_by uuid,
-    CONSTRAINT sign_in_codes_lookup_check CHECK ((octet_length(lookup) = 32)),
-    CONSTRAINT sign_in_codes_sealed_check CHECK ((octet_length(sealed) > 12)),
-    CONSTRAINT sign_in_codes_lookup_key UNIQUE (lookup),
-    CONSTRAINT sign_in_codes_pkey PRIMARY KEY (user_id),
-    CONSTRAINT sign_in_codes_rotated_by_fkey FOREIGN KEY (rotated_by) REFERENCES users(id),
-    CONSTRAINT sign_in_codes_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
-);
-
--- lan_party
-CREATE TABLE lan_party (
-    singleton boolean DEFAULT true NOT NULL,
-    table_id uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT lan_party_singleton_check CHECK (singleton),
-    CONSTRAINT lan_party_pkey PRIMARY KEY (singleton),
-    CONSTRAINT lan_party_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id)
 );
 
 -- card_games

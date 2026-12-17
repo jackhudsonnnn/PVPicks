@@ -4,36 +4,19 @@ Where the project is and what's left, grouped by milestone. See
 [Project status](/status) for what's built. Work runs in parallel where
 dependencies allow. No milestone has a date.
 
-1. **LAN watch party:** done. Real parties have run.
+1. **LAN watch party:** done, then retired.
 2. **MVP: production:** people play from anywhere, over weeks, and their data
    must last. Security hardening and UI cleanup come first.
 3. **Traction:** measure how the app is used, improve onboarding and
    retention, and keep it ready for a new operator to take over.
 4. **Later:** everything else.
 
-## Milestone 1: LAN watch party (done)
+## Milestone 1: LAN watch party (done, retired)
 
-A game night for about 5–15 guests on one Wi-Fi network, served from the
-host's Mac over trusted HTTPS at `https://lan.p2picks.com`.
-[LAN watch party](/lan) has the design, and the root README has the hosting
-steps. Real parties have run (owner, 2026-11-21).
-
-What it delivered:
-
-- The `lan` profile and its Compose stack, with Caddy terminating HTTPS in
-  front of the backend and a production client build. It has secure cookies,
-  an HTTPS-only origin, forwarded headers trusted from Caddy, LAN-only keys,
-  and every dev-only feature off.
-- DNS on Cloudflare: one fixed name, whose A record is moved to the Mac's
-  address at each location. A Let's Encrypt certificate comes from a DNS
-  challenge and lasts 90 days.
-- Accounts with per-player sign-in codes (a QR code on the admin's cards,
-  blurred and rotatable), an admin with an environment-set password at
-  `/admin`, admin account deletion, and the party table: the first player
-  hosts it, and everyone after is seated as everyone's friend.
-- Rate limits and the sign-in throttle; every LAN wash trigger; Jackblack;
-  the slur filter.
-- BallDontLie All-Star for the NBA and the NFL.
+Game nights on one Wi-Fi network, served from the host's Mac. Real parties
+ran (owner, 2026-11-21). The LAN mode, its sign-in codes and its party table
+were then removed (owner decision, 2026-12-17): a group at a party makes its
+own table, and one way to sign in (Google) keeps the code base small.
 
 ## Milestone 2: MVP: production
 
@@ -46,7 +29,7 @@ production setup. The production design is
   nightly backups;
 - players sign in with Google directly (no Cognito); the first sign-in
   creates the account, so anyone can join, and table invite links bring
-  friends in. LAN's sign-in codes stay for local events;
+  friends in;
 - sessions last 30 days and renew while used.
 
 The working list, with the owner's open decisions, is `PENDING.md` in the
@@ -72,7 +55,7 @@ hand over.
 
 **Betting**
 
-- Predict Drive (NFL), designed on team totals of player stats; blocked
+- Predict Drive (NFL only, never the NBA), designed on team totals of player stats; blocked
   until turnovers on downs can be detected
   ([Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - Quick Pick subscriptions and copying results between tables, with

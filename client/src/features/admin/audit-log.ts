@@ -3,11 +3,7 @@ export const AUDIT_ACTIONS = [
   "view_user",
   "search_activity",
   "view_activity",
-  "create_player",
-  "reveal_code",
-  "rotate_code",
   "delete_player",
-  "clear_lockout",
   "unfreeze",
   "clear_strikes",
   "strike_report",
@@ -25,16 +21,8 @@ export function auditPhrase(entry: { action: AuditAction; query: string | null }
       return `searched “${entry.query ?? ""}”`;
     case "view_activity":
       return entry.query ? `read their ${entry.query}s` : "read their activity";
-    case "create_player":
-      return "created the account";
-    case "reveal_code":
-      return "showed the sign-in code";
-    case "rotate_code":
-      return "rotated the sign-in code";
     case "delete_player":
       return "deleted the account";
-    case "clear_lockout":
-      return "cleared a sign-in lockout";
     case "unfreeze":
       return "unfroze the account";
     case "clear_strikes":

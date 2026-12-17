@@ -90,8 +90,8 @@ export function PrivacyPage() {
 
       <h2>Security</h2>
       <p>
-        P2Picks uses HTTPS and Google sign-in, so it never stores a password for players, and it
-        limits who can reach its data. [Notice if a breach affects you: to be set in legal review.]
+        P2Picks uses HTTPS and Google sign-in, so it never stores a password, and it limits who can
+        reach its data. [Notice if a breach affects you: to be set in legal review.]
       </p>
 
       <h2>Your choices</h2>

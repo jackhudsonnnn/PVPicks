@@ -24,8 +24,7 @@ const config = withMermaid({
           { text: "Overview", link: "/" },
           { text: "Getting started", link: "/getting-started" },
           { text: "Project status", link: "/status" },
-          { text: "Roadmap", link: "/roadmap" },
-          { text: "LAN watch party", link: "/lan" }
+          { text: "Roadmap", link: "/roadmap" }
         ]
       },
       {

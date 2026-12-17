@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The app's cookie names and the session cookie's attributes in one place, for endpoints outside this module that end a
- * session. Cookies are {@code Secure} when {@code pvpicks.secure-cookies} is on (the lan profile, behind HTTPS); dev
+ * session. Cookies are {@code Secure} when {@code pvpicks.secure-cookies} is on (production, behind HTTPS); dev
  * uses plain HTTP. Secure cookies also get the {@code __Host-} prefix, so the browser only accepts them from this exact
  * host (Secure, {@code Path=/}, no Domain): a sibling subdomain can't plant one to sign a visitor in as someone else.
  */

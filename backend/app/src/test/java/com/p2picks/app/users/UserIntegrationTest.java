@@ -32,31 +32,29 @@ class UserIntegrationTest extends IntegrationTestSupport {
     @Test
     void userSearchFiltersVisibilityAndPagesByUsername() throws Exception {
         UUID viewer = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'find_viewer', 1, ?, 'PLAYER', 'ACTIVE'),
-                       (?, 'findx00', 1, ?, 'PLAYER', 'ACTIVE')
-                """, viewer, hash, UUID.randomUUID(), hash);
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'find_viewer', 1, 'PLAYER', 'ACTIVE'),
+                       (?, 'findx00', 1, 'PLAYER', 'ACTIVE')
+                """, viewer, UUID.randomUUID());
         List<UUID> users = new java.util.ArrayList<>();
         for (int i = 0; i < 55; i++) {
             UUID id = UUID.randomUUID();
             users.add(id);
             jdbc.update("""
-                    INSERT INTO users (id, username, hue, password_hash, role, status)
-                    VALUES (?, ?, 2, ?, 'PLAYER', 'ACTIVE')
-                    """, id, "find_" + String.format("%02d", i), hash);
+                    INSERT INTO users (id, username, hue, role, status)
+                    VALUES (?, ?, 2, 'PLAYER', 'ACTIVE')
+                    """, id, "find_" + String.format("%02d", i));
         }
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", users.get(10));
         jdbc.update("""
-                UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL,
-                    password_hash = NULL WHERE id = ?
+                UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL WHERE id = ?
                 """, users.get(22));
         // Sorts after find_54, so it would land on the second page if search showed admins.
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'find_admin', 4, ?, 'ADMIN', 'ACTIVE')
-                """, UUID.randomUUID(), hash);
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'find_admin', 4, 'ADMIN', 'ACTIVE')
+                """, UUID.randomUUID());
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?), (?, ?)",
                 viewer, users.get(20), users.get(21), viewer);
 
@@ -107,7 +105,6 @@ class UserIntegrationTest extends IntegrationTestSupport {
 
     @Test
     void userLookupRespectsBlocksAndHistoricalConnections() throws Exception {
-        String hash = passwords.encode("a secure test password");
         var ids = new java.util.LinkedHashMap<String, UUID>();
         for (String name : List.of("lkviewer", "lkout", "lkboth", "lkin", "lkshared", "lkreceipt",
                 "lkfrozen", "lkdelactive", "lkdelarchive", "lkdelold", "lkdelreceipt", "lkdelunrel",
@@ -115,17 +112,16 @@ class UserIntegrationTest extends IntegrationTestSupport {
             UUID id = UUID.randomUUID();
             ids.put(name, id);
             jdbc.update("""
-                    INSERT INTO users (id, username, hue, password_hash, role, status)
-                    VALUES (?, ?, 2, ?, 'PLAYER', 'ACTIVE')
-                    """, id, name, hash);
+                    INSERT INTO users (id, username, hue, role, status)
+                    VALUES (?, ?, 2, 'PLAYER', 'ACTIVE')
+                    """, id, name);
         }
         UUID viewer = ids.get("lkviewer");
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", ids.get("lkfrozen"));
         for (String name : List.of("lkdelactive", "lkdelarchive", "lkdelold", "lkdelreceipt", "lkdelunrel",
                 "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost")) {
             jdbc.update("""
-                    UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL,
-                        password_hash = NULL WHERE id = ?
+                    UPDATE users SET status = 'DELETED', deleted_at = now(), username = NULL, hue = NULL WHERE id = ?
                     """, ids.get(name));
         }
         jdbc.update("""
@@ -219,9 +215,9 @@ class UserIntegrationTest extends IntegrationTestSupport {
         // Unrelated and unblocked, which shows any player; an admin answers like an unknown id.
         UUID admin = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'lkadmin', 4, ?, 'ADMIN', 'ACTIVE')
-                """, admin, hash);
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'lkadmin', 4, 'ADMIN', 'ACTIVE')
+                """, admin);
         assertThat(mvc.perform(get("/users/" + admin).cookie(session)).andExpect(status().isNotFound())
                 .andReturn().getResponse().getContentAsString()).isEqualTo(missing);
         // The batch read answers by the same rule: exactly the identities shown one at a time, nothing else.
@@ -261,12 +257,11 @@ class UserIntegrationTest extends IntegrationTestSupport {
         UUID user = UUID.randomUUID();
         UUID other = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'profileuser', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'profiletaken', 2, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, other, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'profileuser', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'profiletaken', 2, 'PLAYER', 'ACTIVE')
+                """, user, other);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Profiles', 'T', 'U8R7QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, user);
         jdbc.update("""
@@ -315,11 +310,6 @@ class UserIntegrationTest extends IntegrationTestSupport {
         assertThat(json.readTree(replay.getResponse().getContentAsString()).path("hue").asInt()).isEqualTo(3);
         mvc.perform(userProfilePatch(firstSession, csrf, "noop", "{\"hue\":3}")).andExpect(status().isOk());
         assertThat(eventCount("user.profile.changed.v1", user, Map.of("userId", user.toString()))).isEqualTo(2);
-        Csrf loginCsrf = csrf();
-        mvc.perform(post("/auth/login").cookie(loginCsrf.cookie()).header("Origin", "http://127.0.0.1:8080")
-                        .header("X-CSRF-TOKEN", loginCsrf.token()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"profileuser\",\"password\":\"a secure test password\"}"))
-                .andExpect(status().isUnauthorized());
         loginAs("\u00a0NEW_NAME\uFEFF");
         jdbc.update("UPDATE users SET username = 'profileuser' WHERE id = ?", other);
         assertThat(jdbc.queryForObject("SELECT username::text FROM users WHERE id = ?", String.class, other))
@@ -333,9 +323,9 @@ class UserIntegrationTest extends IntegrationTestSupport {
     void concurrentUserProfilePartialUpdatesPreserveBothChanges() throws Exception {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'profilpart', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'profilpart', 1, 'PLAYER', 'ACTIVE')
+                """, user);
         Jwt first = decoder.decode(loginAs("profilpart").getValue());
         Jwt second = decoder.decode(loginAs("profilpart").getValue());
         var start = new java.util.concurrent.CountDownLatch(1);
@@ -365,12 +355,11 @@ class UserIntegrationTest extends IntegrationTestSupport {
     void concurrentUserProfileUpdatesEnforceUniqueUsernames() throws Exception {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'profilraceone', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'profilracetwo', 1, ?, 'PLAYER', 'ACTIVE')
-                """, first, hash, second, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'profilraceone', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'profilracetwo', 1, 'PLAYER', 'ACTIVE')
+                """, first, second);
         Jwt one = decoder.decode(loginAs("profilraceone").getValue());
         Jwt two = decoder.decode(loginAs("profilracetwo").getValue());
         var start = new java.util.concurrent.CountDownLatch(1);
@@ -414,9 +403,9 @@ class UserIntegrationTest extends IntegrationTestSupport {
     void userProfileExpiryRollsBackUserOutboxAndRetryClaim() throws Exception {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'profileexpiry', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'profileexpiry', 1, 'PLAYER', 'ACTIVE')
+                """, user);
         Jwt validated = decoder.decode(loginAs("profileexpiry").getValue());
         verifyMutationExpiry(validated, "users",
                 jwt -> userProfiles.update(jwt, new UserProfileService.Changes("afterexpiry", 5), "expiry"));

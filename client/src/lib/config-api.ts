@@ -3,11 +3,10 @@ import { read, request } from "@/lib/api-client";
 import type { AllParse, ParsesSpec, Spec, SpecResponse } from "@/lib/api-spec";
 
 /**
- * Which of the app's three settings the backend runs as (`GET /config`): `dev` (local development, with the demo
- * picker), `lan` (the LAN watch party: sign-in codes and the party table) or `prod` (not configured yet). Code that
- * behaves the same everywhere never asks.
+ * Which of the app's two settings the backend runs as (`GET /config`): `dev` (local development, with the demo
+ * picker) or `prod` (production). Code that behaves the same everywhere never asks.
  */
-export type AppMode = "dev" | "lan" | "prod";
+export type AppMode = "dev" | "prod";
 
 const textRule = z.object({
   min: z.number().int().min(0),
@@ -35,7 +34,6 @@ const formRules = z.object({
   chatMessage: textRule,
   feedbackLink: textRule,
   feedbackText: textRule,
-  password: textRule,
   pollOptions: optionsRule,
   pollQuestion: textRule,
   reportNote: textRule,
@@ -47,7 +45,7 @@ const formRules = z.object({
   username: textRule,
 });
 const configSchema = z.object({
-  mode: z.enum(["dev", "lan", "prod"]),
+  mode: z.enum(["dev", "prod"]),
   googleSignIn: z.boolean(),
   forms: formRules,
 });

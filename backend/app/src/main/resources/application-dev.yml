@@ -2,11 +2,6 @@ server:
   address: 127.0.0.1
 
 pvpicks:
-  # Failed password sign-ins per account name and per client address before 429.
-  login-throttle:
-    per-account: ${PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT:10}
-    per-address: ${PVPICKS_LOGIN_THROTTLE_PER_ADDRESS:50}
-    window: ${PVPICKS_LOGIN_THROTTLE_WINDOW:PT15M}
   bet-lock-worker:
     enabled: ${PVPICKS_BET_LOCK_WORKER_ENABLED:true}
   sports:

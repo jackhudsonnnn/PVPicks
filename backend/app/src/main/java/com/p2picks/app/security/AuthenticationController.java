@@ -1,13 +1,7 @@
 package com.p2picks.app.security;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.p2picks.app.common.JsonBodies;
-import com.p2picks.app.common.Refusal;
-import static com.p2picks.app.common.ApiErrors.error;
 import static com.p2picks.app.common.ApiErrors.unauthorized;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.p2picks.app.common.AppMode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
@@ -22,135 +16,26 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class AuthenticationController {
-    static final String FROZEN = "This account is frozen. Talk to the admin.";
-
     private final Sessions sessions;
     private final CsrfTokenRepository csrfTokens;
     private final JdbcTemplate jdbc;
-    private final LoginThrottle throttle;
     private final SessionCookies cookies;
-    private final SignInCodes codes;
-    private final boolean codeSignIn;
-    private final KnownDevices devices;
 
     AuthenticationController(Sessions sessions, CsrfTokenRepository csrfTokens, JdbcTemplate jdbc,
-            LoginThrottle throttle, SessionCookies cookies, SignInCodes codes, AppMode mode, KnownDevices devices) {
-        this.codes = codes;
-        this.devices = devices;
-        this.codeSignIn = SessionSecurity.codeSignIn(mode);
+            SessionCookies cookies) {
         this.sessions = sessions;
         this.csrfTokens = csrfTokens;
         this.jdbc = jdbc;
-        this.throttle = throttle;
         this.cookies = cookies;
     }
 
     @GetMapping("/auth/csrf")
     ResponseEntity<Map<String, String>> csrf(CsrfToken csrf) {
         return ResponseEntity.ok().body(Map.of("token", csrf.getToken()));
-    }
-
-    @PostMapping("/auth/login")
-    ResponseEntity<?> login(@RequestBody JsonNode input, HttpServletRequest request, HttpServletResponse response) {
-        var body = JsonBodies.read(input, LoginBody.class);
-        String previousToken = this.cookies.sessionToken(request);
-        String username = body.username();
-        String address = request.getRemoteAddr();
-        // Counted before the password is checked, so simultaneous guesses can't all slip past; taken back below if right.
-        // A device this admin has signed in on before counts on its own budget, so strangers can't lock it out.
-        UUID admin = request.getCookies() == null ? null : adminNamed(username);
-        LoginThrottle.Attempt attempt = devices.device(request, admin)
-                .map(throttle::attemptFromDevice)
-                .orElseGet(() -> throttle.attempt(username, address));
-        if (attempt.refused()) {
-            throw com.p2picks.app.common.Refusal.tooMany("rate_limited", "Too many wrong passwords.", throttle.window().toSeconds());
-        }
-        String token;
-        try {
-            token = sessions.login(username, body.password(), previousToken);
-        } catch (Sessions.Frozen frozen) {
-            // The password was right; a frozen account is not a guessing attempt.
-            throttle.notAGuess(attempt);
-            return error(403, "account_frozen", FROZEN);
-        }
-        if (token == null) {
-            return error(401, "invalid_credentials", "That username and password don't match an admin account.");
-        }
-        throttle.succeeded(attempt);
-        response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie(token, Duration.ofHours(8)));
-        UUID signedIn = adminNamed(username);
-        if (signedIn != null) response.addHeader(HttpHeaders.SET_COOKIE, devices.issue(signedIn));
-        csrfTokens.saveToken(null, request, response);
-        return ResponseEntity.noContent().build();
-    }
-
-    /**
-     * A player signs in with their code, typed or opened from their QR link ({@code /signin#CODE}). Wrong codes
-     * count against the player and the address ({@link LoginThrottle#attemptCode}); a frozen account answers 403 only
-     * for a right code.
-     */
-    @PostMapping("/auth/code")
-    ResponseEntity<?> code(@RequestBody JsonNode input, HttpServletRequest request, HttpServletResponse response) {
-        // Also refused by the security rules; checked here too, so production can never sign in with a code.
-        if (!codeSignIn) return error(404, "not_found", "Sign-in codes aren't available here.");
-        // Typed: {username, code}. A QR link: {player, code}, the player's id, so a rename doesn't break the photo.
-        var body = JsonBodies.read(input, CodeBody.class);
-        boolean typed = body.username() != null;
-        if (typed == (body.player() != null)) throw new JsonBodies.Unreadable();
-        UUID player = typed ? codes.playerNamed(body.username()).orElse(null) : parseId(body.player());
-        LoginThrottle.CodeSubject subject = player != null ? LoginThrottle.CodeSubject.of(player)
-                : LoginThrottle.CodeSubject.named(typed ? body.username() : "");
-        String address = request.getRemoteAddr();
-        // Counted before the code is checked, so simultaneous guesses can't all slip past; taken back below if right.
-        LoginThrottle.Attempt attempt = devices.device(request, player)
-                .map(device -> throttle.attemptCodeFromDevice(player, device))
-                .orElseGet(() -> player != null ? throttle.attemptPlayerCode(player, address)
-                        : throttle.attemptCode(subject, address));
-        if (attempt.refused()) {
-            throw com.p2picks.app.common.Refusal.tooMany("rate_limited", "Too many wrong codes. Ask the admin to unlock you, or wait.",
-                    throttle.window().toSeconds());
-        }
-        // An unknown username and a wrong code get the same answer, so sign-in doesn't reveal who exists.
-        String wrongCode = typed ? "That username and code don't match. Check them with the admin."
-                : "This QR code no longer works. Ask the admin for your current one.";
-        if (player == null || !codes.matches(player, body.code())) {
-            return error(401, "invalid_code", wrongCode);
-        }
-        String previousToken = this.cookies.sessionToken(request);
-        String token;
-        try {
-            token = sessions.signInWithoutPassword(player, previousToken);
-        } catch (Sessions.Frozen frozen) {
-            throttle.notAGuess(attempt);
-            return error(403, "account_frozen", FROZEN);
-        }
-        if (token == null) return error(401, "invalid_code", wrongCode);
-        throttle.succeeded(attempt);
-        response.addHeader(HttpHeaders.SET_COOKIE, sessionCookie(token, Duration.ofHours(8)));
-        response.addHeader(HttpHeaders.SET_COOKIE, devices.issue(player));
-        csrfTokens.saveToken(null, request, response);
-        return ResponseEntity.noContent().build();
-    }
-
-    /** The admin with this username (case and spaces ignored, as sign-in does), or null. */
-    private UUID adminNamed(String username) {
-        String name = com.p2picks.app.common.PostgresText.trim(username).toLowerCase(java.util.Locale.ROOT);
-        return jdbc.query("""
-                SELECT id FROM users WHERE username = ?::citext AND role = 'ADMIN' AND status IN ('ACTIVE', 'FROZEN')
-                """, rs -> rs.next() ? rs.getObject("id", UUID.class) : null, name);
-    }
-
-    private static UUID parseId(String value) {
-        try {
-            return UUID.fromString(value);
-        } catch (IllegalArgumentException notAnId) {
-            return null;
-        }
     }
 
     @PostMapping("/auth/logout")
@@ -180,9 +65,4 @@ class AuthenticationController {
     private String sessionCookie(String value, Duration maxAge) {
         return cookies.session(value, maxAge);
     }
-
-    record LoginBody(@JsonProperty(required = true) String username, @JsonProperty(required = true) String password) {}
-
-    /** Typed: {@code username} and code. A QR link: {@code player} (the id, so a rename doesn't break it) and code. */
-    record CodeBody(String username, String player, @JsonProperty(required = true) String code) {}
 }

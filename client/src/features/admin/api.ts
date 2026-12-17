@@ -94,15 +94,12 @@ export async function changeUser(action: "unfreeze" | "clear-strikes", userId: s
   );
 }
 
-/** A player's sign-in code: 4 characters, no look-alikes. */
-const signInCode = z.object({ code: z.string().regex(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/) });
 const playerSchema = z.object({
   id: idSchema,
   username: z.string(),
   hue: z.number().int().min(1).max(5),
   status: z.enum(["ACTIVE", "FROZEN"]),
   lastSignInAt: z.string().datetime({ offset: true }).nullable(),
-  codeRotatedAt: z.string().datetime({ offset: true }).nullable(),
   createdAt: z.string().datetime({ offset: true }),
   strikes: z.number().int().min(0).max(3),
   openReports: z.number().int().min(0),
@@ -129,33 +126,6 @@ function post(path: string, body?: object, method: "POST" | "DELETE" = "POST") {
   return write(path, method, body === undefined ? {} : { body });
 }
 
-/** Creates a player, with their sign-in code. */
-export async function createPlayer(username: string) {
-  return read(
-    await post("/admin/players", { username }),
-    signInCode.extend({ id: idSchema, username: z.string() }),
-  );
-}
-
-/** A player's current sign-in code, for their QR card. */
-export async function getPlayerCode(playerId: string, signal?: AbortSignal): Promise<string> {
-  return (
-    await read(
-      await request(
-        `/admin/players/${encodeURIComponent(playerId)}/code`,
-        signal ? { signal } : undefined,
-      ),
-      signInCode,
-    )
-  ).code;
-}
-
-/** Issues the player a new code; their old code and every signed-in device stop working. */
-export async function rotatePlayerCode(playerId: string): Promise<string> {
-  return (await read(await post(`/admin/players/${encodeURIComponent(playerId)}/code`), signInCode))
-    .code;
-}
-
 /**
  * Deletes a player outright, square or not: their open bets wash for everyone at those tables. Returns how many
  * washed.
@@ -168,29 +138,3 @@ export async function deletePlayer(playerId: string): Promise<number> {
     )
   ).washedBets;
 }
-
-const partySchema = z.object({
-  table: z
-    .object({
-      id: idSchema,
-      name: z.string(),
-      emoji: z.string(),
-      deleted: z.boolean(),
-      hostId: idSchema.nullable(),
-      memberIds: z.array(idSchema),
-    })
-    .nullable(),
-});
-export type LanParty = z.infer<typeof partySchema>["table"];
-
-/** The LAN party table (LAN only): null before the first player is created. */
-export async function getLanParty(signal?: AbortSignal): Promise<LanParty> {
-  return (
-    await read(await request("/admin/lan/party", signal ? { signal } : undefined), partySchema)
-  ).table;
-}
-
-/** The QR link a player opens; the code stays in the fragment, so it never reaches server logs. */
-/** A player's QR link: their id (stable across renames) and code, in the fragment so neither reaches any log. */
-export const signInLink = (playerId: string, code: string) =>
-  `${window.location.origin}/signin#${playerId}.${code}`;

@@ -6,35 +6,27 @@ planned operations, so it isn't an inventory of what exists.
 
 ## Available
 
-Everything here runs in dev and on LAN, unless marked as one or the other.
+Everything here runs in dev; production isn't set up yet.
 
 **Accounts and social**
 
-- Sign-in with an eight-hour HttpOnly cookie session, CSRF and same-origin
-  checks. Failed sign-ins are throttled per account name and per address,
-  and wrong sign-in codes per player. Chat, bets, search, follows, feedback, reports, tables and
+- HttpOnly cookie sessions with CSRF and same-origin checks. Chat, bets, search, follows, feedback, reports, tables and
   realtime subscriptions are rate limited, and every write counts toward a
   120-a-minute ceiling per account, every read toward 1,200. Request bodies
   over 128 KB are refused. Limit counters live in an unlogged PostgreSQL
-  table; there is no Redis. A browser that signed in before can't be
-  locked out by strangers' wrong guesses (known-device cookies).
-- Accounts from the admin: each player has a 4-character sign-in code shown
-  as a QR code on their admin card (blurred until shown, rotatable, which
-  signs them out). Players have no password; only the admin does. No
-  registration on LAN. Google sign-in for production is built: Continue with
+  table; there is no Redis.
+- Google is the only sign-in; nobody has a password. Continue with
   Google, then a first-visit `/welcome` page to pick a username and confirm
   18+ and the Terms; 30-day player sessions renewed while used, 12-hour admin
   sessions, admins by verified email on the server's list
   ([Backend](/backend#google-sign-in)). Draft Terms and Privacy Policy pages
   are at `/terms` and `/privacy`, awaiting legal review. Without a Google
   client, dev's Continue with Google button signs in the demo admin, and the admin portal's Sign in as switches to any player (see
-  [Demo world](/demo-data)). The admin signs in at `/admin` and can delete a
+  [Demo world](/demo-data)). Admins sign in with Google too, and can delete a
   player outright (their open bets wash).
-- Three modes, dev, LAN and prod, read from the backend's profile and served
-  at `GET /config` (prod isn't configured yet; see
-  [Architecture](/architecture#three-modes-dev-lan-prod)). On the LAN, the
-  first player created hosts a party table and every later one is seated
-  there as everyone's friend ([LAN watch party](/lan#the-party-table)).
+- Two modes, dev and prod, read from the backend's profile and served at
+  `GET /config` (prod isn't configured yet; see
+  [Architecture](/architecture#two-modes-dev-and-prod)).
 - Profile (username, color) and invite preferences.
 - Points limits per table: the table's and each member's (hosts, in the Host
   tab and member popups) and your own (About, or the Host tab), the lowest
@@ -152,7 +144,7 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 ## Not yet available
 
 - Quick Pick subscriptions and copying results between tables.
-- Predict Drive (an NFL design exists, blocked on detecting turnovers on
+- Predict Drive, NFL only (a design exists, blocked on detecting turnovers on
   downs; see [Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
@@ -160,7 +152,6 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   hardening and UI cleanup; designed in
   [ADR 0008](/adr/0008-production-hosting-and-sign-in), see the
   [roadmap](/roadmap)).
-- Usage metrics for the admin (the Traction milestone). LAN is done: real parties have run on
-  `https://lan.p2picks.com` ([LAN watch party](/lan)).
+- Usage metrics for the admin (the Traction milestone).
 
 Picks are stored in plaintext. The [roadmap](/roadmap) tracks what's next.

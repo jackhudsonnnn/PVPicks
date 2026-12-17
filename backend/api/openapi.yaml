@@ -10,8 +10,8 @@ info:
     copy (POST /bets/{betId}/wash).
     This contract is not ready for client generation until the complete
     Phase 0 review.
-    Browser requests are same-origin (the Vite proxy in dev, Caddy on LAN). All POST, PUT, PATCH and DELETE
-    requests, including login and logout, require the X-CSRF-TOKEN header
+    Browser requests are same-origin (the Vite proxy in dev, Caddy in production). All POST, PUT, PATCH and DELETE
+    requests, including sign-up and logout, require the X-CSRF-TOKEN header
     obtained from GET /auth/csrf, and an allowed Origin. Invalid or missing
     CSRF protection returns 403 before performing the operation: code
     bad_csrf for a refused token (fetch a new one and send the write once
@@ -25,7 +25,7 @@ info:
     app revalidates (it keeps the last body in memory); browsers store nothing.
     Admin audit views must not expose ACTIVE participation, picks or
     user-specific participation-derived counts. Admin accounts cannot access
-    player APIs; login, logout and GET /me remain available. Picks are revealed
+    player APIs; sign-in, logout and GET /me remain available. Picks are revealed
     when the bet locks.
 servers:
   - url: /
@@ -64,10 +64,9 @@ paths:
       summary: Which mode the backend runs in
       description: >-
         Signed in or out. `dev` (local development: the demo picker) or
-        `lan` (the LAN watch party: sign-in codes, the party table).
-        Production isn't configured yet. `googleSignIn` says whether players
-        and admins sign in with Google here (on when the backend has a
-        Google client, never on LAN). The client chooses its sign-in from
+        `prod` (production, not configured yet). `googleSignIn` says whether
+        players and admins sign in with Google here (on when the backend has
+        a Google client). The client chooses its sign-in from
         this. `forms` holds every form's limits with the sentence shown for
         each problem; the server checks the same rules and answers 400
         `bad_request` with the same sentence, so the app's live hints never
@@ -89,132 +88,11 @@ paths:
                 properties:
                   mode:
                     type: string
-                    enum: [dev, lan, prod]
+                    enum: [dev, prod]
                   googleSignIn:
                     type: boolean
                   forms:
                     $ref: '#/components/schemas/FormRules'
-  /auth/login:
-    post:
-      operationId: login
-      security: []
-      summary: Admin sign-in with username and password
-      description: >-
-        Admins only: players have no password and sign in with their code
-        (/auth/code). A player's username gets the same 401 as a wrong
-        password. Failed sign-ins are
-        throttled (429 `rate_limited`, with Retry-After): by default 10
-        failures per account name or 50 per client address within 15
-        minutes block further attempts, even correct ones, until the window
-        ends; a success clears the account's count. In dev, normalize the username
-        by trimming and lowercasing; verify the password exactly. Unknown,
-        frozen and deleted accounts and wrong passwords receive the same 401.
-        Login rotates the CSRF token. An existing session, if any, is revoked
-        before the new one is issued.
-      parameters:
-        - $ref: '#/components/parameters/CsrfHeader'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [username, password]
-              properties:
-                username:
-                  type: string
-                password:
-                  type: string
-                  format: password
-      responses:
-        '204':
-          description: Authenticated; the server sets the session cookie.
-          headers:
-            Set-Cookie:
-              schema:
-                type: string
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: >-
-            Origin or CSRF rejected, or, after a correct password, the account
-            is frozen (code `account_frozen`). Frozen accounts can't sign in;
-            freezing also ends their sessions.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-  /auth/code:
-    post:
-      operationId: signInWithCode
-      security: []
-      summary: Player sign-in with their code
-      description: >-
-        Players sign in with the code an admin shows them: typed with their
-        username, or opened from their QR link /signin#<playerId>.<code>,
-        which sends the player's id (so a rename doesn't break the link; the
-        code stays in the URL fragment). Codes are 4 characters from
-        ABCDEFGHJKMNPQRSTUVWXYZ23456789; case, spaces and dashes are
-        ignored, and the username is trimmed and case-insensitive. A code
-        stays the same until an admin rotates it. Wrong codes are throttled
-        per player, or per typed name when it matches nobody (10 per 15
-        minutes by default), with a per-address backstop (100); over a
-        limit, 429 even for a right code until the window ends or an admin
-        clears it. An unknown username and a wrong code get the same 401.
-        A stale or revoked session cookie doesn't block this. Signing in
-        rotates the CSRF token and revokes the caller's existing session,
-        if any.
-      parameters:
-        - $ref: '#/components/parameters/CsrfHeader'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              description: Exactly one of username (typed) or player (QR link), plus the code.
-              required: [code]
-              minProperties: 2
-              maxProperties: 2
-              properties:
-                username:
-                  type: string
-                player:
-                  type: string
-                  format: uuid
-                code:
-                  type: string
-      responses:
-        '204':
-          description: Signed in; the server sets the session cookie.
-          headers:
-            Set-Cookie:
-              schema:
-                type: string
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          description: The username (or player) and code don't match (code `invalid_code`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: >-
-            Origin or CSRF rejected, or the code is right but the account is
-            frozen (code `account_frozen`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          $ref: '#/components/responses/RateLimited'
   /auth/google/pending:
     get:
       operationId: getPendingGoogleSignIn
@@ -327,53 +205,6 @@ paths:
                 $ref: '#/components/schemas/Error'
         '410':
           description: Nothing is pending, or it expired (code `sign_up_expired`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-  /auth/password:
-    post:
-      operationId: changePassword
-      summary: Change your own password (admins)
-      description: >-
-        Admins only; a player gets 403 `not_admin` (players have no
-        password). Needs the current password; ends the account's other
-        sessions and keeps this one. Wrong current passwords count toward
-        the sign-in throttle.
-      parameters:
-        - $ref: '#/components/parameters/CsrfHeader'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [currentPassword, newPassword]
-              properties:
-                currentPassword:
-                  type: string
-                  format: password
-                newPassword:
-                  type: string
-                  format: password
-      responses:
-        '204':
-          description: Changed.
-        '400':
-          description: Malformed body, or a new password the rules reject (code `weak_password`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: >-
-            The current password is wrong (code `wrong_password`), the caller
-            is a player (code `not_admin`), or origin or CSRF rejected.
           content:
             application/json:
               schema:
@@ -3266,7 +3097,7 @@ paths:
         bets, the ledger and receipts keep referencing. Moderation records are
         kept. Tables you hosted pass to their earliest-joined active member, or
         are archived if nobody active is left. Ends every session and clears the
-        session cookie and the player's sign-in code. Not idempotency-keyed:
+        session cookie. Not idempotency-keyed:
         after success a retry can only fail authentication.
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
@@ -3452,9 +3283,9 @@ paths:
       operationId: listPlayers
       summary: Player accounts, newest first
       description: >-
-        Admin only, 50 at a time. Each player's last sign-in, when their
-        sign-in code was last issued (GET /admin/players/{playerId}/code
-        shows the code), their strikes and open reports against them. `q`
+        Admin only, 50 at a time. Each player's last sign-in, their strikes
+        and open reports against them (no email: that's in the logged audit).
+        `q`
         keeps usernames starting with it.
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -3481,7 +3312,7 @@ paths:
                     maxItems: 50
                     items:
                       type: object
-                      required: [id, username, hue, status, lastSignInAt, codeRotatedAt, createdAt, strikes, openReports]
+                      required: [id, username, hue, status, lastSignInAt, createdAt, strikes, openReports]
                       properties:
                         id:
                           type: string
@@ -3498,10 +3329,6 @@ paths:
                         lastSignInAt:
                           type: [string, 'null']
                           format: date-time
-                        codeRotatedAt:
-                          type: [string, 'null']
-                          format: date-time
-                          description: When the sign-in code was last issued (the code itself is never listed).
                         createdAt:
                           type: string
                           format: date-time
@@ -3518,106 +3345,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-    post:
-      operationId: createPlayer
-      summary: Create a player account and its sign-in code
-      description: >-
-        There's no registration: the admin creates each account. The
-        username is trimmed and lowercased. The response carries the
-        player's sign-in code (also readable later with GET
-        /admin/players/{playerId}/code). No retry key: a retry finds the
-        username taken.
-      parameters:
-        - $ref: '#/components/parameters/CsrfHeader'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [username]
-              properties:
-                username:
-                  type: string
-      responses:
-        '201':
-          description: Created.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [id, username, code]
-                properties:
-                  id:
-                    type: string
-                    format: uuid
-                  username:
-                    type: string
-                  code:
-                    $ref: '#/components/schemas/SignInCode/properties/code'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          description: The username is taken (code `username_taken`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /admin/players/{playerId}/code:
-    parameters:
-      - name: playerId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    get:
-      operationId: getPlayerCode
-      summary: A player's sign-in code
-      description: >-
-        Admin only. The code the player signs in with, for the admin's QR
-        card (the player opens /signin#<code>). Stored encrypted; readable
-        again until it's rotated.
-      responses:
-        '200':
-          description: The code.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SignInCode'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      operationId: rotatePlayerCode
-      summary: Rotate a player's sign-in code
-      description: >-
-        Admin only. Issues a new code and ends every session of the player,
-        so the old code and every signed-in device stop working.
-      parameters:
-        - $ref: '#/components/parameters/CsrfHeader'
-      responses:
-        '200':
-          description: The new code.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SignInCode'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /admin/players/{playerId}:
     parameters:
       - name: playerId
@@ -3659,53 +3386,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /admin/lan/party:
-    get:
-      operationId: getLanParty
-      summary: The LAN party table
-      description: >-
-        Admin only, and only on the LAN (404 elsewhere). The table the first
-        player created hosts, which every later player is seated at; null
-        before the first player. `deleted` is true once its host deleted it,
-        after which new players get no table.
-      responses:
-        '200':
-          description: The party table, or null.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [table]
-                properties:
-                  table:
-                    oneOf:
-                      - type: 'null'
-                      - type: object
-                        additionalProperties: false
-                        required: [id, name, emoji, deleted, hostId, memberIds]
-                        properties:
-                          id:
-                            type: string
-                            format: uuid
-                          name:
-                            type: string
-                          emoji:
-                            type: string
-                          deleted:
-                            type: boolean
-                          hostId:
-                            type: [string, 'null']
-                            format: uuid
-                          memberIds:
-                            type: array
-                            items:
-                              type: string
-                              format: uuid
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
   /admin/users/{userId}/unfreeze:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -3868,7 +3548,7 @@ paths:
       operationId: signInToDemoAccount
       summary: Sign in as any account without a password (dev demo only)
       description: >-
-        Same session cookie and CSRF rotation as /auth/login, replacing the
+        Same session cookie and CSRF rotation as Google sign-in, replacing the
         caller's session. Without userId it signs in the demo admin (the dev
         sign-in page's stand-in for Google sign-in). Frozen accounts get 403
         account_frozen.
@@ -3997,59 +3677,6 @@ paths:
                       $ref: '#/components/schemas/AdminLogEntry'
                   nextCursor:
                     type: [string, 'null']
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-  /admin/sign-in-lockout:
-    get:
-      operationId: getSignInLockouts
-      summary: Players with wrong sign-in codes, and the address backstop
-      description: >-
-        Admin only. Every player with wrong codes in the current window
-        (locked first), and the busiest address counter. Behind Docker
-        Desktop every phone shares one address, so on the LAN that counter
-        is the whole party's.
-      responses:
-        '200':
-          description: The lockouts.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SignInLockouts'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-    delete:
-      operationId: clearSignInLockouts
-      summary: Clear every wrong-code counter (players, unknown names, addresses)
-      description: Admin only. Idempotent.
-      parameters:
-        - $ref: '#/components/parameters/CsrfHeader'
-      responses:
-        '204':
-          description: Cleared.
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-  /admin/sign-in-lockout/players/{playerId}:
-    delete:
-      operationId: clearPlayerSignInLockout
-      summary: Clear one player's wrong codes, so they can sign in at once
-      description: Admin only. Idempotent.
-      parameters:
-        - $ref: '#/components/parameters/CsrfHeader'
-        - name: playerId
-          in: path
-          required: true
-          schema: {type: string, format: uuid}
-      responses:
-        '204':
-          description: Cleared.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -4434,8 +4061,9 @@ components:
       name: session
       description: >-
         Dev JWT in the host-only HttpOnly session cookie, with Path=/ and
-        SameSite=Strict. Local HTTP cannot use Secure; LAN and production
-        require TLS and Secure cookies and remain unavailable. Dev sessions
+        SameSite=Strict. Local HTTP cannot use Secure; production requires
+        TLS and Secure cookies (named __Host-session) and isn't configured
+        yet. Dev sessions
         expire after eight hours without refresh. Each authenticated request
         checks the JWT and its server-side session and account status.
         Logout revokes the current session immediately; frozen or deleted
@@ -4567,13 +4195,12 @@ components:
     FormRules:
       type: object
       additionalProperties: false
-      required: [chatMessage, feedbackLink, feedbackText, password, pollOptions, pollQuestion, reportNote,
+      required: [chatMessage, feedbackLink, feedbackText, pollOptions, pollQuestion, reportNote,
         reportNoteOther, settleNote, tableName, u2pickOptions, u2pickQuestion, username]
       properties:
         chatMessage: {$ref: '#/components/schemas/TextRule'}
         feedbackLink: {$ref: '#/components/schemas/TextRule'}
         feedbackText: {$ref: '#/components/schemas/TextRule'}
-        password: {$ref: '#/components/schemas/TextRule'}
         pollOptions: {$ref: '#/components/schemas/OptionsRule'}
         pollQuestion: {$ref: '#/components/schemas/TextRule'}
         reportNote: {$ref: '#/components/schemas/TextRule'}
@@ -4585,47 +4212,7 @@ components:
         u2pickOptions: {$ref: '#/components/schemas/OptionsRule'}
         u2pickQuestion: {$ref: '#/components/schemas/TextRule'}
         username: {$ref: '#/components/schemas/TextRule'}
-    SignInCodeValue:
-      type: string
-      pattern: '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$'
-      description: A player's sign-in code; the QR link is /signin#<code>.
-    SignInCode:
-      type: object
-      additionalProperties: false
-      required: [code]
-      properties:
-        code:
-          $ref: '#/components/schemas/SignInCodeValue'
-    SignInCodeCounter:
-      type: object
-      additionalProperties: false
-      required: [wrongCodes, locked, resetsAt]
-      properties:
-        wrongCodes: {type: integer, minimum: 0}
-        locked: {type: boolean, description: True once wrongCodes reaches the limit; even right codes are refused until it resets or is cleared.}
-        resetsAt: {type: [string, 'null'], format: date-time}
-    SignInLockouts:
-      type: object
-      additionalProperties: false
-      required: [playerLimit, addressLimit, address, players]
-      properties:
-        playerLimit: {type: integer, minimum: 1}
-        addressLimit: {type: integer, minimum: 1}
-        address:
-          $ref: '#/components/schemas/SignInCodeCounter'
-        players:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [id, username, hue, wrongCodes, locked, resetsAt]
-            properties:
-              id: {type: string, format: uuid}
-              username: {type: [string, 'null']}
-              hue: {type: [integer, 'null'], minimum: 1, maximum: 5}
-              wrongCodes: {type: integer, minimum: 1}
-              locked: {type: boolean}
-              resetsAt: {type: [string, 'null'], format: date-time}
+
     FeedbackSubmission:
       type: object
       additionalProperties: false
@@ -6603,7 +6190,7 @@ components:
         profile:
           type: object
           additionalProperties: false
-          required: [id, username, hue, status, createdAt, deletedAt, lastSignInAt, activeSessions, codeRotatedAt]
+          required: [id, username, hue, status, createdAt, deletedAt, lastSignInAt, activeSessions, email]
           properties:
             id: {type: string, format: uuid}
             username: {type: [string, 'null']}
@@ -6613,7 +6200,7 @@ components:
             deletedAt: {type: [string, 'null'], format: date-time}
             lastSignInAt: {type: [string, 'null'], format: date-time}
             activeSessions: {type: integer}
-            codeRotatedAt: {type: [string, 'null'], format: date-time}
+            email: {type: [string, 'null'], description: The email Google verified (null for demo accounts).}
         moderation:
           type: object
           additionalProperties: false
@@ -6776,7 +6363,7 @@ components:
         adminName: {type: [string, 'null']}
         adminHue: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Avatar color; null for a deleted account.}
         subjectHue: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Avatar color; null for a deleted account.}
-        action: {type: string, enum: [view_user, search_activity, view_activity, create_player, reveal_code, rotate_code, delete_player, clear_lockout, unfreeze, clear_strikes, strike_report, dismiss_report]}
+        action: {type: string, enum: [view_user, search_activity, view_activity, delete_player, unfreeze, clear_strikes, strike_report, dismiss_report]}
         subjectId: {type: string, format: uuid}
         subjectName: {type: [string, 'null']}
         query: {type: [string, 'null']}

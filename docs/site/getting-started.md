@@ -54,8 +54,8 @@ configuration, and the dev stack.
 The dev environment is local, and its data is disposable: you may reset or
 migrate the database, rebuild infrastructure or regenerate credentials. Pending
 Flyway migrations run automatically when the backend starts. Never commit
-credentials or expose the dev stack to a network. A LAN stack is different
-while a party is on: its data belongs to real players (see
+credentials or expose the dev stack to a network. Production data will be
+different: it belongs to real players (see
 [Documentation decisions](/decisions#operational-safety)).
 :::
 
@@ -66,8 +66,8 @@ once (it creates `infra/compose/.env` from `.env.example` and the local keys),
 then `docker compose up -d --build` from the repository root. That runs
 PostgreSQL, the backend (serving these docs at `/docs/`) and the
 app at `http://127.0.0.1:5173`. Startup applies pending migrations and seeds
-an empty database with the [demo world](/demo-data); sign in by picking an
-account.
+an empty database with the [demo world](/demo-data); tap Continue with Google
+to sign in as the demo admin, whose Sign in as switches to any player.
 
 - The app's container runs the client's Vite dev server with `client/`
   mounted, so edits hot-reload. It proxies `/api` (and the realtime
@@ -85,8 +85,7 @@ account.
 
 ## Authentication for API development
 
-Every mode uses an HttpOnly session cookie, same-origin checks, and a CSRF
+Both modes use an HttpOnly session cookie, same-origin checks, and a CSRF
 token; [Backend](/backend) has the exact flow. In dev, the sign-in page's
 Continue with Google button opens the admin portal as the demo admin, where
-Sign in as switches to any player. The `lan` profile is the watch-party setup behind
-Caddy ([LAN watch party](/lan)). Production isn't configured yet.
+Sign in as switches to any player. Production isn't configured yet.

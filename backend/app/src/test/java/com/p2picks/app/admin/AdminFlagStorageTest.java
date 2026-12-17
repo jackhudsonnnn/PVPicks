@@ -32,8 +32,8 @@ class AdminFlagStorageTest {
     void flagsDefaultToUnflaggedWithoutStrikesAndRequireValidCountsAndUser() {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'flag_target', 1, 'test', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'flag_target', 1, 'PLAYER', 'ACTIVE')
                 """, user);
         jdbc.update("INSERT INTO admin_user_flags (user_id) VALUES (?)", user);
         assertThat(jdbc.queryForObject("SELECT flagged FROM admin_user_flags WHERE user_id = ?", Boolean.class, user))

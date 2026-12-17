@@ -20,7 +20,7 @@ record, carries committed events (ADR 0002) and keeps the limit counters
   ticker cache) and hands it to `RealtimeConsumer`, which sends WebSocket
   invalidations. Nothing is stored: an event is heard by the instances
   listening at that moment, or by nobody.
-- **Counters** for the sign-in throttle and the rate limits live in one
+- **Counters** for the rate limits live in one
   `UNLOGGED` table, `counters` (`common.Counters`). Unlogged tables skip the
   write-ahead log, so a hit costs about what an in-memory store would, and
   PostgreSQL empties the table after a crash, which only resets the windows.
@@ -35,7 +35,7 @@ record, carries committed events (ADR 0002) and keeps the limit counters
 
 | # | Change | Tool | Status | Why |
 |---|---|---|---|---|
-| 1 | Throttle failed sign-ins | `counters` table | **Built** | Each attempt costs a BCrypt-12 hash; nothing else limits password guessing |
+| 1 | Limit Google sign-in round trips | `counters` table | **Built** | Each return from Google costs a call to Google; sign-up creates accounts |
 | 2 | Cache the ticker | Server memory | **Built** | Every client refetches the same query on each feed change |
 | 3 | One runner per costly scheduled job | PostgreSQL lease | **Built** | Two instances would double BallDontLie calls against a 5-a-minute plan |
 | 4 | Rate limits on public and chatty endpoints | `counters` table | **Built** | Chat, search, feedback and proposals need a limit |
@@ -121,64 +121,22 @@ queries.
 
 ## Limits and caches
 
-### 1. Login throttle (Built)
+### 1. Sign-in limits (Built)
 
-`security.LoginThrottle`, called from `AuthenticationController.login` (admin
-passwords) and `.code` (player sign-in codes).
+There are no passwords or codes to guess: Google checks the person, so
+there's no failed-sign-in throttle. What's left to limit is the round trip.
+`security.GoogleSignIn` counts starts and returns from Google (60 a minute
+per address) as a security filter, before the rate-limit interceptor,
+because each return calls Google; over it, `/welcome` says when to retry.
+`POST /auth/google/sign-up` (30 an hour) and `GET /auth/google/pending`
+(60 a minute) are ordinary `RateLimits` rules. The numbers are in the table
+in [item 4](#_4-rate-limits-on-public-and-chatty-endpoints-built).
 
-Only wrong guesses stay counted, so legitimate users are never slowed down.
-By default, 10 failures for one account name or 50 from one client address,
-within 15 minutes, block further attempts for that name or address until the
-window ends. Blocked attempts get 429 `rate_limited` ("… Try again in N
-minutes.") with `Retry-After`, even with the right password, and don't add
-to the count. Each attempt is counted before its password or code is
-checked, in one short transaction that locks both counters (in key order),
-checks both limits and increments both, so simultaneous guesses can't all
-slip past the check. A refused attempt writes nothing: a counter already at
-its limit is refused by a plain read before any lock, so a flood of made-up
-names from a locked-out address neither adds rows nor queues behind real
-sign-ins (and a sign-in waits at most 2 seconds for the lock). A right one is then taken back: the account's or
-player's count is cleared and the address's refunded. So is one that wasn't
-a guess (a frozen account's right password, or an admin password change
-refused for a weak new password). Keys hold a SHA-256 of the name or
-address. Configure with `PVPICKS_LOGIN_THROTTLE_PER_ACCOUNT`,
-`PVPICKS_LOGIN_THROTTLE_PER_ADDRESS` and `PVPICKS_LOGIN_THROTTLE_WINDOW`.
-Wrong sign-in codes count per player, keyed by the player's id (or a hash of
-the typed name when it matches nobody), 10 per window
-(`PVPICKS_LOGIN_THROTTLE_CODES_PER_PLAYER`); a right code clears the
-player's count. A per-address backstop of 100
-(`PVPICKS_LOGIN_THROTTLE_CODES_PER_ADDRESS`) refuses only usernames that
-match nobody, so a guest who spends it can't stop real players signing in.
-Admins list the counters and clear one player or all with
-`GET`/`DELETE /admin/sign-in-lockout` and `DELETE
-/admin/sign-in-lockout/players/{playerId}`.
-
-**Why PostgreSQL.** Counters with expiry, shared by every instance, written
-once per sign-in attempt (twice for a right one). The unlogged table makes
-that cheap, and there is no second store to fail: if PostgreSQL is down, so
-is sign-in. Admin password changes count against the same username key as
-sign-in.
-
-**Known devices.** A right password or code also sets a signed, HttpOnly
-`known_device` cookie (90 days) naming the account and a random device id
-(`security.KnownDevices`, OWASP's device cookies). Attempts carrying a valid
-one for the same account count on that device's own budget (the same
-limits), not the account name's and address's. So strangers' wrong guesses,
-which lock the name for everyone else, can't lock out a browser that signed
-in before. The cookie is no credential: it only picks the counter, and a
-stolen one buys a guesser only its own small budget. It fingerprints the
-account's current code rotation or password, so rotating a code or changing
-a password voids every cookie issued before (the admin's own browser gets a
-fresh one after a password change). A player's device counters are filed
-under them: the admin's lockout list shows them and **Unlock** clears them.
-
-**Known limits.**
-- The per-account limit lets someone lock a known username out for 15
-  minutes on any browser that hasn't signed in to it before.
-- The address is `getRemoteAddr()`. Behind the dev Compose Vite proxy every
-  browser shares one address. The `lan` profile trusts Caddy's forwarded
-  headers (`server.forward-headers-strategy: native`), so there it sees each
-  phone. Admin password changes share the password throttle.
+**Known limits.** The address is `getRemoteAddr()`. Behind the dev Compose
+Vite proxy every browser shares one address. Production must trust Caddy's
+forwarded headers (`server.forward-headers-strategy: native`, limited to
+Caddy's address) to see each client; that's part of the production profile,
+not yet implemented.
 
 ### 2. Ticker cache (Built)
 
@@ -260,7 +218,7 @@ limits directly.
 | Feedback | `POST /feedback` | 5 an hour |
 | Reports | `POST /reports` | 10 an hour |
 | Browser timings | `POST /perf` | 10 a minute |
-| New accounts after Google sign-in | `POST /auth/google/sign-up` | 30 an hour per address (a whole party on one Wi-Fi fits) |
+| New accounts after Google sign-in | `POST /auth/google/sign-up` | 30 an hour per address (a whole group on one Wi-Fi fits) |
 | What's waiting after Google sign-in | `GET /auth/google/pending` | 60 a minute per address (one or two reads per sign-in) |
 | Google sign-in starts and returns | `/auth/oauth2/**` (a security filter, `GoogleSignIn`, before the interceptor; each return calls Google) | 60 a minute per address; over it, `/welcome` says when to retry |
 | New tables | `POST /tables` | 10 an hour |
@@ -280,15 +238,9 @@ on its own.
 
 One limit stays in ordinary tables because its rows are business records:
 reports allow 20 new a day and one open report per person
-(`moderation/ReportService.java`). Changing the admin password shares the
-sign-in throttle. In the `lan` profile Caddy forwards the address it sees,
-but behind Docker Desktop on a Mac that is one address (`192.168.65.1`) for
-every phone, so per-address limits are party-wide there. That's why sign-in
-codes count per player, and why signed-out sign-in calls (`GET /auth/csrf`,
-`GET /config`, `POST /auth/login`, `POST /auth/code`) skip the backstops: the
-sign-in throttle limits them instead. Google's sign-in calls don't skip them;
-they have their own rules too, and Google sign-in is off on the LAN ([LAN watch party](/lan#the-lan-profile)).
-In dev, every browser shares the Vite proxy's address.
+(`moderation/ReportService.java`). Signed-out calls, sign-in included, share
+the address's backstops and have their own rules too. In dev, every browser
+shares the Vite proxy's address.
 
 **Cost.** The read backstop makes every `GET` one upsert on `counters`. At
 100 players that is a few hundred small writes a minute on an unlogged
@@ -335,7 +287,7 @@ in the logs.
 
 | Option | Here | Better option |
 |---|---|---|
-| Redis for counters, caches or events | Everything it did (rate limits, the sign-in throttle, the ticker cache, the event stream) now runs on PostgreSQL or in memory. | Keep one store. Bring a second one in only when a measured load outgrows PostgreSQL. |
+| Redis for counters, caches or events | Everything it did (rate limits, the ticker cache, the event stream) now runs on PostgreSQL or in memory. | Keep one store. Bring a second one in only when a measured load outgrows PostgreSQL. |
 | CDC (Debezium) or a stored event stream | Events go out with `NOTIFY` on commit, in commit order. The sports feed is an external API, which CDC can't capture. | Keep `NOTIFY` until a reader needs history (#6). A stalled CDC connector holds a replication slot and grows the WAL. |
 | Session store outside PostgreSQL | Sessions are signed JWT cookies plus `auth_sessions` rows. The app is stateless across instances (CSRF uses a cookie repository; there is no `HttpSession`). Revocation is checked in the same SQL as each read. | Keep PostgreSQL. Caching validity elsewhere would delay revocation by the cache's lifetime. |
 | Distributed locks for critical sections | Points paths lock user rows in UUID order, then table, bet, ledger and receipt rows, in PostgreSQL. | Keep the row locks: they are atomic with the writes. Use leases only for job scheduling (#3). |

@@ -1,6 +1,5 @@
 package com.p2picks.app.demo;
 
-import com.p2picks.app.security.SignInCodes;
 import com.p2picks.app.demo.DemoRoster.DemoUser;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -15,7 +14,6 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * Writes the demo world into an empty database: the main accounts, the demo users, follows, blocks, tables and
@@ -27,9 +25,6 @@ final class DemoWorld {
     static final UUID INTERMEDIATE = DemoRoster.idFor("intermediate");
     static final UUID PRO = DemoRoster.idFor("pro");
     static final UUID ADMIN = DemoRoster.idFor("admin");
-
-    /** Every demo account's password. Public on purpose: the demo exists only in the dev profile. */
-    static final String PASSWORD = "demo";
 
     /** The pro's big table: he hosts, and the whole crowd sits at it. A fixed id, so the bots and history find it. */
     static final UUID CROWD_TABLE = UUID.nameUUIDFromBytes("p2picks-demo-table:crowd".getBytes(
@@ -47,7 +42,6 @@ final class DemoWorld {
     private static final String[] EMOJIS = {"🏀", "🏈", "🔥", "🎲", "🍻", "🐐", "💸", "🎯", "🏆", "🍕", "🦴", "⏱️"};
 
     private final JdbcTemplate jdbc;
-    private final PasswordEncoder passwords;
     private final Clock clock;
 
     private final Random random = new Random(DemoRoster.SEED + 1);
@@ -55,19 +49,15 @@ final class DemoWorld {
     private final Set<List<UUID>> follows = new LinkedHashSet<>();
     private int tableIndex;
 
-    DemoWorld(JdbcTemplate jdbc, PasswordEncoder passwords, Clock clock) {
+    DemoWorld(JdbcTemplate jdbc, Clock clock) {
         this.jdbc = jdbc;
-        this.passwords = passwords;
         this.clock = clock;
     }
 
     DemoReset.Summary seed() {
         Instant now = clock.instant();
         List<DemoUser> bots = DemoRoster.regulars();
-        // The picker signs in without a password. Players have none (they sign in with a code); the shared, public
-        // demo password is the admin's, for the admin sign-in form. Dev only: production has no demo accounts.
-        String hash = passwords.encode(PASSWORD);
-        insertUsers(bots, hash, now);
+        insertUsers(bots, now);
 
         List<UUID> pool = new ArrayList<>(bots.stream().map(DemoUser::id).toList());
         Collections.shuffle(pool, random);
@@ -144,7 +134,7 @@ final class DemoWorld {
             tables++;
         }
 
-        crowd(hash, now);
+        crowd(now);
         tables++;
 
         writeFollows(now);
@@ -157,17 +147,17 @@ final class DemoWorld {
      * a lot but aren't the pro's friends, so his friend count stays as documented. Seeded last from its own random
      * source, so everything above is the same world it was before the crowd existed. No history: the bots fill it.
      */
-    private void crowd(String hash, Instant now) {
+    private void crowd(Instant now) {
         Random crowdRandom = new Random(DemoRoster.SEED + 2);
         List<DemoUser> crowd = DemoRoster.crowd();
         List<Object[]> rows = new ArrayList<>();
         for (DemoUser bot : crowd) {
-            rows.add(new Object[] {bot.id(), bot.username(), bot.hue(), SignInCodes.NO_PASSWORD,
+            rows.add(new Object[] {bot.id(), bot.username(), bot.hue(),
                     Timestamp.from(now.minus(Duration.ofDays(20 + crowdRandom.nextInt(60))))});
         }
         jdbc.batchUpdate("""
-                INSERT INTO users (id, username, hue, password_hash, role, status, created_at)
-                VALUES (?, ?, ?, ?, 'PLAYER', 'ACTIVE', ?)
+                INSERT INTO users (id, username, hue, role, status, created_at)
+                VALUES (?, ?, ?, 'PLAYER', 'ACTIVE', ?)
                 """, rows);
         for (DemoUser bot : crowd) {
             for (int i = 0; i < 10; i++) {
@@ -187,7 +177,7 @@ final class DemoWorld {
                         Timestamp.from(created.plus(Duration.ofMinutes(5 + crowdRandom.nextInt(72 * 60))))}).toList());
     }
 
-    private void insertUsers(List<DemoUser> bots, String hash, Instant now) {
+    private void insertUsers(List<DemoUser> bots, Instant now) {
         List<Object[]> rows = new ArrayList<>();
         rows.add(new Object[] {NEWBIE, "newbie", 1, "PLAYER", Timestamp.from(now.minus(Duration.ofMinutes(5)))});
         rows.add(new Object[] {INTERMEDIATE, "intermediate", 2, "PLAYER", Timestamp.from(now.minus(Duration.ofDays(45)))});
@@ -198,10 +188,9 @@ final class DemoWorld {
                     Timestamp.from(now.minus(Duration.ofDays(100 + random.nextInt(100))))});
         }
         jdbc.batchUpdate("""
-                INSERT INTO users (id, username, hue, password_hash, role, status, created_at)
-                VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?)
-                """, rows.stream().map(row -> new Object[] {row[0], row[1], row[2],
-                        "ADMIN".equals(row[3]) ? hash : SignInCodes.NO_PASSWORD, row[3], row[4]}).toList());
+                INSERT INTO users (id, username, hue, role, status, created_at)
+                VALUES (?, ?, ?, ?, 'ACTIVE', ?)
+                """, rows);
     }
 
     private void follow(UUID follower, UUID followee) {

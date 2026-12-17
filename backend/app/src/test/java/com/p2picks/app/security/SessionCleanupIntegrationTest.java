@@ -26,8 +26,8 @@ class SessionCleanupIntegrationTest extends IntegrationTestSupport {
     private UUID user() {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, ?, 1, '!code-only', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, user, "sess" + UUID.randomUUID().toString().substring(0, 8));
         return user;
     }

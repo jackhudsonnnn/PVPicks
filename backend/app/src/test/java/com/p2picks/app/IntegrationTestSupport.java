@@ -29,7 +29,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -86,7 +85,6 @@ public abstract class IntegrationTestSupport {
         // Sports tests resolve bets the moment they lock; SportsBetIntegrationTest covers the window after lock.
         registry.add("pvpicks.sports.lock-delay-multiplier", () -> "0");
         registry.add("PVPICKS_SESSION_SECRET", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
-        registry.add("PVPICKS_CODE_SECRET", () -> "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA=");
         registry.add("PVPICKS_IDEMPOTENCY_SECRET", () -> "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=");
         // Google sign-in against a local stand-in, never Google itself (GoogleSignInIntegrationTest).
         FakeGoogle.register(registry);
@@ -109,9 +107,6 @@ public abstract class IntegrationTestSupport {
 
     @Autowired
     protected MockMvc mvc;
-
-    @Autowired
-    protected PasswordEncoder passwords;
 
     @Autowired
     protected ObjectMapper json;
@@ -276,30 +271,13 @@ public abstract class IntegrationTestSupport {
     }
 
     @Autowired
-    protected com.p2picks.app.security.SignInCodes signInCodes;
+    protected org.springframework.context.ApplicationContext context;
 
-    /**
-     * Signs in as a test account: an admin with the shared test password, a player with their sign-in code (players
-     * have no password). A player without a code yet gets one; an existing code is reused, so earlier sessions of
-     * the same player stay signed in.
-     */
+    /** Signs in as a test account (player or admin), keeping its other sessions. */
     protected Cookie loginAs(String username) throws Exception {
-        Csrf csrf = csrf();
-        var account = jdbc.queryForMap("SELECT id, role FROM users WHERE username = ?::citext",
+        UUID id = jdbc.queryForObject("SELECT id FROM users WHERE username = ?::citext", UUID.class,
                 com.p2picks.app.common.PostgresText.trim(username).toLowerCase(java.util.Locale.ROOT));
-        UUID id = (UUID) account.get("id");
-        String body = "ADMIN".equals(account.get("role"))
-                ? "{\"username\":\"" + username + "\",\"password\":\"a secure test password\"}"
-                : "{\"player\":\"" + id + "\",\"code\":\"" + signInCodes.ensure(id) + "\"}";
-        MvcResult login = mvc.perform(post("ADMIN".equals(account.get("role")) ? "/auth/login" : "/auth/code")
-                        .header("Origin", "http://127.0.0.1:8080")
-                        .header("X-CSRF-TOKEN", csrf.token()).cookie(csrf.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isNoContent()).andReturn();
-        Cookie session = login.getResponse().getCookie("session");
-        assertThat(session).isNotNull();
-        return session;
+        return new Cookie("session", com.p2picks.app.security.TestSessions.token(context, id));
     }
 
     protected org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder quickPickRequest(

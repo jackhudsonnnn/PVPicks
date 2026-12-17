@@ -23,14 +23,14 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         UUID userId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)",
-                userId, "sample_user", 1, "test-hash", "PLAYER", "ACTIVE");
+                "INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, ?, ?, ?)",
+                userId, "sample_user", 1, "PLAYER", "ACTIVE");
         assertThat(jdbc.queryForObject(
                         "SELECT id FROM users WHERE username = ?::citext", UUID.class, "SAMPLE_USER"))
                 .isEqualTo(userId);
         assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)",
-                        UUID.randomUUID(), "sample_user", 1, "test-hash", "PLAYER", "ACTIVE"))
+                        "INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, ?, ?, ?)",
+                        UUID.randomUUID(), "sample_user", 1, "PLAYER", "ACTIVE"))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE users SET username = ? WHERE id = ?", "Bad Name", userId))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -39,7 +39,7 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         assertThatThrownBy(() -> jdbc.update("UPDATE users SET status = 'DELETED', deleted_at = now() WHERE id = ?", userId))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.update(
-                        "UPDATE users SET username = NULL, hue = NULL, password_hash = NULL, status = 'DELETED', deleted_at = now() WHERE id = ?",
+                        "UPDATE users SET username = NULL, hue = NULL, status = 'DELETED', deleted_at = now() WHERE id = ?",
                         userId))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE id = ? AND username IS NULL", Integer.class, userId))
@@ -52,8 +52,8 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         UUID sessionId = UUID.randomUUID();
         OffsetDateTime now = OffsetDateTime.now();
         jdbc.update(
-                "INSERT INTO users (id, username, hue, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)",
-                userId, "session_user", 1, "test-hash", "PLAYER", "ACTIVE");
+                "INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, ?, ?, ?)",
+                userId, "session_user", 1, "PLAYER", "ACTIVE");
         jdbc.update(
                 "INSERT INTO auth_sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
                 sessionId, userId, now, now.plusHours(8));
@@ -76,9 +76,9 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'social_first', 1, 'test-hash', 'PLAYER', 'ACTIVE'),
-                       (?, 'social_second', 2, 'test-hash', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'social_first', 1, 'PLAYER', 'ACTIVE'),
+                       (?, 'social_second', 2, 'PLAYER', 'ACTIVE')
                 """, first, second);
 
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", first, second);
@@ -114,10 +114,10 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         UUID secondHost = UUID.randomUUID();
         UUID member = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'table_host1', 1, 'test-hash', 'PLAYER', 'ACTIVE'),
-                       (?, 'table_host2', 2, 'test-hash', 'PLAYER', 'ACTIVE'),
-                       (?, 'table_member', 3, 'test-hash', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'table_host1', 1, 'PLAYER', 'ACTIVE'),
+                       (?, 'table_host2', 2, 'PLAYER', 'ACTIVE'),
+                       (?, 'table_member', 3, 'PLAYER', 'ACTIVE')
                 """, firstHost, secondHost, member);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, ?, ?)",
                 tableId, "Test table", "T", "K4R7QX");
@@ -158,9 +158,9 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         UUID recipient = UUID.randomUUID();
         UUID inviteId = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'invite_host', 1, 'test-hash', 'PLAYER', 'ACTIVE'),
-                       (?, 'invite_target', 2, 'test-hash', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'invite_host', 1, 'PLAYER', 'ACTIVE'),
+                       (?, 'invite_target', 2, 'PLAYER', 'ACTIVE')
                 """, inviter, recipient);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, ?, ?)",
                 tableId, "Invite table", "T", "N4R7QX");
@@ -251,8 +251,8 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         UUID tableId = UUID.randomUUID();
         UUID betId = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'bet_host', 1, 'test-hash', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'bet_host', 1, 'PLAYER', 'ACTIVE')
                 """, userId);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, ?, ?)",
                 tableId, "Bets", "T", "X4R7QX");
@@ -309,10 +309,10 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         UUID line = UUID.randomUUID();
         UUID bet = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'settle_host', 1, 'test-hash', 'PLAYER', 'ACTIVE'),
-                       (?, 'settle_member', 2, 'test-hash', 'PLAYER', 'ACTIVE'),
-                       (?, 'settle_other', 3, 'test-hash', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'settle_host', 1, 'PLAYER', 'ACTIVE'),
+                       (?, 'settle_member', 2, 'PLAYER', 'ACTIVE'),
+                       (?, 'settle_other', 3, 'PLAYER', 'ACTIVE')
                 """, host, member, other);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code)

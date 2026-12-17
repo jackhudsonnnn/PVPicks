@@ -17,8 +17,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.header.writers.CrossOriginResourcePolicyHeaderWriter;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -86,11 +84,6 @@ class SessionSecurity {
     }
 
     @Bean
-    PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(12);
-    }
-
-    @Bean
     CsrfTokenRepository csrfTokenRepository(SessionCookies cookies) {
         CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
         repository.setHeaderName("X-CSRF-TOKEN");
@@ -136,30 +129,17 @@ class SessionSecurity {
                                 // same-origin checks still apply to its POSTs.
                                 .requestMatchers("/dev/**").permitAll();
                     } else {
-                        // The handbook is for the admin on LAN and in production (owner decision, 2026-11-21): it
+                        // The handbook is for the admin in production (owner decision, 2026-11-21): it
                         // describes security and operations. The admin portal links to it.
                         authorize.requestMatchers(HttpMethod.GET, "/docs", "/docs/**").hasRole("ADMIN")
                                 .requestMatchers(HttpMethod.HEAD, "/docs", "/docs/**").hasRole("ADMIN")
                                 .requestMatchers("/docs", "/docs/**", "/dev/**").denyAll();
-                    }
-                    if (!passwordSignIn(mode)) {
-                        // Production admins sign in with Google only (owner decision, 2026-12-17; ADR 0008).
-                        authorize.requestMatchers("/auth/login", "/auth/password").denyAll();
-                    }
-                    if (codeSignIn(mode)) {
-                        authorize.requestMatchers(HttpMethod.POST, "/auth/code").permitAll();
-                    } else {
-                        // Short codes are for LAN parties only; the internet-facing production host never takes them
-                        // (owner decision, 2026-12-02).
-                        authorize.requestMatchers("/auth/code").denyAll();
                     }
                     // Google sign-in's start and return, and the sign-up after it (GoogleSignIn); each refuses when
                     // Google sign-in is off.
                     authorize.requestMatchers(HttpMethod.GET, "/auth/oauth2/**", "/auth/google/pending").permitAll()
                             .requestMatchers(HttpMethod.POST, "/auth/google/sign-up").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/auth/csrf", "/actuator/health", "/config").permitAll()
-                            .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
-                            .requestMatchers(HttpMethod.POST, "/auth/password").authenticated()
                             .requestMatchers(HttpMethod.GET, "/me").authenticated()
                             .requestMatchers(HttpMethod.HEAD, "/me").authenticated()
                             .requestMatchers(HttpMethod.POST, "/auth/logout").authenticated()
@@ -171,7 +151,7 @@ class SessionSecurity {
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())
                 .logout(logout -> logout.disable())
-                .addFilterBefore(new OriginFilter(allowedOrigin, mode == AppMode.LAN), org.springframework.security.web.csrf.CsrfFilter.class)
+                .addFilterBefore(new OriginFilter(allowedOrigin, mode != AppMode.DEV), org.springframework.security.web.csrf.CsrfFilter.class)
                 .addFilterAfter(new JwtCookieFilter(decoder, jdbc, entry, sessionCookies, sessions), org.springframework.security.web.csrf.CsrfFilter.class)
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(entry)
@@ -187,19 +167,6 @@ class SessionSecurity {
                         }));
         google.configure(http);
         return http.build();
-    }
-
-    /**
-     * Whether players may sign in with a sign-in code: on the LAN (and in dev, which tests it), never in production,
-     * where 4-character codes would face the whole internet.
-     */
-    static boolean codeSignIn(AppMode mode) {
-        return mode == AppMode.DEV || mode == AppMode.LAN;
-    }
-
-    /** Whether admins may sign in with a password: dev and LAN; production admins use Google. */
-    static boolean passwordSignIn(AppMode mode) {
-        return mode == AppMode.DEV || mode == AppMode.LAN;
     }
 
     private static boolean isDocs(jakarta.servlet.http.HttpServletRequest request) {

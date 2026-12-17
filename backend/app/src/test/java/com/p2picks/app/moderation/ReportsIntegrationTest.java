@@ -21,13 +21,12 @@ class ReportsIntegrationTest extends IntegrationTestSupport {
     private final UUID message = UUID.randomUUID();
 
     private void seed(String prefix) {
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, alice, prefix + "a", hash, bob, prefix + "b", hash, carol, prefix + "c", hash,
-                outsider, prefix + "o", hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'),
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, alice, prefix + "a", bob, prefix + "b", carol, prefix + "c",
+                outsider, prefix + "o");
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'T', 'T', ?), (?, 'O', 'T', ?)
                 """, table, code(), other, code());

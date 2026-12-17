@@ -24,13 +24,12 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
     private final UUID host = UUID.randomUUID();
 
     private void seedUsers(String prefix) {
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 2, ?, 'PLAYER', 'ACTIVE'),
-                (?, ?, 3, ?, 'PLAYER', 'ACTIVE'), (?, ?, 4, ?, 'PLAYER', 'ACTIVE')
-                """, viewer, prefix + "v", hash, friend, prefix + "f", hash, blocked, prefix + "b", hash,
-                host, prefix + "h", hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 2, 'PLAYER', 'ACTIVE'),
+                (?, ?, 3, 'PLAYER', 'ACTIVE'), (?, ?, 4, 'PLAYER', 'ACTIVE')
+                """, viewer, prefix + "v", friend, prefix + "f", blocked, prefix + "b",
+                host, prefix + "h");
     }
 
     private UUID table(String name, UUID... members) {

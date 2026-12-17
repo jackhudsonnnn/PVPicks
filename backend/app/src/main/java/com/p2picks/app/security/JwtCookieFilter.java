@@ -42,7 +42,7 @@ final class JwtCookieFilter extends OncePerRequestFilter {
      * Reads trust this filter to have checked the session (they don't check it again), so nothing private may be
      * served here; {@code JwtCookieFilterTest} pins the list, so adding a path means reviewing it there.
      */
-    static final Set<String> SESSION_FREE = Set.of("/auth/login", "/auth/code", "/auth/csrf", "/actuator/health",
+    static final Set<String> SESSION_FREE = Set.of("/auth/csrf", "/actuator/health",
             "/config", "/auth/google/pending", "/auth/google/sign-up");
     /** The dev endpoints, and Google sign-in's start and return ({@code GoogleSignIn}). */
     static final Set<String> SESSION_FREE_PREFIXES = Set.of("/dev/", "/auth/oauth2/");

@@ -59,11 +59,10 @@ Owner decisions, 2026-11-14:
   the email. Player sessions last 30 days and renew while used, up to 90 days
   from sign-in; admin sessions last 12 hours. Deleting the account removes its
   Google id and email.
-  After a correct code (or an admin's correct password), sign-in answers 403
-  `account_frozen`. Bets, picks
+  Signing in answers 403 `account_frozen`. Bets, picks
   and receipts are untouched. Hosted tables follow host recovery.
 - **Account deletion** (`POST /me/delete`, confirmed by typing your own
-  username; players have no password):
+  username):
   - It's blocked until you're square: no Active or Pending bet you proposed or
     joined, no unsettled table points, and no open receipts. The 409
     `account_not_square` message lists what's left.
@@ -198,7 +197,7 @@ points limit at the table) are dropped first. "No guess" isn't a pick.
 | Fewer than two players at the deal (after dropping anyone who can't bet here or cover their worst case) | Jackblack | "Not enough players" | Implemented |
 | Safety net: a finished game's results don't add up to zero, or take more from someone than the worst case held for them (an engine bug; logged as an error) | Jackblack, Hold'em | "The game's results didn't add up" | Implemented |
 
-Every wash trigger for the LAN modes is implemented and tested (owner
+Every wash trigger above is implemented and tested (owner
 decisions, 2026-11-15). The host can still override any automatic wash.
 
 Next Score bets on which team scores next and how, away team first: in the
@@ -224,7 +223,7 @@ picture could bet on it (owner decisions, 2026-12-03). What happens while a
 bet is open is fine; the seconds around lock are what matter. So nothing about
 a sports bet is decided before its **start**: lock plus the slower of the score
 and stats polls times `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (default 1; 15
-seconds on the LAN plan, 60 in dev).
+seconds at All-Star poll rates, 60 in dev).
 
 - Nothing is decided before the start; a canceled or postponed game still
   washes at once.
@@ -1170,8 +1169,8 @@ loaded profile by profile to find someone.
 Implemented (dev) for the score modes (2026-11-14), and for the player modes
 and Next Score (2026-11-15): proposals on a stored game, locking, automatic
 results and washes from the feed, and the host override. Predict Drive
-(planned) needs GOAT play-by-play and is not implemented, so it isn't a mode
-yet. Sports bets resolve from the
+(planned, NFL only; never offered for the NBA) is not implemented, blocked on
+detecting turnovers on downs, so it isn't a mode yet. Sports bets resolve from the
 feed (ADR 0004, ADR 0005); [Player stats](/player-stats) has how each player
 mode and Next Score decides.
 

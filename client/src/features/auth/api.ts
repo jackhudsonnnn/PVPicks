@@ -17,31 +17,6 @@ export async function currentUser(signal?: AbortSignal): Promise<CurrentUser | n
   }
 }
 
-/** Admin sign-in with username and password (players sign in with a code). */
-export async function signIn(username: string, password: string): Promise<CurrentUser> {
-  await write("/auth/login", "POST", { body: { username, password } });
-  return signedIn();
-}
-
-/** Signs a player in with their code (typed, or from their QR link); case, spaces and dashes don't matter. */
-/**
- * Signs a player in with their code: typed with their `username`, or from a QR link with their `player` id (stable
- * across renames).
- */
-export async function signInWithCode(
-  who: { username: string } | { player: string },
-  code: string,
-): Promise<CurrentUser> {
-  await write("/auth/code", "POST", { body: { ...who, code } });
-  return signedIn();
-}
-
-/** Changes your own password (admins only; players have none); your other sessions end. */
-export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  await write("/auth/password", "POST", { body: { currentPassword, newPassword } });
-  forgetCsrf();
-}
-
 export async function signOut(): Promise<void> {
   await write("/auth/logout", "POST");
   forgetCsrf();

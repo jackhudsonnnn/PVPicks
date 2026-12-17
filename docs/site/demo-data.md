@@ -14,15 +14,11 @@ production's: one **Continue with Google** button. Without a Google client
 configured (the default; see [Backend](/backend#google-sign-in)), it signs you
 in as the demo **admin** (`POST /dev/demo/sign-in` without
 a user), and every player card in the admin portal has **Sign in as**, which
-switches to that player (the same endpoint with their id). Demo players also have
-real sign-in codes, like LAN players (the admin's Users cards show them, and
-their QR links work on the same machine). `provision-dev.sh --init` makes only the signing and
+switches to that player (the same endpoint with their id). `provision-dev.sh --init` makes only the signing and
 retry keys.
 
 The demo is on exactly when `pvpicks.demo.enabled` is true, which only
-`application-dev.yml` sets (tests turn it off). Players have no password; the
-demo **admin**'s password is **`demo`**, for the admin sign-in form. It's
-public on purpose: the demo exists only in dev.
+`application-dev.yml` sets (tests turn it off). Nobody has a password.
 
 ## The main accounts
 
@@ -207,7 +203,7 @@ seconds.
 
 1. pauses the bots;
 2. wipes app data: users, sessions, social, tables, bets, chat, ledger,
-   settlements, moderation, feedback, the LAN party record and the limit counters, in one transaction that retries up to 5 times if it deadlocks with a background job;
+   settlements, moderation, feedback and the limit counters, in one transaction that retries up to 5 times if it deadlocks with a background job;
 3. keeps sports data (real games, players and stats) so the ticker isn't
    empty, and request timings (`perf_minutes`);
 4. reseeds the world in one transaction, then the history through the

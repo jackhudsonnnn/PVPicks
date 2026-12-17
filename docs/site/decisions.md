@@ -11,7 +11,7 @@ interfaces and must not be mistaken for implemented behavior.
 ## Availability and presentation
 
 The documentation is served at `/docs/` by the backend. In dev it needs no
-sign-in. On LAN and in production only a signed-in admin can read it, from
+sign-in. In production only a signed-in admin will be able to read it, from
 the **Handbook** link in the admin portal; anyone else is sent to `/admin`
 (owner decision, 2026-11-21), because it describes security and operations.
 The dev backend must not be exposed to a network. The site uses a
@@ -23,9 +23,6 @@ depend on a CDN.
 - **Dev** is local and not shared. Its data is disposable, and the database,
   infrastructure and local credentials may be reset, migrated or
   regenerated. The dev stack stays off the network.
-- **LAN** data belongs to real players while a party is on: no resets,
-  wipes or destructive operations during one. The host saves (optionally)
-  and wipes it afterwards ([LAN watch party](/lan)).
 - **Production**, once it exists, keeps its data and backs it up, and
   destructive operations need the owner's approval.
 

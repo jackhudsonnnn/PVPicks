@@ -1,20 +1,19 @@
-# The LAN watch party's front door (docs: LAN watch party). The only service on the network: HTTPS on 443, and port
-# 80 redirects to it. /api/* goes to the backend (WebSockets included); everything else is the client's static build,
-# baked into this image at /srv (client/Dockerfile.lan).
+# The front door. Not wired into a Compose file yet: the production stack (PENDING.md) finishes it. HTTPS on 443,
+# and port 80 redirects to it. /api/* goes to the backend (WebSockets included); everything else is the client's
+# static build, baked into this image at /srv (client/Dockerfile).
 #
-# PVPICKS_LAN_HOST is the name phones open (lan.p2picks.com). PVPICKS_LAN_TLS is either the certificate files
-# obtained before the party ("/certs/fullchain.pem /certs/privkey.pem") or "internal" (Caddy's own CA, for testing
-# on the Mac with a name like localhost; phones won't trust it).
+# PVPICKS_SITE_HOST is the site's name. PVPICKS_SITE_TLS is either certificate file paths or "internal" (Caddy's own
+# CA, for local testing).
 {
 	# No admin API: config changes mean a restart.
 	admin off
 	# Browsers send no server name when opening an IP address (the quick test without a domain), and Docker's port
 	# forwarding hides which address was dialled, so fall back to this site's certificate.
-	default_sni {$PVPICKS_LAN_HOST}
+	default_sni {$PVPICKS_SITE_HOST}
 }
 
-{$PVPICKS_LAN_HOST} {
-	tls {$PVPICKS_LAN_TLS}
+{$PVPICKS_SITE_HOST} {
+	tls {$PVPICKS_SITE_TLS}
 	encode zstd gzip
 
 	# Bodies up to 128 KiB (413 above), the backend's own cap (pvpicks.request-body-limit): change both together.
@@ -27,11 +26,10 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
-		# QR sign-in links carry the code in the fragment, which browsers never send; this keeps the path private too.
 		Referrer-Policy "no-referrer"
 		# Only the app's own pages may load its files and API responses (the backend sends this too).
 		Cross-Origin-Resource-Policy "same-origin"
-		# No feature uses the camera, microphone or location (the clipboard stays allowed for copying codes and IDs).
+		# No feature uses the camera, microphone or location (the clipboard stays allowed for copying IDs).
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 		# The policy to enforce once it reports clean: report-only for now, because the shell page inlines two small
 		# router scripts (it's a fixed file, so their hashes could allow them). Violations show in the browser console. GIFs come from Tenor and
@@ -52,7 +50,8 @@
 	}
 
 	handle_path /api/* {
-		# Caddy replaces any X-Forwarded-For a phone sends, so the backend's throttle sees real addresses.
+		# Caddy replaces any X-Forwarded-For a client sends. The backend sees real addresses only once the production
+		# profile trusts Caddy's forwarded headers (not yet implemented; PENDING.md, Production stack).
 		reverse_proxy backend:8080
 	}
 

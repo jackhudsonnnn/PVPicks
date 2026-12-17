@@ -33,51 +33,11 @@ export interface paths {
         };
         /**
          * Which mode the backend runs in
-         * @description Signed in or out. `dev` (local development: the demo picker) or `lan` (the LAN watch party: sign-in codes, the party table). Production isn't configured yet. `googleSignIn` says whether players and admins sign in with Google here (on when the backend has a Google client, never on LAN). The client chooses its sign-in from this. `forms` holds every form's limits with the sentence shown for each problem; the server checks the same rules and answers 400 `bad_request` with the same sentence, so the app's live hints never hold numbers or wording of their own.
+         * @description Signed in or out. `dev` (local development: the demo picker) or `prod` (production, not configured yet). `googleSignIn` says whether players and admins sign in with Google here (on when the backend has a Google client). The client chooses its sign-in from this. `forms` holds every form's limits with the sentence shown for each problem; the server checks the same rules and answers 400 `bad_request` with the same sentence, so the app's live hints never hold numbers or wording of their own.
          */
         get: operations["getAppMode"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Admin sign-in with username and password
-         * @description Admins only: players have no password and sign in with their code (/auth/code). A player's username gets the same 401 as a wrong password. Failed sign-ins are throttled (429 `rate_limited`, with Retry-After): by default 10 failures per account name or 50 per client address within 15 minutes block further attempts, even correct ones, until the window ends; a success clears the account's count. In dev, normalize the username by trimming and lowercasing; verify the password exactly. Unknown, frozen and deleted accounts and wrong passwords receive the same 401. Login rotates the CSRF token. An existing session, if any, is revoked before the new one is issued.
-         */
-        post: operations["login"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Player sign-in with their code
-         * @description Players sign in with the code an admin shows them: typed with their username, or opened from their QR link /signin#<playerId>.<code>, which sends the player's id (so a rename doesn't break the link; the code stays in the URL fragment). Codes are 4 characters from ABCDEFGHJKMNPQRSTUVWXYZ23456789; case, spaces and dashes are ignored, and the username is trimmed and case-insensitive. A code stays the same until an admin rotates it. Wrong codes are throttled per player, or per typed name when it matches nobody (10 per 15 minutes by default), with a per-address backstop (100); over a limit, 429 even for a right code until the window ends or an admin clears it. An unknown username and a wrong code get the same 401. A stale or revoked session cookie doesn't block this. Signing in rotates the CSRF token and revokes the caller's existing session, if any.
-         */
-        post: operations["signInWithCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -118,26 +78,6 @@ export interface paths {
          * @description Needs the pending sign-up cookie from Google sign-in (410 `sign_up_expired` without it, or after 10 minutes). The person picks a username and confirms they're 18 or older and agree to the Terms and Privacy Policy (`agreed`; 400 `terms_required` otherwise); the account stores its Google id, verified email and the time they agreed. Then it's signed in like a returning account. A repeat for an account that already exists is refused (409 `already_signed_up`): signing in again goes through Google. An admin email already held by another Google account is refused (409 `admin_taken`). 30 per hour per address.
          */
         post: operations["signUpWithGoogle"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Change your own password (admins)
-         * @description Admins only; a player gets 403 `not_admin` (players have no password). Needs the current password; ends the account's other sessions and keeps this one. Wrong current passwords count toward the sign-in throttle.
-         */
-        post: operations["changePassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1677,7 +1617,7 @@ export interface paths {
         put?: never;
         /**
          * Delete your own account
-         * @description Confirm by typing your own username (case and surrounding spaces don't matter). Blocked (409 account_not_square, its message listing what's left) while you're in an Active or Pending bet, have unsettled table points, or have open receipts. Deletion removes personal data (profile, relationships, invite preferences, chat text and GIFs, reactions, read positions, feedback, memberships (with their points limits) and invitations) and turns the account into "Deleted user", which bets, the ledger and receipts keep referencing. Moderation records are kept. Tables you hosted pass to their earliest-joined active member, or are archived if nobody active is left. Ends every session and clears the session cookie and the player's sign-in code. Not idempotency-keyed: after success a retry can only fail authentication.
+         * @description Confirm by typing your own username (case and surrounding spaces don't matter). Blocked (409 account_not_square, its message listing what's left) while you're in an Active or Pending bet, have unsettled table points, or have open receipts. Deletion removes personal data (profile, relationships, invite preferences, chat text and GIFs, reactions, read positions, feedback, memberships (with their points limits) and invitations) and turns the account into "Deleted user", which bets, the ledger and receipts keep referencing. Moderation records are kept. Tables you hosted pass to their earliest-joined active member, or are archived if nobody active is left. Ends every session and clears the session cookie. Not idempotency-keyed: after success a retry can only fail authentication.
          */
         post: operations["deleteMyAccount"];
         delete?: never;
@@ -1776,41 +1716,11 @@ export interface paths {
         };
         /**
          * Player accounts, newest first
-         * @description Admin only, 50 at a time. Each player's last sign-in, when their sign-in code was last issued (GET /admin/players/{playerId}/code shows the code), their strikes and open reports against them. `q` keeps usernames starting with it.
+         * @description Admin only, 50 at a time. Each player's last sign-in, their strikes and open reports against them (no email: that's in the logged audit). `q` keeps usernames starting with it.
          */
         get: operations["listPlayers"];
         put?: never;
-        /**
-         * Create a player account and its sign-in code
-         * @description There's no registration: the admin creates each account. The username is trimmed and lowercased. The response carries the player's sign-in code (also readable later with GET /admin/players/{playerId}/code). No retry key: a retry finds the username taken.
-         */
-        post: operations["createPlayer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/players/{playerId}/code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                playerId: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * A player's sign-in code
-         * @description Admin only. The code the player signs in with, for the admin's QR card (the player opens /signin#<code>). Stored encrypted; readable again until it's rotated.
-         */
-        get: operations["getPlayerCode"];
-        put?: never;
-        /**
-         * Rotate a player's sign-in code
-         * @description Admin only. Issues a new code and ends every session of the player, so the old code and every signed-in device stop working.
-         */
-        post: operations["rotatePlayerCode"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1834,26 +1744,6 @@ export interface paths {
          * @description Admin only, in every mode. Unlike a player deleting themselves, the player needn't be square: every Active or Pending bet they proposed or picked in, at a current table, washes for everyone ("A player's account was deleted", posted in that table's chat; Active bets lock first). Then their account is deleted the same way (personal data removed, memberships ended with host recovery, sessions revoked) and their username becomes free. Points already won or lost, settle-ups and receipts stay, under "Deleted user".
          */
         delete: operations["deletePlayer"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/lan/party": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The LAN party table
-         * @description Admin only, and only on the LAN (404 elsewhere). The table the first player created hosts, which every later player is seated at; null before the first player. `deleted` is true once its host deleted it, after which new players get no table.
-         */
-        get: operations["getLanParty"];
-        put?: never;
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1998,7 +1888,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in as any account without a password (dev demo only)
-         * @description Same session cookie and CSRF rotation as /auth/login, replacing the caller's session. Without userId it signs in the demo admin (the dev sign-in page's stand-in for Google sign-in). Frozen accounts get 403 account_frozen.
+         * @description Same session cookie and CSRF rotation as Google sign-in, replacing the caller's session. Without userId it signs in the demo admin (the dev sign-in page's stand-in for Google sign-in). Frozen accounts get 403 account_frozen.
          */
         post: operations["signInToDemoAccount"];
         delete?: never;
@@ -2066,50 +1956,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/sign-in-lockout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Players with wrong sign-in codes, and the address backstop
-         * @description Admin only. Every player with wrong codes in the current window (locked first), and the busiest address counter. Behind Docker Desktop every phone shares one address, so on the LAN that counter is the whole party's.
-         */
-        get: operations["getSignInLockouts"];
-        put?: never;
-        post?: never;
-        /**
-         * Clear every wrong-code counter (players, unknown names, addresses)
-         * @description Admin only. Idempotent.
-         */
-        delete: operations["clearSignInLockouts"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/sign-in-lockout/players/{playerId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Clear one player's wrong codes, so they can sign in at once
-         * @description Admin only. Idempotent.
-         */
-        delete: operations["clearPlayerSignInLockout"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2370,7 +2216,6 @@ export interface components {
             chatMessage: components["schemas"]["TextRule"];
             feedbackLink: components["schemas"]["TextRule"];
             feedbackText: components["schemas"]["TextRule"];
-            password: components["schemas"]["TextRule"];
             pollOptions: components["schemas"]["OptionsRule"];
             pollQuestion: components["schemas"]["TextRule"];
             reportNote: components["schemas"]["TextRule"];
@@ -2381,33 +2226,6 @@ export interface components {
             u2pickOptions: components["schemas"]["OptionsRule"];
             u2pickQuestion: components["schemas"]["TextRule"];
             username: components["schemas"]["TextRule"];
-        };
-        /** @description A player's sign-in code; the QR link is /signin#<code>. */
-        SignInCodeValue: string;
-        SignInCode: {
-            code: components["schemas"]["SignInCodeValue"];
-        };
-        SignInCodeCounter: {
-            wrongCodes: number;
-            /** @description True once wrongCodes reaches the limit; even right codes are refused until it resets or is cleared. */
-            locked: boolean;
-            /** Format: date-time */
-            resetsAt: string | null;
-        };
-        SignInLockouts: {
-            playerLimit: number;
-            addressLimit: number;
-            address: components["schemas"]["SignInCodeCounter"];
-            players: {
-                /** Format: uuid */
-                id: string;
-                username: string | null;
-                hue: number | null;
-                wrongCodes: number;
-                locked: boolean;
-                /** Format: date-time */
-                resetsAt: string | null;
-            }[];
         };
         FeedbackSubmission: {
             /** @enum {string} */
@@ -3517,8 +3335,8 @@ export interface components {
                 /** Format: date-time */
                 lastSignInAt: string | null;
                 activeSessions: number;
-                /** Format: date-time */
-                codeRotatedAt: string | null;
+                /** @description The email Google verified (null for demo accounts). */
+                email: string | null;
             };
             moderation: {
                 strikes: number;
@@ -3645,7 +3463,7 @@ export interface components {
             /** @description Avatar color; null for a deleted account. */
             subjectHue: number | null;
             /** @enum {string} */
-            action: "view_user" | "search_activity" | "view_activity" | "create_player" | "reveal_code" | "rotate_code" | "delete_player" | "clear_lockout" | "unfreeze" | "clear_strikes" | "strike_report" | "dismiss_report";
+            action: "view_user" | "search_activity" | "view_activity" | "delete_player" | "unfreeze" | "clear_strikes" | "strike_report" | "dismiss_report";
             /** Format: uuid */
             subjectId: string;
             subjectName: string | null;
@@ -3951,105 +3769,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        mode: "dev" | "lan" | "prod";
+                        mode: "dev" | "prod";
                         googleSignIn: boolean;
                         forms: components["schemas"]["FormRules"];
                     };
                 };
             };
-        };
-    };
-    login: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    username: string;
-                    /** Format: password */
-                    password: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Authenticated; the server sets the session cookie. */
-            204: {
-                headers: {
-                    "Set-Cookie"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            /** @description Origin or CSRF rejected, or, after a correct password, the account is frozen (code `account_frozen`). Frozen accounts can't sign in; freezing also ends their sessions. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            429: components["responses"]["RateLimited"];
-        };
-    };
-    signInWithCode: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    username?: string;
-                    /** Format: uuid */
-                    player?: string;
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Signed in; the server sets the session cookie. */
-            204: {
-                headers: {
-                    "Set-Cookie"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            /** @description The username (or player) and code don't match (code `invalid_code`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Origin or CSRF rejected, or the code is right but the account is frozen (code `account_frozen`). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            429: components["responses"]["RateLimited"];
         };
     };
     getPendingGoogleSignIn: {
@@ -4134,56 +3859,6 @@ export interface operations {
             };
             /** @description Nothing is pending, or it expired (code `sign_up_expired`). */
             410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            429: components["responses"]["RateLimited"];
-        };
-    };
-    changePassword: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: password */
-                    currentPassword: string;
-                    /** Format: password */
-                    newPassword: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Changed. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Malformed body, or a new password the rules reject (code `weak_password`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description The current password is wrong (code `wrong_password`), the caller is a player (code `not_admin`), or origin or CSRF rejected. */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6975,11 +6650,6 @@ export interface operations {
                             status: "ACTIVE" | "FROZEN";
                             /** Format: date-time */
                             lastSignInAt: string | null;
-                            /**
-                             * Format: date-time
-                             * @description When the sign-in code was last issued (the code itself is never listed).
-                             */
-                            codeRotatedAt: string | null;
                             /** Format: date-time */
                             createdAt: string;
                             strikes: number;
@@ -6991,105 +6661,6 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    createPlayer: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    username: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Created. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        username: string;
-                        code: components["schemas"]["SignInCode"]["code"];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            /** @description The username is taken (code `username_taken`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    getPlayerCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                playerId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The code. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignInCode"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    rotatePlayerCode: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path: {
-                playerId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The new code. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignInCode"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
         };
     };
     deletePlayer: {
@@ -7120,39 +6691,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    getLanParty: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The party table, or null. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        table: null | {
-                            /** Format: uuid */
-                            id: string;
-                            name: string;
-                            emoji: string;
-                            deleted: boolean;
-                            /** Format: uuid */
-                            hostId: string | null;
-                            memberIds: string[];
-                        };
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
     unfreezeUser: {
@@ -7442,77 +6980,6 @@ export interface operations {
                         nextCursor: string | null;
                     };
                 };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    getSignInLockouts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The lockouts. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignInLockouts"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    clearSignInLockouts: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cleared. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    clearPlayerSignInLockout: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path: {
-                playerId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cleared. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];

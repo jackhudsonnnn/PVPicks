@@ -50,11 +50,10 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
         member = UUID.randomUUID();
         outsider = UUID.randomUUID();
         table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, "rh" + suffix, hash, member, "rm" + suffix, hash, outsider, "ro" + suffix, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, host, "rh" + suffix, member, "rm" + suffix, outsider, "ro" + suffix);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Live', 'T', ?)", table,
                 randomFrom("ABCDEFGHJKMNPQRSTUVWXYZ23456789", 6));
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",

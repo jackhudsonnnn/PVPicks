@@ -35,6 +35,20 @@ That favors portable parts, transferable accounts, usage metrics and runbooks.
   tracker.
 - **Premium:** if it ever exists, it's only easier bet creation. Market
   lines are for every player.
+- **Admin sessions:** 12 hours, never renewed. Google sign-in is a redirect,
+  not a popup.
+- **Address:** the app at `p2picks.com`; `www.p2picks.com` redirects to it.
+- **Cloudflare:** DNS only (grey cloud). Caddy gets the Let's Encrypt
+  certificate itself. Switch to the proxy later only if attacked.
+- **Backups:** a nightly `pg_dump` to a Lightsail storage bucket (about
+  $1/mo, 30 days kept) plus Lightsail's automatic daily snapshots.
+- **Deploys:** GitHub Actions, no Jenkins. Every push and pull request runs
+  tests, lint and types. A version tag (`v0.1.0`) builds both images, pushes
+  them to GitHub's container registry, and the server pulls and restarts.
+  The nightly backup-restore check runs on the server, not in CI.
+- **LAN mode is removed** before the production stack: no party table, sign-in
+  codes, QR links, admin passwords or LAN stack. Parties use an ordinary table
+  in production. Dumps already in `recordings/lan/` stay.
 
 ## Decisions for the owner
 
@@ -61,8 +75,8 @@ All-Access is $299.99/mo for every league. A 7-day GOAT trial runs at
   - Code work comes first: the per-league plan setting (Sports, below),
     odds ingestion and storage, and dev replay of odds. The odds code can only
     be tested with a GOAT key, through the trial or recordings.
-  - Play-by-play for the **NBA** does not unblock Predict Drive, which needs
-    **NFL** play-by-play.
+  - NBA play-by-play is no reason to buy GOAT for Predict Drive: that mode is
+    NFL only (owner decision, 2026-12-17).
 - **Terms (balldontlie.io, 2026-10-20):**
   - Commercial use, display and caching are allowed.
   - You may not call it "official league data".
@@ -203,10 +217,36 @@ keep their tombstone and history.
   accounts linked by Google id, `/welcome` sign-up with username and the
   18+/Terms checkbox, 30-day renewing player sessions (90-day cap), 12-hour
   admin sessions, admins by verified email (`PVPICKS_GOOGLE_ADMINS`, pinned to
-  the first Google account), `__Host-` cookies, password and code sign-in off
-  outside dev and LAN, draft `/terms` and `/privacy`. Security review: no
+  the first Google account), `__Host-` cookies, draft `/terms` and `/privacy`. Security review: no
   critical or high findings; the medium and low ones are fixed or listed here.
   Docs: Backend, "Google sign-in".
+- [x] Remove LAN mode (done 2026-12-17 on `prod-prep`): the `lan` package and
+  profile, sign-in codes, QR links, known devices, admin passwords, the
+  sign-in throttle and lockouts, admin-created players, the LAN Compose stack
+  and scripts, `docs/site/lan.md`, the `lan-party` skill. Dev keeps its
+  stand-in sign-in. `infra/caddy/Caddyfile` and `client/Dockerfile` stay as
+  the base for the production stack. A player's Google email shows in their (logged) admin audit only.
+  - **You, afterwards:** delete the `lan` DNS record in Cloudflare, and revoke
+    the Cloudflare API token that renewed its certificate
+    (`~/.secrets/cloudflare.ini`).
+- [ ] Production stack: `application-prod.yml` and `AppMode.PROD`, a
+  production Compose file and Caddyfile for `p2picks.com` (HSTS with
+  `includeSubDomains`, enforced CSP, `www` redirect), startup checks that
+  refuse test settings or missing secrets, log rotation, a JVM memory cap,
+  the nightly backup job with a restore check, runbooks.
+  - From the LAN-removal security review (2026-12-17), all for the prod
+    profile: cookies must be `Secure` with the `__Host-` prefix outside dev
+    (derive it from `AppMode` like `OriginFilter`, or refuse to start with
+    `secure-cookies` off); trust forwarded headers only from Caddy
+    (`forward-headers-strategy: native` plus `internal-proxies`), or every
+    visitor shares one address and one stranger can spend the sign-up limit
+    for everyone; refuse to start outside dev with `pvpicks.demo.enabled` or
+    `pvpicks.dev-sports.dir` set. The Caddyfile's variables are now
+    `PVPICKS_SITE_HOST` and `PVPICKS_SITE_TLS`.
+- [ ] GitHub Actions: a test workflow on pushes and pull requests, and a
+  release workflow on version tags (build for the server's CPU, push to
+  GitHub's container registry, deploy). Prune old images (private storage is
+  limited on the free plan).
 - [ ] Google sign-in follow-ups:
   - **You:** create the Google OAuth client in a Google Cloud project that
     can be transferred (not tied to a personal account). Set the consent
@@ -226,8 +266,6 @@ keep their tombstone and history.
     session (the return from Google can't see the SameSite=Strict cookie). It
     still expires or ends at sign-out. Fix if it matters: revoke it from the
     welcome or home page's first request.
-  - Admin portal for Google players: hide the sign-in code and QR card
-    actions for accounts with no code, and show their email to admins only.
   - Before any email beyond account notices (for example re-engagement): an
     unsubscribe setting, and a Privacy Policy line about it.
 - [ ] Server housekeeping:
@@ -289,12 +327,12 @@ keep their tombstone and history.
   there. This only matters with more than one instance.
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the
   queries without a realtime invalidation `staleTime: 0`.
-- [ ] Update the AWS cost artifact (`3501b9a4-9c5c-4f5a-9099-10c555d6bab5`). It
-  still counts Kafka and a separate web client.
+- [x] AWS cost artifact (`3501b9a4-9c5c-4f5a-9099-10c555d6bab5`) rebuilt
+  2026-12-17 for one Lightsail server: about $14/mo on AWS at 100 players,
+  $35/mo with both BallDontLie All-Star plans and the domain.
 
 ## Housekeeping
 
-- [ ] Commit this work (`/commit`).
 - [ ] Dumps taken before the wipe:
   `recordings/lan/2026-12-17-lan-before-postgres-only.sql`,
   `recordings/dev/2026-12-17-dev-before-postgres-only.sql`.

@@ -1,20 +1,8 @@
 import { oneOf } from "@/lib/one-of";
-import { useState } from "react";
-import {
-  BarChart3,
-  BookOpen,
-  ExternalLink,
-  Flag,
-  KeyRound,
-  LogOut,
-  Trophy,
-  Users,
-} from "lucide-react";
+import { BarChart3, BookOpen, ExternalLink, Flag, LogOut, Trophy, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
 import { SegmentedTabs } from "@/components/segmented-tabs";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { ChangePasswordSection } from "@/features/auth";
 import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { PERF_WINDOWS, type League } from "./dashboard-api";
@@ -43,7 +31,6 @@ const LEAGUES: League[] = ["NBA", "NFL"];
 export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
   const user = useUser();
   const [view, go] = useAdminView();
-  const [password, setPassword] = useState(false);
   const setTab = (tab: AdminTab) => go({ tab }, true);
 
   const tabs = TABS.map(({ id, label, hint, icon: Icon }) => ({ id, label, hint, Icon }));
@@ -83,7 +70,7 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
             );
           })}
           <div className="my-1 border-t" />
-          {/* The handbook opens in a new tab; on LAN and in production only an admin session can read it. */}
+          {/* The handbook opens in a new tab; in production only an admin session can read it. */}
           <a
             href="/docs/"
             target="_blank"
@@ -101,12 +88,9 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
           </a>
         </nav>
         <div className="mt-auto shrink-0 border-t p-4">
-          <Button variant="outline" size="sm" className="w-full" onClick={() => setPassword(true)}>
-            <KeyRound /> Change password
-          </Button>
-          <p className="mt-2 text-xs leading-snug text-muted-foreground">
-            Admin accounts manage the platform and can't play. Create yourself a player account
-            under Users to play.
+          <p className="text-xs leading-snug text-muted-foreground">
+            Admin accounts manage the platform and can't play. To play, sign in with a different
+            Google account.
           </p>
           <p className="mt-2 truncate text-xs text-muted-foreground">
             Signed in as {user.username}
@@ -122,14 +106,6 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
             <a href="/docs/" target="_blank" rel="noopener" aria-label="Handbook" title="Handbook">
               <BookOpen />
             </a>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Change password"
-            onClick={() => setPassword(true)}
-          >
-            <KeyRound />
           </Button>
           <SignOut onSignOut={() => void logout()} />
         </div>
@@ -212,15 +188,6 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
           )}
         </div>
       </main>
-      <Dialog open={password} onOpenChange={setPassword}>
-        <DialogContent>
-          <DialogTitle>Change password</DialogTitle>
-          <DialogDescription className="sr-only">
-            Change this admin account's password.
-          </DialogDescription>
-          <ChangePasswordSection />
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

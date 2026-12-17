@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 import { BackendError } from "@/lib/api-client";
-import { currentUser, signInWithCode, signOut } from "@/features/auth/api";
+import { currentUser, signInAs, signOut } from "@/features/auth/api";
 import { getProfile } from "@/features/people/api";
 import { getTable, listTables, listTableBalances } from "@/features/tables/api";
 import { listMyBets, listTableBets, type Bet } from "@/features/bets/api";
@@ -65,12 +65,12 @@ vi.mock("@tanstack/react-router", () => ({
     select: (state: { location: { pathname: string; search: Record<string, string> } }) => unknown;
   }) => select({ location: route }),
 }));
-// The LAN's code sign-in unless a test says otherwise; the dev picker has its own tests.
+// Production with Google sign-in unless a test says otherwise; signing in goes through dev's stand-in.
 vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
 vi.mock("@/features/auth/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/auth/api")>()),
   currentUser: vi.fn(),
-  signInWithCode: vi.fn(),
+  signInAs: vi.fn(),
   signOut: vi.fn(),
 }));
 vi.mock("@/features/tables/api", async (importOriginal) => ({
@@ -184,7 +184,7 @@ beforeEach(() => {
   route.pathname = "/";
   route.search = {};
   vi.mocked(getDemo).mockResolvedValue(null);
-  vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
+  vi.mocked(getConfig).mockResolvedValue(testConfig("prod", true));
   vi.mocked(getDevSports).mockResolvedValue(null);
   vi.mocked(listTableBets).mockResolvedValue([]);
   vi.mocked(listMyBets).mockResolvedValue({ items: [], nextCursor: null });
@@ -216,13 +216,20 @@ async function openTicket(shown: Bet, show: () => unknown = renderApp) {
   return within(ticket as HTMLElement);
 }
 
+/** A dev backend with the demo on, whose Continue with Google stand-in signs in as `user`. */
+function standIn() {
+  vi.mocked(getConfig).mockResolvedValue(testConfig("dev"));
+  vi.mocked(getDemo).mockResolvedValue({ users: 4, follows: 0, blocks: 0, tables: 1, bots: null });
+  vi.mocked(signInAs).mockResolvedValue(user);
+}
+
 /** The sidebar and the phone top bar each have a Sign out button; only one shows at a time. */
 const signOutButton = () => screen.getAllByRole("button", { name: /sign out/i })[0]!;
 
 describe("backend app", () => {
   it("signs in, reads tables and invitations, and revokes the session", async () => {
     vi.mocked(currentUser).mockResolvedValue(null);
-    vi.mocked(signInWithCode).mockResolvedValue(user);
+    standIn();
     vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
     vi.mocked(signOut).mockResolvedValue();
     vi.mocked(listInvites).mockResolvedValue([
@@ -239,18 +246,16 @@ describe("backend app", () => {
       },
     ]);
     renderApp();
-    fireEvent.change(await screen.findByLabelText("Your code"), { target: { value: "K7QM" } });
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: user.username } });
-    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
     // A narrow screen (tests don't match the sidebar's media query): tables and requests are on Home only.
     expect(await screen.findAllByText("Test table")).toHaveLength(1);
-    expect(signInWithCode).toHaveBeenCalledWith({ username: user.username }, "K7QM");
+    expect(signInAs).toHaveBeenCalledOnce();
     expect(
       await screen.findByRole("button", { name: "Request to join Invited table" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New table" })).toBeInTheDocument();
     fireEvent.click(signOutButton());
-    expect(await screen.findByLabelText("Your code")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
     expect(signOut).toHaveBeenCalledOnce();
   });
 
@@ -304,13 +309,11 @@ describe("backend app", () => {
 
   it("starts every sign-in on Home, not the page the last session left open", async () => {
     vi.mocked(currentUser).mockResolvedValue(null);
-    vi.mocked(signInWithCode).mockResolvedValue(user);
+    standIn();
     vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
     route.pathname = "/tables/123e4567-e89b-42d3-a456-426614174099";
     renderApp();
-    fireEvent.change(await screen.findByLabelText("Your code"), { target: { value: "K7QM" } });
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: user.username } });
-    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/", replace: true }));
   });
 
@@ -332,7 +335,7 @@ describe("backend app", () => {
     expect(screen.getByRole("link", { name: "Dev data" })).toBeInTheDocument();
   });
 
-  it("never reads the dev data off a dev backend (the LAN refuses it with a 401, which would sign you out)", async () => {
+  it("never reads the dev data off a dev backend (production refuses it with a 401, which would sign you out)", async () => {
     vi.mocked(currentUser).mockResolvedValue(user);
     vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
     vi.mocked(getDemo).mockRejectedValue(new BackendError("unauthorized", 401));
@@ -359,27 +362,19 @@ describe("backend app", () => {
     expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  it("keeps the admin's password form at /admin, off the players' sign-in", async () => {
-    vi.mocked(currentUser).mockResolvedValue(null);
-    renderApp();
-    expect(await screen.findByLabelText("Your code")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Admin" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
-  });
-
-  it("shows the admin sign-in at /admin", async () => {
+  it("signs admins in at /admin the same way as players", async () => {
     vi.mocked(currentUser).mockResolvedValue(null);
     route.pathname = "/admin";
     renderApp();
-    expect(await screen.findByRole("heading", { name: "Admin sign-in" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   });
 
   it("shows the sign-in form without dev icons on a backend without dev data", async () => {
     vi.mocked(currentUser).mockResolvedValue(null);
     route.pathname = "/dev";
     renderApp();
-    expect(await screen.findByLabelText("Your code")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Dev data" })).not.toBeInTheDocument();
   });
 
@@ -548,7 +543,7 @@ describe("backend app", () => {
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.click(signOutButton());
-    await screen.findByLabelText("Your code");
+    await screen.findByRole("button", { name: "Continue with Google" });
     expect(client.getQueryData(profileKey)).toBeUndefined();
     expect(
       client

@@ -33,8 +33,8 @@ class FeedbackStorageTest {
     void storesFeedbackAndEnforcesItsBasicShape() {
         UUID userId = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'feedback_user', 1, 'test-hash', 'PLAYER', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'feedback_user', 1, 'PLAYER', 'ACTIVE')
                 """, userId);
         String insert = "INSERT INTO feedback (id, user_id, kind, text, link) VALUES (?, ?, ?, ?, ?)";
         UUID id = UUID.randomUUID();

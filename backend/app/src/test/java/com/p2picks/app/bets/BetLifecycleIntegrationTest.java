@@ -51,15 +51,14 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         UUID emptyTable = UUID.randomUUID();
         UUID customBet = UUID.randomUUID();
         UUID sportsBet = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'betreadhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'betreadmember', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'betreadwatcher', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'betreadoutside', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'betreadadmin', 1, ?, 'ADMIN', 'ACTIVE')
-                """, host, hash, member, hash, watcher, hash, outsider, hash, admin, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'betreadhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'betreadmember', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'betreadwatcher', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'betreadoutside', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'betreadadmin', 1, 'ADMIN', 'ACTIVE')
+                """, host, member, watcher, outsider, admin);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
                 (?, 'Bet reads', 'T', 'Z9R6QA'), (?, 'Empty bets', 'T', 'Z9R5QA')
@@ -173,12 +172,11 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'flowhost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'flowplayer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'flowhost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'flowplayer', 1, 'PLAYER', 'ACTIVE')
+                """, host, player);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'U2Pick flow', 'T', 'Y8S3QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
@@ -237,13 +235,12 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         UUID player = UUID.randomUUID();
         UUID outsider = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'betapihost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'betapiplayer', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'betapioutside', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash, outsider, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'betapihost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'betapiplayer', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'betapioutside', 1, 'PLAYER', 'ACTIVE')
+                """, host, player, outsider);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Bet HTTP', 'T', 'H4B3QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);

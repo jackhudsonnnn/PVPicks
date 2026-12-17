@@ -34,12 +34,11 @@ class EndpointCoverageTest extends IntegrationTestSupport {
             "POST /bets/*/wash");
 
     /**
-     * Dev-only and LAN-only endpoints are off in the test context (their features are disabled), so they may be
-     * missing.
+     * Dev-only endpoints are off in the test context (their features are disabled), so they may be missing.
      */
     private static boolean modeOnly(String endpoint) {
         String path = endpoint.substring(endpoint.indexOf(' ') + 1);
-        return path.startsWith("/dev/") || path.startsWith("/admin/lan/");
+        return path.startsWith("/dev/");
     }
 
     /** Served but deliberately outside the API contract (the developer docs site). */

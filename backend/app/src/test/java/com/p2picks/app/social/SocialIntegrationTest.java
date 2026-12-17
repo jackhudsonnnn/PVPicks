@@ -46,12 +46,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID early = UUID.randomUUID();
         UUID late = UUID.randomUUID();
         UUID fan = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'ordviewer', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'ordearly', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'ordlate', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'ordfan', 1, ?, 'PLAYER', 'ACTIVE')
-                """, viewer, hash, early, hash, late, hash, fan, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'ordviewer', 1, 'PLAYER', 'ACTIVE'), (?, 'ordearly', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'ordlate', 1, 'PLAYER', 'ACTIVE'), (?, 'ordfan', 1, 'PLAYER', 'ACTIVE')
+                """, viewer, early, late, fan);
         // The viewer followed "early" first and "late" second, but "early" only followed back today, so that's the
         // newer friendship. "fan" followed the viewer yesterday (a request).
         jdbc.update("""
@@ -75,15 +74,14 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID blocked = UUID.randomUUID();
         UUID blocker = UUID.randomUUID();
         UUID follower = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'relviewer', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'relfriend', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'relblocked', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'relblocker', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'relfollower', 1, ?, 'PLAYER', 'ACTIVE')
-                """, viewer, hash, friend, hash, blocked, hash, blocker, hash, follower, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'relviewer', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'relfriend', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'relblocked', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'relblocker', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'relfollower', 1, 'PLAYER', 'ACTIVE')
+                """, viewer, friend, blocked, blocker, follower);
         jdbc.update("""
                 INSERT INTO follows (follower_id, followee_id) VALUES
                 (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?)
@@ -121,7 +119,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         assertThat(relationships.path("followerIds").toString()).contains(follower.toString());
         jdbc.update("""
                 UPDATE users SET status = 'DELETED', deleted_at = now(),
-                    username = NULL, hue = NULL, password_hash = NULL WHERE id IN (?, ?)
+                    username = NULL, hue = NULL WHERE id IN (?, ?)
                 """, follower, blocked);
         relationships = json.readTree(mvc.perform(get("/me/relationships").cookie(viewerSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -140,17 +138,16 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID incomingBlocked = UUID.randomUUID();
         UUID deletedSender = UUID.randomUUID();
         UUID other = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'inviteviewer', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'invitesender', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'inviteblocked', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'inviteblocker', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'invitedeleted', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'inviteother', 1, ?, 'PLAYER', 'ACTIVE')
-                """, viewer, hash, sender, hash, outgoingBlocked, hash, incomingBlocked, hash,
-                deletedSender, hash, other, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'inviteviewer', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'invitesender', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'inviteblocked', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'inviteblocker', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'invitedeleted', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'inviteother', 1, 'PLAYER', 'ACTIVE')
+                """, viewer, sender, outgoingBlocked, incomingBlocked,
+                deletedSender, other);
         UUID older = UUID.randomUUID();
         UUID newer = UUID.randomUUID();
         UUID blockedTable = UUID.randomUUID();
@@ -193,7 +190,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 UUID.randomUUID(), accepted, sender, viewer);
         jdbc.update("""
                 UPDATE users SET status = 'DELETED', deleted_at = now(),
-                    username = NULL, hue = NULL, password_hash = NULL WHERE id = ?
+                    username = NULL, hue = NULL WHERE id = ?
                 """, deletedSender);
         mvc.perform(get("/me/invites")).andExpect(status().isUnauthorized());
         Cookie viewerSession = loginAs("inviteviewer");
@@ -230,9 +227,9 @@ class SocialIntegrationTest extends IntegrationTestSupport {
     void concurrentIdempotencyAndKeyChangesFailSafely() throws Exception {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'prefconcurrent', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'prefconcurrent', 1, 'PLAYER', 'ACTIVE')
+                """, user);
         Jwt jwt = decoder.decode(loginAs("prefconcurrent").getValue());
         var preferences = new InvitePreferencesService.Preferences("open", "request");
         java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
@@ -280,12 +277,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID other = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID invitation = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'inviteprefs', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'prefspeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, other, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'inviteprefs', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'prefspeer', 1, 'PLAYER', 'ACTIVE')
+                """, user, other);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Invite', 'T', 'T7R6QA')", table);
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
@@ -367,9 +363,9 @@ class SocialIntegrationTest extends IntegrationTestSupport {
     void concurrentInvitePreferenceRequestsWithDifferentPayloadsConflict() throws Exception {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'inviterace', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'inviterace', 1, 'PLAYER', 'ACTIVE')
+                """, user);
         Jwt jwt = decoder.decode(loginAs("inviterace").getValue());
         var start = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -404,13 +400,12 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID incoming = UUID.randomUUID();
         UUID outgoing = UUID.randomUUID();
         UUID unrelated = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'socialwriter', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'socialpeer', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'socialthird', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, other, hash, third, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'socialwriter', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'socialpeer', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'socialthird', 1, 'PLAYER', 'ACTIVE')
+                """, user, other, third);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
                 (?, 'Social', 'T', 'T8S4QA'), (?, 'Other', 'T', 'T8S5QA')
@@ -453,8 +448,8 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         // Admins can't play, so they're no follow or block target: their id answers like an unknown one.
         UUID admin = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'social_admin', 4, '!unset', 'ADMIN', 'ACTIVE')
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'social_admin', 4, 'ADMIN', 'ACTIVE')
                 """, admin);
         assertThat(mvc.perform(socialRequest(HttpMethod.POST, "/follows/", admin, otherSession, csrf, "follow-admin"))
                 .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString())
@@ -493,8 +488,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         mvc.perform(socialRequest(HttpMethod.POST, "/follows/", other, session, csrf, "frozen-follow"))
                 .andExpect(status().isNoContent());
         jdbc.update("""
-                UPDATE users SET status = 'DELETED', username = NULL, hue = NULL,
-                    password_hash = NULL, deleted_at = now() WHERE id = ?
+                UPDATE users SET status = 'DELETED', username = NULL, hue = NULL, deleted_at = now() WHERE id = ?
                 """, other);
         mvc.perform(socialRequest(HttpMethod.POST, "/follows/", other, session, csrf, "frozen-follow"))
                 .andExpect(status().isNotFound());
@@ -508,12 +502,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
     void concurrentSocialMutationsUseConsistentPairLocking() throws Exception {
         UUID firstId = UUID.randomUUID();
         UUID secondId = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'socialracea', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'socialraceb', 1, ?, 'PLAYER', 'ACTIVE')
-                """, firstId, hash, secondId, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'socialracea', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'socialraceb', 1, 'PLAYER', 'ACTIVE')
+                """, firstId, secondId);
         Jwt firstJwt = decoder.decode(loginAs("socialracea").getValue());
         Jwt secondJwt = decoder.decode(loginAs("socialraceb").getValue());
         var start = new java.util.concurrent.CountDownLatch(1);
@@ -561,12 +554,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID other = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'socialexpire', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'socialexppeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, other, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'socialexpire', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'socialexppeer', 1, 'PLAYER', 'ACTIVE')
+                """, user, other);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Social', 'T', 'T8S6QA')", table);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)", user, other, other, user);
         jdbc.update("""
@@ -639,12 +631,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID invite = UUID.randomUUID();
         UUID decline = UUID.randomUUID();
         UUID stale = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'respondviewer', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'respondhost', 1, ?, 'PLAYER', 'ACTIVE')
-                """, recipient, hash, host, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'respondviewer', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'respondhost', 1, 'PLAYER', 'ACTIVE')
+                """, recipient, host);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
                 (?, 'Response', 'T', 'Y4R6QA'), (?, 'Decline', 'T', 'Y4R7QA'),
@@ -709,11 +700,10 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'followinvitee', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'followinviter', 1, ?, 'PLAYER', 'ACTIVE')
-                """, recipient, hash, host, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'followinvitee', 1, 'PLAYER', 'ACTIVE'), (?, 'followinviter', 1, 'PLAYER', 'ACTIVE')
+                """, recipient, host);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Follow', 'T', 'Y4R9QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
@@ -747,11 +737,10 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID invite = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'inviteracea', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'inviteraceb', 1, ?, 'PLAYER', 'ACTIVE')
-                """, recipient, hash, host, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'inviteracea', 1, 'PLAYER', 'ACTIVE'), (?, 'inviteraceb', 1, 'PLAYER', 'ACTIVE')
+                """, recipient, host);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'Y5R6QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);

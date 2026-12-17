@@ -40,13 +40,12 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         UUID outsider = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID zeroTable = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pointsapihost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointsapiplayer', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointsapiother', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, player, hash, outsider, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pointsapihost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointsapiplayer', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointsapiother', 1, 'PLAYER', 'ACTIVE')
+                """, host, player, outsider);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
                 (?, 'Points API', 'T', 'P3H4QA'), (?, 'Points zero', 'T', 'P3H5QA')
@@ -134,13 +133,12 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         UUID winner = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID oldTable = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pointshost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointsloser', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointswinner', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, loser, hash, winner, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pointshost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointsloser', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointswinner', 1, 'PLAYER', 'ACTIVE')
+                """, host, loser, winner);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
                 (?, 'Points', 'T', 'P2S3QA'), (?, 'Previous', 'T', 'P2S4QA')
@@ -215,11 +213,10 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID peer = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pointszero', 1, ?, 'PLAYER', 'ACTIVE'), (?, 'pointszeropeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, peer, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pointszero', 1, 'PLAYER', 'ACTIVE'), (?, 'pointszeropeer', 1, 'PLAYER', 'ACTIVE')
+                """, host, peer);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Zero', 'T', 'P2Z3QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         UUID one = insertDebtBet(table, peer, host, "SETTLED", false, false, false, 100, -100);
@@ -261,12 +258,11 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID peer = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pointsrollback', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointsrollpeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, peer, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pointsrollback', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointsrollpeer', 1, 'PLAYER', 'ACTIVE')
+                """, host, peer);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Rollback', 'T', 'P2R3QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         UUID bet = insertDebtBet(table, peer, host, "SETTLED", false, false, false, 100, -100);
@@ -309,13 +305,12 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         UUID loser = UUID.randomUUID();
         UUID winner = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pointsracehost', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointsracelose', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointsracewin', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, loser, hash, winner, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pointsracehost', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointsracelose', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointsracewin', 1, 'PLAYER', 'ACTIVE')
+                """, host, loser, winner);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'P2R4QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         UUID bet = insertDebtBet(table, loser, winner, "PENDING", false, false, false, 100, 0);
@@ -380,12 +375,11 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID peer = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pointsstable', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointstablepeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, peer, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pointsstable', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointstablepeer', 1, 'PLAYER', 'ACTIVE')
+                """, host, peer);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Stable', 'T', 'P2S5QA')", table);
         UUID sent = insertDebtReceipt(table, host, peer, host, 100, "unpaid");
         new TransactionTemplate(transactions).executeWithoutResult(ignored -> {
@@ -415,12 +409,11 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID peer = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'pointsduel', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'pointsduelpeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, host, hash, peer, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'pointsduel', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'pointsduelpeer', 1, 'PLAYER', 'ACTIVE')
+                """, host, peer);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Concurrent', 'T', 'P2D3QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         insertDebtBet(table, peer, host, "SETTLED", false, false, false, 100, -100);

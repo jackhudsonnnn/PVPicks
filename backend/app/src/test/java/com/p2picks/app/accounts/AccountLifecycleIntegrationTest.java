@@ -26,13 +26,12 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
     private final UUID table = UUID.randomUUID();
 
     private void seed(String prefix) {
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, ?, 1, ?, 'ADMIN', 'ACTIVE'), (?, ?, 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, ?, 2, ?, 'PLAYER', 'ACTIVE'), (?, ?, 3, ?, 'PLAYER', 'ACTIVE')
-                """, admin, prefix + "adm", hash, host, prefix + "host", hash, early, prefix + "early", hash,
-                late, prefix + "late", hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'ADMIN', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'),
+                (?, ?, 2, 'PLAYER', 'ACTIVE'), (?, ?, 3, 'PLAYER', 'ACTIVE')
+                """, admin, prefix + "adm", host, prefix + "host", early, prefix + "early",
+                late, prefix + "late");
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Lifecycle', 'T', ?)", table,
                 code());
         jdbc.update("""
@@ -102,16 +101,9 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(freeze.path("strikes").asInt()).isEqualTo(3);
         assertThat(freeze.path("frozen").asBoolean()).isTrue();
 
-        // Frozen: sessions end, sign-in says why, and the earliest-joined active member hosts the table now.
+        // Frozen: sessions end (Google sign-in then says why: GoogleSignInIntegrationTest), and the earliest-joined
+        // active member hosts the table now.
         mvc.perform(get("/me").cookie(hostSession)).andExpect(status().isUnauthorized());
-        Csrf login = csrf();
-        JsonNode refused = json.readTree(mvc.perform(post("/auth/code").header("Origin", "http://127.0.0.1:8080")
-                        .header("X-CSRF-TOKEN", login.token()).cookie(login.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"player\":\"" + host + "\",\"code\":\""
-                                + signInCodes.reveal(host).orElseThrow() + "\"}"))
-                .andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString());
-        assertThat(refused.path("code").asText()).isEqualTo("account_frozen");
         assertThat(role(early)).isEqualTo("HOST");
         assertThat(role(late)).isEqualTo("MEMBER");
         assertThat(role(host)).as("the frozen host stays a member").isEqualTo("MEMBER");
@@ -167,8 +159,6 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         mvc.perform(mutate(post("/me/delete"), hostSession, csrf).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\" dlhost \"}")).andExpect(status().isNoContent());
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM sign_in_codes WHERE user_id = ?", Integer.class, host))
-                .as("a deleted player's code is gone").isZero();
         assertThat(jdbc.queryForObject("SELECT status || ':' || (username IS NULL) FROM users WHERE id = ?",
                 String.class, host)).isEqualTo("DELETED:true");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM follows WHERE follower_id = ? OR followee_id = ?",

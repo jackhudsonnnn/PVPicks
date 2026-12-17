@@ -32,15 +32,11 @@ earlier prototype (git tag `prototype-ui`).
   button that loads `/api/auth/oauth2/google` (a full page load); Google sends
   the browser back signed in, or to `/welcome` (`auth/welcome.tsx`), where a
   new person picks a username and ticks the 18+ and Terms box, or reads why
-  sign-in failed (both from `GET /auth/google/pending`). `/admin` then shows
-  Continue with Google too, and no password form in production. Otherwise, in
-  dev (with the demo on) it shows production's one Continue with Google button
-  (`auth/google-button.tsx`), whose stand-in signs in the demo admin; the admin's player cards then have Sign in as. Otherwise
-  it asks for the player's username and sign-in code. The admin's username and
-  password form is at `/admin` (`auth/admin-sign-in.tsx`), in every mode, and
-  nothing links to it. Opening a player's QR link (`/signin#<playerId>.<code>`) signs
-  them in at once, signed in or out; the link is removed from the address
-  bar. An old code-only link (`/signin#<code>`) is refused. While the backend is
+  sign-in failed (both from `GET /auth/google/pending`). Admins sign in the
+  same way, at `/` or `/admin`. Otherwise, in dev (with the demo on) the same
+  button (`auth/google-button.tsx`) is a stand-in that signs in the demo admin;
+  the admin's player cards then have Sign in as. A backend with neither says
+  sign-in isn't set up. While the backend is
   unreachable (a restart, say), it keeps checking the mode every 3 seconds and
   shows the right sign-in when it answers. Every sign-in starts on Home, whatever URL the
   last session left open, so a different account never lands on someone
@@ -608,7 +604,7 @@ earlier prototype (git tag `prototype-ui`).
 
 - **Preferences:** a Tables tab for who can add you (friends and people you
   follow, each Open, Request or Closed), an Account tab for your username
-  (also your sign-in name) and avatar color (players have no password), and a Display tab (theme, felt color, motion)
+  (also your sign-in name) and avatar color, and a Display tab (theme, felt color, motion)
   saved on this device. There is no text size setting: every component is sized
   for readability at the browser's default, and times follow the device's own
   12- or 24-hour style (owner decision 2026-12-09). The felt color is one of five cloths,
@@ -676,7 +672,7 @@ list (then the page leaves).
 
 Form hints come from the server. `GET /config` sends every form's rules
 (chat messages, polls, U2Pick questions and options, table names, report
-notes, feedback, usernames, the password's length) with the sentence for each
+notes, feedback, usernames) with the sentence for each
 problem, and the server refuses a bad entry with that same sentence. Forms read
 them with `useFormRules()` (`lib/app-mode.ts`) and check with `textProblem` /
 `optionsProblem` (`lib/form-rules.ts`); the client keeps no limits or hint
@@ -761,9 +757,9 @@ leaner look than in the device emulator.
 
 ## Source layout
 
-Code is organized by feature; this section is the rule for what lives where. Code that differs by mode (dev, LAN,
-prod) asks `useAppMode()` (`lib/app-mode.ts`) only where it must: the sign-in screen and the admin's Users tab.
-See [the three modes](/architecture#three-modes-dev-lan-prod).
+Code is organized by feature; this section is the rule for what lives where. Code that differs by mode (dev,
+prod) asks `useAppMode()` (`lib/app-mode.ts`) only where it must: the sign-in screen.
+See [the two modes](/architecture#two-modes-dev-and-prod).
 
 - `src/app/`: the frame. Session, sign-in routing, the shell, and the realtime
   connection's lifetime.
@@ -844,14 +840,13 @@ git-ignored `client/.env.local` (`PVPICKS_DEV_BACKEND_URL=http://127.0.0.1:8090`
 `npm run build` makes a single-page app: TanStack Start in SPA mode writes
 static files to `.output/public`, with `_shell.html` as the page for every
 route. Nothing renders on a server, so any static file host can serve it as
-long as unknown paths fall back to the shell (the LAN's Caddy does; see
-[LAN](/lan)). Build with the default Nitro preset: `NITRO_PRESET=node-server`
+long as unknown paths fall back to the shell (`infra/caddy/Caddyfile`
+does). Build with the default Nitro preset: `NITRO_PRESET=node-server`
 hangs the shell prerender.
 
 Tap Continue with Google on the sign-in page to open the admin portal as the
-demo admin, then Sign in as on any player's card; there are no dev passwords
-(see [Demo world](/demo-data)). Players sign in with codes; the demo admin's
-password is `demo`, for the admin form.
+demo admin, then Sign in as on any player's card; there are no passwords
+(see [Demo world](/demo-data)).
 
 Starting the backend applies pending migrations automatically. Do not expose
 the dev backend or proxy to a network.
@@ -877,9 +872,9 @@ PVPICKS_FRONTEND_INTEGRATION=true ./gradlew :app:test --rerun \
 ```
 
 They use Testcontainers and a random loopback port, and run the React app
-through real HTTP with a test cookie jar. Players sign in on the real code
-form: the backend test hands each player's sign-in code to the client test in
-`PVPICKS_TEST_CODES` (`signInWithCode` in `src/test/isolated-backend.ts`). The betting test runs
+through real HTTP with a test cookie jar. The backend test mints a session for
+each player and hands the tokens to the client test in `PVPICKS_TEST_SESSIONS`
+(`signInAs` in `src/test/isolated-backend.ts` sets the cookie). The betting test runs
 `features/bets/betting-integration.test.tsx` twice: once to create and pick, then, after
 the backend locks the bet, to call the result and settle points. They do not
 exercise a browser.

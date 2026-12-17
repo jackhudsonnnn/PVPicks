@@ -36,12 +36,11 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
     void feedbackSubmissionIsValidatedPrivateAndRetrySafe() throws Exception {
         UUID user = UUID.randomUUID();
         UUID other = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'feedbackwrite', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'feedbackother', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, other, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'feedbackwrite', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'feedbackother', 1, 'PLAYER', 'ACTIVE')
+                """, user, other);
         Cookie session = loginAs("feedbackwrite");
         Cookie otherSession = loginAs("feedbackother");
         Csrf csrf = csrf();
@@ -122,9 +121,9 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
     void concurrentFeedbackRetriesCreateOneEntry() throws Exception {
         UUID user = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'feedbackrace', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'feedbackrace', 1, 'PLAYER', 'ACTIVE')
+                """, user);
         Jwt jwt = decoder.decode(loginAs("feedbackrace").getValue());
         var submission = new FeedbackService.Submission("bug", "A test issue", null);
         var start = new java.util.concurrent.CountDownLatch(1);

@@ -17,7 +17,6 @@ import { Route as GamesRouteImport } from './routes/games'
 import { Route as HowToPlayRouteImport } from './routes/how-to-play'
 import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as SigninRouteImport } from './routes/signin'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TicketsRouteImport } from './routes/tickets'
 import { Route as WelcomeRouteImport } from './routes/welcome'
@@ -64,11 +63,6 @@ const PrivacyRoute = PrivacyRouteImport.update({
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SigninRoute = SigninRouteImport.update({
-  id: '/signin',
-  path: '/signin',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
@@ -104,7 +98,6 @@ export interface FileRoutesByFullPath {
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
   '/privacy': typeof PrivacyRoute
-  '/signin': typeof SigninRoute
   '/terms': typeof TermsRoute
   '/tickets': typeof TicketsRoute
   '/welcome': typeof WelcomeRoute
@@ -120,7 +113,6 @@ export interface FileRoutesByTo {
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
   '/privacy': typeof PrivacyRoute
-  '/signin': typeof SigninRoute
   '/terms': typeof TermsRoute
   '/tickets': typeof TicketsRoute
   '/welcome': typeof WelcomeRoute
@@ -137,7 +129,6 @@ export interface FileRoutesById {
   '/how-to-play': typeof HowToPlayRoute
   '/preferences': typeof PreferencesRoute
   '/privacy': typeof PrivacyRoute
-  '/signin': typeof SigninRoute
   '/terms': typeof TermsRoute
   '/tickets': typeof TicketsRoute
   '/welcome': typeof WelcomeRoute
@@ -155,7 +146,6 @@ export interface FileRouteTypes {
     | '/how-to-play'
     | '/preferences'
     | '/privacy'
-    | '/signin'
     | '/terms'
     | '/tickets'
     | '/welcome'
@@ -171,7 +161,6 @@ export interface FileRouteTypes {
     | '/how-to-play'
     | '/preferences'
     | '/privacy'
-    | '/signin'
     | '/terms'
     | '/tickets'
     | '/welcome'
@@ -187,7 +176,6 @@ export interface FileRouteTypes {
     | '/how-to-play'
     | '/preferences'
     | '/privacy'
-    | '/signin'
     | '/terms'
     | '/tickets'
     | '/welcome'
@@ -204,7 +192,6 @@ export interface RootRouteChildren {
   HowToPlayRoute: typeof HowToPlayRoute
   PreferencesRoute: typeof PreferencesRoute
   PrivacyRoute: typeof PrivacyRoute
-  SigninRoute: typeof SigninRoute
   TermsRoute: typeof TermsRoute
   TicketsRoute: typeof TicketsRoute
   WelcomeRoute: typeof WelcomeRoute
@@ -270,13 +257,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/signin': {
-      id: '/signin'
-      path: '/signin'
-      fullPath: '/signin'
-      preLoaderRoute: typeof SigninRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/terms': {
       id: '/terms'
       path: '/terms'
@@ -324,7 +304,6 @@ const rootRouteChildren: RootRouteChildren = {
   HowToPlayRoute: HowToPlayRoute,
   PreferencesRoute: PreferencesRoute,
   PrivacyRoute: PrivacyRoute,
-  SigninRoute: SigninRoute,
   TermsRoute: TermsRoute,
   TicketsRoute: TicketsRoute,
   WelcomeRoute: WelcomeRoute,

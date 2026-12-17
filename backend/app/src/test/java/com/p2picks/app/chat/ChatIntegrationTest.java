@@ -49,13 +49,12 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID gif = UUID.randomUUID();
         UUID system = UUID.randomUUID();
         UUID betMessage = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'reactactor', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'reactauthor', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'reactoutside', 1, ?, 'PLAYER', 'ACTIVE')
-                """, actor, hash, author, hash, outsider, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'reactactor', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'reactauthor', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'reactoutside', 1, 'PLAYER', 'ACTIVE')
+                """, actor, author, outsider);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Reactions', 'T', 'R2X4QA')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
@@ -139,9 +138,9 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID table = UUID.randomUUID();
         UUID message = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'reactexpiry', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'reactexpiry', 1, 'PLAYER', 'ACTIVE')
+                """, user);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', 'R2X5QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Hi')",
@@ -208,13 +207,12 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID system = UUID.randomUUID();
         UUID betMessage = UUID.randomUUID();
         UUID last = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'readchatuser', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'readchatauthor', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'readchatoutside', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, author, hash, outsider, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'readchatuser', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'readchatauthor', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'readchatoutside', 1, 'PLAYER', 'ACTIVE')
+                """, user, author, outsider);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Unread', 'T', 'C4R7QA')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
@@ -308,12 +306,11 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID table = UUID.randomUUID();
         UUID previous = UUID.randomUUID();
         UUID message = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'readexpire', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'readexpirepeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, author, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'readexpire', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'readexpirepeer', 1, 'PLAYER', 'ACTIVE')
+                """, user, author);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', 'C4R9QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Previous')",
@@ -378,13 +375,12 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID outsider = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID otherTable = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'windowuser', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'windowauthor', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'windowoutside', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, author, hash, outsider, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'windowuser', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'windowauthor', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'windowoutside', 1, 'PLAYER', 'ACTIVE')
+                """, user, author, outsider);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
                 (?, 'Window', 'T', 'W2R7QA'), (?, 'Other', 'T', 'W2R8QA')
@@ -480,12 +476,11 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID betMessage = UUID.randomUUID();
         UUID system = UUID.randomUUID();
         UUID settlementMessage = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'projectionuser', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'projectionpeer', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, author, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'projectionuser', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'projectionpeer', 1, 'PLAYER', 'ACTIVE')
+                """, user, author);
         jdbc.update("INSERT INTO users (id, role, status, deleted_at) VALUES (?, 'PLAYER', 'DELETED', now())", deleted);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Projection', 'T', 'W2R9QA')", table);
         jdbc.update("""
@@ -536,12 +531,11 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID other = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID otherTable = UUID.randomUUID();
-        String hash = passwords.encode("a secure test password");
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status) VALUES
-                (?, 'sendchatuser', 1, ?, 'PLAYER', 'ACTIVE'),
-                (?, 'sendchatother', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, hash, other, hash);
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'sendchatuser', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'sendchatother', 1, 'PLAYER', 'ACTIVE')
+                """, user, other);
         jdbc.update("""
                 INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
                 (?, 'Chat', 'T', 'S4R7QA'), (?, 'Other', 'T', 'S4R8QA')
@@ -643,9 +637,9 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID user = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO users (id, username, hue, password_hash, role, status)
-                VALUES (?, 'sendchatrace', 1, ?, 'PLAYER', 'ACTIVE')
-                """, user, passwords.encode("a secure test password"));
+                INSERT INTO users (id, username, hue, role, status)
+                VALUES (?, 'sendchatrace', 1, 'PLAYER', 'ACTIVE')
+                """, user);
         jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'S4R9QA')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         Jwt validated = decoder.decode(loginAs("sendchatrace").getValue());
