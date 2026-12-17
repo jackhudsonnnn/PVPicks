@@ -1,7 +1,7 @@
 import { testQueryClient } from "@/test/render";
 import { summaryOf, betting } from "@/test/api-fixtures";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
@@ -50,7 +50,7 @@ function deliver(destination: string, event: Partial<Invalidation>) {
     );
 }
 
-const route = vi.hoisted(() => ({ pathname: "/" }));
+const route = vi.hoisted(() => ({ pathname: "/", search: {} as Record<string, string> }));
 const navigate = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
@@ -59,8 +59,11 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => navigate,
-  useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => string }) =>
-    select({ location: route }),
+  useRouterState: ({
+    select,
+  }: {
+    select: (state: { location: { pathname: string; search: Record<string, string> } }) => unknown;
+  }) => select({ location: route }),
 }));
 // The LAN's code sign-in unless a test says otherwise; the dev picker has its own tests.
 vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
@@ -179,6 +182,7 @@ beforeEach(() => {
   feeds.clear();
   vi.resetAllMocks();
   route.pathname = "/";
+  route.search = {};
   vi.mocked(getDemo).mockResolvedValue(null);
   vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
   vi.mocked(getDevSports).mockResolvedValue(null);
@@ -198,14 +202,18 @@ beforeEach(() => {
   vi.mocked(getChatWindow).mockResolvedValue({ items: [], previousCursor: null, nextCursor: null });
 });
 
-/** Opens a bet from the felt's deck and returns the ticket dialog. */
-async function openTicket(question: string) {
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: new RegExp(`^(Open ticket|Join bet): ${question.replace("?", "\\?")}$`),
-    }),
-  );
-  return within(await screen.findByRole("dialog"));
+/** Shows a bet's ticket where tickets live, on Tickets at its tab, and returns it. */
+async function openTicket(shown: Bet, show: () => unknown = renderApp) {
+  route.pathname = "/tickets";
+  route.search = { status: shown.status };
+  vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
+  vi.mocked(listMyBets).mockImplementation(async ({ status }) => ({
+    items: status === shown.status ? [shown] : [],
+    nextCursor: null,
+  }));
+  show();
+  const ticket = (await screen.findByRole("heading", { name: shown.question })).closest("article");
+  return within(ticket as HTMLElement);
 }
 
 /** The sidebar and the phone top bar each have a Sign out button; only one shows at a time. */
@@ -308,6 +316,7 @@ describe("backend app", () => {
 
   it("offers the Dev page and the docs on a dev backend, even signed out", async () => {
     vi.mocked(currentUser).mockResolvedValue(null);
+    vi.mocked(getConfig).mockResolvedValue(testConfig("dev"));
     vi.mocked(getDemo).mockResolvedValue({
       users: 204,
       follows: 0,
@@ -323,8 +332,20 @@ describe("backend app", () => {
     expect(screen.getByRole("link", { name: "Dev data" })).toBeInTheDocument();
   });
 
+  it("never reads the dev data off a dev backend (the LAN refuses it with a 401, which would sign you out)", async () => {
+    vi.mocked(currentUser).mockResolvedValue(user);
+    vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
+    vi.mocked(getDemo).mockRejectedValue(new BackendError("unauthorized", 401));
+    renderApp();
+    expect(await screen.findAllByText("Test table")).not.toHaveLength(0);
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    expect(getDemo).not.toHaveBeenCalled();
+    expect(screen.queryByText(/signed out/i)).not.toBeInTheDocument();
+  });
+
   it("opens the Dev page without signing in", async () => {
     vi.mocked(currentUser).mockResolvedValue(null);
+    vi.mocked(getConfig).mockResolvedValue(testConfig("dev"));
     vi.mocked(getDemo).mockResolvedValue({
       users: 204,
       follows: 0,
@@ -393,15 +414,9 @@ describe("backend app", () => {
   });
 
   it("shows bets as tickets without exposing other active picks", async () => {
-    route.pathname = `/tables/${table.id}`;
     vi.mocked(currentUser).mockResolvedValue(user);
-    vi.mocked(getTable).mockResolvedValue(table);
-    vi.mocked(listTableBets).mockResolvedValue([bet]);
-    renderApp();
-    const ticket = await openTicket("Who wins?");
+    const ticket = await openTicket(bet);
     expect(ticket.getByRole("button", { name: "Yes", pressed: true })).toBeInTheDocument();
-    // On the table's own page, the table link goes to this ticket on Tickets.
-    expect(ticket.getByRole("link", { name: "View more tickets" })).toBeInTheDocument();
     expect(ticket.getByText("1.25")).toBeInTheDocument();
     expect(ticket.queryByText(/^\d+%$/)).not.toBeInTheDocument();
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));
@@ -471,8 +486,7 @@ describe("backend app", () => {
       if (!available) throw new BackendError("not found", 404);
       return { id: memberId, username: "player", hue: 1 };
     });
-    renderApp();
-    const ticket = await openTicket("Who wins?");
+    const ticket = await openTicket(locked);
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));
     // Details names the person twice (proposer and pick), and each name shows the lookup error.
     const alerts = await screen.findAllByRole("alert");
@@ -519,12 +533,14 @@ describe("backend app", () => {
     vi.mocked(listTableBets).mockResolvedValue([locked]);
     vi.mocked(getProfile).mockResolvedValue({ id: memberId, username: "player", hue: 1 });
     vi.mocked(signOut).mockResolvedValue();
-    render(
-      <QueryClientProvider client={client}>
-        <App />
-      </QueryClientProvider>,
+    const ticket = await openTicket(locked, () =>
+      render(
+        <QueryClientProvider client={client}>
+          <App />
+        </QueryClientProvider>,
+      ),
     );
-    await openTicket("Who wins?");
+    fireEvent.click(ticket.getByRole("button", { name: "Details" }));
     const profileKey = ["backend-tables", user.id, "profile", memberId];
     await waitFor(() =>
       expect(client.getQueryData(profileKey)).toMatchObject({ username: "player" }),
@@ -577,8 +593,7 @@ describe("backend app", () => {
     vi.mocked(getTable).mockResolvedValue(table);
     vi.mocked(listTableBets).mockResolvedValue([locked]);
     vi.mocked(getProfile).mockResolvedValue({ id: memberId, username: "player", hue: 1 });
-    renderApp();
-    const ticket = await openTicket("Who wins?");
+    const ticket = await openTicket(locked);
     fireEvent.click(ticket.getByRole("button", { name: "Details" }));
     const dialog = screen.getAllByRole("dialog").at(-1)!;
     expect(await within(dialog).findByText("player")).toBeInTheDocument();
@@ -586,7 +601,13 @@ describe("backend app", () => {
     vi.mocked(getProfile).mockResolvedValue({ id: memberId, username: "renamed", hue: 1 });
     deliver("/user/queue/me", { type: "profile.changed", resourceId: memberId });
     expect(await within(dialog).findByText("renamed")).toBeInTheDocument();
+    cleanup();
 
+    // The table's own page follows its feed.
+    route.pathname = `/tables/${table.id}`;
+    route.search = {};
+    renderApp();
+    await screen.findByRole("heading", { name: /Test table/ });
     vi.mocked(getTable).mockResolvedValue({ ...table, name: "Renamed table" });
     deliver(`/user/queue/tables/${table.id}`, { type: "table.changed", tableId: table.id });
     // The open dialogs hide the page from the accessibility tree.

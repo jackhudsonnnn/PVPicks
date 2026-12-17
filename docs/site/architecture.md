@@ -67,7 +67,7 @@ flowchart LR
 | `sports` | `games`, `game_snapshots`, `players`, `player_game_stats`, `player_stat_snapshots`, `sports_feed_status`; the admin sports explorer |
 | `lan` | `lan_party`: LAN only (`pvpicks.lan.party.enabled`). Seats each new player at the party table on `accounts.PlayerCreated`, through `tables.TableProvisioning` and `social.Friendships` ([LAN watch party](/lan#the-party-table)) |
 | `config` | Nothing: `GET /config` (the app mode), the mode check before Flyway, and the dev docs endpoint |
-| `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless sign-in picker through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, settlement and moderation services |
+| `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless dev sign-in (the demo admin, or any account from the admin portal) through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, settlement and moderation services |
 | `devdata` | Nothing of its own: dev profile only, it writes `DEV-` games and stats through `sports.GameSync` and `StatsSync` from scenario files and recorded chunks |
 | `delivery` | `outbox.published_at` and deletion of old published rows; reads sessions, memberships, invitations, blocks and receipt parties to choose realtime audiences |
 
@@ -97,7 +97,7 @@ The app has three settings, and the backend runs as exactly one,
 
 | Mode | Profile | What's different |
 |---|---|---|
-| **dev** | `dev` | The demo world and bots, the passwordless picker, the Dev page, DEV games and the handbook without sign-in. HTTP on loopback. |
+| **dev** | `dev` | The demo world and bots, passwordless sign-in (Continue with Google stand-in, Sign in as), the Dev page, DEV games and the handbook without sign-in. HTTP on loopback. |
 | **lan** | `lan` | The one-night [LAN watch party](/lan): HTTPS behind Caddy, sign-in codes only, the party table, real feeds. |
 | **prod** | (none yet) | Not configured: the backend refuses to start without exactly one of `dev` and `lan`. |
 
@@ -121,7 +121,7 @@ How code is split (owner decision, 2026-11-18: reuse as much as possible):
 - **Settings** that only tune behavior (intervals, throttles, cookie
   security) stay plain properties in each mode's YAML.
 - **The client** asks `GET /config` (`lib/app-mode.ts`) and branches only at
-  the edges: the sign-in screen (demo picker in dev, codes otherwise) and the
+  the edges: the sign-in screen (the Google button in dev, codes otherwise) and the
   admin's Users tab (the party table on LAN). The admin password form is at
   `/admin` in every mode.
 

@@ -236,7 +236,7 @@ export function BlockDialog({
           <AlertDialogDescription>
             {blocked
               ? "You'll see their messages again. Follows between you aren't restored."
-              : "They won't be told. You won't see their messages, follows between you end, and neither of you can add the other to a table. Bets and points at shared tables are unaffected."}
+              : "They won't be told. You won't see their messages, and neither of you can add the other to a table."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

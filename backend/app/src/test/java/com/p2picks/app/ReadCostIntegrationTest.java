@@ -94,6 +94,7 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
                 "/me/bets?status=ACTIVE",
                 "/me/bets?status=PENDING",
                 "/me/bets?status=SETTLED",
+                "/me/bets?status=SETTLED&q=lebron",
                 "/tables",
                 "/me/chat/latest",
                 "/me/invites",

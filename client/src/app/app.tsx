@@ -164,7 +164,7 @@ export function App() {
     await startSession(await signIn(username, password));
   }
 
-  async function loginAs(userId: string) {
+  async function loginAs(userId?: string) {
     await startSession(await signInAs(userId));
   }
 
@@ -202,7 +202,7 @@ export function App() {
     try {
       await resetDemo();
       await navigate({ to: "/", replace: true });
-      await clearSession("The demo world was reset. Pick an account.");
+      await clearSession("The demo world was reset. Sign in again.");
     } catch (error) {
       toast.error(`The reset didn't finish: ${backendErrorMessage(error)}`);
       await queryClient.invalidateQueries({ queryKey: sessionKey });

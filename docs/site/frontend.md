@@ -28,8 +28,10 @@ earlier prototype (git tag `prototype-ui`).
     follows, blocks and reports.
 
 - **Signing in:** the sign-in page asks the backend's mode (`GET /config`,
-  `lib/app-mode.ts`): in dev it shows the demo account picker, otherwise it
-  asks for the player's username and sign-in code. The admin's username and
+  `lib/app-mode.ts`): in dev (with the demo on) it shows production's one
+  Continue with Google button (`auth/google-button.tsx`), whose stand-in signs
+  in the demo admin; the admin's player cards then have Sign in as. Otherwise
+  it asks for the player's username and sign-in code. The admin's username and
   password form is at `/admin` (`auth/admin-sign-in.tsx`), in every mode, and
   nothing links to it. Opening a player's QR link (`/signin#<playerId>.<code>`) signs
   them in at once, signed in or out; the link is removed from the address
@@ -116,14 +118,16 @@ earlier prototype (git tag `prototype-ui`).
   (username search from 3 characters, sent once typing pauses for 500 ms; the tab it opens on), **Followers** (everyone who follows
   you: follow someone back to be friends), **Following** and **Blocked**.
   Friends are people in both Followers and Following, so there's no separate
-  Friends tab. A line under the tabs, in the same style as the
-  settle-ups description, explains each one. Every list, search results
+  Friends tab. The tab names say what each list is (no line under them).
+  Every list, search results
   included, is a sideways row of cards the size of the settle-up cards,
   mounting 20 at a time as you scroll. A card shows the person and what they
   are to you, with full-width Follow or Unfollow and Block or Unblock
-  buttons, each asking to confirm. The host can only add people who follow them, and each person's
-  invite preferences decide whether they join right away or get an
-  invitation.
+  buttons. Follow happens at once (it's easy to undo); Unfollow, Block and
+  Unblock ask to confirm. The host can only add people who follow them, one
+  at a time or all friends or all followers at once (each asking to confirm),
+  and each person's invite preferences decide whether they join right away or
+  get an invitation.
 - **Table page:** the felt shows the focused bet live instead of ticket
   previews (owner decision, 2026-12-06; `tables/components/felt.tsx`,
   `bets/components/felt-bet.tsx`: the bet's hero, then its mode's stage from `mode-views.tsx`). The page has no header bar, and on a phone
@@ -235,9 +239,10 @@ earlier prototype (git tag `prototype-ui`).
   inside a border that drains toward lock (see below), then your stake, then the result and how you
   came out. Under the
   felt sit the table's two actions: Bet, which starts one (disabled, with
-  the reason as its hint, when you can't), and Open ticket, which opens the
-  focused bet's ticket, where every mode is picked, called, overridden or
-  played (full width and short on a phone, centered on a desktop). While
+  the reason as its hint, when you can't), and Open ticket, which goes to the
+  focused bet's ticket on the Tickets page (that table's tickets, the bet's
+  status tab, scrolled to it), where every mode is picked, called, overridden
+  or played. The table has no ticket of its own. While
   you're playing a card game, its buttons take that row on a strip of the
   table's rail, with New Bet as a + icon at the start and the ticket as a green
   icon at the end: Jackblack's Hit /
@@ -251,10 +256,11 @@ earlier prototype (git tag `prototype-ui`).
   The buttons are exactly the server's `moves` (`card-game/game-moves.tsx`,
   `GameMoves`): the client never works out whose turn it is or what a hand
   allows. While you
-  can still join the focused bet it reads Join bet instead (`bets/join.ts`,
+  can still join a focused card game it reads Join bet instead (`bets/join.ts`,
   `useCanJoin`: the bet's `viewerCanJoin` from the server, while its window's
-  countdown still runs): a card game takes your seat right
-  away, a pick bet opens its ticket to pick a side (you're in once you pick).
+  countdown still runs), which takes your seat right away. A pick bet has no
+  Join button: you join by picking a side on the felt (owner decision,
+  2026-12-14).
   While picks are open, a pick bet's sides sit on the felt under the
   scoreboard, inside the pick window: a border that empties counter-clockwise
   back toward its clock, which sits in a gap in the bottom edge, and turns red
@@ -280,13 +286,12 @@ earlier prototype (git tag `prototype-ui`).
   two across (an odd last one spans both), 2 sit side by side, and 3 share
   one row when they're short or stack one per line otherwise. A side too long
   for its button is cut short with "…"; the confirm shows it whole.
-  On that ticket, where the table's name would link
-  to the table you're already at, "View more tickets" links to it on the
-  Tickets page instead. A finished
+  A finished
   bet stays on the felt for 8 seconds (a card game 20) for its result, then
   leaves even if it's the one shown, and the felt goes to the start
-  (`openBets`). A bet card in chat or a profile opens its
-  ticket, and brings the bet to the front of the felt when it's there.
+  (`openBets`). A bet card in chat or a profile brings the bet to the front of
+  the felt when it's still there, and otherwise goes to its ticket on the
+  Tickets page.
   With more people than
   seats (ten, or eight at a pick bet on a tight felt), the last seat is "+N others": it opens the focused bet's Details
   when the felt shows that ticket's players, otherwise a list of who didn't
@@ -335,11 +340,15 @@ earlier prototype (git tag `prototype-ui`).
 - **Tickets:** every bet at your tables as tickets, by status (Active,
   Pending, Resolved, Washed; it opens on Active), optionally for one table (a
   dropdown under the status tabs: full width on phones, at the right on wider
-  screens), paged. `?table=` sets that filter; `?status=` with `?bet=` (a
-  ticket's table link on the table's own page) opens that tab, scrolls to the
-  ticket and highlights it for a moment, reading up to five more pages to
-  find it. Elsewhere a ticket's table name links to its table with that bet on
-  the felt (`?bet=<id>`, if it's still on the felt). Scrolled away from the top, the list holds still
+  screens), paged. A search box above the filter narrows the open tab to
+  tickets whose question or a player's username contains the text (`q` on
+  `GET /me/bets`, searched on the server and paged like the rest; "No tickets
+  match." when nothing does). `?table=` sets the table filter; `?bet=` (the
+  felt's Open ticket, or a bet card in chat or a profile) opens that ticket's
+  tab (`?status=`, or the bet's status read from the server when the link
+  doesn't say), scrolls to the ticket and highlights it for a moment, reading
+  up to five more pages to find it. A ticket's table name links to its table
+  with that bet on the felt (`?bet=<id>`, if it's still on the felt). Scrolled away from the top, the list holds still
   (`bets/held-feed.ts`): new tickets aren't slotted in above you (which would
   shift everything and reflow the two columns), only counted in a pinned
   "↑ N new tickets" pill; they appear once you're back at the top, or when the
@@ -547,7 +556,7 @@ earlier prototype (git tag `prototype-ui`).
   session shows it with a "Sign in" button).
 - **Dev page** (dev backend only, flask icon beside the logo): the demo
   world's size and what its bots have done, a Reset (the app shows a
-  "Resetting" screen, then the account picker), and the scenario files and
+  "Resetting" screen, then the sign-in page), and the scenario files and
   recorded chunks that add DEV games, marked DEV in the ticker and game
   picker. See [Demo world](/demo-data) and [Dev sports data](/dev-sports-data).
 
@@ -598,8 +607,8 @@ earlier prototype (git tag `prototype-ui`).
   saved on this device. There is no text size setting: every component is sized
   for readability at the browser's default, and times follow the device's own
   12- or 24-hour style (owner decision 2026-12-09). The felt color is one of five cloths,
-  each its own color family (`preferences/felts.ts`: classic green, royal
-  blue, purple, teal, dark grey; no red, owner decision 2026-12-09) for the table: it sets
+  each its own color family (`preferences/felts.ts`: dark grey (the default),
+  classic green, royal blue, purple, teal; no red, owner decision 2026-12-09) for the table: it sets
   the felt's hue and chroma, and each theme sets the lightness so the felt's
   text stays readable. Light mode keeps the brand colors but deepens
   the ones that carry text (the green, status badges, the request amber) to
@@ -752,7 +761,7 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
 - `src/app/`: the frame. Session, sign-in routing, the shell, and the realtime
   connection's lifetime.
 - `src/features/<name>/`: one folder per product area:
-  - `auth`: session, sign-in (the player's, and the admin's at `/admin`) and the demo account picker;
+  - `auth`: session, sign-in (the player's, and the admin's at `/admin`) and the Continue with Google button;
   - `people`: names, avatars and colors;
   - `tables`: home, the table page, the game page, members and host settings;
   - `bets`: tickets, the proposal sheet, the Tickets page and bet rules;
@@ -799,7 +808,9 @@ See [the three modes](/architecture#three-modes-dev-lan-prod).
   storage and small hooks such as `use-debounced.ts` (search boxes). They never
   import features. In `components/segmented-tabs.tsx`, a tab's `disabled` only
   blocks it (for example while a change saves); `soon` greys it out with a
-  "Soon" tag.
+  "Soon" tag. `components/info-tip.tsx` is the one (i) for notes that are true but only
+  needed when someone wonders (owner preference: details behind (i), not on
+  the page); `SettingsSection` takes one as `info`, beside its title.
 - `src/routes/`: path stubs for TanStack Router's file-based routes (`__root.tsx` is the shell; `routeTree.gen.ts` is generated, don't edit it). They render nothing.
 - `src/test/`: test setup and the isolated-backend helper for the integration
   tests.
@@ -822,8 +833,9 @@ proxies to `http://127.0.0.1:8080`. For a backend on another port, set
 `PVPICKS_DEV_BACKEND_URL` to its loopback origin, in the shell or in a
 git-ignored `client/.env.local` (`PVPICKS_DEV_BACKEND_URL=http://127.0.0.1:8090`).
 
-Pick an account on the sign-in page; there are no dev passwords (see
-[Demo world](/demo-data)). Players sign in with codes; the demo admin's
+Tap Continue with Google on the sign-in page to open the admin portal as the
+demo admin, then Sign in as on any player's card; there are no dev passwords
+(see [Demo world](/demo-data)). Players sign in with codes; the demo admin's
 password is `demo`, for the admin form.
 
 Starting the backend applies pending migrations automatically. Do not expose

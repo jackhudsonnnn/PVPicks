@@ -28,9 +28,7 @@ export function FindFriendsDialog({
             Add friends first
           </DialogTitle>
           <DialogDescription>
-            P2Picks is played with friends. Follow people you know and ask them to follow you back.
-            Once you're friends you can start a table together, and its bets show up here as
-            tickets.
+            Follow people you know. Once they follow you back, you can start a table together.
           </DialogDescription>
         </DialogHeader>
         <Button asChild variant="hero" className="w-full">

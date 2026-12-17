@@ -32,8 +32,8 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   size.
 - Authentication: the eight-hour cookie session, CSRF flow, login,
   logout and `/me`. Failed logins are throttled (429 `rate_limited` with
-  `Retry-After`); the passwordless demo sign-in is not. In dev, `/dev/demo/accounts` and `/dev/demo/sign-in` sign
-  in as any demo account without a password; like login, they ignore a stale
+  `Retry-After`); the passwordless demo sign-in is not. In dev, `/dev/demo/sign-in` signs in as any
+  demo account without a password (the demo admin when no user is named); like login, they ignore a stale
   session cookie, and so does the public `GET /config`. Anywhere else a session
   the server won't accept (expired, revoked, or wiped by a reset) gets a 401
   that also clears the cookie, so the next request is simply signed out. In
@@ -257,6 +257,12 @@ one and sends the write once more) and, on admin sign-in, `invalid_credentials`.
   `bets_table_created_idx`), and the client sorts the same way. The list
   is refetched when you open a page or your memberships change, not on every
   bet, so the order doesn't shift while you look at it.
+
+- `GET /me/bets?q=` narrows the Tickets list to bets whose question, or a
+  player's username, contains the text (case ignored; `%`, `_` and `\` match
+  themselves). It pages with the same cursor as the unsearched list, combines
+  with `status` and `tableId`, treats a blank `q` as none, and refuses more
+  than 100 characters with a 400.
 
 - `GET /bets/{id}/live` (same access as the bet; 404 for U2Pick): what a
   sports bet's mode follows, when proposed, at lock and now, with the game's

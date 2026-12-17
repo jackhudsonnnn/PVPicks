@@ -239,8 +239,6 @@ const HOLDEM: CardGameParts<"holdem"> = {
         : `${formatCents(Math.floor(bigBlind / 2))}/${formatCents(bigBlind)}`,
     };
   },
-  intro:
-    "No-limit Texas hold'em: the button moving round, everyone on a fresh 10-big-blind stack every hand. You only see your own cards until a showdown, where everyone still in shows.",
   idleTable: <Board board={[]} />,
   Table: TableRegion,
   Seats,

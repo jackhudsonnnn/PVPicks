@@ -7,6 +7,14 @@ import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.bets.U2PickDefinition;
 import com.p2picks.app.bets.U2PickProposalService;
 import com.p2picks.app.security.PasswordlessSignIn;
+import jakarta.servlet.http.Cookie;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -38,6 +46,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * demo on, and a clock the test moves. The shared test database is never touched.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("dev")
 @Import(DemoBotsIntegrationTest.TestClock.class)
 // The seeded history is checked before any test lets the bots act: they share this database, and bots acting at
@@ -102,6 +111,27 @@ class DemoBotsIntegrationTest {
     U2PickProposalService u2picks;
     @Autowired
     ObjectMapper json;
+    @Autowired
+    MockMvc mvc;
+
+    @Test
+    @Order(3)
+    void theDevSignInOpensAsTheDemoAdminOrAsAnyoneNamed() throws Exception {
+        MvcResult token = mvc.perform(get("/auth/csrf")).andExpect(status().isOk()).andReturn();
+        Cookie csrf = token.getResponse().getCookie("XSRF-TOKEN");
+        String header = json.readTree(token.getResponse().getContentAsString()).path("token").asText();
+        UUID pro = jdbc.queryForObject("SELECT id FROM users WHERE username = 'pro'", UUID.class);
+        for (String body : List.of("", "{\"userId\":\"" + pro + "\"}")) {
+            var request = post("/dev/demo/sign-in").cookie(csrf).header("X-CSRF-TOKEN", header)
+                    .header("Origin", "http://127.0.0.1:8080");
+            if (!body.isEmpty()) request.contentType(MediaType.APPLICATION_JSON).content(body);
+            Cookie session = mvc.perform(request).andExpect(status().isNoContent()).andReturn().getResponse()
+                    .getCookie("session");
+            String me = mvc.perform(get("/me").cookie(session)).andExpect(status().isOk()).andReturn().getResponse()
+                    .getContentAsString();
+            assertThat(json.readTree(me).path("username").asText()).isEqualTo(body.isEmpty() ? "admin" : "pro");
+        }
+    }
 
     @Test
     @Order(2)

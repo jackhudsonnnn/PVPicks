@@ -218,7 +218,7 @@ export interface paths {
         };
         /**
          * List bets at the caller's current tables, newest first
-         * @description Bets at every non-archived table the caller is a member of (or one of them with tableId), using the same projection as listTableBets: each Active bet contains only the caller's own pick.
+         * @description Bets at every non-archived table the caller is a member of (or one of them with tableId), using the same projection as listTableBets: each Active bet contains only the caller's own pick. With q, only bets whose question or one of whose players' usernames contains it (ignoring case), paged the same way.
          */
         get: operations["listMyBets"];
         put?: never;
@@ -1947,26 +1947,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dev/demo/accounts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Accounts for the demo's sign-in picker (dev demo only)
-         * @description No authentication. The main accounts (newbie, intermediate, pro, admin) in that order, then up to 20 other accounts whose username starts with q.
-         */
-        get: operations["listDemoAccounts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/dev/demo/sign-in": {
         parameters: {
             query?: never;
@@ -1978,7 +1958,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in as any account without a password (dev demo only)
-         * @description Same session cookie and CSRF rotation as /auth/login, replacing the caller's session. Frozen accounts get 403 account_frozen.
+         * @description Same session cookie and CSRF rotation as /auth/login, replacing the caller's session. Without userId it signs in the demo admin (the dev sign-in page's stand-in for Google sign-in). Frozen accounts get 403 account_frozen.
          */
         post: operations["signInToDemoAccount"];
         delete?: never;
@@ -3489,15 +3469,6 @@ export interface components {
                 };
             } | null;
         };
-        DemoAccount: {
-            /** Format: uuid */
-            id: string;
-            username: string;
-            hue: number;
-            /** @enum {string} */
-            role: "PLAYER" | "ADMIN";
-            frozen: boolean;
-        };
         DevSource: {
             name: string;
             title: string;
@@ -4286,6 +4257,8 @@ export interface operations {
             query?: {
                 status?: "ACTIVE" | "PENDING" | "SETTLED" | "WASHED";
                 tableId?: components["parameters"]["OptionalTableId"];
+                /** @description Text to search for; blank means no search. 400 over 100 characters. */
+                q?: string;
                 /** @description Opaque cursor from the preceding response. */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: number;
@@ -7263,33 +7236,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    listDemoAccounts: {
-        parameters: {
-            query?: {
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Accounts. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        main: components["schemas"]["DemoAccount"][];
-                        others: components["schemas"]["DemoAccount"][];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     signInToDemoAccount: {
         parameters: {
             query?: never;
@@ -7300,11 +7246,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
                     /** Format: uuid */
-                    userId: string;
+                    userId?: string;
                 };
             };
         };

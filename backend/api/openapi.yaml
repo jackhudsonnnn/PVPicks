@@ -438,7 +438,9 @@ paths:
       description: >-
         Bets at every non-archived table the caller is a member of (or one of
         them with tableId), using the same projection as listTableBets: each
-        Active bet contains only the caller's own pick.
+        Active bet contains only the caller's own pick. With q, only bets whose
+        question or one of whose players' usernames contains it (ignoring case),
+        paged the same way.
       parameters:
         - name: status
           in: query
@@ -447,6 +449,11 @@ paths:
             type: string
             enum: [ACTIVE, PENDING, SETTLED, WASHED]
         - $ref: '#/components/parameters/OptionalTableId'
+        - name: q
+          in: query
+          required: false
+          description: Text to search for; blank means no search. 400 over 100 characters.
+          schema: {type: string, maxLength: 100}
         - $ref: '#/components/parameters/Cursor'
         - name: limit
           in: query
@@ -3742,58 +3749,24 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /dev/demo/accounts:
-    get:
-      operationId: listDemoAccounts
-      summary: Accounts for the demo's sign-in picker (dev demo only)
-      description: >-
-        No authentication. The main accounts (newbie, intermediate, pro,
-        admin) in that order, then up to 20 other accounts whose username
-        starts with q.
-      security: []
-      parameters:
-        - name: q
-          in: query
-          required: false
-          schema: {type: string, pattern: '^[A-Za-z0-9_]{0,15}$'}
-      responses:
-        '200':
-          description: Accounts.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [main, others]
-                properties:
-                  main:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/DemoAccount'
-                  others:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/DemoAccount'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /dev/demo/sign-in:
     post:
       operationId: signInToDemoAccount
       summary: Sign in as any account without a password (dev demo only)
       description: >-
         Same session cookie and CSRF rotation as /auth/login, replacing the
-        caller's session. Frozen accounts get 403 account_frozen.
+        caller's session. Without userId it signs in the demo admin (the dev
+        sign-in page's stand-in for Google sign-in). Frozen accounts get 403
+        account_frozen.
       security: []
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required: [userId]
               properties:
                 userId: {type: string, format: uuid}
       responses:
@@ -6521,15 +6494,6 @@ components:
               type: object
               description: Count per action and outcome, e.g. "pick updated".
               additionalProperties: {type: integer}
-    DemoAccount:
-      type: object
-      required: [id, username, hue, role, frozen]
-      properties:
-        id: {type: string, format: uuid}
-        username: {type: string}
-        hue: {type: integer, minimum: 1, maximum: 5}
-        role: {type: string, enum: [PLAYER, ADMIN]}
-        frozen: {type: boolean}
     DevSource:
       type: object
       required: [name, title, description, league, running]

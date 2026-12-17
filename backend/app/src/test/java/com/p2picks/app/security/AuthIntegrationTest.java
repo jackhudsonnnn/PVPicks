@@ -194,10 +194,9 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", userId);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> sessions.signInWithoutPassword(userId, null))
                 .isInstanceOf(Sessions.Frozen.class);
-        // The demo's picker endpoints exist only with the demo on; here they're open but absent. A stale session
-        // cookie (e.g. after a demo reset wiped sessions) doesn't turn them into a 401.
-        mvc.perform(get("/dev/demo/accounts")).andExpect(status().isNotFound());
-        mvc.perform(get("/dev/demo/accounts").cookie(new Cookie("session", "stale.token.value")))
+        // The demo's endpoints exist only with the demo on; here they're open but absent. A stale session cookie
+        // (e.g. after a demo reset wiped sessions) doesn't turn them into a 401.
+        mvc.perform(get("/dev/demo").cookie(new Cookie("session", "stale.token.value")))
                 .andExpect(status().isNotFound());
         // The Dev page works signed out in dev: with dev data off here, its paths are absent, not unauthorized.
         mvc.perform(get("/dev/sports")).andExpect(status().isNotFound());

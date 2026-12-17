@@ -46,38 +46,9 @@ export async function signOut(): Promise<void> {
   forgetCsrf();
 }
 
-const demoAccountSchema = userSchema.extend({
-  role: z.enum(["PLAYER", "ADMIN"]),
-  frozen: z.boolean(),
-});
-const demoAccountsSchema = z.object({
-  main: z.array(demoAccountSchema),
-  others: z.array(demoAccountSchema),
-});
-
-export type DemoAccount = z.infer<typeof demoAccountSchema>;
-export type DemoAccounts = z.infer<typeof demoAccountsSchema>;
-
-/**
- * The demo's sign-in picker: the main accounts, then demo users whose username starts with `query`. Null when the
- * backend has no demo (404), so the password form shows instead.
- */
-export async function demoAccounts(
-  query: string,
-  signal?: AbortSignal,
-): Promise<DemoAccounts | null> {
-  try {
-    const path = `/dev/demo/accounts?q=${encodeURIComponent(query)}`;
-    return await read(await request(path, signal ? { signal } : undefined), demoAccountsSchema);
-  } catch (error) {
-    if (error instanceof BackendError && error.status === 404) return null;
-    throw error;
-  }
-}
-
-/** Signs in as a demo account without a password (dev demo only). */
-export async function signInAs(userId: string): Promise<CurrentUser> {
-  await write("/dev/demo/sign-in", "POST", { body: { userId } });
+/** Signs in as a demo account without a password, or as the demo admin without an id (dev demo only). */
+export async function signInAs(userId?: string): Promise<CurrentUser> {
+  await write("/dev/demo/sign-in", "POST", userId ? { body: { userId } } : {});
   return signedIn();
 }
 

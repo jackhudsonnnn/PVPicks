@@ -112,16 +112,16 @@ export function Felt({
   onPropose: () => void;
   /** Why you can't start a bet here, or null when you can; Bet is disabled with it as its hint. */
   proposeBlock: string | null;
-  /** Opens the focused bet's ticket, where it's picked, called or played. */
+  /** Opens the focused bet's ticket on the Tickets page, where it's called and its Details and history are. */
   onOpenTicket: () => void;
   /** While you can pick a side of the focused pick bet: tapping one on the felt asks to confirm it. */
   onPick?: ((choice: string) => void) | undefined;
   /** Opens the focused bet's details (the circled i after its question). */
   onDetails: () => void;
-  /** You can still join the focused bet (`useCanJoin`): your seat is held at the bottom and Open ticket says Join bet. */
+  /** You can still join the focused bet (`useCanJoin`): your seat is held at the bottom. */
   joining: boolean;
-  /** Joins it: takes a card game seat, or opens a pick bet's ticket to pick a side. */
-  onJoin: () => void;
+  /** Takes the focused card game's seat; with it, Open ticket says Join bet. A pick bet has none: its sides are the join. */
+  onJoin?: (() => void) | undefined;
   /** Another bet action is running or uncertain. */
   joinDisabled: boolean;
   /** The focused card game's buttons while you're playing it: they take the bottom row, with the ticket as an icon. */
@@ -357,8 +357,8 @@ export function Felt({
             <Plus /> New Bet
           </Button>
           {focused &&
-            (joining ? (
-              // Until you're in: a card game seats you right here, a pick bet opens its ticket to pick a side.
+            (joining && onJoin ? (
+              // Until you're in, a card game seats you right here.
               <Button
                 variant="hero"
                 className="h-9 min-w-0 flex-1 sm:h-10 sm:max-w-80"

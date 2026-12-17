@@ -5,26 +5,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { getConfig } from "@/lib/config-api";
 import { testConfig } from "@/test/form-rules";
-import { demoAccounts } from "./api";
+import { getDemo } from "@/features/devdata/api";
 import { AdminSignIn } from "./admin-sign-in";
 import { SignIn } from "./sign-in";
 
-vi.mock("./api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./api")>()),
-  demoAccounts: vi.fn(),
+vi.mock("@/features/devdata/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/devdata/api")>()),
+  getDemo: vi.fn(),
 }));
 vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 
-const account = (username: string, hue: number, role: "PLAYER" | "ADMIN" = "PLAYER") => ({
-  id: `123e4567-e89b-42d3-a456-42661417400${hue}`,
-  username,
-  hue,
-  role,
-  frozen: false,
-});
+const world = { users: 4, follows: 0, blocks: 0, tables: 0, bots: null };
 
 const login = vi.fn();
 const loginAs = vi.fn();
@@ -45,28 +39,26 @@ beforeEach(() => {
 });
 
 describe("sign-in", () => {
-  it("offers the demo's accounts without passwords and searches demo users", async () => {
-    vi.mocked(demoAccounts).mockImplementation(async (query) =>
-      query === ""
-        ? { main: [account("newbie", 1), account("pro", 3)], others: [account("finn_swish", 2)] }
-        : { main: [], others: [account("hoopsdana23", 4)] },
-    );
+  it("shows production's one Google button in dev, which signs in the demo admin", async () => {
+    vi.mocked(getDemo).mockResolvedValue(world);
     renderSignIn();
-    expect(await screen.findByText("Pick an account")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
-    expect(screen.getByText(/60 friends/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^pro/ }));
-    await waitFor(() => expect(loginAs).toHaveBeenCalledWith(account("pro", 3).id));
-    fireEvent.change(screen.getByLabelText("Demo users"), { target: { value: "hoops" } });
-    expect(await screen.findByText("hoopsdana23")).toBeInTheDocument();
-    expect(demoAccounts).toHaveBeenCalledWith("hoops", expect.anything());
+    const google = await screen.findByRole("button", { name: "Continue with Google" });
+    expect(screen.queryByLabelText("Your code")).not.toBeInTheDocument();
+    fireEvent.click(google);
+    await waitFor(() => expect(loginAs).toHaveBeenCalledWith());
+  });
+
+  it("asks for a code on a dev backend without the demo", async () => {
+    vi.mocked(getDemo).mockResolvedValue(null);
+    renderSignIn();
+    expect(await screen.findByLabelText("Your code")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue with Google" })).not.toBeInTheDocument();
   });
 
   it("asks LAN players for their username and code, with no way to the admin form", async () => {
     vi.mocked(getConfig).mockResolvedValue(testConfig("lan"));
     renderSignIn();
     const code = await screen.findByLabelText("Your code");
-    expect(demoAccounts).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Admin" })).not.toBeInTheDocument();
     fireEvent.change(code, { target: { value: "k7-qm" } });
@@ -90,9 +82,11 @@ describe("sign-in", () => {
     vi.mocked(getConfig)
       .mockRejectedValueOnce(new Error("Failed to fetch"))
       .mockResolvedValue(testConfig("dev"));
-    vi.mocked(demoAccounts).mockResolvedValue({ main: [account("pro", 3)], others: [] });
+    vi.mocked(getDemo).mockResolvedValue(world);
     renderSignIn();
     expect(screen.getByLabelText("Checking sign-in options")).toBeInTheDocument();
-    expect(await screen.findByText("Pick an account", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Continue with Google" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 });

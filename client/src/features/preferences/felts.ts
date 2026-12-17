@@ -17,17 +17,18 @@ export interface Felt {
 
 /**
  * Five cloths, each its own color family (owner decisions, 2026-12-09: a handful that look good, not every shade; no
- * red; a dark grey once the cards went back to white faces). A saved id that's gone falls back to the default (`feltFor`).
+ * red; a dark grey once the cards went back to white faces, now the default). A saved id that's gone falls back to the default (`feltFor`).
  */
 export const FELTS: readonly Felt[] = [
+  { id: "grey", name: "Dark grey", hue: 0, chroma: 0, lift: -0.06 },
   { id: "classic", name: "Classic green", hue: 152, chroma: 0.08, lift: 0 },
   { id: "royal", name: "Royal blue", hue: 262, chroma: 0.14, lift: 0.02 },
   { id: "purple", name: "Purple", hue: 310, chroma: 0.14, lift: 0.02 },
   { id: "teal", name: "Teal", hue: 190, chroma: 0.09, lift: 0 },
-  { id: "grey", name: "Dark grey", hue: 0, chroma: 0, lift: -0.06 },
 ];
 
-export const DEFAULT_FELT = "classic";
+/** The default, first in the list (owner decision, 2026-12-14). */
+export const DEFAULT_FELT = "grey";
 
 /** The felt for a saved id; an unknown one (a removed color, a bad value) is the default. */
 export const feltFor = (id: string | undefined): Felt =>

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useAppMode } from "@/lib/app-mode";
 import { userKey } from "@/lib/query-keys";
 
 /**
@@ -12,8 +13,11 @@ import { getDemo, getDevSports } from "./api";
 
 /** The dev data list, refreshed every few seconds while shown so chunk positions move. */
 export function useDevSports(userId: string, live = false) {
+  const dev = useAppMode() === "dev";
   return useQuery({
     queryKey: devKey(userId, "dev-sports"),
+    // Only a dev backend serves /dev: elsewhere its 401 would read as the session ending.
+    enabled: dev,
     queryFn: ({ signal }) => getDevSports(signal),
     refetchInterval: live ? 3000 : false,
   });
@@ -21,8 +25,10 @@ export function useDevSports(userId: string, live = false) {
 
 /** The demo world's size and the bots' activity, or null when the backend has no demo. `live` refreshes it. */
 export function useDemo(userId: string, live = false) {
+  const dev = useAppMode() === "dev";
   return useQuery({
     queryKey: devKey(userId, "dev-demo"),
+    enabled: dev,
     queryFn: ({ signal }) => getDemo(signal),
     refetchInterval: live ? 5000 : false,
   });

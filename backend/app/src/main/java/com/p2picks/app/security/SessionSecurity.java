@@ -16,6 +16,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.header.writers.CrossOriginResourcePolicyHeaderWriter;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -114,6 +115,9 @@ class SessionSecurity {
         };
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .cors(cors -> cors.disable())
+                // Only the app's own pages may load API responses (and the handbook), whatever proxy is in front.
+                .headers(headers -> headers.crossOriginResourcePolicy(policy -> policy.policy(
+                        CrossOriginResourcePolicyHeaderWriter.CrossOriginResourcePolicy.SAME_ORIGIN)))
                 // The session cookie authenticates every request, so Spring would treat each one as a new
                 // login and rotate the CSRF token. Login and logout rotate it explicitly instead.
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository)

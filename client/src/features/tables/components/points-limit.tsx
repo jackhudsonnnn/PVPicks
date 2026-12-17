@@ -20,13 +20,11 @@ import { PanelProps, busy } from "./host-shared";
  */
 export function PointsLimitControl({
   label,
-  description,
   valueCents,
   disabled,
   onSave,
 }: {
   label: string;
-  description: string;
   valueCents: number | null;
   disabled: boolean;
   onSave: (limitCents: number | null) => void;
@@ -48,11 +46,7 @@ export function PointsLimitControl({
   }
 
   return (
-    <SettingRow
-      icon={Gauge}
-      label={label}
-      description={`${limitLabel(valueCents)}. ${description}`}
-    >
+    <SettingRow icon={Gauge} label={label} description={`${limitLabel(valueCents)}.`}>
       <div className="mt-3 space-y-2">
         <form className="flex flex-wrap items-center gap-2" onSubmit={save}>
           <Input
@@ -103,7 +97,12 @@ export function MyPointsLimitSection(props: PanelProps) {
   return (
     <SettingsSection
       title="Your points limit"
-      description="The lowest limit here applies. Only you see your own."
+      info={
+        <p>
+          The lowest of the table's limit, the host's limit for you and your own applies. Only you
+          see your own, and you can change it any time, down to what you have riding here.
+        </p>
+      }
     >
       {query.isPending ? (
         <LoadingList label="Loading your points limit" rows={1} rowClassName="h-24" />
@@ -132,7 +131,6 @@ export function MyPointsLimitSection(props: PanelProps) {
           />
           <PointsLimitControl
             label="Yours"
-            description="Change it any time, down to what you have riding here."
             valueCents={query.data.ownCents}
             disabled={busy(tableActions)}
             onSave={(limitCents) =>

@@ -43,8 +43,6 @@ export interface CardGameParts<M extends CardMode> {
   };
   /** The stake stat: the ante, the blinds. */
   stake: (bet: Bet, game: GameOf<M> | undefined) => { label: string; value: string };
-  /** A preview's one-paragraph summary. */
-  intro: string;
   /** The table region before the game is read. */
   idleTable: ReactNode;
   /** The table region: the shoe and the dealer's hand, the deck and the board. */
@@ -159,7 +157,8 @@ export function CardGameTicket<M extends CardMode>({
     >
       <TicketByline bet={bet} table={table} preview={preview} />
       {preview ? (
-        <p className="text-sm text-ticket-muted">{parts.intro}</p>
+        // The rules are behind the mode's (i) in the proposal sheet; the preview shows the empty table.
+        <PlayArea table={parts.idleTable} people={null} status="" />
       ) : !game ? (
         <PlayArea
           table={parts.idleTable}

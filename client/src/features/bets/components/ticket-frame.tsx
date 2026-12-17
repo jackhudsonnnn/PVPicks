@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
-import type { Table, TableSummary } from "@/features/tables";
+import type { TableSummary } from "@/features/tables";
 import { MODES } from "@/features/bets/modes";
 import { secondsLeft, ticketStatus, windowLeft } from "@/features/bets/ticket-model";
 import { StatusBadge } from "./status-badge";
@@ -30,7 +30,7 @@ export function TicketFrame({
   children,
 }: {
   bet: Bet;
-  table: Table | TableSummary;
+  table: TableSummary;
   preview: boolean;
   /** The clock the fuse and countdown read (`useNow`, ticking while the ticket's live). */
   now: number;
@@ -66,7 +66,7 @@ export function TicketFrame({
   );
 }
 
-/** The mode's icon and name, its status and clock beside it (keeping the top-right corner clear for a dialog's close button), and a line under them. */
+/** The mode's icon and name, its status and clock beside it, and a line under them. */
 function TicketHeader({
   icon: Icon,
   name,
@@ -81,7 +81,7 @@ function TicketHeader({
   subtitle: ReactNode;
 }) {
   return (
-    <header className="flex min-h-19 items-center gap-3 py-3 pl-4 pr-10">
+    <header className="flex min-h-19 items-center gap-3 px-4 py-3">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-ticket-foreground text-ticket">
         <Icon className="size-5" />
       </span>

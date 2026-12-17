@@ -98,7 +98,11 @@ function InviteSettings({
   return (
     <SettingsSection
       title="Adding you to tables"
-      description="Only friends and people you follow can add you. Requests appear as invitations on Home."
+      info={
+        <p>
+          Only friends and people you follow can add you. Requests appear as invitations on Home.
+        </p>
+      }
     >
       {INVITE_ROWS.map((row) => {
         const mode = preferences[row.key];
@@ -147,11 +151,7 @@ function AccountSettings({
   return (
     <div className="space-y-6">
       <SettingsSection title="Profile">
-        <SettingRow
-          icon={UserRound}
-          label="Username"
-          description={`${rules?.username.hint ?? ""} It is also how you sign in.`.trim()}
-        >
+        <SettingRow icon={UserRound} label="Username" description={rules?.username.hint ?? ""}>
           <form className="flex flex-wrap gap-2" onSubmit={saveUsername}>
             <Input
               aria-label="Username"

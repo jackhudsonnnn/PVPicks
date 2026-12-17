@@ -184,13 +184,14 @@
    * settings provider); each theme sets the lightness, so every color stays dark under the felt's light text. The
    * table's cloth, the card-game tickets' brighter cloth, and their deep edges.
    */
-  --felt-h: 152;
-  --felt-c: 0.08;
+  /* The default felt (dark grey) until the settings provider applies the saved one. */
+  --felt-h: 0;
+  --felt-c: 0;
   --felt-l: 0.36;
   --felt-deep-l: 0.25;
   --felt-k: 1;
   /* The color's own lift (brighter pinks, golds, silvers), scaled by theme: light mode's cloth starts brighter. */
-  --felt-lift: 0;
+  --felt-lift: -0.06;
   --felt-lift-k: 1;
   --felt-up: calc(var(--felt-lift) * var(--felt-lift-k));
   --felt: oklch(

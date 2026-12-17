@@ -42,8 +42,8 @@ Read what applies before judging. Don't guess how it works.
 6. **Injection.** SQL built by string concatenation, unescaped `LIKE`
    patterns, user content rendered as HTML (`dangerouslySetInnerHTML`), URL or
    redirect building from input.
-7. **Mode leaks.** Dev-only code (`demo`, `devdata`, `/dev/**`, the passwordless
-   picker) must be impossible to switch on by the lan or prod profiles.
+7. **Mode leaks.** Dev-only code (`demo`, `devdata`, `/dev/**`, passwordless
+   sign-in and Sign in as) must be impossible to switch on by the lan or prod profiles.
 8. **Secrets and config.** No keys, passwords, tokens or certs in tracked
    files (`git ls-files`). Use `infra/compose/.env*` and `infra/caddy/certs`,
    which are git-ignored. No secrets in logs. Security headers in Caddy.

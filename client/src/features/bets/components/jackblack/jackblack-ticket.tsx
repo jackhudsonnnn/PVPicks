@@ -250,8 +250,6 @@ const JACKBLACK: CardGameParts<"jackblack"> = {
     },
   },
   stake: (bet) => ({ label: "Ante", value: bet.forFun ? "4fun" : formatCents(bet.wagerCents) }),
-  intro:
-    "Everyone who joins deals once, in a random order, and banks that round against the rest. Players act in turn from the dealer's left, as at a card table.",
   idleTable: <Deck label="Shoe" />,
   Table: TableRegion,
   Seats,

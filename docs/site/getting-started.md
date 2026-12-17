@@ -86,6 +86,7 @@ account.
 ## Authentication for API development
 
 Every mode uses an HttpOnly session cookie, same-origin checks, and a CSRF
-token; [Backend](/backend) has the exact flow. Dev adds a passwordless picker
-over the demo accounts. The `lan` profile is the watch-party setup behind
+token; [Backend](/backend) has the exact flow. In dev, the sign-in page's
+Continue with Google button opens the admin portal as the demo admin, where
+Sign in as switches to any player. The `lan` profile is the watch-party setup behind
 Caddy ([LAN watch party](/lan)). Production isn't configured yet.

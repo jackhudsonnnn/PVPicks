@@ -93,4 +93,13 @@ class RouteAccessIntegrationTest extends IntegrationTestSupport {
         }
         assertThat(wrong).as("routes that don't refuse").isEmpty();
     }
+
+    @Test
+    void onlyTheAppsOwnPagesMayLoadAResponse() throws Exception {
+        for (MockHttpServletRequestBuilder call : List.of(
+                request(HttpMethod.GET, "/config"), request(HttpMethod.GET, "/me"), request(HttpMethod.GET, "/tables"))) {
+            assertThat(mvc.perform(call).andReturn().getResponse().getHeader("Cross-Origin-Resource-Policy"))
+                    .isEqualTo("same-origin");
+        }
+    }
 }

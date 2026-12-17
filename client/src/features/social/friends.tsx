@@ -30,12 +30,11 @@ const noRelationships: Relationships = {
 
 type Tab = "find" | "followers" | "following" | "blocked";
 
-/** The line under the tabs, styled like the settle-ups' description. */
-const HINTS: Record<Tab, string> = {
-  find: "Search usernames across P2Picks.",
-  followers: "Everyone who follows you, newest first. Follow someone back to be friends.",
-  following: "Everyone you follow, newest first.",
-  blocked: "People you blocked. Unblocking does not restore follows.",
+/** Each list's name, for screen readers. */
+const LIST_LABELS: Record<Exclude<Tab, "find">, string> = {
+  followers: "Followers",
+  following: "Following",
+  blocked: "Blocked",
 };
 
 /**
@@ -92,13 +91,12 @@ export function FriendsPage() {
               value={tab}
               onChange={setTab}
             />
-            <p className="text-sm text-muted-foreground">{HINTS[tab]}</p>
             {tab === "find" ? (
               <FindPeople row={row} />
             ) : peopleIn(tab, data).length === 0 ? (
               <EmptyState boxed>No one here yet.</EmptyState>
             ) : (
-              <PeopleRow key={tab} ids={peopleIn(tab, data)} row={row} label={HINTS[tab]} />
+              <PeopleRow key={tab} ids={peopleIn(tab, data)} row={row} label={LIST_LABELS[tab]} />
             )}
           </>
         )}
@@ -255,19 +253,14 @@ function PersonRow({
               onConfirm={() => actions.start({ kind: "follow", userId: id, follow: false })}
             />
           ) : (
-            <ConfirmAction
-              label="Follow"
-              title="Follow this person?"
-              description={
-                followsYou
-                  ? "They already follow you, so you'll be friends. Friends can add each other to tables, depending on invite settings."
-                  : "They'll be able to add you to their tables, depending on your invite settings. If they follow you back, you'll be friends."
-              }
-              disabled={disabled}
-              variant="default"
+            <Button
+              size="sm"
               className={button}
-              onConfirm={() => actions.start({ kind: "follow", userId: id, follow: true })}
-            />
+              disabled={disabled}
+              onClick={() => actions.start({ kind: "follow", userId: id, follow: true })}
+            >
+              Follow
+            </Button>
           ))}
         {blocked ? (
           <ConfirmAction
@@ -282,7 +275,7 @@ function PersonRow({
           <ConfirmAction
             label="Block"
             title="Block this person?"
-            description="You'll stop following each other, pending invitations between you are cancelled, and their messages are hidden from you. Unblocking later does not restore follows."
+            description="They won't be told. You won't see their messages, and neither of you can add the other to a table."
             disabled={disabled}
             variant="destructive"
             className={button}

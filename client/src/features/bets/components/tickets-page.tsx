@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { plural } from "@/lib/plural";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Search } from "lucide-react";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/empty-state";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
 import { backendErrorMessage } from "@/lib/api-client";
-import { listMyBets, type Bet } from "@/features/bets/api";
+import { getBet, listMyBets, type Bet } from "@/features/bets/api";
 import { STATUS_ORDER, STATUSES } from "@/features/bets/statuses";
 import { listTables } from "@/features/tables";
 import { useUser } from "@/features/people";
@@ -26,8 +28,10 @@ type Status = Bet["status"];
 const TABS = STATUS_ORDER.map((id) => ({ ...STATUSES[id], id }));
 
 /**
- * Every bet at your tables by status, newest first; `?table=` narrows it to one table, and `?status=` with `?bet=`
- * opens that tab at that ticket (a ticket's table link on the table's own page).
+ * Every bet at your tables by status, newest first; `?table=` narrows it to one table, and `?bet=` opens that ticket's
+ * tab (`?status=`, or looked up when the link doesn't say) scrolled to it: the table's Open ticket, chat and profiles
+ * link here. The search box keeps the tab's tickets whose question or players match, searched on the server and paged
+ * like the rest.
  */
 export function TicketsPage() {
   const user = useUser();
@@ -47,6 +51,20 @@ export function TicketsPage() {
     select: (state) => (state.location.search as { status?: Status } | undefined)?.status,
   });
   const [picked, setTab] = useState<Status>(requestedStatus ?? "ACTIVE");
+  // A link without a status (a bet named in chat): its tab is the bet's status, read once.
+  const linked = useQuery({
+    queryKey: [...keys.tableBets(user.id, requested ?? ""), "bet", target ?? ""],
+    queryFn: ({ signal }) => getBet(requested!, target!, signal),
+    enabled: !!target && !!requested && !requestedStatus,
+  });
+  const linkedStatus = linked.data?.status;
+  const opened = useRef<string | null>(null);
+  if (linkedStatus && target && opened.current !== target) {
+    opened.current = target;
+    setTab(linkedStatus);
+  }
+  const [query, setQuery] = useState("");
+  const q = useDebounced(query.trim(), 300);
   // One ticket per status says which tabs have any; empty ones are disabled, and if yours empties (your last
   // Active ticket locks) you move to the next one with tickets. Refreshed with the list (same "my-bets" prefix).
   const probes = useQueries({
@@ -59,7 +77,9 @@ export function TicketsPage() {
   const empty = new Set(STATUS_ORDER.filter((_, i) => probes[i]!.data?.items.length === 0));
   const tab = ticketTab(STATUS_ORDER, picked, empty);
   if (tab !== picked) setTab(tab);
-  const key = keys.myBets(user.id, tableId ?? "all", tab);
+  const key = q
+    ? keys.myBets(user.id, tableId ?? "all", tab, "search", q)
+    : keys.myBets(user.id, tableId ?? "all", tab);
   const bets = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam, signal }) =>
@@ -67,6 +87,7 @@ export function TicketsPage() {
         {
           status: tab,
           ...(tableId ? { tableId } : {}),
+          ...(q ? { q } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
         },
         signal,
@@ -101,6 +122,21 @@ export function TicketsPage() {
           value={tab}
           onChange={setTab}
         />
+        <div className="relative">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label="Search tickets"
+            placeholder="Search questions or players"
+            maxLength={100}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="pl-9"
+          />
+        </div>
         {/* The tab's hint and which table: stacked on phones (filter first, full width), one row on bigger
             screens with the hint on the left and a fixed-width filter on the right. */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
@@ -144,7 +180,7 @@ export function TicketsPage() {
           </Button>
         </div>
       ) : shown.length === 0 ? (
-        <EmptyState boxed>Nothing here yet.</EmptyState>
+        <EmptyState boxed>{q ? "No tickets match." : "Nothing here yet."}</EmptyState>
       ) : (
         <div className="space-y-4">
           {held > 0 && (

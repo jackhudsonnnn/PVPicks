@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,6 +17,7 @@ import { charCount, textProblem } from "@/lib/form-rules";
 /**
  * A button that asks to confirm first. With `note`, the confirmation also offers an optional note held to the
  * server's rule (its hint under the box, its sentence when it's too long), passed to `onConfirm` trimmed.
+ * `confirmLabel` names the action on the confirm button ("Add 60"); it says Confirm without one.
  */
 export function ConfirmAction({
   label,
@@ -25,15 +26,17 @@ export function ConfirmAction({
   disabled,
   onConfirm,
   note,
+  confirmLabel = "Confirm",
   variant = "outline",
   className,
 }: {
-  label: string;
+  label: ReactNode;
   title: string;
   description: string;
   disabled: boolean;
   onConfirm: (note?: string) => void;
   note?: { label: string; rule: TextRule | undefined };
+  confirmLabel?: string;
   variant?: "outline" | "default" | "destructive" | "ghost";
   className?: string;
 }) {
@@ -92,7 +95,7 @@ export function ConfirmAction({
                 setText("");
               }}
             >
-              Confirm
+              {confirmLabel}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

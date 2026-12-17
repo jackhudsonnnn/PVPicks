@@ -53,7 +53,7 @@ class BetReadController {
      */
     @GetMapping("/tables/{tableId}/bets")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
-        ReadResult result = read(jwt, new Filter(tableId, null, null, true, null, null, null, null));
+        ReadResult result = read(jwt, new Filter(tableId, null, null, null, true, null, null, null, null));
         if (!result.tableAccessible()) return notFound();
         return ResponseEntity.ok().body(result.bets());
     }
@@ -75,7 +75,7 @@ class BetReadController {
         } catch (IllegalArgumentException invalid) {
             return ApiErrors.badCursor();
         }
-        ReadResult result = read(jwt, new Filter(tableId, null, null, false, userId,
+        ReadResult result = read(jwt, new Filter(tableId, null, null, null, false, userId,
                 after == null ? null : after.createdAt(), after == null ? null : after.id(), size + 1));
         if (!result.tableAccessible()) return notFound();
         return ResponseEntity.ok().body(page(result.bets(), size));
@@ -138,14 +138,19 @@ class BetReadController {
     private static final int MAX_PAGE = 100;
     private static final Set<String> STATUSES = Set.of("ACTIVE", "PENDING", "SETTLED", "WASHED");
 
+    /** The longest search the Tickets page sends: more than any question or username needs. */
+    private static final int MAX_SEARCH = 100;
+
     /**
      * The caller's bets across their current tables (or one of them), newest first. Uses the same projection as the
-     * table list, so active picks stay private.
+     * table list, so active picks stay private. {@code q} keeps the bets whose question or one of whose players'
+     * usernames contains it (ignoring case), paged like the rest.
      */
     @GetMapping("/me/bets")
     ResponseEntity<?> mine(@AuthenticationPrincipal Jwt jwt,
                            @RequestParam(required = false) String status,
                            @RequestParam(required = false) UUID tableId,
+                           @RequestParam(required = false) String q,
                            @RequestParam(required = false) String cursor,
                            @RequestParam(required = false) Integer limit) {
         if (status != null && !STATUSES.contains(status)) return badRequest("Unknown bet status.");
@@ -157,10 +162,18 @@ class BetReadController {
         } catch (IllegalArgumentException invalid) {
             return ApiErrors.badCursor();
         }
-        ReadResult result = read(jwt, new Filter(tableId, null, status, false, null,
+        String search = q == null ? "" : q.strip();
+        if (search.length() > MAX_SEARCH) return badRequest("Search with " + MAX_SEARCH + " characters or fewer.");
+        ReadResult result = read(jwt, new Filter(tableId, null, status, search.isEmpty() ? null : likePattern(search),
+                false, null,
                 after == null ? null : after.createdAt(), after == null ? null : after.id(), size + 1));
         if (tableId != null && !result.tableAccessible()) return notFound();
         return ResponseEntity.ok().body(page(result.bets(), size));
+    }
+
+    /** {@code q} as a case-insensitive "contains" pattern, with its own %, _ and backslash matched literally. */
+    static String likePattern(String q) {
+        return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     /** A BetPage from `size + 1` rows: the extra row only says there's more. */
@@ -196,7 +209,7 @@ class BetReadController {
     }
 
     private ReadResult read(Jwt jwt, UUID tableId, UUID betId) {
-        return read(jwt, new Filter(tableId, betId, null, false, null, null, null, null));
+        return read(jwt, new Filter(tableId, betId, null, null, false, null, null, null, null));
     }
 
     /**
@@ -209,6 +222,12 @@ class BetReadController {
         // Only present when asked for: as "? IS NULL OR status = ?" a cached generic plan can't use the status index
         // and reads every bet at each table to find a page of Active ones.
         String status = filter.status() == null ? "" : "AND bet.status = ?::text";
+        // The same: only present for a search. It filters the per-table page reads above, so a search stays bounded by
+        // your tables' bets in that status, read through their index (never a scan of every bet).
+        String search = filter.search() == null ? "" : """
+                AND (bet.question ILIKE ?::text ESCAPE '\\' OR EXISTS (
+                     SELECT 1 FROM bet_participants searched JOIN users player ON player.id = searched.user_id
+                     WHERE searched.bet_id = bet.id AND player.username::text ILIKE ?::text ESCAPE '\\'))""";
         return jdbc.query("""
                 WITH viewer AS (SELECT ?::uuid AS id)
                 SELECT EXISTS (
@@ -281,6 +300,7 @@ class BetReadController {
                         WHERE bet.table_id = m.table_id
                           AND (?::uuid IS NULL OR bet.id = ?::uuid)
                           %2$s
+                          %5$s
                           AND (NOT ?::boolean OR bet.status IN ('ACTIVE', 'PENDING')
                                OR bet.id IN (SELECT waiting.id FROM bets waiting
                                              WHERE waiting.table_id = m.table_id AND waiting.status = 'SETTLED'
@@ -302,7 +322,7 @@ class BetReadController {
                 LEFT JOIN picks own ON own.bet_id = b.id AND own.user_id = viewer.id
                 -- Stated again: the joins above may return rows in any order.
                 ORDER BY %4$s
-                """.formatted(order, status, LIVE_RESOLVED, order.replace("bet.", "b.")), rs -> {
+                """.formatted(order, status, LIVE_RESOLVED, order.replace("bet.", "b."), search), rs -> {
                     if (!rs.next()) return new ReadResult(false, List.of());
                     boolean accessible = rs.getBoolean("table_accessible");
                     List<JsonNode> bets = new ArrayList<>();
@@ -313,6 +333,7 @@ class BetReadController {
                     return new ReadResult(accessible, capabilities.add(userId, bets));
                 }, Stream.of(Stream.of(userId, filter.tableId(), filter.betId(), filter.betId()),
                         Stream.ofNullable(filter.status()),
+                        Stream.ofNullable(filter.search()), Stream.ofNullable(filter.search()),
                         Stream.of(filter.live(), filter.involving(), filter.involving(), filter.involving(),
                                 filter.afterCreatedAt(), filter.afterCreatedAt(), filter.afterId(), filter.limit(),
                                 filter.tableId(), filter.tableId(), filter.limit()))
@@ -344,6 +365,6 @@ class BetReadController {
 
     private record ReadResult(boolean tableAccessible, List<JsonNode> bets) {}
 
-    private record Filter(UUID tableId, UUID betId, String status, boolean live, UUID involving,
+    private record Filter(UUID tableId, UUID betId, String status, String search, boolean live, UUID involving,
                           OffsetDateTime afterCreatedAt, UUID afterId, Integer limit) {}
 }

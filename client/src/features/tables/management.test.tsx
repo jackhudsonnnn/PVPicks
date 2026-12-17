@@ -442,14 +442,12 @@ describe("friends", () => {
     expect(screen.getByRole("heading", { name: "My network" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Followers" }));
     // Cards in a sideways row, like the settle-ups.
-    const row = await screen.findByLabelText(/Everyone who follows you/);
+    const row = await screen.findByLabelText("Followers", { selector: "[data-scroll-direction]" });
     expect(row).toHaveAttribute("data-scroll-direction", "horizontal");
     expect(await within(row).findByText("friend")).toBeInTheDocument();
     expect(await within(row).findByText("fan")).toBeInTheDocument();
+    // Following is easy to undo, so it doesn't ask.
     fireEvent.click(screen.getByRole("button", { name: "Follow" }));
-    expect(await screen.findByText(/so you'll be friends/)).toBeInTheDocument();
-    expect(setFollow).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(setFollow).toHaveBeenCalledWith(fan, true, expect.any(String)));
     // Followers come newest first: friend, then fan.
     fireEvent.click(screen.getAllByRole("button", { name: "Block" }).at(-1)!);
@@ -544,6 +542,24 @@ describe("table members", () => {
       expect(addMembers).toHaveBeenCalledWith(table.id, [fan], expect.any(String)),
     );
     expect(await screen.findByText("1 invited.")).toBeInTheDocument();
+  });
+
+  it("asks before adding every follower at once", async () => {
+    vi.mocked(addMembers).mockResolvedValue([{ userId: fan, outcome: "invited" }]);
+    wrap(<Members value={table} />);
+    expect(await screen.findByText("fan")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /All followers \(1\)/ }));
+    const confirm = within(await screen.findByRole("alertdialog"));
+    expect(confirm.getByText("Add 1 follower?")).toBeInTheDocument();
+    fireEvent.click(confirm.getByRole("button", { name: "Cancel" }));
+    expect(addMembers).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /All followers \(1\)/ }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Add 1" }),
+    );
+    await waitFor(() =>
+      expect(addMembers).toHaveBeenCalledWith(table.id, [fan], expect.any(String)),
+    );
   });
 
   it("changes settings and deletes the table, explaining blocked deletions", async () => {

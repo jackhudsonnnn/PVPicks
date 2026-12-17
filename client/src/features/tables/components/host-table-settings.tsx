@@ -38,7 +38,7 @@ export function TableDetailsSection(props: PanelProps) {
   const disabled = busy(tableActions);
   const emojis = TABLE_EMOJIS.includes(table.emoji) ? TABLE_EMOJIS : [table.emoji, ...TABLE_EMOJIS];
   return (
-    <SettingsSection title="Table details" description="Only the host can change these.">
+    <SettingsSection title="Table details">
       {/* U2Pick lives in Allowed bet types with the other bet types. */}
       {SWITCHES.filter((sw) => sw.id !== "u2pickEnabled").map((sw) => (
         <SettingRow
@@ -121,13 +121,23 @@ export function QuickPicksSection({ table, tableActions }: PanelProps) {
   return (
     <SettingsSection
       title="Quick Picks"
-      description="Advanced. Share this table's bets with other tables. Every table still only bets among itself; points never move between tables."
+      info={
+        <>
+          <p>
+            Advanced. Share this table's bets with other tables. Every table still only bets among
+            itself; points never move between tables.
+          </p>
+          <p>
+            Other hosts with your code get copies of bets started here. Turning Quick Picks off
+            stops sharing and disconnects subscribers.
+          </p>
+        </>
+      }
     >
       <SettingRow
         icon={Zap}
         htmlFor="switch-quick-picks"
         label="Turn on Quick Picks"
-        description="Turning it off stops sharing and disconnects subscribers."
         control={
           <Switch
             id="switch-quick-picks"
@@ -145,7 +155,6 @@ export function QuickPicksSection({ table, tableActions }: PanelProps) {
             icon={Radio}
             htmlFor="switch-sharing"
             label="Share this table's bets"
-            description="Other hosts with your code get copies of bets started here."
             control={
               <Switch
                 id="switch-sharing"

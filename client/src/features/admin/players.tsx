@@ -4,7 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { PageEdge } from "@/components/client-pages";
 import { ScrollContainer } from "@/components/scroll-container";
 import QRCode from "qrcode";
-import { Check, Copy, Eye, LockOpen, Search, UserPlus } from "lucide-react";
+import { Check, Copy, Eye, LogIn, LockOpen, Search, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,8 @@ import { NameAvatar } from "./avatar";
 import { useDebounced } from "@/lib/use-debounced";
 import { lockedById, useLockouts } from "./lockout-state";
 import { useAppMode } from "@/lib/app-mode";
+import { signInAs } from "@/features/auth";
+import { useDemo } from "@/features/devdata";
 
 /**
  * Player accounts: search by username, open one's audit, create a player, and show or rotate their sign-in code.
@@ -63,6 +65,14 @@ export function PlayerList({
   const { lockouts, clear } = useLockouts();
   const locked = lockedById(lockouts.data?.players);
   const lan = useAppMode() === "lan";
+  // Dev with the demo on: any player is one tap away, the stand-in for the demo's old account picker.
+  const demo = useDemo(user.id).data;
+  const signInAsPlayer = useMutation({
+    mutationFn: (player: AdminPlayer) => signInAs(player.id),
+    // A full load starts the player's session clean, as a fresh sign-in would.
+    onSuccess: () => window.location.assign("/"),
+    onError: (failure) => toast.error(backendErrorMessage(failure)),
+  });
   const party = useQuery({
     queryKey: userKey(user.id, "admin-party"),
     queryFn: ({ signal }) => getLanParty(signal),
@@ -236,6 +246,17 @@ export function PlayerList({
                 onShow={() => onOpen(player.id)}
                 onHide={onClose}
               />
+              {demo && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={signInAsPlayer.isPending}
+                  aria-label={`Sign in as ${player.username}`}
+                  onClick={() => signInAsPlayer.mutate(player)}
+                >
+                  <LogIn /> Sign in as
+                </Button>
+              )}
               <ConfirmAction
                 label="Delete account"
                 variant="ghost"

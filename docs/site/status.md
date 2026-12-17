@@ -21,7 +21,8 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
 - Accounts from the admin: each player has a 4-character sign-in code shown
   as a QR code on their admin card (blurred until shown, rotatable, which
   signs them out). Players have no password; only the admin does. No
-  registration. In dev, a passwordless picker over the demo accounts (see
+  registration. In dev, production's Continue with Google button signs in the
+  demo admin, and the admin portal's Sign in as switches to any player (see
   [Demo world](/demo-data)). The admin signs in at `/admin` and can delete a
   player outright (their open bets wash).
 - Three modes, dev, LAN and prod, read from the backend's profile and served
@@ -129,7 +130,8 @@ Everything here runs in dev and on LAN, unless marked as one or the other.
   Home with table and request cards and a Tickets column, sidebar tables and
   requests, the felt table
   page with chat, Peers and Host panels, the proposal sheet, the game page
-  (tap a game in the score strip, pick a table, propose on it), a Tickets page,
+  (tap a game in the score strip, pick a table, propose on it), a Tickets page
+  (where every ticket lives, with server-side search),
   Friends with settle-up cards, profiles, Preferences, the guide with
   feedback, and the admin workspace: player audits with a logged audit
   trail, moderation and a feedback inbox, API and browser performance over 7

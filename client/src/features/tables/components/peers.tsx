@@ -12,6 +12,7 @@ import { backendErrorMessage } from "@/lib/api-client";
 import { searchTableMembers, type Table, type TableBalance } from "@/features/tables/api";
 import { searchTerm } from "@/features/social";
 import { PersonAvatar, usePerson, useUser } from "@/features/people";
+import { InfoTip } from "@/components/info-tip";
 
 /**
  * Everyone at the table with their balance here, biggest first. A name opens the profile; a balance opens the
@@ -54,16 +55,18 @@ export function PeersPanel({
   const shownRows = searching ? matches : rowPages.shown;
   return (
     <div className={cn("@container flex min-h-0 flex-col gap-3 p-4", className)}>
-      <p className="px-1 text-xs leading-snug text-muted-foreground">
-        Each balance assumes every pending ticket loses. Tap one to check which win.
-      </p>
-      <Input
-        type="search"
-        aria-label="Search members"
-        placeholder={`Search members (${table.memberIds.length})`}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
+      <div className="flex items-center gap-1.5">
+        <Input
+          type="search"
+          aria-label="Search members"
+          placeholder={`Search members (${table.memberIds.length})`}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <InfoTip label="About balances">
+          <p>Each balance assumes every pending ticket loses. Tap one to check which win.</p>
+        </InfoTip>
+      </div>
       {balances.error ? <p role="alert">{backendErrorMessage(balances.error)}</p> : null}
       {searching && term === null ? (
         <p className="text-sm text-muted-foreground">

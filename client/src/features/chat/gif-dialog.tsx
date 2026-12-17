@@ -72,8 +72,8 @@ export function GifDialog({
       >
         <DialogHeader>
           <DialogTitle>Send a GIF</DialogTitle>
-          <DialogDescription>
-            Tap one to send it. Star the ones you use most to keep them in your favorites.
+          <DialogDescription className="sr-only">
+            Tap one to send it, or star it to keep it in your favorites.
           </DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">

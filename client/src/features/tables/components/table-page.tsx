@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Crown, Info, MessageCircle, Spade, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { cn } from "@/lib/utils";
 import { backendErrorMessage, isUnauthorized } from "@/lib/api-client";
@@ -13,7 +12,6 @@ import { OthersDialog } from "./others-dialog";
 import {
   listTableBets,
   ProposeBetSheet,
-  BetTicket,
   PickConfirm,
   useBetActions,
   type Bet,
@@ -94,11 +92,15 @@ function TableLayout({ table }: { table: Table }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const betsKey = keys.tableBets(user.id, table.id);
+  // Only this page's own search: leaving for another page with a search of its own (Open ticket's /tickets?bet=)
+  // renders this one last time, and must not take that ?bet= for its own and navigate back here.
   const search = useRouterState({
     select: (state) =>
-      state.location.search as
-        | { tab?: string; profile?: string; resend?: string; game?: string; bet?: string }
-        | undefined,
+      state.location.pathname === `/tables/${table.id}`
+        ? (state.location.search as
+            | { tab?: string; profile?: string; resend?: string; game?: string; bet?: string }
+            | undefined)
+        : undefined,
   });
   const requestedTab = search?.tab;
   const requestedProfile = search?.profile;
@@ -109,23 +111,20 @@ function TableLayout({ table }: { table: Table }) {
   // A ticket's table name links here with ?bet=<betId>: that bet on the felt.
   const requestedBet = search?.bet ?? null;
   const [tab, setTab] = useState<TabId>(requestedTab === "peers" ? "peers" : "table");
-  const [openId, setOpenId] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [balanceId, setBalanceId] = useState<string | null>(null);
-  // A ticket's player avatars link here with ?tab=peers, even from this page's own ticket dialog.
+  // A ticket's player avatars link here with ?tab=peers.
   useEffect(() => {
     if (requestedTab !== "peers") return;
     setTab("peers");
-    setOpenId(null);
   }, [requestedTab]);
-  // A ticket's proposer avatar links here with ?profile=<id>, even from this page's own ticket dialog.
-  // (also from a player's picture in Details, so the profile isn't stacked under a ticket or its Details).
+  // A ticket's proposer avatar links here with ?profile=<id> (also a player's picture in Details, so the profile isn't
+  // stacked under Details).
   useEffect(() => {
     if (!requestedProfile) return;
     setProfileId(requestedProfile);
-    setOpenId(null);
     setDetailsOpen(false);
   }, [requestedProfile]);
   // Switching tabs or closing the profile yourself drops the search, so the same link works again next time.
@@ -172,14 +171,22 @@ function TableLayout({ table }: { table: Table }) {
   const sending = betActions.sending;
   const shownDeck = useMemo(() => deck.map((bet) => withSentPick(bet, sending)), [deck, sending]);
   const focused = focusedBet && withSentPick(focusedBet, sending);
-  // A bet opened from chat or a profile opens its ticket; one still on the felt is also brought to the front there.
+  // A ticket lives on the Tickets page: this one, its table's tickets, its status's tab (the page looks the status up
+  // when it isn't known here).
+  const openTicket = (betId: string, status?: Bet["status"]) =>
+    void navigate({
+      to: "/tickets",
+      search: { table: table.id, bet: betId, ...(status ? { status } : {}) },
+    });
+  // A bet opened from chat or a profile: one still on the felt comes to the front there, any other opens its ticket.
   const openBet = (id: string) => {
     if (deck.some((b) => b.id === id)) {
       setFocusId(id);
       setTab("table");
       setProfileId(null);
+      return;
     }
-    setOpenId(id);
+    openTicket(id, bets.data?.find((b) => b.id === id)?.status);
   };
   // ?bet=<id> brings that bet to the felt once the bets are in (a bet no longer on the felt leaves the felt as it was),
   // then drops the search so the felt can move on and the same link works again.
@@ -197,28 +204,20 @@ function TableLayout({ table }: { table: Table }) {
   }, [requestedBet, betsLoaded, deck, setFocusId, navigate, table.id]);
   const hosting = table.hostId === user.id;
   const block = table.betting.proposeReason;
-  // Live bets come from the list; older ones (opened from chat or a profile) are fetched.
-  const opened = useBet(user.id, table.id, openId, bets.data);
-  // Run it back: the open ticket (and the felt) moves on to a rematch you're in, without closing anything.
-  const follow = rematchToFollow(opened);
+  // Run it back: the felt moves on to a rematch you're in.
+  const follow = rematchToFollow(focusedBet);
   useEffect(() => {
-    if (!follow) return;
-    setOpenId(follow);
-    setFocusId(follow);
+    if (follow) setFocusId(follow);
   }, [follow, setFocusId]);
   const resending = useBet(user.id, table.id, requestedResend, bets.data);
   useEffect(() => {
-    if (!resending) return;
-    setOpenId(null);
-    setProposing(true);
+    if (resending) setProposing(true);
   }, [resending]);
   useEffect(() => {
-    if (!requestedGame) return;
-    setOpenId(null);
-    setProposing(true);
+    if (requestedGame) setProposing(true);
   }, [requestedGame]);
-  // You sit at the focused bet with Join while you can still join it: a card game takes your seat right there, a pick
-  // bet opens its ticket to pick a side (owner decision, 2026-12-08).
+  // You sit at the focused bet while you can still join it. A card game's Join bet takes your seat right there; a pick
+  // bet has no Join button, since tapping a side on the felt is the join (owner decisions, 2026-12-08, 2026-12-14).
   const joining = useCanJoin(focused);
   // A side tapped on the felt asks to confirm it right there, without the ticket (owner decisions, 2026-12-09).
   // Offered while you can join, or switch, clear or retake your side while picks are open.
@@ -236,12 +235,7 @@ function TableLayout({ table }: { table: Table }) {
       betActions.start({ kind: "clear", tableId: table.id, betId: focused.id });
     else setFeltPick(choice);
   };
-  const join = () => {
-    if (!focused) return;
-    const intent = joinIntent(focused);
-    if (intent) betActions.start(intent);
-    else setOpenId(focused.id);
-  };
+  const seat = focused ? joinIntent(focused) : null;
   // While you're playing the focused card game, its ticket's buttons take the felt's bottom row.
   const game = useFeltGameControls(focused, table, betActions);
   // "+N others" on the felt: the focused ticket's Details when the felt shows its players, else who didn't fit.
@@ -297,11 +291,11 @@ function TableLayout({ table }: { table: Table }) {
             bets={shownDeck}
             focused={focused}
             onFocus={setFocusId}
-            onOpenTicket={() => focused && setOpenId(focused.id)}
+            onOpenTicket={() => focused && openTicket(focused.id, focused.status)}
             onPick={pickable ? pickOnFelt : undefined}
             onDetails={() => setDetailsOpen(true)}
             joining={joining}
-            onJoin={join}
+            onJoin={seat ? () => betActions.start(seat) : undefined}
             joinDisabled={betActions.busy || !!betActions.pending || !!betActions.storageError}
             gameControls={game.node}
             raisePanel={game.raise}
@@ -412,14 +406,6 @@ function TableLayout({ table }: { table: Table }) {
         betsKey={betsKey}
         onOpenChange={(open) => !open && setBalanceId(null)}
       />
-      <Dialog open={!!opened} onOpenChange={(open) => !open && setOpenId(null)}>
-        <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto border-0 bg-transparent p-0 shadow-none">
-          <DialogTitle className="sr-only">{opened?.question ?? "Ticket"}</DialogTitle>
-          {opened && (
-            <BetTicket bet={opened} table={table} actions={betActions} className="max-w-none" />
-          )}
-        </DialogContent>
-      </Dialog>
       {focused && (
         <PickConfirm
           bet={focused}

@@ -99,7 +99,7 @@ export function BetTypesSetting({ table, tableActions }: PanelProps) {
     <SettingRow
       icon={Layers}
       label="Allowed bet types"
-      description={`What members can propose. Hosts can always propose anything. ${on} of ${count.length} on.`}
+      description={`${on} of ${count.length} on.`}
       control={
         <span className="flex items-center gap-2">
           <button

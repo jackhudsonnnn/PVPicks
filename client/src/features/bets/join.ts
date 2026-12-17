@@ -18,7 +18,7 @@ export function useCanJoin(bet: Bet | undefined) {
 
 /**
  * How Join joins a bet: a card game takes a seat directly; a pick bet has no join of its own (you're in once you pick
- * a side), so null: its ticket opens to pick.
+ * a side on the felt), so null: the felt shows no Join button for it.
  */
 export function joinIntent(bet: Bet): BetIntent | null {
   return isCardMode(bet.modeId)

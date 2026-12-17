@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { Bet } from "@/features/bets/api";
 import type { ModeId } from "@/features/bets/types";
-import type { Table, TableSummary } from "@/features/tables";
+import type { TableSummary } from "@/features/tables";
 import type { User } from "@/features/people";
 import type { BetActions } from "./bet-controls";
 import { PickTicket } from "./pick/pick-ticket";
@@ -22,8 +22,8 @@ import { JackblackStage } from "./jackblack/jackblack-stage";
 
 export interface TicketProps {
   bet: Bet;
-  /** The whole table (on its page) or your summary of it (ticket lists): either has what a ticket needs. */
-  table: Table | TableSummary;
+  /** Your summary of the ticket's table, from the ticket lists (Home and Tickets). */
+  table: TableSummary;
   className?: string | undefined;
   /** Without them the ticket renders as a preview. */
   actions?: BetActions | undefined;

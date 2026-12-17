@@ -25,11 +25,7 @@ export function DisplaySettings() {
             onChange={(v) => updateDisplay({ theme: v })}
           />
         </SettingRow>
-        <SettingRow
-          icon={Palette}
-          label="Felt color"
-          description={`The table's felt. ${feltFor(display.felt).name}.`}
-        >
+        <SettingRow icon={Palette} label="Felt color" description={feltFor(display.felt).name}>
           <div role="group" aria-label="Felt color" className="flex flex-wrap gap-2">
             {FELTS.map((felt) => {
               const chosen = feltFor(display.felt).id === felt.id;

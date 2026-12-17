@@ -34,6 +34,7 @@ import { PERMISSIONS, PanelProps, busy, hasOpenBets } from "./host-shared";
 import { PersonLabel } from "./host-panel";
 import { PointsLimitControl } from "./points-limit";
 import { ActionStatus } from "@/components/action-status";
+import { ConfirmAction } from "@/components/confirm-action";
 import { LoadingList } from "@/components/loading";
 
 export function MemberButton({
@@ -184,15 +185,16 @@ export function MemberSettingsDialog({
           </SettingsSection>
           <SettingsSection
             title="Points limit"
-            description={
-              you
-                ? "Only you see this. The lowest of the table's, this one and your own applies."
-                : `Only you and ${name} see this. The lowest of the table's, this one and their own applies.`
+            info={
+              <p>
+                {you
+                  ? "Only you see this. The lowest of the table's, this one and your own applies. It can't go below what you have riding here."
+                  : `Only you and ${name} see this. The lowest of the table's, this one and their own applies. It can't go below what they have riding here.`}
+              </p>
             }
           >
             <PointsLimitControl
               label={you ? "For you" : `For ${name}`}
-              description={`It can't go below what ${you ? "you have" : "they have"} riding here.`}
               valueCents={table.memberPointsLimits?.[id] ?? null}
               disabled={disabled}
               onSave={(limitCents) =>
@@ -274,27 +276,32 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
   const add = (userIds: string[]) =>
     tableActions.start({ kind: "add", tableId: table.id, userIds });
   return (
-    <SettingsSection
-      title="Add players"
-      description="People who follow you. Their settings decide if they join right away or get a request."
-    >
+    <SettingsSection title="Add players">
       <div className="grid grid-cols-2 gap-2 px-4 py-3 sm:px-5">
-        <Button
-          size="sm"
-          variant="outline"
+        <ConfirmAction
+          label={
+            <>
+              <Heart /> All friends ({friends.length})
+            </>
+          }
+          title={`Add ${friends.length === 1 ? "" : "all "}${plural(friends.length, "friend")}?`}
+          description={`Friends whose settings allow it join ${table.name} right away; the rest get a request.`}
+          confirmLabel={`Add ${friends.length}`}
           disabled={friends.length === 0 || disabled}
-          onClick={() => add(friends)}
-        >
-          <Heart /> All friends ({friends.length})
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
+          onConfirm={() => add(friends)}
+        />
+        <ConfirmAction
+          label={
+            <>
+              <Plus /> All followers ({candidates.length})
+            </>
+          }
+          title={`Add ${candidates.length === 1 ? "" : "all "}${plural(candidates.length, "follower")}?`}
+          description={`Followers whose settings allow it join ${table.name} right away; the rest get a request.`}
+          confirmLabel={`Add ${candidates.length}`}
           disabled={candidates.length === 0 || disabled}
-          onClick={() => add(candidates)}
-        >
-          <Plus /> All followers ({candidates.length})
-        </Button>
+          onConfirm={() => add(candidates)}
+        />
       </div>
       {relationships.isPending ? (
         <LoadingList

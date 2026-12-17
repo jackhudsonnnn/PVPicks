@@ -58,7 +58,8 @@ certificate profile; Tailscale would make every guest install an app.
   command (README).
 - Caddy (`infra/caddy/Caddyfile`) serves that certificate, redirects HTTP to
   HTTPS and adds HSTS, `nosniff`, `X-Frame-Options: DENY` and
-  `Referrer-Policy: no-referrer`, a `Permissions-Policy` turning off the
+  `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`
+  (the backend sends it too, behind any proxy), a `Permissions-Policy` turning off the
   camera, microphone and location, and a `Content-Security-Policy` in
   report-only mode (enforcing it needs nonces for the SSR client's inline
   scripts; see the roadmap). It caps request bodies at 128 KiB, the

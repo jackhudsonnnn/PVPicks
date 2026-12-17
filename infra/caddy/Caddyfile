@@ -28,6 +28,8 @@
 		X-Frame-Options "DENY"
 		# QR sign-in links carry the code in the fragment, which browsers never send; this keeps the path private too.
 		Referrer-Policy "no-referrer"
+		# Only the app's own pages may load its files and API responses (the backend sends this too).
+		Cross-Origin-Resource-Policy "same-origin"
 		# No feature uses the camera, microphone or location (the clipboard stays allowed for copying codes and IDs).
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 		# The policy to enforce once it reports clean: report-only for now, because the SSR client inlines its hydration

@@ -1,20 +1,18 @@
-import { lazy, Suspense, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/logo";
 import { backendErrorMessage } from "@/lib/api-client";
-import { demoAccounts, type DemoAccount } from "./api";
+import { useDemo } from "@/features/devdata";
+import { GoogleButton } from "./google-button";
 import { LoadingScreen, Spinner } from "@/components/loading";
 import { useAppMode } from "@/lib/app-mode";
 
-// Dev only: the demo's account picker loads only when the backend has a demo, never on the LAN or in production.
-const DemoPicker = lazy(() => import("./demo-picker").then((m) => ({ default: m.DemoPicker })));
-
 /**
- * Sign-in, by the backend's mode: in dev, the demo's account picker. Otherwise (the LAN party) players type their
+ * Sign-in, by the backend's mode: in dev with the demo on, production's page (one Continue with Google button),
+ * whose stand-in signs in the demo admin; the admin portal's players each have Sign in as. Otherwise (the LAN party, or a dev backend without the demo) players type their
  * username and the code the admin gave them, or scan their QR code, which opens `/signin#<id>.<code>` instead (the
  * id, not the name, so a rename doesn't break it). The admin signs in at `/admin` ({@link AdminSignIn}), which
  * nothing here links to. Accounts are provisioned, so there is no sign-up.
@@ -25,20 +23,16 @@ export function SignIn({
   notice,
   extras,
 }: {
-  loginAs: (userId: string) => Promise<void>;
+  /** Without a user id, the demo admin. */
+  loginAs: (userId?: string) => Promise<void>;
   loginWithCode: (username: string, code: string) => Promise<void>;
   notice: string | null;
   /** Shown beside the logo, e.g. the dev backend's Dev and docs icons. */
   extras?: React.ReactNode;
 }) {
   const mode = useAppMode();
-  const demo = useQuery({
-    queryKey: ["demo-accounts", ""],
-    queryFn: ({ signal }) => demoAccounts("", signal),
-    // Only dev has the demo. A dev backend without it (tests) answers 404, which resolves to null: codes then.
-    enabled: mode === "dev",
-    refetchInterval: (query) => (query.state.status === "error" ? 3000 : false),
-  });
+  // Only dev has the demo. A dev backend without it (tests) answers 404, which resolves to null: codes then.
+  const demo = useDemo("guest");
   const [playerName, setPlayerName] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,21 +52,20 @@ export function SignIn({
     }
   }
 
-  async function pick(account: DemoAccount) {
+  async function continueWithGoogle() {
     setBusy(true);
     setError(null);
     try {
-      await loginAs(account.id);
+      await loginAs();
     } catch (failure) {
       setError(backendErrorMessage(failure));
-      void demo.refetch();
     } finally {
       setBusy(false);
     }
   }
 
   // Until the mode (and in dev, the demo) answers, the same splash as the session check, so the two read as one
-  // step. A failed demo check falls back to the code form and keeps checking.
+  // step. A failed demo check falls back to the code form.
   if (mode === undefined || (mode === "dev" && demo.isPending))
     return <LoadingScreen label="Checking sign-in options" />;
 
@@ -85,17 +78,16 @@ export function SignIn({
             {notice}
           </p>
         )}
-        {demo.data ? (
-          <>
-            <Suspense fallback={<Spinner />}>
-              <DemoPicker initial={demo.data} busy={busy} pick={(account) => void pick(account)} />
-            </Suspense>
+        {mode === "dev" && demo.data ? (
+          <div className="space-y-4 rounded-2xl border bg-surface p-5">
+            <h1 className="font-display text-2xl font-extrabold uppercase">Sign in</h1>
+            <GoogleButton busy={busy} onClick={() => void continueWithGoogle()} />
             {error && (
               <p role="alert" className="text-sm text-loss">
                 {error}
               </p>
             )}
-          </>
+          </div>
         ) : (
           <>
             <form onSubmit={submitCode} className="space-y-4 rounded-2xl border bg-surface p-5">

@@ -43,11 +43,15 @@ export function HostPanel(props: PanelProps) {
       <TableDetailsSection {...props} />
       <SettingsSection
         title="Points limit"
-        description="For everyone here, you included. Set one for a single person from Members."
+        info={
+          <p>
+            For everyone here, you included. It can't go below what anyone has riding here. To set
+            one for a single person, open them in Members.
+          </p>
+        }
       >
         <PointsLimitControl
           label="This table's"
-          description="It can't go below what anyone has riding here."
           valueCents={table.pointsLimitCents}
           disabled={busy(tableActions)}
           onSave={(limitCents) =>
@@ -60,10 +64,7 @@ export function HostPanel(props: PanelProps) {
           }
         />
       </SettingsSection>
-      <SettingsSection
-        title="Members"
-        description={`${plural(table.memberIds.length, "member")}. Tap someone to change their permissions or make them the host.`}
-      >
+      <SettingsSection title="Members" description={plural(table.memberIds.length, "member")}>
         <ScrollContainer isVisible={false} className="max-h-80">
           <ul className="divide-y">
             <AnimatedList>
@@ -118,7 +119,7 @@ export function AboutPanel(props: PanelProps) {
         checkText="Check your points limit and whether you're still at this table first."
       />
       <MyPointsLimitSection {...props} />
-      <SettingsSection title="Host settings" description="Only the host can change these.">
+      <SettingsSection title="Host settings">
         <div className="flex items-center gap-2.5 px-4 py-3.5 text-sm sm:px-5">
           <PersonAvatar id={table.hostId} size="sm" />
           <span className="min-w-0 flex-1 break-words font-semibold">
@@ -140,10 +141,7 @@ export function AboutPanel(props: PanelProps) {
           control={<OnOff on={table.quickPicksEnabled} />}
         />
       </SettingsSection>
-      <SettingsSection
-        title="Your permissions"
-        description="The host can turn these off for you at this table."
-      >
+      <SettingsSection title="Your permissions">
         {PERMISSIONS.map((p) => (
           <SettingRow
             key={p.id}
@@ -153,7 +151,7 @@ export function AboutPanel(props: PanelProps) {
           />
         ))}
       </SettingsSection>
-      <SettingsSection title="If settled now" description="Everyone's points net through the host.">
+      <SettingsSection title="If settled now" info={<p>Everyone's points net through the host.</p>}>
         <div className="space-y-3 px-4 py-3.5 sm:px-5">
           <SettlementPreview {...props} />
         </div>

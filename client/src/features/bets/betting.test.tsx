@@ -16,6 +16,7 @@ import {
 import { getGamePlayers, getTicker, type TickerGame } from "@/features/sports/api";
 import { currentUser } from "@/features/auth/api";
 import {
+  getBet,
   getBetLiveStats,
   getProposalOptions,
   listMyBets,
@@ -26,6 +27,7 @@ import {
 import { proposalOptions, summaryOf, betting } from "@/test/api-fixtures";
 import { BackendError, mutationRequest } from "@/lib/api-client";
 
+const navigate = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 const route = vi.hoisted(() => ({ pathname: "/", search: {} as Record<string, string> }));
 vi.mock("@tanstack/react-router", () => ({
   // Where a link goes, for the tests that check it.
@@ -49,7 +51,7 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </a>
   ),
-  useNavigate: () => () => Promise.resolve(),
+  useNavigate: () => navigate,
   useRouterState: ({
     select,
   }: {
@@ -71,6 +73,7 @@ vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   listTableBets: vi.fn(),
   listMyBets: vi.fn(),
+  getBet: vi.fn(),
   getProposalOptions: vi.fn(),
   quoteCardGame: vi.fn(),
   getBetLiveStats: vi.fn(),
@@ -218,12 +221,20 @@ const liveGame: TickerGame = {
   dev: false,
 };
 
-/** Opens the front bet on the felt and returns the ticket dialog. */
-async function openTicket() {
-  fireEvent.click(
-    await screen.findByRole("button", { name: /^(Open ticket|Join bet): Who wins\?$/ }),
-  );
-  return within(await screen.findByRole("dialog"));
+/**
+ * Shows the table's front bet where tickets live, on Tickets at its tab (the table only links there), and returns
+ * the ticket. Tickets reads whatever the table's bets are mocked to, so a test's sequence of reads carries over.
+ */
+async function openTicket(status: Bet["status"] = "ACTIVE") {
+  route.pathname = "/tickets";
+  route.search = { status };
+  vi.mocked(listMyBets).mockImplementation(async ({ status: tab }) => ({
+    items: (await listTableBets(table.id)).filter((each) => each.status === tab),
+    nextCursor: null,
+  }));
+  renderApp();
+  const ticket = (await screen.findByRole("heading", { name: "Who wins?" })).closest("article");
+  return within(ticket as HTMLElement);
 }
 
 /** The side panel and the phone tab strip both have the tab; either opens it. */
@@ -782,8 +793,7 @@ describe("U2Pick betting", () => {
         picks: [{ userId: user.id, choice: "Over" }],
       },
     ]);
-    renderApp();
-    const ticket = await openTicket();
+    const ticket = await openTicket("PENDING");
     fireEvent.click(ticket.getByRole("button", { name: /Details/ }));
     const details = within(await screen.findByRole("dialog", { name: "Who wins?" }));
     expect(await details.findByText("Drake Maye passing yards")).toBeInTheDocument();
@@ -829,8 +839,7 @@ describe("U2Pick betting", () => {
         picks: [{ userId: user.id, choice: "Over" }],
       },
     ]);
-    renderApp();
-    const ticket = await openTicket();
+    const ticket = await openTicket("PENDING");
     fireEvent.click(ticket.getByRole("button", { name: /Details/ }));
     const details = within(await screen.findByRole("dialog", { name: "Who wins?" }));
     expect(await details.findByRole("heading", { name: /^Result/ })).toBeInTheDocument();
@@ -871,8 +880,7 @@ describe("U2Pick betting", () => {
         picks: [{ userId: user.id, choice: "Over" }],
       },
     ]);
-    renderApp();
-    const ticket = await openTicket();
+    const ticket = await openTicket("PENDING");
     const now = within(await ticket.findByRole("region", { name: "Right now" }));
     expect(now.getByText("Drake Maye passing yards:")).toBeInTheDocument();
     expect(now.getByRole("meter", { name: "Drake Maye passing yards" })).toHaveAttribute(
@@ -897,8 +905,7 @@ describe("U2Pick betting", () => {
         viewerCanRematch: false,
       },
     ]);
-    renderApp();
-    const ticket = await openTicket();
+    const ticket = await openTicket("PENDING");
     expect(ticket.getByText("Locked")).toBeInTheDocument();
     expect(ticket.getByText("NYK 77 at BOS 80, Q3 5:12")).toBeInTheDocument();
     fireEvent.keyDown(ticket.getByRole("button", { name: "Override" }), { key: "Enter" });
@@ -936,14 +943,14 @@ describe("U2Pick betting", () => {
 
   it("picks after confirming and clears by tapping the pick again, keeping others private", async () => {
     vi.mocked(mutationRequest).mockResolvedValue(new Response(null, { status: 204 }));
-    vi.mocked(listTableBets)
-      .mockResolvedValueOnce([bet])
-      .mockResolvedValue([{ ...bet, myPick: "No", myParticipation: "picked", pickCount: 2 }]);
-    renderApp();
     const ticket = await openTicket();
     expect(ticket.queryByText(/stay private/)).not.toBeInTheDocument();
     fireEvent.click(ticket.getByRole("button", { name: "No" }));
     expect(await screen.findByText("Pick No?")).toBeInTheDocument();
+    // What the server says once the pick is in.
+    vi.mocked(listTableBets).mockResolvedValue([
+      { ...bet, myPick: "No", myParticipation: "picked", pickCount: 2 },
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() =>
       expect(mutationRequest).toHaveBeenCalledWith(
@@ -953,10 +960,9 @@ describe("U2Pick betting", () => {
         { choice: "No" },
       ),
     );
-    const reopened = within(screen.getAllByRole("dialog")[0]!);
-    expect(await reopened.findByRole("button", { name: "No", pressed: true })).toBeInTheDocument();
-    expect(reopened.queryByText(/^\d+%$/)).not.toBeInTheDocument();
-    fireEvent.click(reopened.getByRole("button", { name: "No", pressed: true }));
+    expect(await ticket.findByRole("button", { name: "No", pressed: true })).toBeInTheDocument();
+    expect(ticket.queryByText(/^\d+%$/)).not.toBeInTheDocument();
+    fireEvent.click(ticket.getByRole("button", { name: "No", pressed: true }));
     await waitFor(() =>
       expect(mutationRequest).toHaveBeenCalledWith(
         `/bets/${bet.id}/pick`,
@@ -987,15 +993,18 @@ describe("U2Pick betting", () => {
   });
 
   it("disables proposing and picking when betting permission is revoked", async () => {
-    vi.mocked(getTable).mockResolvedValue({
+    const revoked = {
       ...table,
-      disabledPermissions: { [user.id]: ["bets"] },
+      disabledPermissions: { [user.id]: ["bets" as const] },
       betting: betting({ pick: "The host turned off betting for you at this table." }),
-    });
+    };
+    vi.mocked(getTable).mockResolvedValue(revoked);
+    vi.mocked(listTables).mockResolvedValue([summaryOf(revoked, user.id)]);
     // The server says so: no join for you here.
     vi.mocked(listTableBets).mockResolvedValue([{ ...bet, viewerCanJoin: false }]);
-    renderApp();
+    const page = renderApp();
     expect(await screen.findByRole("button", { name: "New Bet" })).toBeDisabled();
+    page.unmount();
     const ticket = await openTicket();
     expect(ticket.getByRole("button", { name: "Yes" })).toBeDisabled();
     expect(ticket.getByText(/The host turned off betting for you/)).toBeInTheDocument();
@@ -1005,8 +1014,7 @@ describe("U2Pick betting", () => {
   it("lets an eligible member call the result or wash a locked bet", async () => {
     vi.mocked(mutationRequest).mockResolvedValue(new Response(null, { status: 204 }));
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, viewerCanCall: true }]);
-    renderApp();
-    const ticket = await openTicket();
+    const ticket = await openTicket("PENDING");
     expect(ticket.getByText("1 in")).toBeInTheDocument();
     expect(ticket.getByRole("button", { name: /Yes/ })).toBeDisabled();
     await callIt("Yes");
@@ -1034,8 +1042,7 @@ describe("U2Pick betting", () => {
   it("says who calls the result when the viewer cannot", async () => {
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, settledBy: "hosts" }]);
     vi.mocked(getTable).mockResolvedValue({ ...table, hostId: table.id });
-    renderApp();
-    const ticket = await openTicket();
+    const ticket = await openTicket("PENDING");
     expect(ticket.getByText(/Waiting on/)).toHaveTextContent("Waiting on the host");
     expect(screen.queryByRole("button", { name: "Call it" })).not.toBeInTheDocument();
   });
@@ -1050,8 +1057,7 @@ describe("U2Pick betting", () => {
         viewerIfWin: { upCents: 150 },
       },
     ]);
-    renderApp();
-    const ticket = await openTicket();
+    const ticket = await openTicket("PENDING");
     // Your 1.00 back plus your 1.50 share, once on the ticket.
     expect(ticket.getAllByText("If you win")).toHaveLength(1);
     expect(ticket.getByText("If you win").nextElementSibling).toHaveTextContent("+2.50");
@@ -1060,8 +1066,7 @@ describe("U2Pick betting", () => {
 
   it("shows how many are in when you have nothing riding on a locked bet", async () => {
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, potCents: 100 }]);
-    renderApp();
-    const ticket = await openTicket();
+    const ticket = await openTicket("PENDING");
     expect(ticket.getByText("Participants")).toBeInTheDocument();
     expect(ticket.queryByText("If you win")).not.toBeInTheDocument();
   });
@@ -1087,13 +1092,12 @@ describe("U2Pick betting", () => {
     expect(screen.getByText("+1.50 pts")).toBeInTheDocument();
   });
 
-  it("holds your seat at an open bet you haven't picked; Join bet opens its ticket", async () => {
+  it("holds your seat at an open bet you haven't picked; you join by picking a side, not a Join button", async () => {
     renderApp();
     const felt = within(await screen.findByRole("region", { name: "Table" }));
     expect(await felt.findByRole("button", { name: "Your profile" })).toBeInTheDocument();
-    fireEvent.click(await felt.findByRole("button", { name: "Join bet: Who wins?" }));
-    const ticket = within(await screen.findByRole("dialog"));
-    expect(ticket.getByRole("button", { name: "Yes" })).toBeEnabled();
+    expect(await felt.findByRole("group", { name: "Pick a side" })).toBeInTheDocument();
+    expect(felt.queryByRole("button", { name: /^Join bet/ })).not.toBeInTheDocument();
   });
 
   it("brings the bet a ticket's table name links to (?bet=) to the felt, not the newest", async () => {
@@ -1234,16 +1238,23 @@ describe("U2Pick betting", () => {
     expect(felt.queryByRole("group", { name: "Pick a side" })).not.toBeInTheDocument();
   });
 
-  it("links a ticket on its table's page to that ticket on Tickets, filtered to the table", async () => {
+  it("opens the felt's ticket on Tickets, at its tab and filtered to the table", async () => {
     renderApp();
+    const felt = within(await screen.findByRole("region", { name: "Table" }));
+    fireEvent.click(await felt.findByRole("button", { name: "Open ticket: Who wins?" }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        to: "/tickets",
+        search: { table: table.id, bet: bet.id, status: "ACTIVE" },
+      }),
+    );
+  });
+
+  it("links a ticket's table name to its bet on the table's felt", async () => {
     const ticket = await openTicket();
-    const link = ticket.getByRole("link", { name: "View more tickets" });
-    expect(link).toHaveAttribute("data-to", "/tickets");
-    expect(JSON.parse(link.getAttribute("data-search")!)).toEqual({
-      table: table.id,
-      bet: bet.id,
-      status: "ACTIVE",
-    });
+    const link = ticket.getByRole("link", { name: /Test table/ });
+    expect(link).toHaveAttribute("data-to", "/tables/$tableId");
+    expect(JSON.parse(link.getAttribute("data-search")!)).toEqual({ bet: bet.id });
   });
 
   it("opens Tickets on the linked ticket's tab and scrolls to it", async () => {
@@ -1262,6 +1273,39 @@ describe("U2Pick betting", () => {
     ).toBeInTheDocument();
     await waitFor(() => expect(scrolled).toHaveBeenCalled());
     expect(scrolled.mock.contexts[0]).toHaveAttribute("data-ticket-id", resolved.id);
+  });
+
+  it("opens a ticket linked without its status (from chat) on the tab the server says", async () => {
+    route.pathname = "/tickets";
+    const resolved = { ...locked, status: "SETTLED" as const, winningChoice: "Yes" };
+    route.search = { table: table.id, bet: resolved.id };
+    vi.mocked(getBet).mockResolvedValue(resolved);
+    vi.mocked(listMyBets).mockImplementation(async ({ status }) => ({
+      items: status === "SETTLED" ? [resolved] : [],
+      nextCursor: null,
+    }));
+    renderApp();
+    expect(
+      await screen.findByRole("tab", { name: "Resolved", selected: true }),
+    ).toBeInTheDocument();
+  });
+
+  it("searches the open tab on the server, a page at a time", async () => {
+    route.pathname = "/tickets";
+    vi.mocked(listMyBets).mockImplementation(async ({ status, q }) => ({
+      items: status === "ACTIVE" && !q ? [bet] : [],
+      nextCursor: null,
+    }));
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "Who wins?" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search tickets" }), {
+      target: { value: "  lebron " },
+    });
+    expect(await screen.findByText("No tickets match.")).toBeInTheDocument();
+    expect(listMyBets).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "ACTIVE", q: "lebron" }),
+      expect.anything(),
+    );
   });
 
   it("lets a host settle the table's resolved points", async () => {
@@ -1296,7 +1340,6 @@ describe("U2Pick betting", () => {
   });
 
   it("blocks new actions while another tab has an uncertain one", async () => {
-    renderApp();
     const ticket = await openTicket();
     expect(ticket.getByRole("button", { name: "Yes" })).toBeEnabled();
     const storageKey = `p2picks:bet-action:${user.id}`;

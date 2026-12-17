@@ -68,7 +68,12 @@ export function SettleSection(props: PanelProps) {
   return (
     <SettingsSection
       title="Settle points"
-      description="Move everyone's results from resolved bets into settle-ups through you. Pending bets keep running and stay in each balance. Zero-sum, so you end up with your own result."
+      info={
+        <p>
+          Move everyone's results from resolved bets into settle-ups through you. Pending bets keep
+          running and stay in each balance. Zero-sum, so you end up with your own result.
+        </p>
+      }
     >
       <div className="space-y-3 px-4 py-3.5 sm:px-5">
         <SettlementPreview {...props} />

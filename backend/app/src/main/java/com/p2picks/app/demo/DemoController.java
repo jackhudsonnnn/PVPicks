@@ -1,6 +1,5 @@
 package com.p2picks.app.demo;
 
-import com.p2picks.app.common.Usernames;
 import com.p2picks.app.common.ApiErrors;
 import static com.p2picks.app.common.ApiErrors.error;
 
@@ -9,7 +8,6 @@ import com.p2picks.app.security.PasswordlessSignIn;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,12 +16,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The demo's sign-in picker and the Dev page's reset. These paths 404 unless the demo is on (dev profile only).
- * The picker endpoints are open: in the demo, anyone who can reach the dev backend may be anyone.
+ * The demo's passwordless sign-in and the Dev page's reset. These paths 404 unless the demo is on (dev profile only).
+ * Sign-in is open: in the demo, anyone who can reach the dev backend may be anyone.
  */
 @RestController
 @ConditionalOnProperty(name = "pvpicks.demo.enabled", havingValue = "true")
@@ -41,46 +38,28 @@ class DemoController {
         this.bots = bots;
     }
 
-    /** The main accounts, then demo users matching {@code q} (by username prefix), at most 20. */
-    @GetMapping("/dev/demo/accounts")
-    ResponseEntity<?> accounts(@RequestParam(name = "q", defaultValue = "") String q) {
-        String query = q.trim().toLowerCase();
-        if (!query.isEmpty() && !Usernames.searchTerm(query)) return error(400, "bad_request", "Search by username.");
-        var row = (org.springframework.jdbc.core.RowMapper<Map<String, Object>>) (rs, i) -> {
-            Map<String, Object> account = new LinkedHashMap<>();
-            account.put("id", rs.getObject("id", UUID.class));
-            account.put("username", rs.getString("username"));
-            account.put("hue", rs.getInt("hue"));
-            account.put("role", rs.getString("role"));
-            account.put("frozen", rs.getString("status").equals("FROZEN"));
-            return account;
-        };
-        String columns = "SELECT id, username::text AS username, hue, role, status FROM users ";
-        List<Map<String, Object>> main = jdbc.query(columns + """
-                WHERE username::text = ANY (?) AND status IN ('ACTIVE', 'FROZEN')
-                ORDER BY array_position(?, username::text)
-                """, row, DemoRoster.MAIN.toArray(String[]::new), DemoRoster.MAIN.toArray(String[]::new));
-        List<Map<String, Object>> others = jdbc.query(columns + """
-                WHERE status IN ('ACTIVE', 'FROZEN') AND NOT (username::text = ANY (?))
-                  AND username::text LIKE ? || '%'
-                ORDER BY username LIMIT 20
-                """, row, DemoRoster.MAIN.toArray(String[]::new), query);
-        return ResponseEntity.ok()
-                .body(Map.of("main", main, "others", others));
-    }
-
+    /**
+     * Signs in as {@code userId} without a code, or as the demo admin without one: the dev sign-in page's stand-in for
+     * Google sign-in opens the admin portal, whose players each have Sign in as.
+     */
     @PostMapping("/dev/demo/sign-in")
-    ResponseEntity<?> signIn(@RequestBody JsonNode input, HttpServletRequest request, HttpServletResponse response) {
+    ResponseEntity<?> signIn(@RequestBody(required = false) JsonNode input, HttpServletRequest request,
+            HttpServletResponse response) {
+        String requested = input == null ? "" : input.path("userId").asText("");
         UUID userId;
         try {
-            userId = UUID.fromString(input.path("userId").asText(""));
+            userId = requested.isEmpty()
+                    ? jdbc.query("SELECT id FROM users WHERE username = ?", (rs, row) -> rs.getObject("id", UUID.class),
+                            DemoRoster.ADMIN).stream().findFirst().orElse(null)
+                    : UUID.fromString(requested);
         } catch (IllegalArgumentException invalid) {
             return ApiErrors.unreadable();
         }
+        if (userId == null) return error(404, "not_found", "The demo admin isn't here. Reset the demo from the Dev page.");
         return switch (signIn.signIn(userId, request, response)) {
             case SIGNED_IN -> ResponseEntity.noContent().build();
             case FROZEN -> error(403, "account_frozen", "This account is frozen. Talk to the admin.");
-            case NO_SUCH_ACCOUNT -> error(404, "not_found", "That demo player isn't here anymore. Pick another.");
+            case NO_SUCH_ACCOUNT -> error(404, "not_found", "That account isn't here anymore. Pick another from the admin portal.");
         };
     }
 

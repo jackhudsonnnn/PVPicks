@@ -17,6 +17,8 @@ import { getConfig } from "@/lib/config-api";
 import { testConfig } from "@/test/form-rules";
 import { PlayerList } from "./players";
 import { clearSignInLockout, getSignInLockouts } from "./dashboard-api";
+import { getDemo } from "@/features/devdata/api";
+import { signInAs } from "@/features/auth/api";
 
 vi.mock("./dashboard-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./dashboard-api")>()),
@@ -34,6 +36,14 @@ vi.mock("./api", async (importOriginal) => ({
   getLanParty: vi.fn(),
 }));
 vi.mock("@/lib/config-api", () => ({ getConfig: vi.fn() }));
+vi.mock("@/features/devdata/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/devdata/api")>()),
+  getDemo: vi.fn(),
+}));
+vi.mock("@/features/auth/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/auth/api")>()),
+  signInAs: vi.fn(),
+}));
 
 const admin = { id: "123e4567-e89b-42d3-a456-426614174000", username: "admin", hue: 4 };
 beforeEach(() => signInForTests(admin));
@@ -79,6 +89,7 @@ function renderPlayers(onOpen = vi.fn()) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getConfig).mockResolvedValue(testConfig("dev"));
+  vi.mocked(getDemo).mockResolvedValue(null);
   vi.mocked(getSignInLockouts).mockResolvedValue({
     playerLimit: 10,
     addressLimit: 100,
@@ -133,6 +144,31 @@ describe("admin players", () => {
     );
     expect(screen.getByLabelText("Code hidden")).toBeInTheDocument();
     expect(screen.queryByText("K7QM")).not.toBeInTheDocument();
+  });
+
+  it("has no Sign in as without the demo", async () => {
+    const dana = player("dana", true);
+    vi.mocked(listPlayers).mockResolvedValue({ items: [dana], nextCursor: null });
+    renderPlayers();
+    await screen.findByRole("button", { name: "Copy dana's sign-in link" });
+    expect(screen.queryByRole("button", { name: "Sign in as dana" })).not.toBeInTheDocument();
+  });
+
+  it("offers Sign in as with the demo on", async () => {
+    const dana = player("dana", true);
+    vi.mocked(listPlayers).mockResolvedValue({ items: [dana], nextCursor: null });
+    vi.mocked(getDemo).mockResolvedValue({
+      users: 4,
+      follows: 0,
+      blocks: 0,
+      tables: 0,
+      bots: null,
+    });
+    // Never settles: the success path reloads the page, which a test can't.
+    vi.mocked(signInAs).mockReturnValue(new Promise(() => {}));
+    renderPlayers();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in as dana" }));
+    await waitFor(() => expect(signInAs).toHaveBeenCalledWith(dana.id));
   });
 
   it("rotates a code after asking, and shows the new one", async () => {

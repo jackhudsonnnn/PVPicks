@@ -61,9 +61,6 @@ export function FeedbackSection({
             <p className="flex items-center gap-2 font-semibold">
               <Check className="size-4 text-primary" /> Thanks, it's in.
             </p>
-            <p className="text-sm text-muted-foreground">
-              We read everything. Good ideas show up in the app.
-            </p>
             <Button variant="outline" size="sm" onClick={onSendMore}>
               Send more
             </Button>

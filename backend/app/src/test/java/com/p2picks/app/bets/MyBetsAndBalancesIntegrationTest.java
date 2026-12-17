@@ -258,4 +258,45 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         mvc.perform(get("/tables/" + tableA + "/points-settlement")).andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void myBetsSearchesQuestionsAndPlayersAPageAtATime() throws Exception {
+        seed("mysearch");
+        UUID lebron = bet(tableA, "Will LeBron score 30?", "SETTLED", 30, false);
+        UUID rain = bet(tableB, "Rain at kickoff?", "SETTLED", 20, false);
+        UUID literal = bet(tableA, "100% sure_thing?", "SETTLED", 10, false);
+        UUID lebronToo = bet(tableB, "lebron or bust?", "SETTLED", 5, false);
+        bet(foreign, "LeBron at someone else's table?", "SETTLED", 1, false);
+        jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", rain, host);
+        Cookie session = loginAs("mysearchmember");
+
+        // A question, ignoring case, newest first and a page at a time; never another player's table.
+        JsonNode first = search(session, "LEBRON", "limit", "1");
+        assertThat(ids(first)).containsExactly(lebronToo.toString());
+        JsonNode next = search(session, "LEBRON", "limit", "1", "cursor", first.path("nextCursor").asText());
+        assertThat(ids(next)).containsExactly(lebron.toString());
+        assertThat(next.path("nextCursor").isNull()).isTrue();
+        // Who's in, by username; % and _ are matched as themselves, not as wildcards.
+        assertThat(ids(search(session, "mysearchhost"))).containsExactly(rain.toString());
+        assertThat(ids(search(session, "0% sure_"))).containsExactly(literal.toString());
+        assertThat(ids(search(session, "%"))).containsExactly(literal.toString());
+        // Blank is no search; too long is refused.
+        assertThat(ids(search(session, "  "))).hasSize(4);
+        mvc.perform(get("/me/bets").param("q", "x".repeat(101)).cookie(session))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** Settled bets matching {@code q}, with any further query parameters as name, value pairs. */
+    private JsonNode search(Cookie session, String q, String... more) throws Exception {
+        var request = get("/me/bets").param("status", "SETTLED").param("q", q).cookie(session);
+        for (int i = 0; i < more.length; i += 2) request.param(more[i], more[i + 1]);
+        return json.readTree(mvc.perform(request).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+    }
+
+    private static List<String> ids(JsonNode page) {
+        List<String> ids = new ArrayList<>();
+        page.path("items").forEach(item -> ids.add(item.path("id").asText()));
+        return ids;
+    }
 }
