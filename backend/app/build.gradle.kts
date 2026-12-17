@@ -54,7 +54,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.springframework.security:spring-security-messaging")
-    implementation("com.ibm.icu:icu4j:76.1")
+    implementation("com.ibm.icu:icu4j:79.1")
     implementation("org.flywaydb:flyway-core")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     // Compile scope for LISTEN/NOTIFY (delivery.RealtimeListener).
