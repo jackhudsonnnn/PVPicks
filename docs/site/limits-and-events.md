@@ -133,10 +133,12 @@ because each return calls Google; over it, `/welcome` says when to retry.
 in [item 4](#_4-rate-limits-on-public-and-chatty-endpoints-built).
 
 **Known limits.** The address is `getRemoteAddr()`. Behind the dev Compose
-Vite proxy every browser shares one address. Production must trust Caddy's
-forwarded headers (`server.forward-headers-strategy: native`, limited to
-Caddy's address) to see each client; that's part of the production profile,
-not yet implemented.
+Vite proxy every browser shares one address. Production trusts
+`X-Forwarded-For` only from Caddy's fixed address
+(`server.forward-headers-strategy: native` and
+`server.tomcat.remoteip.internal-proxies` in `application-prod.yml`), and
+`config.ProductionSettings` refuses to start without it
+([Production](/production)).
 
 ### 2. Ticker cache (Built)
 

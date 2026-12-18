@@ -198,12 +198,18 @@ keep their tombstone and history.
   deleting an account already end every session.
 - [ ] Security review of the production profile before launch: headers,
   cookies, origins, secrets and exposed routes.
-  - Enforce the Content-Security-Policy. Caddy sends it report-only, because
-    the client shell has two inline scripts whose hashes must go into the
-    policy. They only change with a build.
-  - Trust exactly the proxy in front for client addresses (Caddy's
-    `trusted_proxies`, Tomcat's `server.tomcat.remoteip.internal-proxies`), and
-    test that a forged `X-Forwarded-For` doesn't change what the throttles see.
+  - Done on `prod-prep`: the Content-Security-Policy is enforced (the build
+    hashes the shell's inline scripts), and Tomcat trusts forwarded addresses
+    only from Caddy's fixed address.
+  - Still to test: a forged `X-Forwarded-For` doesn't change what the
+    throttles see (Caddy ignores incoming forwarded headers by default, since
+    no `trusted_proxies` is set).
+  - Off-site dumps are plain in the bucket, and the server's bucket key can
+    also delete them (pruning needs it). Options: encrypt each dump to a
+    public key whose private half stays offline, and turn on bucket
+    versioning. Owner decision.
+  - Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
+    Caddy's IPv6 address trusted as well).
 
 ## MVP: UI cleanup
 
@@ -226,26 +232,24 @@ keep their tombstone and history.
   and scripts, `docs/site/lan.md`, the `lan-party` skill. Dev keeps its
   stand-in sign-in. `infra/caddy/Caddyfile` and `client/Dockerfile` stay as
   the base for the production stack. A player's Google email shows in their (logged) admin audit only.
-  - **You, afterwards:** delete the `lan` DNS record in Cloudflare, and revoke
-    the Cloudflare API token that renewed its certificate
-    (`~/.secrets/cloudflare.ini`).
-- [ ] Production stack: `application-prod.yml` and `AppMode.PROD`, a
-  production Compose file and Caddyfile for `p2picks.com` (HSTS with
-  `includeSubDomains`, enforced CSP, `www` redirect), startup checks that
-  refuse test settings or missing secrets, log rotation, a JVM memory cap,
-  the nightly backup job with a restore check, runbooks.
-  - From the LAN-removal security review (2026-12-17), all for the prod
-    profile: cookies must be `Secure` with the `__Host-` prefix outside dev
-    (derive it from `AppMode` like `OriginFilter`, or refuse to start with
-    `secure-cookies` off); trust forwarded headers only from Caddy
-    (`forward-headers-strategy: native` plus `internal-proxies`), or every
-    visitor shares one address and one stranger can spend the sign-up limit
-    for everyone; refuse to start outside dev with `pvpicks.demo.enabled` or
-    `pvpicks.dev-sports.dir` set. The Caddyfile's variables are now
-    `PVPICKS_SITE_HOST` and `PVPICKS_SITE_TLS`.
+  Afterwards (2026-12-17): the `lan` DNS record is deleted, the certbot
+  Cloudflare token revoked, and the local LAN secrets, certificate and
+  Let's Encrypt folder removed.
+- [x] Production stack (built 2026-12-17 on `prod-prep`, tested locally on
+  `https://localhost`): `application-prod.yml` and `AppMode.PROD` with a
+  startup check that refuses missing secrets, test overrides and dev
+  features; Secure `__Host-` cookies outside dev; Caddy for `p2picks.com` with
+  HSTS (`includeSubDomains`), an enforced CSP and the `www` redirect; forwarded
+  headers trusted only from Caddy; log rotation, memory caps and a JVM cap;
+  `pg_stat_statements`; nightly dumps with a restore check, uploaded to a
+  bucket; separate non-superuser database roles for the app and the backup
+  job; IPv4-only listening (no AAAA record). Security review: no critical or
+  high findings; the rest are fixed or listed under security hardening.
+  Runbook: docs, "Production".
 - [ ] GitHub Actions: a test workflow on pushes and pull requests, and a
   release workflow on version tags (build for the server's CPU, push to
-  GitHub's container registry, deploy). Prune old images (private storage is
+  GitHub's container registry, deploy). The web image needs
+  `--build-context caddy=infra/caddy` (the Compose file passes it). Prune old images (private storage is
   limited on the free plan).
 - [ ] Google sign-in follow-ups:
   - **You:** create the Google OAuth client in a Google Cloud project that
@@ -256,24 +260,12 @@ keep their tombstone and history.
   - **You and a lawyer:** review the Terms and Privacy drafts
     (`client/src/features/legal/`). Fill in governing law and the retention
     periods, then set `DRAFT` to false in `legal/operator.ts`.
-  - The production profile (`application-prod.yml`, `AppMode.PROD` starting),
-    which turns Google on. It must set `secure-cookies: true` and the origin,
-    trust only Caddy's address for forwarded client addresses (per-address
-    limits key on it), send HSTS with `includeSubDomains` from the apex
-    domain, and refuse to start if the Google endpoint overrides (meant for
-    tests) are set.
   - Known limitation: signing in with Google doesn't end the browser's earlier
     session (the return from Google can't see the SameSite=Strict cookie). It
     still expires or ends at sign-out. Fix if it matters: revoke it from the
     welcome or home page's first request.
   - Before any email beyond account notices (for example re-engagement): an
     unsubscribe setting, and a Privacy Policy line about it.
-- [ ] Server housekeeping:
-  - Docker log rotation
-  - nightly backups with a restore drill
-  - a JVM memory cap (`-XX:MaxRAMPercentage`; the image sets none)
-  - `pg_stat_statements` on
-  - runbooks in the docs for deploy, backup, restore and key rotation
 - [ ] If production uses TLS to PostgreSQL, set it in the JDBC URL or Hikari's
   `data-source-properties`. The realtime listener copies those.
 - [ ] Retry-key rotation and recovery. Today, replacing the key makes protected
@@ -332,6 +324,12 @@ keep their tombstone and history.
   $35/mo with both BallDontLie All-Star plans and the domain.
 
 ## Housekeeping
+
+- [ ] Leftovers from the LAN removal (2026-12-17), all minor:
+  - `infra/compose/.env.auth` (local, git-ignored) still holds an unused
+    `PVPICKS_CODE_SECRET` line. Delete the line; nothing reads it.
+  - ADR 0003 still names "the sign-in throttle" as a `counters` user. It's a
+    dated record, so leave it or add a one-line note.
 
 - [ ] Dumps taken before the wipe:
   `recordings/lan/2026-12-17-lan-before-postgres-only.sql`,

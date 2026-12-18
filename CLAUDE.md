@@ -18,6 +18,7 @@ Google sign-in, ADR 0008), then Traction (usage metrics, onboarding).
 | Client tests / lint / types | `npm --prefix client test`, `npm --prefix client run lint`, `(cd client && npx tsc --noEmit)` |
 | Backend tests | use the `backend-tests` skill (needs the project-local JDK 21) |
 | Docs dev server | `npm --prefix docs run dev` → http://127.0.0.1:5180/docs/ |
+| Prod stack, locally | `docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod-local up -d --build --wait` (docs: Production) |
 
 npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
 

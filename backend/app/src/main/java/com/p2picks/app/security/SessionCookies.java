@@ -1,21 +1,25 @@
 package com.p2picks.app.security;
 
 import java.time.Duration;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
 /**
  * The app's cookie names and the session cookie's attributes in one place, for endpoints outside this module that end a
- * session. Cookies are {@code Secure} when {@code pvpicks.secure-cookies} is on (production, behind HTTPS); dev
- * uses plain HTTP. Secure cookies also get the {@code __Host-} prefix, so the browser only accepts them from this exact
+ * session. Cookies are {@code Secure} in every mode but dev, which uses plain HTTP: it follows the mode, like the
+ * origin check, so a production profile can't forget it. Secure cookies also get the {@code __Host-} prefix, so the browser only accepts them from this exact
  * host (Secure, {@code Path=/}, no Domain): a sibling subdomain can't plant one to sign a visitor in as someone else.
  */
 @Component
 public class SessionCookies {
     private final boolean secure;
 
-    SessionCookies(@Value("${pvpicks.secure-cookies:false}") boolean secure) {
+    @org.springframework.beans.factory.annotation.Autowired
+    SessionCookies(com.p2picks.app.common.AppMode mode) {
+        this(mode != com.p2picks.app.common.AppMode.DEV);
+    }
+
+    SessionCookies(boolean secure) {
         this.secure = secure;
     }
 

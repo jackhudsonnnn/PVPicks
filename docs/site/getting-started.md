@@ -88,4 +88,4 @@ to sign in as the demo admin, whose Sign in as switches to any player.
 Both modes use an HttpOnly session cookie, same-origin checks, and a CSRF
 token; [Backend](/backend) has the exact flow. In dev, the sign-in page's
 Continue with Google button opens the admin portal as the demo admin, where
-Sign in as switches to any player. Production isn't configured yet.
+Sign in as switches to any player. [Production](/production) has the production stack.

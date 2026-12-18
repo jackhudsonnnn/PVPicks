@@ -1,0 +1,148 @@
+# Production
+
+The production stack is built and runs locally. The server doesn't exist yet: the Lightsail instance, DNS records,
+Google OAuth client and backup bucket are not yet set up, and deploys are manual until the GitHub Actions release
+workflow is built ([ADR 0008](/adr/0008-production-hosting-and-sign-in), `PENDING.md`).
+
+## The stack
+
+One server runs `infra/compose/docker-compose.prod.yml` (Compose project `pvpicks-prod`):
+
+| Service | What it is | Network |
+|---|---|---|
+| `caddy` | The only thing on the internet: HTTPS on 443 (HTTP/3 too), port 80 for certificates and the redirect. Serves the client's static build and proxies `/api` and `/docs` to the backend. Image: `client/Dockerfile`. | `edge`, at the fixed address `10.250.0.10` |
+| `backend` | Spring Boot with the `prod` profile (`application-prod.yml`). Heap capped at 70% of its 1 GB limit. | `edge` (out to the sports feed and Google), `data` |
+| `postgres` | PostgreSQL 16 with `pg_stat_statements`. 512 MB limit. Separate roles for the app and the backup job (below). | `data` only: no route to the internet |
+| `backup` | Nightly dumps with a restore check, uploaded to a Lightsail bucket. Image: `infra/backup/`. | `data`, `outbound` |
+
+Every container restarts unless stopped, and its logs rotate (Docker's `local` driver, 5 files of 10 MB).
+
+**Caddy** (`infra/caddy/Caddyfile`, baked into the image) sends `www.` to the bare name, HSTS for a year with
+`includeSubDomains` (not preloaded: that's hard to undo), and an enforced Content-Security-Policy on the app's
+pages. The policy is generated for each build (`client/scripts/csp-header.mjs`): the shell page's two inline
+router scripts are allowed by their hashes, and every other script must be a same-origin file. The hashes are taken
+over the text as the browser parses it (the router's data holds a NUL character, which the browser reads as U+FFFD).
+The admin's `/docs` gets a fixed policy that allows VitePress's inline scripts but nothing from other sites.
+`/api/actuator` is closed from outside. Certificates come from Let's Encrypt over HTTP, so DNS stays a plain record on Cloudflare
+(DNS only, no proxy).
+
+**The backend trusts the visitor's address only from Caddy.** Caddy replaces any `X-Forwarded-For` a client sends,
+and Tomcat reads that header only from `10.250.0.10` (`server.tomcat.remoteip.internal-proxies`). Without this,
+every request would come from Caddy's address and per-address limits would count the whole internet as one
+visitor. Caddy listens on IPv4 only, and DNS has no AAAA record: over IPv6, Docker would pass every visitor on from
+one address, so they'd share one set of limits.
+
+**Database roles.** The `postgres` superuser is only for setup and restores. On first start
+(`infra/postgres/02-roles.sh`), the stack creates `p2picks`, which owns the app's database and nothing else (Flyway
+migrates as it), and `p2picks_backup`, which can read every table and create databases for its restore check.
+Neither is a superuser, so an injected query can't run programs on the database server. `pg_stat_statements` lives
+in the `postgres` database, so the app's dumps restore without a superuser.
+
+## Settings and the startup check
+
+All settings live in `infra/compose/.env.prod` (owner-only, git-ignored; the template is `.env.prod.example`).
+`./scripts/provision-prod.sh --init` creates it with random database passwords (superuser, app, backup), a session
+key and a retry key; the site, Google and backup values are filled in by hand. Keep a copy in a password manager:
+losing it means new sessions for everyone and resetting the database passwords.
+
+The backend refuses to start in production, before it migrates or serves, and lists every problem at once
+(`config.ProductionSettings`), when:
+
+- `PVPICKS_ORIGIN` (set from `PVPICKS_SITE_HOST`) isn't a bare `https://` origin;
+- the Google client id, secret or admin list is missing (Google is the only sign-in);
+- a test-only endpoint override (Google's or the sports feed's) is set;
+- the demo or dev sports data is switched on, or rate limits are off;
+- forwarded headers aren't trusted from exactly Caddy's address;
+- sports bets would count from less than a full poll after lock (`lock-delay-multiplier` below 1).
+
+Cookies are `Secure` with the `__Host-` prefix in every mode but dev, and the origin check is HTTPS-only: both
+follow the mode, so no setting can forget them.
+
+## Try it locally
+
+The whole stack runs on a Mac at `https://localhost`, with Caddy's own certificates (`PVPICKS_SITE_TLS=internal`;
+the browser warns once). Ports 80 and 443 must be free.
+
+```sh
+./scripts/provision-prod.sh --init
+mv infra/compose/.env.prod infra/compose/.env.prod-local
+# In .env.prod-local: PVPICKS_SITE_HOST=localhost, PVPICKS_SITE_TLS=internal, and Google values.
+docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod-local up -d --build --wait
+```
+
+Placeholder Google values let it start; signing in needs a real OAuth client with
+`https://localhost/api/auth/oauth2/callback/google` as a redirect URI. `down -v` wipes it.
+
+## Set up the server
+
+Not yet done. In order:
+
+1. **Lightsail** (AWS Settings: confirm the project's Region): a Linux instance on the $12 plan (2 GB), Ubuntu LTS,
+   with a static IP attached. Firewall: 22 (SSH, your address only), 80, 443 TCP and 443 UDP. Turn on automatic
+   snapshots.
+2. **The box:** install Docker Engine and the Compose plugin; add 2 GB of swap; turn on unattended security updates.
+3. **DNS** (Cloudflare, DNS only): `A p2picks.com` and `A www.p2picks.com` to the static IP. No AAAA records
+   (Caddy listens on IPv4 only, above).
+4. **Google:** the production OAuth client, redirect URI `https://p2picks.com/api/auth/oauth2/callback/google`.
+5. **Backups:** a Lightsail bucket and an access key limited to it.
+6. **Settings:** copy `docker-compose.prod.yml` and a filled-in `.env.prod` to the server, then `up -d --wait`.
+   Caddy gets the certificates on first start.
+
+## Deploy
+
+Until the release workflow exists, deploy by building on the server from a checkout of a tagged commit:
+
+```sh
+git fetch --tags && git checkout v<version>
+docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod up -d --build --wait
+```
+
+Planned (not yet implemented): a version tag builds the images in GitHub Actions and pushes them to GitHub's
+container registry (`PVPICKS_REGISTRY`, `PVPICKS_VERSION`); the server then runs `pull` and `up -d --wait`.
+
+Schema changes apply on start (Flyway). Take a backup first (below) when a release changes the schema.
+
+## Backups
+
+- **Nightly dumps.** `backup` runs at `PVPICKS_BACKUP_HOUR_UTC` (default 9:00 UTC, 4 or 5 AM Eastern). It dumps the
+  database, restores the dump into a scratch database and counts its accounts (a dump that can't be restored fails
+  that night), uploads it to `s3://<bucket>/daily/`, and deletes uploads older than `PVPICKS_BACKUP_KEEP_DAYS`
+  (30). The last 3 dumps also stay in the `backups` volume. The container turns unhealthy when the last good
+  backup is over 26 hours old.
+- **Snapshots.** Lightsail's automatic daily snapshots of the whole disk (the last 7 are kept).
+- **A backup now** (before a risky change):
+  `docker compose … exec backup backup.sh now`.
+
+### Restore
+
+```sh
+P() { docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod "$@"; }
+P stop backend
+P exec backup sh -c 'ls -1t /backups/*.dump | head -1'       # or fetch one from the bucket into /backups
+P exec postgres sh -c 'dropdb -U postgres p2picks && createdb -U postgres -O p2picks p2picks'
+P exec -T backup cat /backups/<file>.dump | P exec -T postgres pg_restore -U p2picks --no-owner --exit-on-error -d p2picks
+P start backend
+```
+
+The superuser recreates the database; the restore runs as `p2picks`, so the app owns what it restores. Inside the
+database container, local connections need no password.
+
+A lost server: create a new instance from the latest snapshot (then nothing else is needed), or set up a fresh one
+and restore the newest dump from the bucket.
+
+## Keys
+
+- **Session key** (`PVPICKS_SESSION_SECRET`): replacing it signs everyone out, nothing more. Generate with
+  `openssl rand -base64 32`, then `up -d` to restart the backend.
+- **Retry key** (`PVPICKS_IDEMPOTENCY_SECRET`): don't replace it yet. Protected writes fail closed and chat cursors
+  break until rotation is built (`PENDING.md`).
+- **Database passwords:** change a role's password in PostgreSQL
+  (`P exec postgres psql -U postgres -c "ALTER ROLE p2picks PASSWORD '…'"`, or `p2picks_backup`, or `postgres`) and
+  in `.env.prod` together, then `up -d`. The variables only set them when the volume is first created.
+- **Google client secret:** rotate in the Google Cloud console, update `.env.prod`, restart the backend.
+
+## Logs and health
+
+`P ps` shows each container's health (with `P` from Restore). `P logs -f backend` (or `caddy`, `backup`) follows
+the logs. Slow queries: `P exec postgres psql -U postgres -c 'SELECT query, calls, mean_exec_time FROM
+pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10'`. The admin portal's Perf tab shows request timings, the database pool, the JVM and the sports feeds.

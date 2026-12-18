@@ -23,11 +23,16 @@ class AppModeTest {
     }
 
     @Test
+    void readsTheProdProfile() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        assertEquals(AppMode.PROD, AppMode.of(environment));
+        assertEquals("prod", AppMode.of(environment).id());
+    }
+
+    @Test
     void rejectsMissingMixedOrUnconfiguredProfiles() {
         MockEnvironment environment = new MockEnvironment();
-        assertThrows(IllegalStateException.class, () -> AppMode.of(environment));
-
-        environment.setActiveProfiles("prod");
         assertThrows(IllegalStateException.class, () -> AppMode.of(environment));
 
         environment.setActiveProfiles("staging");

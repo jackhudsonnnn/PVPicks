@@ -23,7 +23,9 @@ own table, and one way to sign in (Google) keeps the code base small.
 People play from anywhere, over weeks. Data is kept and backed up. Three
 tracks, in parallel where they can be: security hardening, UI cleanup, and
 production setup. The production design is
-[ADR 0008](/adr/0008-production-hosting-and-sign-in) (not yet implemented):
+[ADR 0008](/adr/0008-production-hosting-and-sign-in). The stack is built and
+tested locally ([Production](/production)); the server, DNS, Google client and
+bucket aren't set up yet:
 
 - one Lightsail server in the AWS project running the Compose stack, with
   nightly backups;

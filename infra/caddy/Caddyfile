@@ -1,15 +1,18 @@
-# The front door. Not wired into a Compose file yet: the production stack (PENDING.md) finishes it. HTTPS on 443,
-# and port 80 redirects to it. /api/* goes to the backend (WebSockets included); everything else is the client's
-# static build, baked into this image at /srv (client/Dockerfile).
+# The front door (docs: Production), baked into the Caddy image with the client's static build (client/Dockerfile). The
+# only service on the internet: HTTPS on 443 (HTTP/3 too), and port 80 for certificates and the redirect to HTTPS.
+# /api/* goes to the backend (WebSockets included); everything else is the client's static build at /srv.
 #
-# PVPICKS_SITE_HOST is the site's name. PVPICKS_SITE_TLS is either certificate file paths or "internal" (Caddy's own
-# CA, for local testing).
+# PVPICKS_SITE_HOST is the site's name (p2picks.com, or localhost for a local test). PVPICKS_SITE_TLS is the email
+# Let's Encrypt writes to about the certificate, or "internal" (Caddy's own CA, for a local test; browsers warn).
 {
 	# No admin API: config changes mean a restart.
 	admin off
-	# Browsers send no server name when opening an IP address (the quick test without a domain), and Docker's port
-	# forwarding hides which address was dialled, so fall back to this site's certificate.
-	default_sni {$PVPICKS_SITE_HOST}
+}
+
+# www goes to the bare name, keeping the path.
+www.{$PVPICKS_SITE_HOST} {
+	tls {$PVPICKS_SITE_TLS}
+	redir https://{$PVPICKS_SITE_HOST}{uri} permanent
 }
 
 {$PVPICKS_SITE_HOST} {
@@ -17,13 +20,14 @@
 	encode zstd gzip
 
 	# Bodies up to 128 KiB (413 above), the backend's own cap (pvpicks.request-body-limit): change both together.
-	# Real requests stay under ~30 KB, so this only stops a phone from making the backend read megabytes.
+	# Real requests stay under ~30 KB, so this only stops a client from making the backend read megabytes.
 	request_body {
 		max_size 128KiB
 	}
 
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		# A year of HTTPS-only, for every subdomain too. Not on the browsers' preload list: that's hard to undo.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
@@ -31,15 +35,13 @@
 		Cross-Origin-Resource-Policy "same-origin"
 		# No feature uses the camera, microphone or location (the clipboard stays allowed for copying IDs).
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-		# The policy to enforce once it reports clean: report-only for now, because the shell page inlines two small
-		# router scripts (it's a fixed file, so their hashes could allow them). Violations show in the browser console. GIFs come from Tenor and
-		# GIPHY, fonts from Google Fonts; the API and WebSocket are same-origin.
-		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://media.giphy.com https://media.tenor.com; media-src 'self' https://media.giphy.com https://media.tenor.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
 
-	# The handbook, for the signed-in admin (the backend checks; anyone else is sent to /admin).
+	# The handbook, for the signed-in admin (the backend checks; anyone else is sent to /admin). VitePress inlines its
+	# own scripts, so they're allowed here, but nothing loads from or talks to another site.
 	handle /docs* {
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		reverse_proxy backend:8080
 	}
 
@@ -50,22 +52,26 @@
 	}
 
 	handle_path /api/* {
-		# Caddy replaces any X-Forwarded-For a client sends. The backend sees real addresses only once the production
-		# profile trusts Caddy's forwarded headers (not yet implemented; PENDING.md, Production stack).
+		# Caddy replaces any X-Forwarded-For a client sends with the address it sees, and the backend trusts that
+		# header only from Caddy's fixed address (application-prod.yml), so rate limits count each visitor.
 		reverse_proxy backend:8080
 	}
 
-	# The client. Hashed assets never change, so they're cached for a year; a missing one (a tab open across a new
-	# build) is a plain 404, never the shell page parsed as a script.
+	# The client. Its Content-Security-Policy is generated for each build (client/scripts/csp-header.mjs): the shell
+	# page's two inline scripts by hash, everything else same-origin files. The API doesn't get one.
+	# Hashed assets never change, so they're cached for a year; a missing one (a tab open across a new build) is a
+	# plain 404, never the shell page parsed as a script.
 	handle /assets/* {
+		import /etc/caddy/csp.caddy
 		root * /srv
 		@found file
 		header @found Cache-Control "public, max-age=31536000, immutable"
 		file_server
 	}
 	# Everything else: a file if there is one, otherwise the shell page, which renders whatever route the browser
-	# asked for. Checked every time, so a new build reaches phones on their next load.
+	# asked for. Checked every time, so a new build reaches players on their next load.
 	handle {
+		import /etc/caddy/csp.caddy
 		root * /srv
 		header Cache-Control "no-cache"
 		try_files {path} /_shell.html

@@ -2,9 +2,9 @@
 
 A Spring Boot backend for P2Picks. The `dev` profile is for local
 development: it binds to `127.0.0.1`, and you must not expose it to a
-network. Production (one server behind Caddy, [ADR
-0008](/adr/0008-production-hosting-and-sign-in)) isn't configured yet, and
-any other profile refuses to start.
+network. The `prod` profile runs behind Caddy on one server
+([Production](/production)) and starts only when its settings pass the
+startup check. Any other profile refuses to start.
 
 What is implemented and what is planned:
 

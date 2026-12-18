@@ -34,6 +34,7 @@ const config = withMermaid({
           { text: "Limits and events", link: "/limits-and-events" },
           { text: "Performance at the limits", link: "/performance" },
           { text: "Backend", link: "/backend" },
+          { text: "Production", link: "/production" },
           { text: "Frontend", link: "/frontend" },
           { text: "Admin dashboard", link: "/admin" },
           { text: "Domain & privacy", link: "/domain" },

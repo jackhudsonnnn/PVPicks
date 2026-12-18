@@ -95,7 +95,7 @@ can use it), read from its single Spring profile:
 | Mode | Profile | What's different |
 |---|---|---|
 | **dev** | `dev` | The demo world and bots, passwordless sign-in (Continue with Google stand-in, Sign in as), the Dev page, DEV games and the handbook without sign-in. HTTP on loopback. |
-| **prod** | `prod` (not yet implemented) | One server at p2picks.com behind Caddy: HTTPS, Google sign-in only, real feeds ([ADR 0008](/adr/0008-production-hosting-and-sign-in)). Until it's built, the backend refuses to start without the `dev` profile. |
+| **prod** | `prod` | One server at p2picks.com behind Caddy: HTTPS, Google sign-in only, real feeds ([Production](/production); the server itself isn't set up yet). It starts only when its settings pass `config.ProductionSettings`. |
 
 How code is split (owner decision, 2026-11-18: reuse as much as possible):
 
@@ -160,11 +160,12 @@ for operation-specific invariants.
 
 ## Runtime and trust boundaries
 
-Only the `dev` profile is accepted; production refuses to start until it's
-built. Its design is one server running the same Compose stack behind Caddy,
-with Google sign-in ([ADR 0008](/adr/0008-production-hosting-and-sign-in), not
-yet implemented): HTTPS only, `__Host-` Secure cookies, an HTTPS origin,
-forwarded headers trusted from Caddy, and every dev-only feature off. In dev
+The backend accepts exactly one profile, `dev` or `prod`. Production is one
+server running its own Compose stack behind Caddy, with Google sign-in
+([Production](/production); the server isn't set up yet): HTTPS only,
+`__Host-` Secure cookies, an HTTPS origin, forwarded headers trusted only from
+Caddy's fixed address, the database on a network with no route out, and every
+dev-only feature off (checked at startup). In dev
 the backend defaults to loopback and the Compose services publish on
 loopback. The docs are unauthenticated whenever dev is active. The default binding and
 Compose port are local, but exposing a dev server to a network also exposes

@@ -1,0 +1,151 @@
+# Production (docs: Production): one server, this stack. From the repository root, after
+# ./scripts/provision-prod.sh --init and filling in infra/compose/.env.prod:
+#   docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod up -d --wait
+# Only Caddy listens on the internet (443, and 80 for certificates and the redirect). The backend reaches the internet
+# (sports feed, Google) through the edge network; PostgreSQL has no route out at all.
+name: pvpicks-prod
+
+x-logging: &logging
+  # Docker's local driver: compressed files, rotated at 10 MB, 5 kept per container (about 50 MB at most).
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    environment:
+      # The superuser (postgres) is for setup and restores only; the app and the backup job have their own roles,
+      # created on first start by infra/postgres/02-roles.sh.
+      POSTGRES_PASSWORD: ${PVPICKS_DB_ADMIN_PASSWORD:?Set PVPICKS_DB_ADMIN_PASSWORD in infra/compose/.env.prod}
+      PVPICKS_DB_PASSWORD: ${PVPICKS_DB_PASSWORD:?Set PVPICKS_DB_PASSWORD in infra/compose/.env.prod}
+      PVPICKS_BACKUP_DB_PASSWORD: ${PVPICKS_BACKUP_DB_PASSWORD:?Set PVPICKS_BACKUP_DB_PASSWORD in infra/compose/.env.prod}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../postgres:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d p2picks"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  backend:
+    image: ${PVPICKS_REGISTRY:-pvpicks}/backend:${PVPICKS_VERSION:-local}
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # A heap cap inside the container's limit, leaving room for threads, metaspace and buffers.
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError
+      PVPICKS_ORIGIN: https://${PVPICKS_SITE_HOST:?Set PVPICKS_SITE_HOST in infra/compose/.env.prod}
+      PVPICKS_SESSION_SECRET: ${PVPICKS_SESSION_SECRET:?Set PVPICKS_SESSION_SECRET in infra/compose/.env.prod}
+      PVPICKS_IDEMPOTENCY_SECRET: ${PVPICKS_IDEMPOTENCY_SECRET:?Set PVPICKS_IDEMPOTENCY_SECRET in infra/compose/.env.prod}
+      PVPICKS_DATASOURCE_URL: jdbc:postgresql://postgres:5432/p2picks
+      PVPICKS_DB_USER: p2picks
+      PVPICKS_DB_PASSWORD: ${PVPICKS_DB_PASSWORD}
+      PVPICKS_GOOGLE_CLIENT_ID: ${PVPICKS_GOOGLE_CLIENT_ID:-}
+      PVPICKS_GOOGLE_CLIENT_SECRET: ${PVPICKS_GOOGLE_CLIENT_SECRET:-}
+      PVPICKS_GOOGLE_ADMINS: ${PVPICKS_GOOGLE_ADMINS:-}
+      PVPICKS_BALLDONTLIE_API_KEY: ${PVPICKS_BALLDONTLIE_API_KEY:-}
+      PVPICKS_SPORTS_POLL_INTERVAL: ${PVPICKS_SPORTS_POLL_INTERVAL:-PT15S}
+      PVPICKS_SPORTS_STATS_INTERVAL: ${PVPICKS_SPORTS_STATS_INTERVAL:-PT3S}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [edge, data]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 8s
+      retries: 5
+      start_period: 60s
+    logging: *logging
+    restart: unless-stopped
+
+  caddy:
+    # Caddy with the client's static build, the Caddyfile and this build's Content-Security-Policy inside.
+    image: ${PVPICKS_REGISTRY:-pvpicks}/web:${PVPICKS_VERSION:-local}
+    build:
+      context: ../../client
+      dockerfile: Dockerfile
+      additional_contexts:
+        caddy: ../caddy
+    environment:
+      PVPICKS_SITE_HOST: ${PVPICKS_SITE_HOST}
+      PVPICKS_SITE_TLS: ${PVPICKS_SITE_TLS:?Set PVPICKS_SITE_TLS in infra/compose/.env.prod (an email, or internal)}
+    volumes:
+      # Certificates and the ACME account: keep them, or a rebuilt server asks Let's Encrypt again.
+      - caddydata:/data
+      - caddyconfig:/config
+    ports:
+      # IPv4 only: the edge network is IPv4, so Docker would forward IPv6 visitors from its gateway's address and
+      # every one of them would share one set of per-address limits. Publish no AAAA record.
+      - "0.0.0.0:443:443"
+      - "0.0.0.0:443:443/udp"
+      - "0.0.0.0:80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      edge:
+        # Fixed, because the backend trusts the visitor's address only from here (application-prod.yml).
+        ipv4_address: 10.250.0.10
+    mem_limit: 128m
+    logging: *logging
+    restart: unless-stopped
+
+  backup:
+    image: ${PVPICKS_REGISTRY:-pvpicks}/backup:${PVPICKS_VERSION:-local}
+    build:
+      context: ../backup
+    environment:
+      PGUSER: p2picks_backup
+      PGPASSWORD: ${PVPICKS_BACKUP_DB_PASSWORD}
+      PVPICKS_BACKUP_HOUR_UTC: ${PVPICKS_BACKUP_HOUR_UTC:-9}
+      PVPICKS_BACKUP_KEEP_DAYS: ${PVPICKS_BACKUP_KEEP_DAYS:-30}
+      PVPICKS_BACKUP_BUCKET: ${PVPICKS_BACKUP_BUCKET:-}
+      AWS_REGION: ${PVPICKS_BACKUP_REGION:-us-east-2}
+      AWS_ACCESS_KEY_ID: ${PVPICKS_BACKUP_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${PVPICKS_BACKUP_SECRET_ACCESS_KEY:-}
+    volumes:
+      - backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [data, outbound]
+    mem_limit: 256m
+    healthcheck:
+      # Healthy while the last good backup is under 26 hours old, or, before the first one, for 26 hours after start.
+      test: ["CMD-SHELL", "test -n \"$$(find /backups/last-ok -mmin -1560 2>/dev/null)\" || { test ! -e /backups/last-ok && test -n \"$$(find /backups/started -mmin -1560)\"; }"]
+      interval: 10m
+      timeout: 10s
+      start_period: 2m
+      start_interval: 10s
+    logging: *logging
+    restart: unless-stopped
+
+networks:
+  # Caddy and the backend, with a fixed subnet so Caddy's address is known.
+  edge:
+    ipam:
+      config:
+        - subnet: 10.250.0.0/24
+  # The database's network: no route to the internet.
+  data:
+    internal: true
+  # The backup job's way out, to the bucket.
+  outbound: {}
+
+volumes:
+  pgdata:
+  caddydata:
+  caddyconfig:
+  backups:

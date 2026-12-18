@@ -10,11 +10,12 @@ It runs in one of two modes:
 
 - **dev**: on your machine, with a lived-in demo world and bots. Its data is
   disposable. That's [Run it](#run-it) below.
-- **prod**: not set up yet. Production is the next milestone, the MVP: one
-  small server at p2picks.com with Google sign-in (ADR 0008 in the docs).
+- **prod**: one small server at p2picks.com with Google sign-in. The stack is
+  built and can run locally (**Production** in the docs); the server itself
+  isn't set up yet.
 
 All documentation lives in the docs site (source in `docs/site/`). In dev it's
-open at `/docs/`; in production it will be for the admin only, from the
+open at `/docs/`; in production it's for the admin only, from the
 **Handbook** link in the admin portal.
 
 ## Run it

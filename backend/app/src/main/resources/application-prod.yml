@@ -1,0 +1,49 @@
+# Production (docs: Production). The backend is reachable only on the Compose network; Caddy is the way in, terminates
+# HTTPS and forwards the client's address. Dev-only features stay off: no demo world, passwordless sign-in, /dev/**,
+# dev sports data or feed recordings. config.ProductionSettings refuses to start when any of this is missing or undone.
+server:
+  address: 0.0.0.0
+  # Trust X-Forwarded-For/-Proto, and only from Caddy's fixed address on the edge network
+  # (infra/compose/docker-compose.prod.yml), so rate limits see each visitor's address.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: 10\.250\.0\.10
+
+pvpicks:
+  bet-lock-worker:
+    enabled: true
+  demo:
+    enabled: false
+  dev-sports:
+    dir: ""
+  sports:
+    # Sports bets count from a moment after lock: the slower of the score and stats polls times this (security audit
+    # P2-CR1). The feed trails the game, so a score made just before lock can arrive just after it.
+    lock-delay-multiplier: ${PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER:1}
+    # Without a key the feed is not polled and the ticker reports itself unavailable.
+    balldontlie:
+      api-key: ${PVPICKS_BALLDONTLIE_API_KEY:}
+    # All-Star defaults (60 requests a minute per league plan): about 8 for scores and 20 for player stats.
+    poll-interval: ${PVPICKS_SPORTS_POLL_INTERVAL:PT15S}
+    stats:
+      interval: ${PVPICKS_SPORTS_STATS_INTERVAL:PT3S}
+    players:
+      interval: ${PVPICKS_SPORTS_PLAYERS_INTERVAL:PT10M}
+    freshness: ${PVPICKS_SPORTS_FRESHNESS:PT3M}
+    ticker-cache-ttl: ${PVPICKS_TICKER_CACHE_TTL:PT5S}
+    recording-dir: ""
+
+spring:
+  flyway:
+    enabled: true
+  datasource:
+    url: ${PVPICKS_DATASOURCE_URL}
+    username: ${PVPICKS_DB_USER}
+    password: ${PVPICKS_DB_PASSWORD}
+    hikari:
+      connection-timeout: 3000
+      validation-timeout: 2000
+      data-source-properties:
+        connectTimeout: 3
+        socketTimeout: 5

@@ -7,7 +7,8 @@ import org.springframework.core.env.Environment;
  * Which of the app's two settings this backend runs as, from its single Spring profile:
  * <ul>
  *   <li>{@link #DEV}: local development, with the demo world, the Dev page and the handbook;</li>
- *   <li>{@link #PROD}: production, which isn't configured yet, so the backend refuses to start with it.</li>
+ *   <li>{@link #PROD}: production behind Caddy (HTTPS, Google sign-in), which starts only when its settings pass
+ *   {@code config.ProductionSettings}.</li>
  * </ul>
  * Code that behaves the same everywhere never asks. Mode-specific features are switched on by a property that only
  * that mode's {@code application-<mode>.yml} sets (for example {@code pvpicks.demo.enabled}), so integration tests can turn one on under the dev profile. Where behavior differs
@@ -26,8 +27,8 @@ public enum AppMode {
         String[] profiles = environment.getActiveProfiles();
         if (profiles.length == 1) {
             if (profiles[0].equals("dev")) return DEV;
+            if (profiles[0].equals("prod")) return PROD;
         }
-        throw new IllegalStateException(
-                "Run with the dev profile; production is not configured yet");
+        throw new IllegalStateException("Run with exactly one profile: dev or prod");
     }
 }

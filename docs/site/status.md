@@ -6,7 +6,7 @@ planned operations, so it isn't an inventory of what exists.
 
 ## Available
 
-Everything here runs in dev; production isn't set up yet.
+Everything here runs in dev, and in the production stack locally; the production server isn't set up yet.
 
 **Accounts and social**
 
@@ -25,8 +25,12 @@ Everything here runs in dev; production isn't set up yet.
   [Demo world](/demo-data)). Admins sign in with Google too, and can delete a
   player outright (their open bets wash).
 - Two modes, dev and prod, read from the backend's profile and served at
-  `GET /config` (prod isn't configured yet; see
-  [Architecture](/architecture#two-modes-dev-and-prod)).
+  `GET /config` (see [Architecture](/architecture#two-modes-dev-and-prod)).
+- The production stack ([Production](/production)): Caddy with Let's Encrypt,
+  an enforced Content-Security-Policy, HSTS and the `www` redirect; a startup
+  check that refuses missing or unsafe settings; nightly dumps with a restore
+  check and an upload to a bucket; log rotation and memory caps. Tested
+  locally; the server, DNS, Google client and bucket aren't set up yet.
 - Profile (username, color) and invite preferences.
 - Points limits per table: the table's and each member's (hosts, in the Host
   tab and member popups) and your own (About, or the Host tab), the lowest
@@ -148,10 +152,10 @@ Everything here runs in dev; production isn't set up yet.
   downs; see [Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
-- Production: one server with backups and observability (the MVP milestone, with more security
-  hardening and UI cleanup; designed in
-  [ADR 0008](/adr/0008-production-hosting-and-sign-in), see the
-  [roadmap](/roadmap)).
+- Production: the server itself (Lightsail, DNS, the Google client, the backup
+  bucket), the release workflow and hosted observability (the MVP milestone,
+  with more security hardening and UI cleanup; see [Production](/production)
+  and the [roadmap](/roadmap)).
 - Usage metrics for the admin (the Traction milestone).
 
 Picks are stored in plaintext. The [roadmap](/roadmap) tracks what's next.
