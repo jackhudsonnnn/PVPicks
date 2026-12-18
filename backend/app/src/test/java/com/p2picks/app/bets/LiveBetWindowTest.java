@@ -13,21 +13,18 @@ import org.junit.jupiter.api.Test;
 /** The window after lock before a sports bet counts, and the line check at its end. */
 class LiveBetWindowTest {
     @Test
-    void theDelayIsTheSlowerPollTimesTheMultiplier() {
-        assertThat(LiveBetWindow.delay(Duration.ofSeconds(15), Duration.ofSeconds(3), 1)).hasSeconds(15);
-        assertThat(LiveBetWindow.delay(Duration.ofSeconds(5), Duration.ofSeconds(3), 1)).hasSeconds(5);
-        assertThat(LiveBetWindow.delay(Duration.ofSeconds(15), Duration.ofSeconds(3), 2)).hasSeconds(30);
-        assertThat(LiveBetWindow.delay(Duration.ofSeconds(5), Duration.ofSeconds(20), 1)).as("stats slower")
-                .hasSeconds(20);
-        assertThat(LiveBetWindow.delay(Duration.ofSeconds(15), Duration.ofSeconds(3), 0)).isZero();
-        assertThat(LiveBetWindow.delay(Duration.ofSeconds(10), Duration.ofSeconds(3), 1.5)).hasSeconds(15);
-        assertThatThrownBy(() -> LiveBetWindow.delay(Duration.ofSeconds(15), Duration.ofSeconds(3), -1))
+    void theDelayIsTheLiveRefreshTimesTheMultiplier() {
+        assertThat(LiveBetWindow.delay(Duration.ofSeconds(15), 1)).hasSeconds(15);
+        assertThat(LiveBetWindow.delay(Duration.ofSeconds(5), 3)).as("GOAT in production").hasSeconds(15);
+        assertThat(LiveBetWindow.delay(Duration.ofSeconds(15), 2)).hasSeconds(30);
+        assertThat(LiveBetWindow.delay(Duration.ofSeconds(15), 0)).isZero();
+        assertThat(LiveBetWindow.delay(Duration.ofSeconds(10), 1.5)).hasSeconds(15);
+        assertThatThrownBy(() -> LiveBetWindow.delay(Duration.ofSeconds(15), -1))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> LiveBetWindow.delay(Duration.ofSeconds(15), Duration.ofSeconds(3), Double.NaN))
+        assertThatThrownBy(() -> LiveBetWindow.delay(Duration.ofSeconds(15), Double.NaN))
                 .isInstanceOf(IllegalArgumentException.class);
         Instant lock = Instant.parse("2026-12-03T20:00:00Z");
-        assertThat(new LiveBetWindow(Duration.ofSeconds(15), Duration.ofSeconds(3), 1).start(lock))
-                .isEqualTo(lock.plusSeconds(15));
+        assertThat(new LiveBetWindow(Duration.ofSeconds(15), 1).start(lock)).isEqualTo(lock.plusSeconds(15));
     }
 
     @Test

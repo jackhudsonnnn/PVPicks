@@ -50,7 +50,7 @@ public class StatsSync {
         return changed;
     }
 
-    /** Upserts one page of the active list; {@code finished} marks the league refreshed and retires stale players. */
+    /** Upserts one page of the active list; when {@code finished}, retires players not seen since the refresh began. */
     @Transactional
     public void recordActivePlayers(League league, List<FeedPlayer> players, Instant refreshStartedAt, Instant now,
             boolean finished) {
@@ -59,17 +59,6 @@ public class StatsSync {
         // Anyone not seen since this refresh started has left the active list.
         jdbc.update("UPDATE players SET active = false WHERE league = ? AND updated_at < ?", league.name(),
                 Timestamp.from(refreshStartedAt));
-        jdbc.update("""
-                INSERT INTO sports_feed_status (league, players_refreshed_at) VALUES (?, ?)
-                ON CONFLICT (league) DO UPDATE SET players_refreshed_at = EXCLUDED.players_refreshed_at
-                """, league.name(), Timestamp.from(now));
-    }
-
-    /** When the league's active list was last fully refreshed, or null. */
-    public Instant playersRefreshedAt(League league) {
-        List<Timestamp> at = jdbc.query("SELECT players_refreshed_at FROM sports_feed_status WHERE league = ?",
-                (rs, row) -> rs.getTimestamp("players_refreshed_at"), league.name());
-        return at.isEmpty() || at.getFirst() == null ? null : at.getFirst().toInstant();
     }
 
     /**

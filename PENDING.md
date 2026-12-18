@@ -157,22 +157,35 @@ ADR 0005 already say GOAT is bought and these features are planned.
   whether NBA props have a steals-plus-blocks type (`stocks` has none, so it
   keeps the season average). The NBA spec deviations found in the samples
   are listed in `ProviderContractTest`.
-- [ ] **1.2 Refactor: plan profiles and a feed scheduler** in place of the
-  two one-request-per-tick pollers.
-  - `PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL` (ADR 0005) choose a profile:
-    the request budget, which datasets run, their cadences, and which modes
-    are offered (modes that need GOAT hide on a lower plan, so the NFL's
-    off-season drop is a config change).
-  - Each dataset is a job with a cadence that depends on game state (live,
-    pregame, final within 6 hours, idle). One scheduler spends a per-league
-    token budget (half the plan's cap, decided 2026-12-18, leaving room for
-    manual checks and a dev stack) on the most overdue jobs first.
-  - Backoff, cursors and last-run times go to the database
-    (`sports_feed_status`, or one row per league and dataset), so they
-    survive a restart or a lease move.
-  - Retune `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (how long after lock a bet
-    starts counting depends on the poll interval) and the request-budget
-    text in `player-stats.md`.
+- [x] **1.2 Refactor: plan profiles and a feed scheduler** (done 2026-12-18;
+  V1 edit, wipe the dev database).
+  - `PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL` (`FREE`, `ALL_STAR`, `GOAT`;
+    default `GOAT` in dev and prod) pick a `SportsPlan`: cap, datasets, live
+    cadences (GOAT 5 s, All-Star 15 s). `SportsPlans.offers(league, dataset)`
+    is the hook for hiding GOAT-only modes (none exist yet).
+  - `FeedScheduler` (every 2 s, `sports.feed` lease) replaces `GamePoller`
+    and `StatsPoller`: jobs per dataset (`GamesJob`, `StatsJob`,
+    `PlayersJob`, `SeasonAveragesJob`) list due work, served most-late first
+    while the league's `FeedBudget` token bucket allows (half the cap, or
+    `PVPICKS_SPORTS_BUDGET_PER_MINUTE`; dev 5).
+  - `sports_feed_status` is one row per league and dataset (last run,
+    success, failure, failures, retry, cursor, refresh cycle);
+    `games.stats_fetched_at` replaces the in-memory round-robin.
+  - Lock delay: `SportsPlans.liveRefresh()` times the multiplier, now 3 in
+    production (GOAT 15 s, as before; 45 s on All-Star). Docs updated
+    (`player-stats.md`, `backend.md`, `performance.md`,
+    `limits-and-events.md`, `domain-rules.md`, ADR 0004 and 0005).
+  - 1.4 adds jobs for box scores, plays, lines, props and injuries; NBA live
+    stats then come from live box scores.
+  - Security review (2026-12-18): production refuses a window after lock
+    under 15 s for its plans and budget; a players refresh stuck over an hour
+    is dropped and backs off. Open, for the owner: resolution still trusts the
+    last observation before a bet's start, so a 429 pause or backoff can stretch
+    the real lag past the window (as before the scheduler). Fix: keep a bet
+    waiting until the feed has seen its game after the start, baselines from
+    that first observation, wash if it never comes. Also open: the 2 s
+    `sports.feed` lease is shorter than a slow round, so during a deploy
+    overlap two instances could both poll (renew the lease anytime, longer).
 - [ ] **1.3 Schema (V1):**
   - `plays`: game, provider order, period, clock, type, text, scoring flag,
     score value, score after, team, participants (player ids), wallclock,

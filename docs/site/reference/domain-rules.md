@@ -221,9 +221,11 @@ The live feed trails the real game by up to a poll, so a score made just
 before lock can first show up just after it, and someone watching a faster
 picture could bet on it (owner decisions, 2026-12-03). What happens while a
 bet is open is fine; the seconds around lock are what matter. So nothing about
-a sports bet is decided before its **start**: lock plus the slower of the score
-and stats polls times `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (default 1; 15
-seconds at All-Star poll rates, 60 in dev).
+a sports bet is decided before its **start**: lock plus how far the stored
+scores and stats can trail a live game (the slowest league's live cadence on
+its plan, or its request budget when that is slower) times
+`PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (production 3: 5 s × 3 = 15 seconds on
+GOAT, 45 on All-Star; dev 1: 24 seconds at its 5 requests a minute).
 
 - Nothing is decided before the start; a canceled or postponed game still
   washes at once.

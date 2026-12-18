@@ -107,14 +107,13 @@ worker claim rows with `FOR UPDATE SKIP LOCKED` or row locks, so a second
 instance shares the work instead of repeating it, and the perf flush and
 socket sweep only touch their own instance's memory.
 
-Four jobs would cost something if they ran on every instance, so they run on
+Three jobs would cost something if they ran on every instance, so they run on
 one instance at a time under a lease (`common.JobLeases`, the `job_leases`
 table):
 
 | Job | Every | Duplicates would cost |
 |---|---|---|
-| `sports.games` (scores poll) | 60 s | The provider's request budget, which is per account |
-| `sports.stats` (player stats poll) | 20 s | The same budget |
+| `sports.feed` (the feed scheduler's round) | 2 s | The provider's request budget, which is per account |
 | `bets.sports-resolution` | 30 s | A scan of every Pending sports bet |
 | `bets.u2pick-expiry` | 10 min | A scan of Pending U2Picks |
 
@@ -122,9 +121,10 @@ A tick takes the job's lease until `now() + interval` and runs only if it
 got it. The lease is held for the whole interval, so instances ticking a
 moment apart don't both run. It is sticky: the holder renews it, and another
 instance takes over only after the holder has missed a whole interval
-(stopped or hung). That keeps the pollers' in-memory state (the round-robin
-of games, the pause after a 429, backoff) on one instance; a takeover starts
-it fresh, as a restart does. Times come from PostgreSQL, so clock skew
+(stopped or hung). The feed scheduler keeps its backoff, cursors and last
+runs in `sports_feed_status`, so a takeover picks up where the holder left
+off; only its request budget's token bucket lives in memory and starts full
+again. Times come from PostgreSQL, so clock skew
 between instances doesn't matter. A lease protects budget and efficiency,
 not correctness: if two runs overlapped, row locks still prevent double
 effects.

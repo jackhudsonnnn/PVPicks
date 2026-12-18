@@ -1,10 +1,12 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.sports.SportsPlans;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.function.ToIntFunction;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -12,8 +14,9 @@ import org.springframework.stereotype.Component;
  * Sports bets start counting a moment after lock (owner decisions, 2026-12-03; security audit P2-CR1). The feed trails
  * the real game by up to a poll or so, so a score made just before lock can first show up just after it, and someone
  * watching a faster picture could bet on it. What happens while a bet is open is fine; only the seconds around lock
- * matter. So each sports bet starts at lock + {@link #delay()}: the slower of the score and stats polls, times
- * {@code pvpicks.sports.lock-delay-multiplier} (default 1):
+ * matter. So each sports bet starts at lock + {@link #delay()}: how far the stored scores and stats can trail a live
+ * game ({@link SportsPlans#liveRefresh()}: the slowest league's live cadence, or its budget when that is slower),
+ * times {@code pvpicks.sports.lock-delay-multiplier} (default 1; production 3):
  * <ul>
  *   <li>nothing is decided inside the window (an interrupted game still washes at once);</li>
  *   <li>Next Score's starting point is the end of the window, so a score first seen inside it doesn't count;</li>
@@ -40,18 +43,21 @@ class LiveBetWindow {
 
     private final Duration delay;
 
-    LiveBetWindow(@Value("${pvpicks.sports.poll-interval:PT60S}") Duration scores,
-            @Value("${pvpicks.sports.stats.interval:PT20S}") Duration stats,
-            @Value("${pvpicks.sports.lock-delay-multiplier:1}") double multiplier) {
-        this.delay = delay(scores, stats, multiplier);
+    @Autowired
+    LiveBetWindow(SportsPlans plans, @Value("${pvpicks.sports.lock-delay-multiplier:1}") double multiplier) {
+        this(plans.liveRefresh(), multiplier);
     }
 
-    /** The slower poll times the multiplier: 15 s and 3 s polls with 1 make 15 s; with 2, 30 s. */
-    static Duration delay(Duration scores, Duration stats, double multiplier) {
+    LiveBetWindow(Duration refresh, double multiplier) {
+        this.delay = delay(refresh, multiplier);
+    }
+
+    /** How far the feed can trail a live game times the multiplier: 5 s with 3 makes 15 s; 15 s with 1, 15 s. */
+    static Duration delay(Duration refresh, double multiplier) {
         if (!(multiplier >= 0) || Double.isInfinite(multiplier)) {
             throw new IllegalArgumentException("pvpicks.sports.lock-delay-multiplier must be 0 or more");
         }
-        return Duration.ofMillis(Math.round(Math.max(scores.toMillis(), stats.toMillis()) * multiplier));
+        return Duration.ofMillis(Math.round(refresh.toMillis() * multiplier));
     }
 
     Duration delay() {

@@ -5,15 +5,20 @@ pvpicks:
   bet-lock-worker:
     enabled: ${PVPICKS_BET_LOCK_WORKER_ENABLED:true}
   sports:
-    # Sports bets count from a moment after lock: the slower of the score and stats polls times this (security audit
-    # P2-CR1). The feed trails the game, so a score made just before lock can arrive just after it; raise this if
+    # Sports bets count from a moment after lock: how far the stored data can trail a live game times this (security
+    # audit P2-CR1). The feed trails the game, so a score made just before lock can arrive just after it; raise this if
     # late-arriving plays still decide tickets.
     lock-delay-multiplier: ${PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER:1}
-    # Without a key the feed is not polled and the ticker reports itself unavailable.
+    # Without a key the feed is not polled and the ticker reports itself unavailable. Each league's plan (FREE,
+    # ALL_STAR or GOAT) decides which datasets are polled and how often.
     balldontlie:
       api-key: ${PVPICKS_BALLDONTLIE_API_KEY:}
-    # One request per league per poll: 2 a minute at the default, within the free tier's 5.
-    poll-interval: ${PVPICKS_SPORTS_POLL_INTERVAL:PT60S}
+      plan:
+        nba: ${PVPICKS_BALLDONTLIE_PLAN_NBA:GOAT}
+        nfl: ${PVPICKS_BALLDONTLIE_PLAN_NFL:GOAT}
+    # Requests per league and minute. Dev shares the key with production, so it stays slow by default; 0 would spend
+    # half the plan's cap, production's share.
+    budget-per-minute: ${PVPICKS_SPORTS_BUDGET_PER_MINUTE:5}
     # Raw provider responses are appended here as JSON lines when set (for replay and debugging).
     recording-dir: ${PVPICKS_SPORTS_RECORDING_DIR:}
     freshness: ${PVPICKS_SPORTS_FRESHNESS:PT3M}

@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Stores feed snapshots and feed health, and publishes one event per poll that changed a game. */
@@ -27,23 +26,19 @@ public class GameSync {
     }
 
     /**
-     * Upserts the league's games, appends a history snapshot for each game that changed (ADR 0005), and marks the feed
-     * healthy; returns how many games changed.
+     * Upserts the league's games and appends a history snapshot for each game that changed (ADR 0005); returns how
+     * many games changed. The feed scheduler marks the feed healthy ({@link FeedStatus}).
      */
     @Transactional
     public int record(League league, List<FeedGame> games, Instant observedAt) {
         int changed = upsert(league, games, observedAt);
-        jdbc.update("""
-                INSERT INTO sports_feed_status (league, last_success_at) VALUES (?, ?)
-                ON CONFLICT (league) DO UPDATE SET last_success_at = EXCLUDED.last_success_at
-                """, league.name(), Timestamp.from(observedAt));
         announce(league, changed);
         return changed;
     }
 
     /**
-     * Records dev games (provider ids starting {@code DEV-}) the same way, without marking the real feed healthy:
-     * a dev scenario must not hide a real outage.
+     * Records dev games (provider ids starting {@code DEV-}) the same way. Dev games never mark the real feed healthy
+     * (only the scheduler does), so a dev scenario can't hide a real outage.
      */
     @Transactional
     public int recordDev(League league, List<FeedGame> games, Instant observedAt) {
@@ -135,18 +130,6 @@ public class GameSync {
         }
         return changed;
     }
-
-    /** Records a failed poll without touching the last success, so freshness still decides availability. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void failure(League league, String message, Instant at) {
-        String reason = message == null ? "unknown" : message.substring(0, Math.min(500, message.length()));
-        jdbc.update("""
-                INSERT INTO sports_feed_status (league, last_failure_at, last_failure) VALUES (?, ?, ?)
-                ON CONFLICT (league) DO UPDATE SET last_failure_at = EXCLUDED.last_failure_at,
-                    last_failure = EXCLUDED.last_failure
-                """, league.name(), Timestamp.from(at), reason);
-    }
-
 
     private static List<Integer> periods(java.sql.Array array) throws java.sql.SQLException {
         return array == null ? List.of() : List.of((Integer[]) array.getArray());

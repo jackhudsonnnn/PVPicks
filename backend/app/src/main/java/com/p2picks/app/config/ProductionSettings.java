@@ -1,6 +1,9 @@
 package com.p2picks.app.config;
 
+import com.p2picks.app.sports.SportsPlan;
+import com.p2picks.app.sports.SportsPlans;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.core.env.Environment;
@@ -11,6 +14,9 @@ import org.springframework.core.env.Environment;
  * their own where they're read.
  */
 final class ProductionSettings {
+    /** The shortest window after lock production accepts (security audit P2-CR1). */
+    static final Duration MIN_LOCK_WINDOW = Duration.ofSeconds(15);
+
     /**
      * Test-only endpoints: production always talks to Google (not FakeGoogle) and to BallDontLie itself, so its keys
      * never go to another host.
@@ -68,6 +74,17 @@ final class ProductionSettings {
         double lockDelay = environment.getProperty("pvpicks.sports.lock-delay-multiplier", Double.class, 1.0);
         if (lockDelay < 1) {
             problems.add("pvpicks.sports.lock-delay-multiplier must be at least 1: scores trail the game");
+        } else {
+            // The window itself, from the plans and budget: at least the All-Star era's 15 s (GOAT's 5 s times 3).
+            Duration window = SportsPlans.liveRefresh(
+                    environment.getProperty("pvpicks.sports.balldontlie.plan.nba", SportsPlan.class, SportsPlan.ALL_STAR),
+                    environment.getProperty("pvpicks.sports.balldontlie.plan.nfl", SportsPlan.class, SportsPlan.ALL_STAR),
+                    environment.getProperty("pvpicks.sports.budget-per-minute", Integer.class, 0))
+                    .multipliedBy(Math.round(lockDelay * 1000)).dividedBy(1000);
+            if (window.compareTo(MIN_LOCK_WINDOW) < 0) {
+                problems.add("pvpicks.sports.lock-delay-multiplier makes the window after lock " + window.toSeconds()
+                        + " s; it must be at least " + MIN_LOCK_WINDOW.toSeconds() + " s");
+            }
         }
         return problems;
     }

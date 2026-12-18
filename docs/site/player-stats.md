@@ -8,26 +8,44 @@ and the edge cases they handle. All of it is implemented.
 ## Source and plan
 
 The project has BallDontLie's **GOAT** plan for the NBA and the NFL ($39.99/month
-per league, bought 2026-12-18; All-Star before that). The app still calls
-only the All-Star endpoints (per-player game stats, active players, season
-averages) at All-Star rates. Faster polling, live box scores, play-by-play,
-suggested lines from odds and player props, and injury tags are planned
-(not yet implemented). The stats update during games, so they work for live
-bets. Predict Drive (how a drive ends) is NFL
-only and has an All-Star design (below), but it stays "Coming soon" until
-turnovers on downs can be detected.
-Next Score works on All-Star for both leagues from team totals of player
-stats (below); NBA ones wash more often, because baskets come fast.
+per league, bought 2026-12-18; All-Star before that). Each league's plan is a
+setting, `PVPICKS_BALLDONTLIE_PLAN_NBA` and `PVPICKS_BALLDONTLIE_PLAN_NFL`
+(`FREE`, `ALL_STAR` or `GOAT`, default `GOAT` in dev and production), so the
+NFL's drop to a lower plan off-season is a config change. A plan profile
+(`sports/SportsPlan`) sets:
 
-Every endpoint the app calls (games, player stats, active players) is on
-All-Star. All-Star rates are `PVPICKS_SPORTS_POLL_INTERVAL=PT15S` and
-`PVPICKS_SPORTS_STATS_INTERVAL=PT3S`: about 8 score and 20 stats requests a
-minute, within All-Star's 60 with room for manual checks. Dev's defaults stay
-at 5 requests a minute (`PT60S` and `PT20S`), so a dev stack sharing the key
-doesn't eat into another stack's budget. Set the two
-intervals in `infra/compose/.env` to poll faster in dev. The slower of the two,
-times `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (default 1), is how long after lock
-a sports bet starts counting (15 s at All-Star rates, 60 s in dev).
+| Plan | Cap per league | Datasets | Live scoreboard and stats |
+|---|---|---|---|
+| `FREE` | 5 a minute | Games | Scoreboard every 60 s, no player stats |
+| `ALL_STAR` | 60 a minute | Games, player stats, active players, season averages, injuries | Every 15 s |
+| `GOAT` | 600 a minute | All of them, plus live box scores, play-by-play, lines and props | Every 5 s |
+
+Today the scheduler polls games, player stats, active players and season
+averages. Live box scores, play-by-play, suggested lines from odds and player
+props, and injury tags are parsed (`BallDontLie*` classes) but not yet stored
+or polled (not yet implemented). Modes that will need a GOAT dataset ask
+`SportsPlans.offers` and hide on a lower plan. Predict Drive (how a drive ends)
+is NFL only and has an All-Star design (below), but it stays "Coming soon"
+until turnovers on downs can be detected. Next Score works for both leagues
+from team totals of player stats (below); NBA ones wash more often, because
+baskets come fast.
+
+**Budget.** The cap is per league. The scheduler spends at most
+`PVPICKS_SPORTS_BUDGET_PER_MINUTE` requests per league and minute; 0 (the
+production default) means half the plan's cap, 300 on GOAT (owner,
+2026-12-18), leaving room for manual checks and a dev stack on the same key.
+Dev defaults to 5, so a dev stack doesn't eat into production's budget. A busy
+NFL Sunday at GOAT cadences is about 170 requests a minute and a 12-game NBA
+night about 90, both inside the budget. Every request spends a token from the
+league's bucket (`sports/FeedBudget`), which refills at the budget and holds
+five seconds' worth.
+
+**Lock delay.** How far the stored data can trail a live game is the slowest
+league's live cadence, or two requests' worth of its budget when that is
+slower (`SportsPlans.liveRefresh`). Times
+`PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER`, that is how long after lock a sports
+bet starts counting: production's multiplier 3 makes 15 s on GOAT (45 s if a
+league drops to All-Star), and dev's 1 makes 24 s at 5 requests a minute.
 
 | League | Endpoint | Rows |
 |---|---|---|
@@ -36,52 +54,58 @@ a sports bet starts counting (15 s at All-Star rates, 60 s in dev).
 
 Active players come from `GET /v1/players/active` and
 `GET /nfl/v1/players/active`. Each league's list is re-fetched every
-`PVPICKS_SPORTS_PLAYERS_INTERVAL` (default 10 minutes), and players seen in a
-game are added too. Every page is recorded like any other response. A full
-refresh is about 25 requests (NBA about 5 pages, NFL about 20).
+`PVPICKS_SPORTS_PLAYERS_INTERVAL` (default 10 minutes), a page per run, and
+players seen in a game are added too. Every page is recorded like any other
+response. A full refresh is about 25 requests (NBA about 5 pages, NFL about
+20).
 
 ## Polling
 
-One request every `PVPICKS_SPORTS_STATS_INTERVAL` (default 20 s), chosen in
-this order:
+The feed scheduler (`sports/FeedScheduler`) runs a round every 2 seconds on
+one instance (the `sports.feed` lease). Per league, each dataset the plan
+includes lists its due work (`sports/*Job`):
 
-1. The live game that has waited longest since its last stats request. For
-   the NBA, the next-longest-waiting due NBA game comes too: two games
-   (`game_ids[]` twice, at most 36 rows each) fit one 100-row page. NFL games
-   reach about 70 rows each, so they're requested one at a time. Two would
-   spill onto a second page, which costs a second request. The client follows
-   `next_cursor` either way, so no rows are lost.
-2. Finished games, every 15 minutes for six hours after their start, so late
-   stat corrections land.
-3. Otherwise, the next page of a league's active-player list, when a
-   refresh is due or in progress. While games are live and a refresh is due,
-   every fourth request goes to it instead, so a game day can't starve it.
-   At dev's 5 requests a minute that's a full refresh about every half hour
-   during games (and live stats about a quarter slower); at All-Star rates it
-   takes a few minutes.
+1. **Scoreboard** (`GamesJob`): one request for yesterday, today and tomorrow,
+   at the plan's live cadence while a game is live or starts within 15
+   minutes, otherwise every minute.
+2. **Player stats** (`StatsJob`): each live game at the plan's live cadence,
+   and finished games every 15 minutes for six hours after their start, so
+   late stat corrections land. When a game was last asked for is
+   `games.stats_fetched_at`. Two NBA games share a request (`game_ids[]`
+   twice, at most 36 rows each, one 100-row page); NFL games reach about 70
+   rows, so they go one at a time. The client follows `next_cursor` either
+   way, so no rows are lost.
+3. **Active players** (`PlayersJob`): the next page, when a refresh is due
+   or in progress. The cursor and the refresh's start are stored, so a
+   refresh resumes after a restart.
+4. **Season averages** (`SeasonAveragesJob`): checked every minute (below).
 
-A rate-limited response pauses polling for a minute. Scores and player stats
-share the plan's request budget. At dev's 5 requests a minute, that's two for
-scores and three for player stats, so with five NBA games live each
-one's stats refresh about once a minute. With All-Star (60 a minute), the
-interval can drop to every few seconds.
+The scheduler serves the most late work first, lateness being how many of its
+intervals a unit is past due, and stops when the league's budget is spent. So
+live stats come before a players refresh, and a refresh that has waited a
+whole interval competes as an equal. A failure backs its dataset off
+exponentially from its interval (at most 10 minutes; a plan without the
+endpoint waits 6 hours) while other datasets go on; a rate-limited response
+also pauses the league for a minute. Backoff, cursors and last runs are kept
+per league and dataset in `sports_feed_status`; the games row's last success
+is the ticker's freshness.
 
 ## Season averages
 
 Owner decision, 2026-11-24. Before kickoff every player is on 0, so the
 player picker ranks ties by each player's per-game average this season and
 starts a Player Props line (or King Of The Hill target) at it, never below what
-they've already done. When the poller has nothing else to do (no live games,
-no active-player refresh due), one request fetches up to 100 players on teams
+they've already done. Every minute, ranked as work that can wait an hour (so
+live data comes first), one request fetches up to 100 players on teams
 with a game in the next day whose averages are missing or a day old:
 `/nfl/v1/season_stats` (All-Star; totals divided by games played) or
 `/nba/v1/season_averages/general` (it may need a higher plan: a 401 or 403
-switches NBA averages off until restart, and the picker ranks by position
+backs NBA averages off for 6 hours, and the picker ranks by position
 alone). They're stored in `player_season_averages` in the modes' stat
 keys and returned as `averages` on `GET /games/{id}/players`. Players the
 provider has nothing for are marked checked, so they aren't asked for again
 that day. Dev games have no averages. In code: `sports/SeasonAverage`,
-`StatsPoller.refreshAverages`.
+`SeasonAveragesJob`.
 
 ## Canonical stats
 

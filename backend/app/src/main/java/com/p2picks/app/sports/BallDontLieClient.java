@@ -21,8 +21,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * The BallDontLie HTTP core (ADR 0004; https://docs.balldontlie.io, https://nfl.balldontlie.io), shared by one small
  * class per dataset ({@code BallDontLie*}), which own the endpoint, the query and the parsing. Requests carry the API
- * key from {@code PVPICKS_BALLDONTLIE_API_KEY}; without a key every read fails as unavailable. Every response is
- * passed to the {@link FeedRecorder}, and every failure becomes a {@link FeedUnavailable}: a 429 is rate limited, a
+ * key from {@code PVPICKS_BALLDONTLIE_API_KEY}; without a key every read fails as unavailable. Every request spends
+ * one token of the league's {@link FeedBudget}, every response is passed to the {@link FeedRecorder}, and every failure becomes a {@link FeedUnavailable}: a 429 is rate limited, a
  * 401 or 403 means the plan lacks the endpoint.
  */
 @Component
@@ -41,14 +41,16 @@ class BallDontLieClient {
     private final ObjectMapper json;
     private final RestClient http;
     private final FeedRecorder recorder;
+    private final FeedBudget budget;
 
     BallDontLieClient(@Value("${pvpicks.sports.balldontlie.api-key:}") String apiKey,
             @Value("${pvpicks.sports.balldontlie.base-url:https://api.balldontlie.io}") String baseUrl,
-            ObjectMapper json, FeedRecorder recorder) {
+            ObjectMapper json, FeedRecorder recorder, FeedBudget budget) {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.baseUrl = baseUrl;
         this.json = json;
         this.recorder = recorder;
+        this.budget = budget;
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
         requests.setReadTimeout(Duration.ofSeconds(10));
@@ -97,6 +99,7 @@ class BallDontLieClient {
 
     private JsonNode get(League league, String endpoint, UriComponentsBuilder uri) throws FeedUnavailable {
         var target = uri.encode().build().toUri();
+        budget.spend(league);
         try {
             String body = http.get().uri(target).header("Authorization", apiKey).exchange((request, response) -> {
                 if (response.getStatusCode().isError()) {

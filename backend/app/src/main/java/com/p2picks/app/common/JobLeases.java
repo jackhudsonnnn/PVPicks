@@ -15,9 +15,9 @@ import org.springframework.stereotype.Component;
  * it.
  *
  * <p>The lease is sticky: its holder renews it as soon as it runs out, and another instance takes it only once it
- * has been out for a further interval, meaning the holder missed a run (it stopped or hung). The sports pollers keep
- * state between runs in memory (the round-robin of games, the pause after a 429, backoff), so one instance running
- * them keeps that state whole; a takeover starts fresh, as a restart does.
+ * has been out for a further interval, meaning the holder missed a run (it stopped or hung). The sports feed
+ * scheduler keeps its backoff and cursors in the database, so a takeover carries on; only its request bucket is in
+ * memory.
  *
  * <p>For jobs whose duplicates cost something: calls to the sports provider (its request budget is per account, not
  * per instance), or sweeps over whole tables. Jobs that only touch their own instance's memory (perf flush, socket

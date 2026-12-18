@@ -305,8 +305,11 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   the admin audit's "last sign-in".
 - The sports feed calls BallDontLie only when `PVPICKS_BALLDONTLIE_API_KEY` is
   set (keep it in the ignored `infra/compose/.env` or the shell, never in
-  source). It polls every `PVPICKS_SPORTS_POLL_INTERVAL` (default `PT60S`, one
-  request per league); keep that within your plan's rate limit. Live scores
+  source). Each league's plan (`PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL`:
+  `FREE`, `ALL_STAR` or `GOAT`) decides which datasets are polled and how
+  often, and the feed scheduler spends at most
+  `PVPICKS_SPORTS_BUDGET_PER_MINUTE` requests per league and minute (0: half
+  the plan's cap; dev defaults to 5, since it shares the key). Live scores
   count as available only while every league has polled successfully within
   `PVPICKS_SPORTS_FRESHNESS` (default `PT3M`); after that the ticker and game
   pickers say scores are unavailable. With
@@ -314,16 +317,15 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   saved as its own file in the git-ignored `recordings/sports/`, as
   `<league>/<New York date>/<UTC timestamp>_<endpoint>.json`. Names sort in
   receive order, so replay can read them in name order.
-- With a key set, player data is polled too, one request every
-  `PVPICKS_SPORTS_STATS_INTERVAL` (default `PT20S`): player stats for the live
-  game that has waited longest, finished games every 15 minutes for six hours
-  after they start (to catch corrections), and otherwise the next page of a
-  league's active-player list, refreshed every
-  `PVPICKS_SPORTS_PLAYERS_INTERVAL` (default `PT10M`; every fourth request
-  while games are live, so it always finishes). A rate-limited response
-  pauses this for a minute. Scores and player data share the plan's request
-  budget. Dev's defaults use 5 a minute (2 for scores, 3 for player data); the
-  All-Star plan polls faster ([Player stats](/player-stats#source-and-plan)).
+- The scheduler (`FeedScheduler`, every 2 seconds on one instance) runs the
+  most overdue work first: the scoreboard, player stats for live games and
+  for finished games every 15 minutes for six hours after they start (to
+  catch corrections), the next page of a league's active-player list
+  (refreshed every `PVPICKS_SPORTS_PLAYERS_INTERVAL`, default `PT10M`), and
+  season averages. Backoff, cursors and last runs are kept per league and
+  dataset in `sports_feed_status`, so they survive a restart. A rate-limited
+  response pauses the league for a minute. Details:
+  [Player stats](/player-stats#source-and-plan).
 - `GET /ticker` is cached in each instance's memory. A poll that changes a
   game invalidates it when its event arrives; otherwise entries live
   `PVPICKS_TICKER_CACHE_TTL` (default `PT5S`). Code or scripts that write

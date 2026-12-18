@@ -272,7 +272,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
         // The All-Star plan: scores every 15 s, stats every 3 s, multiplier 1, so bets count from 15 s after lock.
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), Duration.ofSeconds(3), 1));
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1));
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         java.util.function.BiFunction<UUID, Instant, SportsResolutionService.Outcome> windowed =
                 (bet, now) -> inTransaction.execute(status -> service.resolve(bet, now));
@@ -313,7 +313,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Cookie aliceSession = loginAs("gea");
         Csrf csrf = csrf();
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), Duration.ofSeconds(3), 1));
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1));
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         UUID spread = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
                 csrf, proposal("spreads", "-4.5"))).andExpect(status().isCreated()).andReturn().getResponse()
@@ -479,7 +479,8 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
 
     @Test
     void aBetWithNoFeedResultWashesFortyEightHoursAfterTheScheduledStart() throws Exception {
-        Instant start = Instant.now().plusSeconds(120);
+        // In microseconds, as PostgreSQL stores it: a rounded-up start would make "48 hours later" a moment early.
+        Instant start = Instant.now().plusSeconds(120).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         seed("nr", start);
         Cookie aliceSession = loginAs("nra");
         Cookie bobSession = loginAs("nrb");

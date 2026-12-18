@@ -82,6 +82,19 @@ class ProductionSettingsTest {
     }
 
     @Test
+    void theWindowAfterLockMustStayAtLeastFifteenSeconds() throws IOException {
+        assertThat(ProductionSettings.problems(production(complete()))).as("GOAT 5 s times 3").isEmpty();
+        MockPropertySource once = complete().withProperty("pvpicks.sports.lock-delay-multiplier", "1");
+        assertThat(ProductionSettings.problems(production(once))).containsExactly(
+                "pvpicks.sports.lock-delay-multiplier makes the window after lock 5 s; it must be at least 15 s");
+        assertThat(ProductionSettings.problems(production(once.withProperty("pvpicks.sports.balldontlie.plan.nfl",
+                "ALL_STAR")))).as("All-Star's 15 s times 1 is enough").isEmpty();
+        assertThat(ProductionSettings.problems(production(complete()
+                .withProperty("pvpicks.sports.lock-delay-multiplier", "1")
+                .withProperty("pvpicks.sports.budget-per-minute", "6")))).as("a slow budget lengthens it").isEmpty();
+    }
+
+    @Test
     void theOriginIsABareHttpsOrigin() throws IOException {
         for (String origin : new String[] {"https://p2picks.com/", "https://p2picks.com/app", "p2picks.com",
                 "https://user@p2picks.com"}) {

@@ -141,7 +141,8 @@ class PerfController {
                     pool.getThreadsAwaitingConnection(), hikari.getMaximumPoolSize());
         }
         List<Feed> feeds = jdbc.query("""
-                SELECT league, last_success_at, last_failure_at, last_failure FROM sports_feed_status ORDER BY league
+                SELECT league, last_success_at, last_failure_at, last_failure FROM sports_feed_status
+                WHERE dataset = 'games' ORDER BY league
                 """, (rs, row) -> new Feed(rs.getString("league"), instant(rs.getTimestamp("last_success_at")),
                         instant(rs.getTimestamp("last_failure_at")), rs.getString("last_failure")));
         Instant started = Instant.ofEpochMilli(runtime.getStartTime());

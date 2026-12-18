@@ -3,8 +3,8 @@
 - Status: accepted; partly implemented: raw recordings, saved provider specs
   with contract tests, game history, players and player stats (2026-11-14);
   dev replay (scenario files and recorded chunks); the player modes and
-  Next Score reading the stored stats and score history (2026-11-15). Not yet:
-  the per-league plan setting.
+  Next Score reading the stored stats and score history (2026-11-15); the
+  per-league plan setting and the feed scheduler (2026-12-18).
 - Date: 2026-11-13
 
 ## Context
@@ -32,7 +32,9 @@ The GOAT 7-day trial is limited to 5 requests a minute.
 
 **Update (2026-12-18):** GOAT is bought for both leagues, monthly, with the NFL
 to drop back to a lower plan in its off-season. The per-league plan setting
-below is still to build; until then the app runs on All-Star endpoints and rates.
+below is built (2026-12-18), so the app polls at GOAT rates; the GOAT-only
+datasets (live box scores, play-by-play, lines, props) are parsed but not yet
+stored or polled.
 
 Decided 2026-11-13: All-Star for both NBA and NFL, upgrading as the app grows.
 Until it is bought, development runs on a GOAT trial (all endpoints, 5

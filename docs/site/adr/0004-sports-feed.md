@@ -30,15 +30,16 @@ season averages, live box scores, plays, game lines, player prop lines,
 injuries), each behind its own feed interface. They follow the provider docs (https://docs.balldontlie.io for NBA,
 https://nfl.balldontlie.io for NFL) and reads `PVPICKS_BALLDONTLIE_API_KEY`;
 without a key nothing is polled and the ticker reports itself unavailable.
-Every `PVPICKS_SPORTS_POLL_INTERVAL` (default 60 seconds) the poller makes one
-request per league for yesterday, today and tomorrow in America/New_York, so
-late games are found whether the provider dates them by UTC or local time, and
-places games by their own start time. Verified on 2026-11-13: NBA lists a game
-under its Eastern date, NFL under its UTC date (a Thursday 8:15 pm ET kickoff is
-listed under Friday). That is two requests a minute, within the
-free tier's five. A failing league backs off exponentially, at least a minute
-when rate limited and at most ten minutes. Snapshots and per-league feed health
-are stored in `games` and `sports_feed_status`.
+The scoreboard poll (`GamesJob`, run by the feed scheduler) makes one request
+per league for yesterday, today and tomorrow in America/New_York, so late
+games are found whether the provider dates them by UTC or local time, and
+places games by their own start time: at the plan's live cadence while a game
+is live or about to start, otherwise every minute. Verified on 2026-11-13: NBA
+lists a game under its Eastern date, NFL under its UTC date (a Thursday 8:15 pm
+ET kickoff is listed under Friday). A failing league backs off exponentially,
+at least a minute when rate limited and at most ten minutes. Snapshots and feed
+health (per league and dataset) are stored in `games` and
+`sports_feed_status`.
 
 The lifecycle comes from the provider's `status_state`; `delayed` counts as
 scheduled, `canceled`, `suspended` and `abandoned` as postponed, and `unknown`

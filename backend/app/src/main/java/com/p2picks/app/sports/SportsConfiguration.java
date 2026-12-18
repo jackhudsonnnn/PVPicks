@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -22,46 +21,29 @@ class SportsConfiguration {
     }
 
     /**
-     * Polls BallDontLie only when an API key is configured; without one the ticker reports unavailable. The request
-     * budget is per account, so each poll runs on one instance, at most once per interval across all of them.
+     * Runs the feed scheduler only when an API key is configured; without one the ticker reports unavailable. The
+     * request budget is per account, so each round runs on one instance, at most once per tick across all of them.
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnExpression("!'${pvpicks.sports.balldontlie.api-key:}'.isBlank()")
     @EnableScheduling
-    static class PollScheduling {
-        private static final Logger log = LoggerFactory.getLogger(PollScheduling.class);
-        private final GamePoller poller;
-        private final StatsPoller stats;
+    static class FeedScheduling {
+        static final Duration TICK = Duration.ofSeconds(2);
+        private static final Logger log = LoggerFactory.getLogger(FeedScheduling.class);
+        private final FeedScheduler scheduler;
         private final JobLeases leases;
-        private final Duration statsInterval;
-        private final Duration pollInterval;
 
-        PollScheduling(GamePoller poller, StatsPoller stats, JobLeases leases,
-                       @Value("${pvpicks.sports.stats.interval:PT20S}") Duration statsInterval,
-                       @Value("${pvpicks.sports.poll-interval:PT60S}") Duration pollInterval) {
-            this.poller = poller;
-            this.stats = stats;
+        FeedScheduling(FeedScheduler scheduler, JobLeases leases) {
+            this.scheduler = scheduler;
             this.leases = leases;
-            this.statsInterval = statsInterval;
-            this.pollInterval = pollInterval;
         }
 
-        /** One player-data request per run, so the interval is the player-data request budget. */
-        @Scheduled(fixedDelayString = "${pvpicks.sports.stats.interval:PT20S}", initialDelayString = "PT15S")
-        void pollStats() {
+        @Scheduled(fixedDelayString = "PT2S", initialDelayString = "PT5S")
+        void tick() {
             try {
-                leases.runOncePer("sports.stats", statsInterval, stats::runOnce);
+                leases.runOncePer("sports.feed", TICK, scheduler::tick);
             } catch (RuntimeException exception) {
-                log.warn("Player stats poll failed", exception);
-            }
-        }
-
-        @Scheduled(fixedDelayString = "${pvpicks.sports.poll-interval:PT60S}")
-        void poll() {
-            try {
-                leases.runOncePer("sports.games", pollInterval, poller::poll);
-            } catch (RuntimeException exception) {
-                log.warn("Sports feed poll failed", exception);
+                log.warn("Sports feed round failed", exception);
             }
         }
     }

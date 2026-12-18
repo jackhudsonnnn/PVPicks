@@ -34,7 +34,7 @@ class TickerService {
     Optional<List<TickerGame>> ticker() {
         Instant now = clock.instant();
         Integer fresh = jdbc.queryForObject(
-                "SELECT count(*) FROM sports_feed_status WHERE last_success_at >= ?",
+                "SELECT count(*) FROM sports_feed_status WHERE dataset = 'games' AND last_success_at >= ?",
                 Integer.class, Timestamp.from(now.minus(freshness)));
         boolean live = fresh != null && fresh >= League.values().length;
         LocalDate today = LocalDate.ofInstant(now, ZoneId.of(GameSync.NEW_YORK));

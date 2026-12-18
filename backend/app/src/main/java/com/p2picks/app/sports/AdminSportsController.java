@@ -69,7 +69,7 @@ class AdminSportsController {
                        s.last_success_at, s.last_failure_at, s.last_failure
                 FROM (VALUES ('NBA'), ('NFL')) AS l(league)
                 LEFT JOIN games g ON g.league = l.league
-                LEFT JOIN sports_feed_status s ON s.league = l.league
+                LEFT JOIN sports_feed_status s ON s.league = l.league AND s.dataset = 'games'
                 GROUP BY l.league, s.last_success_at, s.last_failure_at, s.last_failure
                 ORDER BY l.league
                 """, (rs, row) -> new LeagueRow(rs.getString("league"), rs.getInt("games"), rs.getInt("live"),

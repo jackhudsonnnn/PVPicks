@@ -18,16 +18,19 @@ pvpicks:
   dev-sports:
     dir: ""
   sports:
-    # Sports bets count from a moment after lock: the slower of the score and stats polls times this (security audit
-    # P2-CR1). The feed trails the game, so a score made just before lock can arrive just after it.
-    lock-delay-multiplier: ${PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER:1}
-    # Without a key the feed is not polled and the ticker reports itself unavailable.
+    # Sports bets count from a moment after lock: how far the stored data can trail a live game times this (security
+    # audit P2-CR1). The feed trails the game, so a score made just before lock can arrive just after it. GOAT's 5 s
+    # live cadence times 3 keeps the 15 s window of the All-Star days.
+    lock-delay-multiplier: ${PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER:3}
+    # Without a key the feed is not polled and the ticker reports itself unavailable. Each league's plan (FREE,
+    # ALL_STAR or GOAT) decides which datasets are polled and how often; the NFL drops to a lower plan off-season.
     balldontlie:
       api-key: ${PVPICKS_BALLDONTLIE_API_KEY:}
-    # All-Star defaults (60 requests a minute per league plan): about 8 for scores and 20 for player stats.
-    poll-interval: ${PVPICKS_SPORTS_POLL_INTERVAL:PT15S}
-    stats:
-      interval: ${PVPICKS_SPORTS_STATS_INTERVAL:PT3S}
+      plan:
+        nba: ${PVPICKS_BALLDONTLIE_PLAN_NBA:GOAT}
+        nfl: ${PVPICKS_BALLDONTLIE_PLAN_NFL:GOAT}
+    # Requests per league and minute; 0 spends half the plan's cap (GOAT: 300 of 600).
+    budget-per-minute: ${PVPICKS_SPORTS_BUDGET_PER_MINUTE:0}
     players:
       interval: ${PVPICKS_SPORTS_PLAYERS_INTERVAL:PT10M}
     freshness: ${PVPICKS_SPORTS_FRESHNESS:PT3M}

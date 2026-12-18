@@ -166,18 +166,18 @@ Files: `common/JobLeases.java`, `sports/SportsConfiguration.java`,
 
 Every instance schedules every `@Scheduled` job. Database correctness
 survives this: locking and resolution take row locks. What doesn't survive
-it is cost: `GamePoller` and `StatsPoller` spend a provider plan that allows
-5 requests a minute per account, and keep state between runs in memory
-(backoff, `lastFetched`, `pausedUntil`, the active-player cursor).
+it is cost: the feed scheduler (`FeedScheduler`) spends a provider plan's
+request budget, which is per account, not per instance.
 
-So the scores poll, the stats poll, sports resolution and U2Pick expiry each
+So the feed scheduler's round, sports resolution and U2Pick expiry each
 run under a lease: a row in `job_leases` taken with one
 `INSERT … ON CONFLICT DO UPDATE … WHERE` until `now() + interval`. Only the
 instance that gets it runs the job. The lease is sticky: the holder renews
 it, and another instance takes over only after the holder has missed a whole
-interval. One instance therefore runs each poller, and its in-memory state
-stays whole; a takeover starts fresh, as a restart does. Details and the job
-list: [Performance](/performance#background-jobs).
+interval. One instance therefore spends the budget. The scheduler's backoff,
+cursors and last runs live in `sports_feed_status`, so a takeover carries on
+where the holder stopped. Details and the job list:
+[Performance](/performance#background-jobs).
 
 The lock worker and card-game worker share work row by row and run every few
 seconds, so they stay on every instance (a lease would add a write per

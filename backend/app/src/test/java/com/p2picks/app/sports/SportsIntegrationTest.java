@@ -27,6 +27,8 @@ class SportsIntegrationTest extends IntegrationTestSupport {
     private GameSync sync;
     @Autowired
     private TickerCache tickerCache;
+    @Autowired
+    private FeedStatus feedStatus;
 
     /** The scripted feed (ADR 0004): only automated tests use it. */
     private static final class ScriptedFeed implements GameFeed {
@@ -44,30 +46,134 @@ class SportsIntegrationTest extends IntegrationTestSupport {
     void pollingStoresSnapshotsAndRecordsOneEventPerChangingPoll() {
         String suffix = Long.toString(ThreadLocalRandom.current().nextLong(1L << 40));
         Instant now = Instant.parse("2026-11-13T01:00:00Z");
+        jdbc.update("DELETE FROM sports_feed_status WHERE league = 'NBA'");
         ScriptedFeed feed = new ScriptedFeed();
         FeedGame game = game(League.NBA, "p" + suffix, GameStatus.LIVE, now.minusSeconds(3600), 3, "5:32", 71, 68);
         feed.games.put(League.NBA, List.of(game));
-        GamePoller poller = new GamePoller(feed, sync, Clock.fixed(now, ZoneOffset.UTC), Duration.ofSeconds(60));
+        MutableClock clock = new MutableClock(now);
+        SportsPlans plans = new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 0);
+        FeedScheduler scheduler = new FeedScheduler(List.of(new GamesJob(feed, sync, plans, jdbc)), plans,
+                new FeedBudget(plans, clock), feedStatus, clock);
         int before = events();
 
-        poller.poll();
+        scheduler.tick();
         assertThat(jdbc.queryForObject("SELECT home_score FROM games WHERE id = ?", Integer.class, game.id()))
                 .isEqualTo(71);
         assertThat(events()).isEqualTo(before + 1);
-        poller.poll();
+        assertThat(jdbc.queryForObject("""
+                SELECT last_success_at FROM sports_feed_status WHERE league = 'NBA' AND dataset = 'games'
+                """, java.sql.Timestamp.class).toInstant()).isEqualTo(now);
+        clock.advance(Duration.ofSeconds(60));
+        scheduler.tick();
         assertThat(events()).as("unchanged poll").isEqualTo(before + 1);
 
         feed.games.put(League.NBA, List.of(game(League.NBA, "p" + suffix, GameStatus.FINAL, now.minusSeconds(3600),
                 null, null, 99, 98)));
-        new GamePoller(feed, sync, Clock.fixed(now.plusSeconds(60), ZoneOffset.UTC), Duration.ofSeconds(60)).poll();
+        clock.advance(Duration.ofSeconds(2));
+        scheduler.tick();
+        assertThat(events()).as("not due yet: a live game polls every 5 s on GOAT").isEqualTo(before + 1);
+        clock.advance(Duration.ofSeconds(3));
+        scheduler.tick();
         assertThat(jdbc.queryForObject("SELECT status FROM games WHERE id = ?", String.class, game.id()))
                 .isEqualTo("FINAL");
         assertThat(events()).isEqualTo(before + 2);
 
         feed.down = true;
-        poller.poll();
-        assertThat(jdbc.queryForObject("SELECT last_failure FROM sports_feed_status WHERE league = 'NBA'",
-                String.class)).isEqualTo("scripted outage");
+        clock.advance(Duration.ofSeconds(60));
+        scheduler.tick();
+        Map<String, Object> failed = jdbc.queryForMap("""
+                SELECT last_failure, failures, retry_at, last_success_at FROM sports_feed_status
+                WHERE league = 'NBA' AND dataset = 'games'
+                """);
+        assertThat(failed.get("last_failure")).isEqualTo("scripted outage");
+        assertThat(failed.get("failures")).isEqualTo(1);
+        assertThat(((java.sql.Timestamp) failed.get("retry_at")).toInstant()).isAfter(clock.instant());
+        assertThat(((java.sql.Timestamp) failed.get("last_success_at")).toInstant())
+                .as("a failure keeps the last success, so freshness still decides").isEqualTo(now.plusSeconds(65));
+
+        feed.down = false;
+        clock.advance(Duration.ofMinutes(10));
+        scheduler.tick();
+        assertThat(jdbc.queryForObject("""
+                SELECT failures FROM sports_feed_status WHERE league = 'NBA' AND dataset = 'games'
+                """, Integer.class)).as("recovered").isZero();
+    }
+
+    @Test
+    void aPlayersRefreshResumesFromItsStoredCursorAndFinishesTheCycle() throws Exception {
+        jdbc.update("DELETE FROM sports_feed_status WHERE league = 'NFL'");
+        String id = "c" + ThreadLocalRandom.current().nextLong(1L << 40);
+        FeedPlayer first = new FeedPlayer(League.NFL, "a" + id, "First", "Page", "WR", "NYG");
+        FeedPlayer second = new FeedPlayer(League.NFL, "b" + id, "Second", "Page", "RB", "NYG");
+        List<String> cursors = new ArrayList<>();
+        PlayerFeed feed = (league, cursor) -> {
+            cursors.add(cursor);
+            return cursor == null ? new PlayerFeed.PlayerPage(List.of(first), "page2")
+                    : new PlayerFeed.PlayerPage(List.of(second), null);
+        };
+        Instant now = Instant.parse("2026-11-20T12:00:00Z");
+        PlayersJob job = new PlayersJob(feed, stats, feedStatus, Duration.ofMinutes(10));
+
+        FeedJob.Due start = job.due(League.NFL, FeedStatus.Row.NONE, now).getFirst();
+        assertThat(start.dueAt()).isEqualTo(Instant.EPOCH);
+        job.run(League.NFL, start, now);
+        FeedStatus.Row midway = feedStatus.load(League.NFL).get(FeedDataset.PLAYERS);
+        assertThat(midway.cursor()).isEqualTo("page2");
+        assertThat(midway.cycleStartedAt()).isEqualTo(now);
+
+        // A restart in between: the next run reads the cursor back from the database.
+        FeedJob.Due next = job.due(League.NFL, midway, now.plusSeconds(5)).getFirst();
+        job.run(League.NFL, next, now.plusSeconds(5));
+        assertThat(cursors).containsExactly(null, "page2");
+        FeedStatus.Row done = feedStatus.load(League.NFL).get(FeedDataset.PLAYERS);
+        assertThat(done.cursor()).isNull();
+        assertThat(done.cycleFinishedAt()).isEqualTo(now.plusSeconds(5));
+        assertThat(job.due(League.NFL, done, now).getFirst().dueAt()).isEqualTo(now.plusSeconds(5).plusSeconds(600));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM players WHERE id IN (?, ?) AND active", Integer.class,
+                first.id(), second.id())).isEqualTo(2);
+        // A refresh whose cursor never ends is dropped after an hour and backs off as a failure.
+        feedStatus.continueCycle(League.NFL, FeedDataset.PLAYERS, "loop", now);
+        FeedJob.Due stuck = job.due(League.NFL, feedStatus.load(League.NFL).get(FeedDataset.PLAYERS),
+                now.plus(PlayersJob.MAX_CYCLE)).getFirst();
+        Instant late = now.plus(PlayersJob.MAX_CYCLE).plusSeconds(1);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> job.run(League.NFL, stuck, late))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(feedStatus.load(League.NFL).get(FeedDataset.PLAYERS).cursor()).isNull();
+        assertThat(cursors).as("no request").hasSize(2);
+    }
+
+    /** Records games as a successful scoreboard poll would: stored, and the league's feed marked fresh. */
+    private void recordFresh(League league, List<FeedGame> games, Instant at) {
+        sync.record(league, games, at);
+        feedStatus.succeeded(league, FeedDataset.GAMES, at);
+    }
+
+    /** A clock the test moves by hand. */
+    static final class MutableClock extends Clock {
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
     }
 
     @Test
@@ -83,8 +189,8 @@ class SportsIntegrationTest extends IntegrationTestSupport {
                 Instant.parse("2026-03-08T03:00:00Z"), 4, "1:02", 20, 17);
         FeedGame oldFinal = game(League.NFL, "old" + suffix, GameStatus.FINAL,
                 Instant.parse("2026-03-07T20:00:00Z"), null, null, 3, 0);
-        sync.record(League.NBA, List.of(today, tomorrow), now);
-        sync.record(League.NFL, List.of(lateLive, oldFinal), now);
+        recordFresh(League.NBA, List.of(today, tomorrow), now);
+        recordFresh(League.NFL, List.of(lateLive, oldFinal), now);
 
         TickerService ticker = new TickerService(jdbc, Clock.fixed(now, ZoneOffset.UTC), Duration.ofMinutes(3));
         List<String> mine = ticker.ticker().orElseThrow().stream().map(TickerService.TickerGame::id)
@@ -113,8 +219,8 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         Instant now = Instant.now();
         List<FeedGame> games = new ArrayList<>();
         games.add(game(League.NBA, "now" + name, GameStatus.LIVE, now.minusSeconds(1800), 2, "8:00", 40, 38));
-        sync.record(League.NBA, games, now);
-        sync.record(League.NFL, List.of(), now);
+        recordFresh(League.NBA, games, now);
+        recordFresh(League.NFL, List.of(), now);
         committedEvents(); // As a client does: it refetches when told the games changed.
         JsonNode snapshot = json.readTree(mvc.perform(get("/ticker").cookie(session))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -132,8 +238,8 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         Cookie session = loginAs(name);
         Instant now = Instant.now();
         FeedGame live = game(League.NBA, "cache" + name, GameStatus.LIVE, now.minusSeconds(1800), 2, "8:00", 40, 38);
-        sync.record(League.NBA, List.of(live), now);
-        sync.record(League.NFL, List.of(), now);
+        recordFresh(League.NBA, List.of(live), now);
+        recordFresh(League.NFL, List.of(), now);
         committedEvents(); // Clients refetch only after these are heard, so the entry below is the current one.
         assertThat(tickerScore(session, live.id())).isEqualTo(40);
 
@@ -143,7 +249,7 @@ class SportsIntegrationTest extends IntegrationTestSupport {
 
         // A committed feed change starts a new generation once it's heard (as before clients are told), so the
         // next read is current.
-        sync.record(League.NBA, List.of(game(League.NBA, "cache" + name, GameStatus.LIVE, now.minusSeconds(1800), 2,
+        recordFresh(League.NBA, List.of(game(League.NBA, "cache" + name, GameStatus.LIVE, now.minusSeconds(1800), 2,
                 "7:00", 44, 38)), now);
         committedEvents();
         assertThat(tickerScore(session, live.id())).isEqualTo(44);
@@ -165,12 +271,12 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         Instant t1 = start.plusSeconds(3600);
         FeedGame live = new FeedGame(League.NFL, id, GameStatus.LIVE, start, 4, "4th", team("HOM", 17,
                 List.of(7, 3, 7)), team("AWY", 14, List.of(0, 7, 7)), "in_progress");
-        sync.record(League.NFL, List.of(live), t1);
-        sync.record(League.NFL, List.of(live), t1.plusSeconds(60));
+        recordFresh(League.NFL, List.of(live), t1);
+        recordFresh(League.NFL, List.of(live), t1.plusSeconds(60));
         FeedGame overtime = new FeedGame(League.NFL, id, GameStatus.FINAL, start, null, null,
                 team("HOM", 23, List.of(7, 3, 7, 0, 6)), team("AWY", 17, List.of(0, 7, 7, 3, 0)), "final");
-        sync.record(League.NFL, List.of(overtime), t1.plusSeconds(120));
-        sync.record(League.NFL, List.of(overtime), t1.plusSeconds(180));
+        recordFresh(League.NFL, List.of(overtime), t1.plusSeconds(120));
+        recordFresh(League.NFL, List.of(overtime), t1.plusSeconds(180));
         String gameId = "NFL-" + id;
         assertThat(jdbc.queryForObject("SELECT count(*) FROM game_snapshots WHERE game_id = ?", Integer.class, gameId))
                 .as("only changes are kept").isEqualTo(2);
@@ -181,7 +287,7 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         assertThat(overtime.home().regulationScore()).isEqualTo(17);
 
         // A correction back out of Final clears final_at, so the grace period restarts.
-        sync.record(League.NFL, List.of(live), t1.plusSeconds(240));
+        recordFresh(League.NFL, List.of(live), t1.plusSeconds(240));
         assertThat(jdbc.queryForObject("SELECT final_at FROM games WHERE id = ?", java.sql.Timestamp.class, gameId))
                 .isNull();
         assertThat(jdbc.queryForObject("""
@@ -197,7 +303,7 @@ class SportsIntegrationTest extends IntegrationTestSupport {
     void playerLinesKeepCurrentTotalsAndAHistoryOfChanges() {
         String id = "s" + ThreadLocalRandom.current().nextLong(1L << 40);
         Instant start = Instant.parse("2026-11-13T00:00:00Z");
-        sync.record(League.NBA, List.of(new FeedGame(League.NBA, id, GameStatus.LIVE, start, 1, "Q1 5:00",
+        recordFresh(League.NBA, List.of(new FeedGame(League.NBA, id, GameStatus.LIVE, start, 1, "Q1 5:00",
                 team("HOM", 10, List.of(10)), team("AWY", 8, List.of(8)), "in_progress")), start);
         String gameId = "NBA-" + id;
         FeedPlayer star = new FeedPlayer(League.NBA, "p" + id, "Star", "Player", "G", "HOM");
@@ -228,7 +334,7 @@ class SportsIntegrationTest extends IntegrationTestSupport {
     void teamScoringTotalsSumEachTeamsPlayersAfterEveryObservation() {
         String id = "t" + ThreadLocalRandom.current().nextLong(1L << 40);
         Instant start = Instant.parse("2026-11-15T18:00:00Z");
-        sync.record(League.NFL, List.of(new FeedGame(League.NFL, id, GameStatus.LIVE, start, 2, "5:00",
+        recordFresh(League.NFL, List.of(new FeedGame(League.NFL, id, GameStatus.LIVE, start, 2, "5:00",
                 team("DET", 10, List.of(7, 3)), team("GB", 7, List.of(7, 0)), "in_progress")), start);
         String gameId = "NFL-" + id;
         FeedPlayer back = new FeedPlayer(League.NFL, "rb" + id, "Dev", "Back", "RB", "DET");
@@ -268,7 +374,6 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         stats.recordActivePlayers(League.NFL, List.of(), second, second.plusSeconds(20), true);
         assertThat(jdbc.queryForObject("SELECT active FROM players WHERE id = ?", Boolean.class, leaves.id())).isFalse();
         assertThat(jdbc.queryForObject("SELECT active FROM players WHERE id = ?", Boolean.class, stays.id())).isTrue();
-        assertThat(stats.playersRefreshedAt(League.NFL)).isEqualTo(second.plusSeconds(20));
     }
 
     private static FeedGame.Team team(String abbreviation, int score, List<Integer> periods) {

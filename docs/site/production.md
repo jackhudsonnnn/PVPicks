@@ -53,7 +53,8 @@ The backend refuses to start in production, before it migrates or serves, and li
 - a test-only endpoint override (Google's or the sports feed's) is set;
 - the demo or dev sports data is switched on, or rate limits are off;
 - forwarded headers aren't trusted from exactly Caddy's address;
-- sports bets would count from less than a full poll after lock (`lock-delay-multiplier` below 1).
+- sports bets would count from less than a full poll after lock (`lock-delay-multiplier` below 1), or the window
+  after lock would be under 15 seconds for the configured plans and budget.
 
 Cookies are `Secure` with the `__Host-` prefix in every mode but dev, and the origin check is HTTPS-only: both
 follow the mode, so no setting can forget them.

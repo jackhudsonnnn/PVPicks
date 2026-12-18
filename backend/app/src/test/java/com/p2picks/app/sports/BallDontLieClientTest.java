@@ -130,7 +130,8 @@ class BallDontLieClientTest {
     }
 
     private BallDontLieClient client(String key, String recordings) {
-        return new BallDontLieClient(key, base, JSON, new FeedRecorder(recordings, CLOCK, JSON));
+        return new BallDontLieClient(key, base, JSON, new FeedRecorder(recordings, CLOCK, JSON),
+                new FeedBudget(new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 0), CLOCK));
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {
