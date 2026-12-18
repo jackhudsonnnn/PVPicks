@@ -204,10 +204,12 @@ keep their tombstone and history.
   - Still to test: a forged `X-Forwarded-For` doesn't change what the
     throttles see (Caddy ignores incoming forwarded headers by default, since
     no `trusted_proxies` is set).
-  - Off-site dumps are plain in the bucket, and the server's bucket key can
-    also delete them (pruning needs it). Options: encrypt each dump to a
-    public key whose private half stays offline, and turn on bucket
-    versioning. Owner decision.
+  - Done: uploads are encrypted with age to a public key; the private key
+    stays in the owner's password manager.
+  - Still open: the server's bucket key can delete the uploads. On a Lightsail
+    bucket every key has full read and write access, and deleting an object
+    removes all its versions, so versioning doesn't help. Snapshots (which
+    the server can't delete) cover the last 7 days. Owner decision.
   - Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
     Caddy's IPv6 address trusted as well).
 

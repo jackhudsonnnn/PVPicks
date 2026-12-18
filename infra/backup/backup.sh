@@ -3,7 +3,9 @@
 #   1. pg_dump in PostgreSQL's compressed custom format;
 #   2. a restore check: the dump is restored into a scratch database and its accounts counted, so a dump that can't
 #      be restored fails loudly tonight instead of on the day it's needed;
-#   3. the upload to the bucket (when one is set) and pruning past PVPICKS_BACKUP_KEEP_DAYS;
+#   3. when a bucket is set: encryption to PVPICKS_BACKUP_AGE_RECIPIENT (an age public key; the private key stays
+#      offline with the owner, so the bucket and its key alone reveal nothing), the upload, and pruning past
+#      PVPICKS_BACKUP_KEEP_DAYS;
 #   4. the last 3 dumps stay on the server too, for a quick restore.
 # A run that succeeds touches /backups/last-ok; the container's health check goes unhealthy when that is over a day
 # and a bit old. `backup.sh now` runs once and exits (for a manual backup before a risky change).
@@ -14,9 +16,16 @@ export PGHOST PGUSER PGDATABASE PGPASSWORD
 hour="${PVPICKS_BACKUP_HOUR_UTC:-9}"
 keep_days="${PVPICKS_BACKUP_KEEP_DAYS:-30}"
 bucket="${PVPICKS_BACKUP_BUCKET:-}"
+recipient="${PVPICKS_BACKUP_AGE_RECIPIENT:-}"
 dir=/backups
 
 log() { echo "$(date -u +%FT%TZ) backup: $*"; }
+
+# Dumps hold every player's email: never upload one in the clear.
+if [ -n "$bucket" ] && [ -z "$recipient" ]; then
+    log "FAILED: PVPICKS_BACKUP_BUCKET is set without PVPICKS_BACKUP_AGE_RECIPIENT; refusing to upload unencrypted dumps"
+    exit 1
+fi
 
 run() {
     stamp="$(date -u +%Y-%m-%dT%H%MZ)"
@@ -38,7 +47,9 @@ run() {
     log "restore check passed: $accounts accounts, $(du -h "$file" | cut -f1)"
 
     if [ -n "$bucket" ]; then
-        aws s3 cp --only-show-errors "$file" "s3://$bucket/daily/$(basename "$file")"
+        age --encrypt --recipient "$recipient" --output "$file.age" "$file"
+        aws s3 cp --only-show-errors "$file.age" "s3://$bucket/daily/$(basename "$file").age"
+        rm -f "$file.age"
         cutoff="$(date -u -d "@$(( $(date -u +%s) - keep_days * 86400 ))" +%Y-%m-%d)"
         aws s3 ls "s3://$bucket/daily/" | awk '{print $4}' | while read -r name; do
             day="$(echo "$name" | sed -n 's/^p2picks-\([0-9-]\{10\}\)T.*/\1/p')"
