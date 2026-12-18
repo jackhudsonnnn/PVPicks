@@ -146,11 +146,11 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
                         table, member);
             }
             jdbc.update("""
-                    INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun,
+                    INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
                                       status, locks_at, created_at, locked_at, closed_at, points_settled_at,
                                       settler_rule, winning_choice)
                     SELECT gen_random_uuid(), ?, ?, 'u2pick', '{}'::jsonb, 'History ' || n, '["Yes", "No"]'::jsonb, 100,
-                           false, 'SETTLED', now() - make_interval(days => n), now() - make_interval(days => n, hours => 1),
+                           'SETTLED', now() - make_interval(days => n), now() - make_interval(days => n, hours => 1),
                            now() - make_interval(days => n), now() - make_interval(days => n) + interval '1 hour',
                            now() - make_interval(days => n) + interval '2 hours', 'anyone', 'Yes'
                     FROM generate_series(1, ?) n
@@ -158,9 +158,9 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
             jdbc.update("""
                     WITH live AS (
                         INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
-                                          is_4fun, status, locks_at, created_at, locked_at, settler_rule)
+                                          status, locks_at, created_at, locked_at, settler_rule)
                         SELECT gen_random_uuid(), ?, ?, 'u2pick', '{}'::jsonb, 'Live ' || n, '["Yes", "No"]'::jsonb, 100,
-                               false, CASE WHEN n <= 2 THEN 'ACTIVE' ELSE 'PENDING' END,
+                               CASE WHEN n <= 2 THEN 'ACTIVE' ELSE 'PENDING' END,
                                CASE WHEN n <= 2 THEN now() + interval '7 days' ELSE now() - interval '1 hour' END,
                                now() - make_interval(mins => n),
                                CASE WHEN n <= 2 THEN NULL ELSE now() - interval '1 hour' END, 'anyone'
@@ -185,11 +185,11 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
                            translate(upper(substr(md5(random()::text), 1, 6)), '01', 'GH')
                     FROM generate_series(1, 100) t
                     RETURNING id)
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun,
+                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
                                   status, locks_at, created_at, locked_at, closed_at, points_settled_at, settler_rule,
                                   winning_choice)
                 SELECT gen_random_uuid(), cap.id, ?, 'u2pick', '{}'::jsonb, 'Cap ' || n, '["Yes", "No"]'::jsonb, 100,
-                       false, 'SETTLED', now() - make_interval(days => n), now() - make_interval(days => n, hours => 1),
+                       'SETTLED', now() - make_interval(days => n), now() - make_interval(days => n, hours => 1),
                        now() - make_interval(days => n), now() - make_interval(days => n) + interval '1 hour',
                        now() - make_interval(days => n) + interval '2 hours', 'anyone', 'Yes'
                 FROM cap, generate_series(1, 300) n

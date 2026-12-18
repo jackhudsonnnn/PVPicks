@@ -69,11 +69,11 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 """, table, host, table, member, table, watcher, emptyTable, host);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, game_id, config, question, choices,
-                                  wager_cents, is_4fun, locks_at, winning_choice, called_by)
+                                  wager_cents, locks_at, winning_choice, called_by)
                 VALUES (?, ?, ?, 'u2pick', NULL, '{}'::jsonb, 'Custom?', '["Yes","No"]'::jsonb,
-                        100, false, now() + interval '1 minute', 'Yes', ?),
+                        100, now() + interval '1 minute', 'Yes', ?),
                        (?, ?, ?, 'totals', 'game-1', '{}'::jsonb, 'Sports?', '["Pass","Run"]'::jsonb,
-                        100, false, now() + interval '1 minute', NULL, NULL)
+                        100, now() + interval '1 minute', NULL, NULL)
                 """, customBet, table, host, host, sportsBet, table, host);
         jdbc.update("""
                 INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?), (?, ?), (?, ?)
@@ -185,7 +185,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         Jwt hostJwt = decoder.decode(hostCookie.getValue());
         Jwt playerJwt = decoder.decode(playerCookie.getValue());
         var proposal = new U2PickProposalService.Proposal(new U2PickDefinition("Who?", List.of("Yes", "No")),
-                json.createObjectNode(), 125, 30, false, U2PickSettler.Rule.HOSTS);
+                json.createObjectNode(), 125, 30, U2PickSettler.Rule.HOSTS);
         UUID bet = u2PickProposals.create(hostJwt, table, proposal, "flow-propose").betId();
         assertThat(bet).isNotNull();
         assertThat(betPicks.change(hostJwt, bet, "Yes", "flow-host-pick")).isEqualTo(WriteOutcome.DONE);
@@ -251,7 +251,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         String proposal = """
                 {"modeId":"u2pick","config":{"question":"outdated","options":["old"],"tag":"kept"},
                  "question":"  Who wins?  ","choices":[" Yes ","No"],"wagerCents":125,
-                 "durationSec":30,"forFun":false,"settledBy":"hosts"}
+                 "durationSec":30,"settledBy":"hosts"}
                 """;
         mvc.perform(post("/tables/" + table + "/bets").cookie(hostCookie)
                         .header("Origin", "http://127.0.0.1:8080").header("Idempotency-Key", "http-no-csrf")
@@ -270,7 +270,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 proposal.replace("\"wagerCents\":125", "\"wagerCents\":125.0"),
                 proposal.replace("\"choices\":[\" Yes \",\"No\"]", "\"choices\":[\"Yes\",\" yes \"]"),
                 proposal.replace("\"tag\":\"kept\"", "\"tag\":true"),
-                proposal.replace("\"forFun\":false", "\"forFun\":false,\"unexpected\":1"))) {
+                proposal.replace("\"settledBy\":\"hosts\"", "\"settledBy\":\"hosts\",\"unexpected\":1"))) {
             mvc.perform(post("/tables/" + table + "/bets").cookie(hostCookie, csrf.cookie())
                             .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                             .header("Idempotency-Key", "http-invalid").contentType(MediaType.APPLICATION_JSON).content(invalid))

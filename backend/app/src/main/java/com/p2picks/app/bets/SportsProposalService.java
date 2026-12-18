@@ -44,7 +44,7 @@ public class SportsProposalService {
      * (they may differ), and empty otherwise; {@code stat} is Player Props'. {@code players} are for the player modes.
      */
     public record Proposal(String mode, String gameId, BigDecimal line, boolean includesOvertime, long wagerCents,
-                           int durationSec, boolean forFun, String stat, List<String> players,
+                           int durationSec, String stat, List<String> players,
                            List<BigDecimal> targets, List<String> stats) {
         public Proposal {
             if (!MODES.contains(mode)) throw new IllegalArgumentException("Unsupported sports mode");
@@ -108,15 +108,15 @@ public class SportsProposalService {
 
         /** A score-mode proposal. */
         public Proposal(String mode, String gameId, BigDecimal line, boolean includesOvertime, long wagerCents,
-                int durationSec, boolean forFun) {
-            this(mode, gameId, line, includesOvertime, wagerCents, durationSec, forFun, null, List.of(), List.of(),
+                int durationSec) {
+            this(mode, gameId, line, includesOvertime, wagerCents, durationSec, null, List.of(), List.of(),
                     List.of());
         }
 
         /** A Player Props or Next Score proposal. */
         public Proposal(String mode, String gameId, BigDecimal line, boolean includesOvertime, long wagerCents,
-                int durationSec, boolean forFun, String stat, List<String> players) {
-            this(mode, gameId, line, includesOvertime, wagerCents, durationSec, forFun, stat, players, List.of(),
+                int durationSec, String stat, List<String> players) {
+            this(mode, gameId, line, includesOvertime, wagerCents, durationSec, stat, players, List.of(),
                     List.of());
         }
     }
@@ -150,7 +150,6 @@ public class SportsProposalService {
         fingerprint.put("includesOvertime", proposal.includesOvertime());
         fingerprint.put("wagerCents", proposal.wagerCents());
         fingerprint.put("durationSec", proposal.durationSec());
-        fingerprint.put("forFun", proposal.forFun());
         fingerprint.put("stat", proposal.stat());
         fingerprint.set("players", json.valueToTree(proposal.players()));
         fingerprint.set("targets", json.valueToTree(proposal.targets().stream().map(BigDecimal::toPlainString).toList()));
@@ -173,7 +172,7 @@ public class SportsProposalService {
             if (!proposal.stats().isEmpty()) config.set("stats", json.valueToTree(proposal.stats()));
             boolean overtime = !proposal.mode().equals(NEXT_SCORE) && proposal.includesOvertime();
             return new BetProposalWriter.NewBet(proposal.mode(), game.id(), write(config), terms.question(),
-                    write(json.valueToTree(terms.choices())), proposal.wagerCents(), proposal.forFun(),
+                    write(json.valueToTree(terms.choices())), proposal.wagerCents(),
                     proposal.durationSec(), null, proposal.mode().equals(NEXT_SCORE) ? null : overtime,
                     game.startsAt());
         });

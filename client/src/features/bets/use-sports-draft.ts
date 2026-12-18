@@ -304,7 +304,7 @@ export function useSportsDraft(
   }
 
   /** The proposal to send (wager and window from the sheet), or null when there's no game. */
-  function proposal(wagerCents: number, durationSec: number, forFun: boolean) {
+  function proposal(wagerCents: number, durationSec: number) {
     if (!sportsMode || !game) return null;
     return {
       modeId: sportsMode,
@@ -321,7 +321,6 @@ export function useSportsDraft(
       includesOvertime: overtime,
       wagerCents,
       durationSec,
-      forFun,
     };
   }
 

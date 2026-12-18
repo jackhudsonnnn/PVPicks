@@ -69,18 +69,18 @@ public class HoldemService implements CardGameMode {
 
     // ----- Propose and join -----
 
-    /** The wager is the big blind; a 4fun game sends 0 and plays with chips worth nothing. */
+    /** The wager is the big blind; a 4fun game (0) plays with chips worth nothing. */
     @Transactional
     public BetProposalWriter.Result propose(Jwt jwt, UUID tableId, HoldemRules rules, long wagerCents,
-            int durationSec, boolean forFun, String key) {
+            int durationSec, String key) {
         String config = games.write(rules.toMap());
         // The proposer's worst case for the fewest players; joins and the deal check it for the real count.
-        long risk = forFun ? 0 : HoldemRules.worstCase(wagerCents, rules.minPlayers());
+        long risk = ProposalLimits.forFun(wagerCents) ? 0 : HoldemRules.worstCase(wagerCents, rules.minPlayers());
         BetProposalWriter.Result result = proposals.create(jwt, tableId, key, PROPOSE,
-                tableId + "|" + wagerCents + "|" + durationSec + "|" + forFun + "|" + config,
+                tableId + "|" + wagerCents + "|" + durationSec + "|" + config,
                 BetProposalWriter.Gate.HOLDEM,
                 () -> new BetProposalWriter.NewBet(MODE, null, config, "Hold'em", "[\"Up\",\"Down\"]",
-                        wagerCents, forFun, durationSec, null, null, null, risk));
+                        wagerCents, durationSec, null, null, null, risk));
         if (result.outcome() == WriteOutcome.DONE) {
             games.seatProposer(result.betId(), UUID.fromString(jwt.getSubject()), risk);
         }
@@ -95,8 +95,8 @@ public class HoldemService implements CardGameMode {
     @Override
     @Transactional
     public BetProposalWriter.Result rerun(Jwt jwt, UUID tableId, JsonNode config, long bigBlindCents, int windowSec,
-            boolean forFun, String key) {
-        return propose(jwt, tableId, HoldemRules.fromConfig(config), bigBlindCents, windowSec, forFun, key);
+            String key) {
+        return propose(jwt, tableId, HoldemRules.fromConfig(config), bigBlindCents, windowSec, key);
     }
 
     @Override

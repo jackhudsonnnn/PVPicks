@@ -157,8 +157,8 @@ class UserIntegrationTest extends IntegrationTestSupport {
         UUID bet = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Test?', '["Yes","No"]'::jsonb, 0, true, now())
+                                  wager_cents, locks_at)
+                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Test?', '["Yes","No"]'::jsonb, 0, now())
                 """, bet, active, ids.get("lkdelchat"));
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id, created_at)

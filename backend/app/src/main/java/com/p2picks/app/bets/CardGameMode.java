@@ -36,7 +36,7 @@ interface CardGameMode {
 
     /** The same game again from a finished one's stored rules and stakes ("Run it back"). */
     BetProposalWriter.Result rerun(Jwt jwt, UUID tableId, JsonNode config, long wagerCents, int windowSec,
-            boolean forFun, String key);
+            String key);
 
     boolean deal(UUID betId);
 

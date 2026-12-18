@@ -260,7 +260,6 @@ export function ProposeBetSheet({
           rules: holdemRules,
           wagerCents: wager,
           durationSec: timer,
-          forFun,
         });
       else if (mode.cardGame === "jackblack" && rules)
         actions.start({
@@ -269,13 +268,12 @@ export function ProposeBetSheet({
           rules,
           wagerCents: wager,
           durationSec: timer,
-          forFun,
         });
       onOpenChange(false);
       reset();
       return;
     }
-    const sportsProposal = sports.proposal(wager, timer, forFun);
+    const sportsProposal = sports.proposal(wager, timer);
     if (sportsProposal) {
       actions.start({ kind: "propose-sports", tableId: table.id, proposal: sportsProposal });
       onOpenChange(false);
@@ -290,7 +288,6 @@ export function ProposeBetSheet({
         choices: filledOptions(options),
         wagerCents: wager,
         durationSec: timer,
-        forFun,
         settledBy,
       },
     });

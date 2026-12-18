@@ -88,9 +88,9 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID bet = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
+                                  wager_cents, locks_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb,
-                        100, false, now() + interval '1 day')
+                        100, now() + interval '1 day')
                 """, bet, table, host);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", bet, limited);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", bet, limited);
@@ -423,8 +423,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 VALUES (?, ?, ?, ?, 'PENDING')
                 """, invite, table, outsider, target);
         jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, false, now())
+                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, locks_at)
+                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, now())
                 """, bet, table, target);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", bet, target);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", bet, target);
@@ -440,11 +440,11 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isConflict());
         jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", bet);
         jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun,
+                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
                                   locks_at, status, locked_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'For fun?', '["Yes","No"]'::jsonb, 0, true,
+                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'For fun?', '["Yes","No"]'::jsonb, 0,
                         now(), 'SETTLED', now()),
-                       (?, ?, ?, 'u2pick', '{}'::jsonb, 'Washed?', '["Yes","No"]'::jsonb, 100, false,
+                       (?, ?, ?, 'u2pick', '{}'::jsonb, 'Washed?', '["Yes","No"]'::jsonb, 100,
                         now(), 'WASHED', now())
                 """, UUID.randomUUID(), table, host, UUID.randomUUID(), table, host);
         jdbc.update("INSERT INTO chat_read_positions (table_id, user_id, last_read_order) VALUES (?, ?, 1)", table, target);
@@ -518,8 +518,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(memberView.has("nextHostId")).as("the host's alone").isFalse();
 
         jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, false, now())
+                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, locks_at)
+                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, now())
                 """, bet, table, senior);
         MvcResult blocked = mvc.perform(quickPickRequest(HttpMethod.DELETE, juniorLeave, juniorSession, csrf, "leave",
                 null)).andExpect(status().isConflict()).andReturn();

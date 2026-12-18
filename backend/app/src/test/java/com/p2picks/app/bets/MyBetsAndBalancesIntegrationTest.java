@@ -53,11 +53,11 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
     private UUID bet(UUID table, String question, String status, int minutesAgo, boolean forFun) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun,
+                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
                                   locks_at, created_at)
                 VALUES (?, ?, (SELECT user_id FROM table_members WHERE table_id = ? LIMIT 1), 'u2pick', '{}'::jsonb,
-                        ?, '["Yes","No"]'::jsonb, ?, ?, now() + interval '1 hour', now() - make_interval(mins => ?))
-                """, id, table, table, question, forFun ? 0 : 100, forFun, minutesAgo);
+                        ?, '["Yes","No"]'::jsonb, ?, now() + interval '1 hour', now() - make_interval(mins => ?))
+                """, id, table, table, question, forFun ? 0 : 100, minutesAgo);
         if (!status.equals("ACTIVE")) {
             jdbc.update("""
                     UPDATE bets SET status = ?, locked_at = now(),

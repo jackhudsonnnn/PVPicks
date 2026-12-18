@@ -47,7 +47,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
         var config = json.createObjectNode().put("z", 2).put("a", "metadata").put("question", "Conflicting?");
         config.putArray("options").add("Wrong").add("Values");
         var proposal = new U2PickProposalService.Proposal(new U2PickDefinition(" Question? ", List.of(" Yes ", "No")),
-                config, 100, 45, false, null);
+                config, 100, 45, null);
         var created = u2PickProposals.create(jwt, table, proposal, "proposal-key");
         assertThat(created.outcome()).isEqualTo(WriteOutcome.DONE);
         UUID bet = created.betId();
@@ -68,12 +68,11 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
         assertThat(view.path("settledBy").asText()).isEqualTo("hosts");
         assertThat(view.path("myParticipation").asText()).isEqualTo("not_joined");
         var reordered = new U2PickProposalService.Proposal(new U2PickDefinition("Question?", List.of("Yes", "No")),
-                json.createObjectNode().put("a", "metadata").put("z", 2), 100, 45, false,
-                U2PickSettler.Rule.HOSTS);
+                json.createObjectNode().put("a", "metadata").put("z", 2), 100, 45, U2PickSettler.Rule.HOSTS);
         assertThat(u2PickProposals.create(jwt, table, reordered, "proposal-key"))
                 .isEqualTo(new BetProposalWriter.Result(WriteOutcome.REPLAYED, bet));
         var changed = new U2PickProposalService.Proposal(reordered.definition(), reordered.config(), 100, 60,
-                false, U2PickSettler.Rule.HOSTS);
+                U2PickSettler.Rule.HOSTS);
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, changed, "proposal-key").outcome())
                 .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(409));
         assertThat(eventCount("bet.created.v1", bet)).isEqualTo(1);
@@ -113,30 +112,30 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
         Jwt jwt = decoder.decode(loginAs("propcapuser").getValue());
         U2PickDefinition definition = new U2PickDefinition("Question?", List.of("Yes", "No"));
         var proposal = new U2PickProposalService.Proposal(definition, json.createObjectNode(), 100, 30,
-                false, U2PickSettler.Rule.ME);
+                U2PickSettler.Rule.ME);
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, proposal, "proposal-cap").outcome())
                 .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
         jdbc.update("UPDATE tables SET hosts_only_bets = false WHERE id = ?", table);
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, proposal, "proposal-cap"))
                 .isInstanceOf(BetProposalWriter.DebtCapExceeded.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bets WHERE table_id = ?", Integer.class, table)).isZero();
-        var fun = new U2PickProposalService.Proposal(definition, json.createObjectNode(), 100, 600,
-                true, U2PickSettler.Rule.ANYONE);
+        var fun = new U2PickProposalService.Proposal(definition, json.createObjectNode(), 0, 600,
+                U2PickSettler.Rule.ANYONE);
         assertThat(u2PickProposals.create(jwt, table, fun, "proposal-fun").outcome())
                 .isEqualTo(WriteOutcome.DONE);
         jdbc.update("UPDATE table_members SET own_points_limit_cents = 100 WHERE user_id = ?", player);
         assertThat(u2PickProposals.create(jwt, table, proposal, "proposal-cap").outcome())
                 .isEqualTo(WriteOutcome.DONE);
         assertThatThrownBy(() -> new U2PickProposalService.Proposal(definition, json.createObjectNode(), 9, 30,
-                false, null)).isInstanceOf(IllegalArgumentException.class);
+                null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new U2PickProposalService.Proposal(definition, json.createObjectNode(), 100, 601,
-                false, null)).isInstanceOf(IllegalArgumentException.class);
+                null)).isInstanceOf(IllegalArgumentException.class);
         var invalidConfig = new U2PickProposalService.Proposal(definition, json.createObjectNode().put("bad", true),
-                100, 30, false, null);
+                100, 30, null);
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, invalidConfig, "proposal-invalid"))
                 .isInstanceOf(IllegalArgumentException.class);
         var invalidText = new U2PickProposalService.Proposal(definition,
-                json.createObjectNode().put("note", "\u0000"), 100, 30, false, null);
+                json.createObjectNode().put("note", "\u0000"), 100, 30, null);
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, invalidText, "proposal-invalid"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(u2PickProposals.create(jwt, table, proposal, "proposal-invalid").outcome())
@@ -158,7 +157,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 table, host, table, player);
         Jwt jwt = decoder.decode(loginAs("propwaituser").getValue());
         var proposal = new U2PickProposalService.Proposal(new U2PickDefinition("Question?", List.of("Yes", "No")),
-                json.createObjectNode(), 100, 30, false, U2PickSettler.Rule.HOSTS);
+                json.createObjectNode(), 100, 30, U2PickSettler.Rule.HOSTS);
         var changed = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);

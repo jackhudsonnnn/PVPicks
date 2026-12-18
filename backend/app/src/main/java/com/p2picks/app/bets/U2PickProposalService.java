@@ -19,11 +19,11 @@ public class U2PickProposalService {
     private static final String OPERATION = "bet.u2pick.propose.v1";
 
     public record Proposal(U2PickDefinition definition, ObjectNode config, long wagerCents, int durationSec,
-                    boolean forFun, U2PickSettler.Rule settlerRule) {
+                    U2PickSettler.Rule settlerRule) {
         public Proposal {
             Objects.requireNonNull(definition, "definition");
             Objects.requireNonNull(config, "config");
-            if (wagerCents < 0 || (!forFun && !ProposalLimits.wagerAllowed(wagerCents))) {
+            if (!ProposalLimits.wagerAllowed(wagerCents)) {
                 throw new IllegalArgumentException("Invalid wager");
             }
             if (!ProposalLimits.windowAllowed(durationSec)) throw new IllegalArgumentException("Invalid pick window");
@@ -60,12 +60,11 @@ public class U2PickProposalService {
         fingerprint.set("config", config);
         fingerprint.put("wagerCents", proposal.wagerCents());
         fingerprint.put("durationSec", proposal.durationSec());
-        fingerprint.put("forFun", proposal.forFun());
         fingerprint.put("settledBy", proposal.settlerRule().name());
 
         return writer.create(jwt, tableId, key, OPERATION, write(fingerprint), BetProposalWriter.Gate.U2PICK,
                 () -> new BetProposalWriter.NewBet("u2pick", null, configJson, proposal.definition().question(),
-                        choicesJson, proposal.wagerCents(), proposal.forFun(), proposal.durationSec(),
+                        choicesJson, proposal.wagerCents(), proposal.durationSec(),
                         proposal.settlerRule().name().toLowerCase(java.util.Locale.ROOT), null, null));
     }
 

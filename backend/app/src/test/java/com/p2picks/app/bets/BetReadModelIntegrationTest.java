@@ -43,11 +43,11 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
     private UUID bet(String status, int minutesAgo, boolean forFun, boolean pointsSettled) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun,
+                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
                                   locks_at, created_at, settler_rule)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Q?', '["Yes","No"]'::jsonb, ?, ?,
+                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Q?', '["Yes","No"]'::jsonb, ?,
                         now() + interval '1 hour', now() - make_interval(mins => ?), 'hosts')
-                """, id, table, host, forFun ? 0 : 100, forFun, minutesAgo);
+                """, id, table, host, forFun ? 0 : 100, minutesAgo);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?)", id, alice, id, bob);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes'), (?, ?, 'No')",
                 id, alice, id, bob);

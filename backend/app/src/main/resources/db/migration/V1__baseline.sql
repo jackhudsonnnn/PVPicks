@@ -307,7 +307,8 @@ CREATE TABLE bets (
     question text NOT NULL,
     choices jsonb NOT NULL,
     wager_cents bigint NOT NULL,
-    is_4fun boolean NOT NULL,
+    -- A wager of 0 is a 4fun bet: derived, so the two can never disagree.
+    is_4fun boolean GENERATED ALWAYS AS ((wager_cents = 0)) STORED NOT NULL,
     status text DEFAULT 'ACTIVE'::text NOT NULL,
     locks_at timestamp with time zone NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -337,7 +338,7 @@ CREATE TABLE bets (
     CONSTRAINT bets_unresolved_points CHECK (((points_settled_at IS NULL) OR (status = ANY (ARRAY['SETTLED'::text, 'WASHED'::text])))),
     CONSTRAINT bets_version_check CHECK ((version >= 0)),
     CONSTRAINT bets_wager_cents_check CHECK ((wager_cents >= 0)),
-    CONSTRAINT bets_wager_range CHECK ((is_4fun OR ((wager_cents >= 10) AND (wager_cents <= 1000)))),
+    CONSTRAINT bets_wager_range CHECK (((wager_cents = 0) OR ((wager_cents >= 10) AND (wager_cents <= 1000)))),
     CONSTRAINT bets_id_table_unique UNIQUE (id, table_id),
     CONSTRAINT bets_ledger_reference_unique UNIQUE (id, table_id, is_4fun),
     CONSTRAINT bets_pkey PRIMARY KEY (id),

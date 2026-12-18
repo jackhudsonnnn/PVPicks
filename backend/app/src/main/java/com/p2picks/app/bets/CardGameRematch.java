@@ -74,7 +74,7 @@ public class CardGameRematch {
         }
         JsonNode config = json.readTree(source.config());
         BetProposalWriter.Result proposed = modes.of(source.mode()).rerun(jwt, source.tableId(), config,
-                source.wagerCents(), ProposalLimits.WINDOW_DEFAULT, source.forFun(), key);
+                source.wagerCents(), ProposalLimits.WINDOW_DEFAULT, key);
         boolean created = proposed.outcome() == WriteOutcome.DONE;
         if (created) jdbc.update("UPDATE bets SET rematch_of = ? WHERE id = ?", betId, proposed.betId());
         return new Result(proposed.outcome(), proposed.betId(), created);

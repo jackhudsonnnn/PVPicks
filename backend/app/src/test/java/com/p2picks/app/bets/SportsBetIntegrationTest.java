@@ -67,7 +67,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     private String proposal(String mode, String line) {
         return """
                 {"modeId":"%s","gameId":"%s","config":{"line":%s},"includesOvertime":true,
-                 "wagerCents":100,"durationSec":600,"forFun":false}""".formatted(mode, gameId, line);
+                 "wagerCents":100,"durationSec":600}""".formatted(mode, gameId, line);
     }
 
     private void finishGame(int home, int away, Instant finalAt) {
@@ -227,7 +227,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     private UUID propose(Cookie session, Csrf csrf, String mode, String config, int expectedStatus) throws Exception {
         String body = """
                 {"modeId":"%s","gameId":"%s","config":%s,"includesOvertime":true,
-                 "wagerCents":100,"durationSec":600,"forFun":false}""".formatted(mode, gameId, config);
+                 "wagerCents":100,"durationSec":600}""".formatted(mode, gameId, config);
         String response = mvc.perform(send(post("/tables/" + table + "/bets"), session, csrf, body))
                 .andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString();
         return expectedStatus == 201 ? UUID.fromString(json.readTree(response).path("id").asText()) : null;

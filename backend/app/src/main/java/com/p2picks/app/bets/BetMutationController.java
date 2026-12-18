@@ -35,21 +35,20 @@ class BetMutationController {
     record U2PickBody(@JsonProperty(required = true) String modeId, @JsonProperty(required = true) ObjectNode config,
             @JsonProperty(required = true) String question, @JsonProperty(required = true) List<String> choices,
             @JsonProperty(required = true) long wagerCents, @JsonProperty(required = true) int durationSec,
-            @JsonProperty(required = true) boolean forFun, String settledBy) {}
+            String settledBy) {}
 
     /** The client may echo a resent bet's question and choices; the server builds its own from the game. */
     record SportsBody(@JsonProperty(required = true) String modeId, @JsonProperty(required = true) String gameId,
             @JsonProperty(required = true) SportsConfig config, Boolean includesOvertime,
             @JsonProperty(required = true) long wagerCents, @JsonProperty(required = true) int durationSec,
-            @JsonProperty(required = true) boolean forFun, String question, List<String> choices) {}
+            String question, List<String> choices) {}
 
     record SportsConfig(BigDecimal line, String stat, List<String> stats, List<String> players,
             List<BigDecimal> targets) {}
 
     /** Jackblack or Hold'em: the wager is the ante or big blind; the duration is the join window. */
     record CardGameBody(@JsonProperty(required = true) String modeId, @JsonProperty(required = true) JsonNode rules,
-            @JsonProperty(required = true) long wagerCents, @JsonProperty(required = true) int durationSec,
-            @JsonProperty(required = true) boolean forFun) {}
+            @JsonProperty(required = true) long wagerCents, @JsonProperty(required = true) int durationSec) {}
 
     record PickBody(@JsonProperty(required = true) String choice) {}
 
@@ -92,11 +91,11 @@ class BetMutationController {
         if (SportsProposalService.MODES.contains(mode)) return proposeSports(jwt, tableId, key, input);
         if (mode.equals(JackblackService.MODE)) {
             return proposeCardGame(jwt, input, "ante", JackblackRules::parse,
-                    (rules, ante, window, forFun) -> jackblack.propose(jwt, tableId, rules, ante, window, forFun, key));
+                    (rules, ante, window) -> jackblack.propose(jwt, tableId, rules, ante, window, key));
         }
         if (mode.equals(HoldemService.MODE)) {
             return proposeCardGame(jwt, input, "big blind", HoldemRules::parse,
-                    (rules, blind, window, forFun) -> holdem.propose(jwt, tableId, rules, blind, window, forFun, key));
+                    (rules, blind, window) -> holdem.propose(jwt, tableId, rules, blind, window, key));
         }
         U2PickBody body = JsonBodies.read(input, U2PickBody.class);
         U2PickProposalService.Proposal proposal;
@@ -120,7 +119,7 @@ class BetMutationController {
             SportsConfig config = body.config();
             proposal = new SportsProposalService.Proposal(body.modeId(), body.gameId(), config.line(),
                     body.includesOvertime() == null || body.includesOvertime(), body.wagerCents(), body.durationSec(),
-                    body.forFun(), config.stat(), orEmpty(config.players()), orEmpty(config.targets()),
+                    config.stat(), orEmpty(config.players()), orEmpty(config.targets()),
                     orEmpty(config.stats()));
         } catch (IllegalArgumentException exception) {
             return ApiErrors.unreadable();
@@ -131,7 +130,7 @@ class BetMutationController {
     /** One card game's proposal: parsed terms in, the new bet out. */
     @FunctionalInterface
     private interface CardProposer<R> {
-        BetProposalWriter.Result propose(R rules, long wagerCents, int windowSec, boolean forFun);
+        BetProposalWriter.Result propose(R rules, long wagerCents, int windowSec);
     }
 
     /**
@@ -144,7 +143,7 @@ class BetMutationController {
         R rules;
         try {
             long wager = body.wagerCents();
-            if (body.forFun() ? wager != 0 : !ProposalLimits.wagerAllowed(wager)) {
+            if (!ProposalLimits.wagerAllowed(wager)) {
                 throw new RuleInput.BadSetting("The " + wagerName + " is 0.10 to 10.00 points, or 0 for a 4fun game");
             }
             if (!ProposalLimits.windowAllowed(body.durationSec())) {
@@ -156,7 +155,7 @@ class BetMutationController {
         } catch (IllegalArgumentException unreadable) {
             return ApiErrors.unreadable();
         }
-        return created(jwt, () -> proposer.propose(rules, body.wagerCents(), body.durationSec(), body.forFun()));
+        return created(jwt, () -> proposer.propose(rules, body.wagerCents(), body.durationSec()));
     }
 
     /** 201 with the new bet (or the replayed one), else the outcome's error. */
@@ -215,7 +214,7 @@ class BetMutationController {
             default -> throw new JsonBodies.Unreadable();
         };
         return new U2PickProposalService.Proposal(new U2PickDefinition(body.question(), body.choices()),
-                body.config(), body.wagerCents(), body.durationSec(), body.forFun(), settler);
+                body.config(), body.wagerCents(), body.durationSec(), settler);
     }
 
     private static <T> List<T> orEmpty(List<T> values) {

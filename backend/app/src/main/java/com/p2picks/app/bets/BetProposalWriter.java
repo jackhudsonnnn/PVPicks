@@ -63,11 +63,11 @@ public class BetProposalWriter {
      * is the pick window's end or {@code lockBy}, whichever is first, ignoring a {@code lockBy} already past.
      */
     record NewBet(String mode, String gameId, String configJson, String question, String choicesJson,
-                  long wagerCents, boolean forFun, int durationSec, String settlerRule, Boolean includesOvertime,
+                  long wagerCents, int durationSec, String settlerRule, Boolean includesOvertime,
                   Instant lockBy, long riskCents) {
         NewBet {
             Objects.requireNonNull(mode, "mode");
-            if (wagerCents < 0 || (!forFun && !ProposalLimits.wagerAllowed(wagerCents))) {
+            if (!ProposalLimits.wagerAllowed(wagerCents)) {
                 throw new IllegalArgumentException("Invalid wager");
             }
             if (riskCents < 0) throw new IllegalArgumentException("Invalid risk");
@@ -76,9 +76,13 @@ public class BetProposalWriter {
 
         /** A bet whose proposer risks its wager (every mode but Jackblack, where each player risks their worst case). */
         NewBet(String mode, String gameId, String configJson, String question, String choicesJson, long wagerCents,
-                boolean forFun, int durationSec, String settlerRule, Boolean includesOvertime, Instant lockBy) {
-            this(mode, gameId, configJson, question, choicesJson, wagerCents, forFun, durationSec, settlerRule,
+                int durationSec, String settlerRule, Boolean includesOvertime, Instant lockBy) {
+            this(mode, gameId, configJson, question, choicesJson, wagerCents, durationSec, settlerRule,
                     includesOvertime, lockBy, wagerCents);
+        }
+
+        boolean forFun() {
+            return ProposalLimits.forFun(wagerCents);
         }
     }
 
@@ -161,14 +165,14 @@ public class BetProposalWriter {
         jdbc.update("""
                 WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS at)
                 INSERT INTO bets (id, table_id, proposer_id, mode, game_id, config, question, choices,
-                                  wager_cents, is_4fun, locks_at, created_at, settler_rule, includes_overtime)
-                SELECT ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?,
+                                  wager_cents, locks_at, created_at, settler_rule, includes_overtime)
+                SELECT ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?,
                        CASE WHEN ?::timestamptz > stamp.at
                             THEN LEAST(stamp.at + (? * interval '1 second'), ?::timestamptz)
                             ELSE stamp.at + (? * interval '1 second') END,
                        stamp.at, ?, ? FROM stamp
                 """, betId, tableId, actor, row.mode(), row.gameId(), row.configJson(), row.question(),
-                row.choicesJson(), row.wagerCents(), row.forFun(),
+                row.choicesJson(), row.wagerCents(),
                 row.lockBy() == null ? null : Timestamp.from(row.lockBy()), row.durationSec(),
                 row.lockBy() == null ? null : Timestamp.from(row.lockBy()), row.durationSec(),
                 row.settlerRule(), row.includesOvertime());

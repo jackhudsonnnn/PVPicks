@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 class SportsProposalLineTest {
     private static SportsProposalService.Proposal total(String line) {
         return new SportsProposalService.Proposal("totals", "NBA-1", new BigDecimal(line), true, 100, 60,
-                false, null, List.of());
+                null, List.of());
     }
 
     @Test
@@ -26,7 +26,7 @@ class SportsProposalLineTest {
     }
 
     private static SportsProposalService.Proposal king(BigDecimal line, String... targets) {
-        return new SportsProposalService.Proposal("king_of_the_hill", "NBA-1", line, true, 100, 60, false, null,
+        return new SportsProposalService.Proposal("king_of_the_hill", "NBA-1", line, true, 100, 60, null,
                 List.of("a", "b"), java.util.Arrays.stream(targets).map(BigDecimal::new).toList(),
                 List.of("points", "rebounds"));
     }
@@ -44,7 +44,7 @@ class SportsProposalLineTest {
         assertTimeoutPreemptively(Duration.ofSeconds(1),
                 () -> assertThatThrownBy(() -> king(null, "30", "1e300000")).hasMessageContaining("whole number"));
         assertThatThrownBy(() -> new SportsProposalService.Proposal("player_props", "NBA-1", new BigDecimal("24.5"), true,
-                100, 60, false, "points", List.of("a"), List.of(BigDecimal.TEN), List.of()))
+                100, 60, "points", List.of("a"), List.of(BigDecimal.TEN), List.of()))
                 .hasMessageContaining("Targets mismatch");
     }
 
@@ -53,12 +53,12 @@ class SportsProposalLineTest {
         List<BigDecimal> targets = List.of(BigDecimal.TEN, BigDecimal.TEN);
         assertThat(king(null, "30", "10").stats()).containsExactly("points", "rebounds");
         assertThatThrownBy(() -> new SportsProposalService.Proposal("king_of_the_hill", "NBA-1", null, true, 100, 60,
-                false, null, List.of("a", "b"), targets, List.of("points"))).hasMessageContaining("One stat per player");
+                null, List.of("a", "b"), targets, List.of("points"))).hasMessageContaining("One stat per player");
         assertThatThrownBy(() -> new SportsProposalService.Proposal("king_of_the_hill", "NBA-1", null, true, 100, 60,
-                false, "points", List.of("a", "b"), targets, List.of("points", "points")))
+                "points", List.of("a", "b"), targets, List.of("points", "points")))
                 .hasMessageContaining("Stat mismatch");
         assertThatThrownBy(() -> new SportsProposalService.Proposal("player_props", "NBA-1", new BigDecimal("24.5"),
-                true, 100, 60, false, "points", List.of("a"), List.of(), List.of("points")))
+                true, 100, 60, "points", List.of("a"), List.of(), List.of("points")))
                 .hasMessageContaining("One stat per player");
     }
 

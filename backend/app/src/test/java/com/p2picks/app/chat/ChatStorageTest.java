@@ -49,9 +49,9 @@ class ChatStorageTest {
                 otherTable);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
+                                  wager_cents, locks_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb,
-                        100, false, now())
+                        100, now())
                 """, bet, fixture.table(), fixture.first());
         jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)",
                 settlement, fixture.table(), fixture.first());

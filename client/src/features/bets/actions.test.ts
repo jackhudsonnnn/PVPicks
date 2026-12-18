@@ -47,7 +47,6 @@ describe("gated bet actions", () => {
       choices: ["Yes", "No"],
       wagerCents: 100,
       durationSec: 60,
-      forFun: false,
       settledBy: "hosts" as const,
     };
     await executeBetAction(userId, { kind: "propose", tableId, proposal }, "proposal-key");
@@ -89,7 +88,6 @@ describe("gated bet actions", () => {
       choices: ["Yes", "No"],
       wagerCents: 100,
       durationSec: 60,
-      forFun: false,
       settledBy: "hosts" as const,
     };
     await expect(

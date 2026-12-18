@@ -269,7 +269,7 @@ one and sends the write once more).
   with the current values until the bet is `closed`.
 
 - Jackblack (domain rules, "Jackblack"): `POST /tables/{id}/bets` with
-  `{modeId: "jackblack", wagerCents, durationSec, rules, forFun}` proposes
+  `{modeId: "jackblack", wagerCents, durationSec, rules}` proposes
   (the wager is the ante, the duration the join window; the proposer is the
   first player; rules outside their limits are 400; a worst case past the
   points limit at the table is 409 `debt_cap_exceeded`). Hold'em proposes the same way

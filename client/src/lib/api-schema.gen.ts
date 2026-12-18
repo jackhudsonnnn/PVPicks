@@ -2839,14 +2839,13 @@ export interface components {
             /** @description Required for U2Pick; ignored for game bets, whose question the server builds. */
             question?: string;
             choices?: string[];
-            /** @description Non-4fun wagers must be between 10 and 1000 cents. */
+            /** @description 10 to 1000 cents, or 0 for a 4fun bet (no points at stake). */
             wagerCents: number;
             /** @description Pick window in whole seconds; the server assigns the deadline. */
             durationSec: number;
-            forFun: boolean;
             /** @description Only applicable to stat and score modes. */
             includesOvertime?: boolean;
-        } & (unknown & unknown & unknown);
+        } & (unknown & unknown);
         /** @enum {string} */
         BetMode: "u2pick" | "spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "jackblack" | "holdem";
         /** @description No-limit Texas hold'em over one full cycle (a hand per player, the button going round once; "Run it back" plays another). wagerCents is the big blind (the small blind is half; every hand starts everyone on the same 10-big-blind stack, so nobody busts out), or 0 for a 4fun game, which plays with chips worth nothing. durationSec is the join window. A whole stack lost in every hand, for the fewest players, must fit the proposer's points limit. */
@@ -2855,7 +2854,6 @@ export interface components {
             modeId: "holdem";
             wagerCents: number;
             durationSec: number;
-            forFun: boolean;
             rules?: {
                 /** @default 30 */
                 decisionSec: number;
@@ -2981,7 +2979,6 @@ export interface components {
             modeId: "jackblack";
             wagerCents: number;
             durationSec: number;
-            forFun: boolean;
             rules?: {
                 /** @default true */
                 doubling: boolean;
@@ -3157,6 +3154,7 @@ export interface components {
             question: string;
             choices: string[];
             wagerCents: number;
+            /** @description True when wagerCents is 0 (a 4fun bet), derived by the server. */
             forFun: boolean;
             /** @enum {string} */
             status: "ACTIVE" | "PENDING" | "SETTLED" | "WASHED";

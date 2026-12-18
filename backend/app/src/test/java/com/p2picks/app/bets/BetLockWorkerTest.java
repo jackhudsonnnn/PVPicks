@@ -68,8 +68,8 @@ class BetLockWorkerTest {
         UUID future = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Future?', '["Yes","No"]', 100, false,
+                                  wager_cents, locks_at)
+                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Future?', '["Yes","No"]', 100,
                         clock_timestamp() + interval '1 hour')
                 """, future, table, host);
         worker.poll();
@@ -247,9 +247,9 @@ class BetLockWorkerTest {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, game_id, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
+                                  wager_cents, locks_at)
                 VALUES (?, ?, ?, ?, CASE WHEN ? = 'u2pick' THEN NULL ELSE 'game' END, '{}'::jsonb,
-                        'Question?', '["Yes","No"]', 100, false, clock_timestamp() - ?::interval)
+                        'Question?', '["Yes","No"]', 100, clock_timestamp() - ?::interval)
                 """, id, table, proposer, mode, mode, overdue);
         return id;
     }

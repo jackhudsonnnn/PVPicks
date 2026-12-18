@@ -54,7 +54,7 @@ class AbusiveLanguageIntegrationTest extends IntegrationTestSupport {
                 Map.of("question", "Who's worst?", "options", List.of("Him", "the r3tard"))));
         assertRefused(send(post("/tables/{id}/bets", table), session, Map.of("modeId", "u2pick", "config", Map.of(),
                 "question", "Is he a faggot?", "choices", List.of("Yes", "No"), "wagerCents", 100,
-                "durationSec", 60, "forFun", false, "settledBy", "hosts")));
+                "durationSec", 60, "settledBy", "hosts")));
         assertRefused(send(post("/tables"), session, Map.of("name", "n1gg@s only", "emoji", "🏈")));
         assertRefused(send(patch("/tables/{id}", table), session, Map.of("name", "Spics")));
         assertRefused(send(patch("/me/profile"), session, Map.of("username", "fag_slayer")));

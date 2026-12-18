@@ -670,8 +670,8 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, is_4fun, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, false, now())
+                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, locks_at)
+                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, now())
                 """, bet, table, member);
         Cookie hostSession = loginAs("settingshost");
         Cookie memberSession = loginAs("settingsmember");

@@ -58,14 +58,14 @@ public class JackblackService implements CardGameMode {
     /** The proposer joins their own ticket, so their worst case for the fewest players has to fit. */
     @Transactional
     public BetProposalWriter.Result propose(Jwt jwt, UUID tableId, JackblackRules rules, long anteCents,
-            int durationSec, boolean forFun, String key) {
+            int durationSec, String key) {
         String config = games.write(rules.toMap());
-        long risk = forFun ? 0 : rules.worstCase(anteCents, rules.minPlayers());
+        long risk = ProposalLimits.forFun(anteCents) ? 0 : rules.worstCase(anteCents, rules.minPlayers());
         BetProposalWriter.Result result = proposals.create(jwt, tableId, key, PROPOSE,
-                tableId + "|" + anteCents + "|" + durationSec + "|" + forFun + "|" + config,
+                tableId + "|" + anteCents + "|" + durationSec + "|" + config,
                 BetProposalWriter.Gate.JACKBLACK,
                 () -> new BetProposalWriter.NewBet(MODE, null, config, "Jackblack", "[\"Up\",\"Down\"]",
-                        anteCents, forFun, durationSec, null, null, null, risk));
+                        anteCents, durationSec, null, null, null, risk));
         if (result.outcome() == WriteOutcome.DONE) {
             games.seatProposer(result.betId(), UUID.fromString(jwt.getSubject()), risk);
         }
@@ -80,8 +80,8 @@ public class JackblackService implements CardGameMode {
     @Override
     @Transactional
     public BetProposalWriter.Result rerun(Jwt jwt, UUID tableId, JsonNode config, long anteCents, int windowSec,
-            boolean forFun, String key) {
-        return propose(jwt, tableId, JackblackRules.fromConfig(config), anteCents, windowSec, forFun, key);
+            String key) {
+        return propose(jwt, tableId, JackblackRules.fromConfig(config), anteCents, windowSec, key);
     }
 
     @Override

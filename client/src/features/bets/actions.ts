@@ -15,7 +15,6 @@ const proposalSchema = z.object({
   choices: z.array(z.string().min(1)).min(2).max(6),
   wagerCents: z.number().int().nonnegative(),
   durationSec: z.number().int().positive(),
-  forFun: z.boolean(),
   settledBy: z.enum(["anyone", "non_participants", "hosts", "me"]),
 });
 /** A score-mode proposal; the server builds the question and choices from the game. */
@@ -37,7 +36,6 @@ const sportsProposalSchema = z.object({
   includesOvertime: z.boolean(),
   wagerCents: z.number().int().nonnegative(),
   durationSec: z.number().int().positive(),
-  forFun: z.boolean(),
 });
 const intentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("propose"), tableId: uuid, proposal: proposalSchema }),
@@ -64,7 +62,6 @@ const intentSchema = z.discriminatedUnion("kind", [
     // 0 is a 4fun game.
     wagerCents: z.number().int().nonnegative(),
     durationSec: z.number().int().positive(),
-    forFun: z.boolean(),
   }),
   z.object({
     kind: z.literal("propose-holdem"),
@@ -73,7 +70,6 @@ const intentSchema = z.discriminatedUnion("kind", [
     // The big blind; 0 is a 4fun game.
     wagerCents: z.number().int().nonnegative(),
     durationSec: z.number().int().positive(),
-    forFun: z.boolean(),
   }),
   /** A card game's seat: join (or leave) while its join window is open. */
   z.object({ kind: z.literal("seat"), tableId: uuid, betId: uuid, join: z.boolean() }),

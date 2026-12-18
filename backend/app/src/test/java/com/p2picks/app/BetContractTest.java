@@ -109,7 +109,6 @@ class BetContractTest {
         proposal.putArray("choices").add("Pass").add("Run");
         proposal.put("wagerCents", 100);
         proposal.put("durationSec", 60);
-        proposal.put("forFun", false);
         assertThat(proposalSchema.validate(proposal)).isEmpty();
         proposal.putArray("choices").add(" NO GUESS ").add("Run");
         assertThat(proposalSchema.validate(proposal)).isNotEmpty();
@@ -126,7 +125,6 @@ class BetContractTest {
         proposal.put("question", "Next play?");
         proposal.putArray("choices").add("Pass").add("Run");
         proposal.put("wagerCents", 100);
-        proposal.put("forFun", false);
         for (String mode : new String[] {"u2pick", "totals"}) {
             proposal.put("modeId", mode);
             if (mode.equals("totals")) proposal.put("gameId", "game-1");

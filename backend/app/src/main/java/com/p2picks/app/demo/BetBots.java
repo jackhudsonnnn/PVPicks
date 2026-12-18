@@ -155,14 +155,14 @@ final class BetBots extends BotPlanner {
             if (table.jackblackEnabled() && random().nextDouble() < 0.15) {
                 var rules = JackblackBot.rules(random());
                 long ante = forFun ? 0 : Math.min(wager, 200);
-                return act(bot.id(), jwt -> jackblack.propose(jwt, member.table(), rules, ante, 60, forFun, key())
+                return act(bot.id(), jwt -> jackblack.propose(jwt, member.table(), rules, ante, 60, key())
                         .outcome().name());
             }
             // Now and then a bot proposes Hold'em, where the table lets it.
             if (table.holdemEnabled() && random().nextDouble() < 0.08) {
                 long bigBlind = forFun ? 0 : Math.max(10, Math.min(wager, 100));
                 return act(bot.id(), jwt -> holdem.propose(jwt, member.table(), HoldemBot.rules(random()), bigBlind,
-                        90, forFun, key()).outcome().name());
+                        90, key()).outcome().name());
             }
             int window = 90 + random().nextInt(511);
             // Only the modes this bot likes (all when its profile names none) that the table allows.
@@ -174,7 +174,7 @@ final class BetBots extends BotPlanner {
             if (!games.isEmpty() && !sportsModes.isEmpty() && (!u2pick || random().nextDouble() < 0.6)) {
                 Game game = DemoLines.any(random(), games);
                 SportsProposalService.Proposal proposal = sportsProposal(game, DemoLines.any(random(), sportsModes),
-                        forFun ? 0 : wager, window, forFun);
+                        forFun ? 0 : wager, window);
                 if (proposal == null) return "SKIPPED";
                 return act(bot.id(), jwt -> sportsBets.create(jwt, member.table(), proposal, key()).outcome().name());
             }
@@ -184,7 +184,7 @@ final class BetBots extends BotPlanner {
             boolean hostsCall = !member.table().equals(DemoWorld.CROWD_TABLE) && random().nextDouble() < 0.7;
             var proposal = new U2PickProposalService.Proposal(
                     new U2PickDefinition(question.question(), question.choices()), json.createObjectNode(),
-                    forFun ? 0 : wager, window, forFun,
+                    forFun ? 0 : wager, window,
                     hostsCall ? U2PickSettler.Rule.HOSTS : U2PickSettler.Rule.ANYONE);
             return act(bot.id(), jwt -> u2picks.create(jwt, member.table(), proposal, key()).outcome().name());
         });
@@ -195,14 +195,13 @@ final class BetBots extends BotPlanner {
      * targets a little above the players' current numbers. Null when the game can't take that mode (Next Score off
      * NFL or before kickoff, a player mode before the game has players).
      */
-    SportsProposalService.Proposal sportsProposal(Game game, String mode, long wager, int window,
-            boolean forFun) {
+    SportsProposalService.Proposal sportsProposal(Game game, String mode, long wager, int window) {
         boolean overtime = random().nextBoolean();
         return switch (mode) {
             case "totals", "spreads" -> new SportsProposalService.Proposal(mode, game.id(),
-                    mode.equals("totals") ? totalLine(game) : spreadLine(), overtime, wager, window, forFun);
+                    mode.equals("totals") ? totalLine(game) : spreadLine(), overtime, wager, window);
             case "next_score" -> game.league().equals("NFL") && game.status().equals("LIVE")
-                    ? new SportsProposalService.Proposal(mode, game.id(), null, true, wager, window, forFun, null,
+                    ? new SportsProposalService.Proposal(mode, game.id(), null, true, wager, window, null,
                             List.of())
                     : null;
             default -> {
@@ -220,7 +219,7 @@ final class BetBots extends BotPlanner {
                 yield switch (mode) {
                     case "player_props" -> new SportsProposalService.Proposal(mode, game.id(),
                             BigDecimal.valueOf(first.stat(stat) + 1 + random().nextInt(6)).add(new BigDecimal("0.5")),
-                            overtime, wager, window, forFun, stat, List.of(first.id()));
+                            overtime, wager, window, stat, List.of(first.id()));
                     default -> {
                         // One stat for both half the time, else each player's own; one shared target half the time
                         // (with one stat), else each player's own a little above their number.
@@ -232,7 +231,7 @@ final class BetBots extends BotPlanner {
                                 BigDecimal.valueOf(first.stat(stat) + 2 + random().nextInt(8)),
                                 BigDecimal.valueOf(second.stat(otherStat) + 2 + random().nextInt(8)));
                         yield new SportsProposalService.Proposal(mode, game.id(), null, overtime, wager, window,
-                                forFun, null, List.of(first.id(), second.id()), targets, List.of(stat, otherStat));
+                                null, List.of(first.id(), second.id()), targets, List.of(stat, otherStat));
                     }
                 };
             }

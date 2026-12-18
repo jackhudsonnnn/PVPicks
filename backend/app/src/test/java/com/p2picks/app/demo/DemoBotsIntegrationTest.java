@@ -156,7 +156,7 @@ class DemoBotsIntegrationTest {
         List<UUID> bets = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             var proposal = new U2PickProposalService.Proposal(new U2PickDefinition("Question " + i + "?",
-                    List.of("Yes", "No")), json.createObjectNode(), 100, 600, false, null);
+                    List.of("Yes", "No")), json.createObjectNode(), 100, 600, null);
             bets.add(u2picks.create(pro, gameNight, proposal, UUID.randomUUID().toString()).betId());
         }
 

@@ -65,7 +65,7 @@ class LedgerStorageTest {
         assertThat(jdbc.queryForObject("""
                 SELECT sum(delta_cents) FROM ledger_entries WHERE bet_id = ? AND user_id = ?
                 """, Long.class, fixture.bet(), fixture.first())).isZero();
-        assertThatThrownBy(() -> jdbc.update("UPDATE bets SET is_4fun = true WHERE id = ?", fixture.bet()))
+        assertThatThrownBy(() -> jdbc.update("UPDATE bets SET wager_cents = 0 WHERE id = ?", fixture.bet()))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -185,11 +185,11 @@ class LedgerStorageTest {
                 table, code);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, status, locks_at, locked_at)
+                                  wager_cents, status, locks_at, locked_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Test?', '["Yes","No"]'::jsonb,
-                        100, false, 'SETTLED', now(), now()),
+                        100, 'SETTLED', now(), now()),
                        (?, ?, ?, 'u2pick', '{}'::jsonb, 'Fun?', '["Yes","No"]'::jsonb,
-                        0, true, 'SETTLED', now(), now())
+                        0, 'SETTLED', now(), now())
                 """, bet, table, first, funBet, table, first);
         return new Fixture(table, bet, funBet, first, second);
     }

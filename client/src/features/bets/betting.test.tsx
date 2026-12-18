@@ -341,7 +341,6 @@ describe("U2Pick betting", () => {
         choices: ["Yes", "No"],
         wagerCents: 200,
         durationSec: 300,
-        forFun: false,
         settledBy: "hosts",
       },
     );
@@ -718,7 +717,6 @@ describe("U2Pick betting", () => {
           includesOvertime: false,
           wagerCents: 100,
           durationSec: proposalOptions.pickWindowSec.start,
-          forFun: false,
         },
       ),
     );
@@ -936,7 +934,7 @@ describe("U2Pick betting", () => {
         `/tables/${table.id}/bets`,
         "POST",
         expect.any(String),
-        expect.objectContaining({ wagerCents: 0, forFun: true }),
+        expect.objectContaining({ wagerCents: 0 }),
       ),
     );
   });

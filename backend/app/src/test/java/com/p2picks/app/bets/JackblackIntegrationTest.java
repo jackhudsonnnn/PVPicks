@@ -72,7 +72,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
 
     private MockHttpServletResponse propose(Player proposer, UUID table, Map<String, Object> rules) throws Exception {
         return send(post("/tables/{id}/bets", table), proposer, Map.of("modeId", "jackblack", "wagerCents", 100,
-                "durationSec", 30, "forFun", false, "rules", rules));
+                "durationSec", 30, "rules", rules));
     }
 
     private UUID proposed(MockHttpServletResponse response) throws Exception {
@@ -448,13 +448,13 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         Player pat = player("pat");
         Player bob = player("bob");
         UUID table = table(pat, bob);
-        // The slider's 0 is 4fun; a 4fun game with an ante, or a real one without, is refused.
-        assertThat(send(post("/tables/{id}/bets", table), pat, Map.of("modeId", "jackblack", "wagerCents", 100,
-                "durationSec", 30, "forFun", true, "rules", Map.of())).getStatus()).isEqualTo(400);
+        // The slider's 0 is 4fun; an ante under the 0.10 minimum is refused, and a stale forFun field is unreadable.
+        assertThat(send(post("/tables/{id}/bets", table), pat, Map.of("modeId", "jackblack", "wagerCents", 5,
+                "durationSec", 30, "rules", Map.of())).getStatus()).isEqualTo(400);
         assertThat(send(post("/tables/{id}/bets", table), pat, Map.of("modeId", "jackblack", "wagerCents", 0,
-                "durationSec", 30, "forFun", false, "rules", Map.of())).getStatus()).isEqualTo(400);
+                "durationSec", 30, "forFun", true, "rules", Map.of())).getStatus()).isEqualTo(400);
         UUID bet = proposed(send(post("/tables/{id}/bets", table), pat, Map.of("modeId", "jackblack",
-                "wagerCents", 0, "durationSec", 30, "forFun", true, "rules", Map.of())));
+                "wagerCents", 0, "durationSec", 30, "rules", Map.of())));
         assertThat(join(bob, bet)).isEqualTo(204);
         assertThat(jdbc.queryForList("SELECT risk_cents FROM card_players WHERE bet_id = ?", Long.class, bet))
                 .containsOnly(0L);

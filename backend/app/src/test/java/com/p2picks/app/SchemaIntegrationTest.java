@@ -258,9 +258,9 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 tableId, "Bets", "T", "X4R7QX");
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
+                                  wager_cents, locks_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Next play?', '["Pass","Run"]'::jsonb,
-                        100, false, now())
+                        100, now())
                 """, betId, tableId, userId);
         assertThatThrownBy(() -> jdbc.update("UPDATE bets SET wager_cents = 9 WHERE id = ?", betId))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -268,8 +268,13 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 .isInstanceOf(DataIntegrityViolationException.class);
         jdbc.update("UPDATE bets SET wager_cents = 10 WHERE id = ?", betId);
         jdbc.update("UPDATE bets SET wager_cents = 1000 WHERE id = ?", betId);
-        jdbc.update("UPDATE bets SET is_4fun = true, wager_cents = 0 WHERE id = ?", betId);
-        jdbc.update("UPDATE bets SET is_4fun = false, wager_cents = 100 WHERE id = ?", betId);
+        jdbc.update("UPDATE bets SET wager_cents = 0 WHERE id = ?", betId);
+        assertThat(jdbc.queryForObject("SELECT is_4fun FROM bets WHERE id = ?", Boolean.class, betId)).isTrue();
+        jdbc.update("UPDATE bets SET wager_cents = 100 WHERE id = ?", betId);
+        assertThat(jdbc.queryForObject("SELECT is_4fun FROM bets WHERE id = ?", Boolean.class, betId)).isFalse();
+        // The flag is derived from the wager: it can't be written, so it never disagrees with it.
+        assertThatThrownBy(() -> jdbc.update("UPDATE bets SET is_4fun = true WHERE id = ?", betId))
+                .isInstanceOf(org.springframework.jdbc.BadSqlGrammarException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?",
                         Integer.class, betId)).isZero();
         assertThatThrownBy(() -> jdbc.update(
@@ -323,9 +328,9 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 """, settlement, table, host, laterSettlement, table, host);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, is_4fun, locks_at)
+                                  wager_cents, locks_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb,
-                        100, false, now())
+                        100, now())
                 """, bet, table, host);
         jdbc.update("INSERT INTO settlement_bets (bet_id, table_id, settlement_id) VALUES (?, ?, ?)",
                 bet, table, settlement);

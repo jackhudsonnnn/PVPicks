@@ -255,14 +255,14 @@ public class DemoHistory {
                     line = total ? BigDecimal.valueOf(game.total() + random.nextInt(21) - 10).add(new BigDecimal("0.5"))
                             : BigDecimal.valueOf(1 + random.nextInt(8)).add(new BigDecimal("0.5"))
                                     .multiply(BigDecimal.valueOf(random.nextBoolean() ? 1 : -1));
-                    var proposal = new SportsProposalService.Proposal(mode, game.id(), line, false, wager, 300, false);
+                    var proposal = new SportsProposalService.Proposal(mode, game.id(), line, false, wager, 300);
                     bet = sportsBets.create(as(proposer), table.id(), proposal, key()).betId();
                 } else {
                     mode = "u2pick";
                     DemoLines.Question question = DemoLines.any(random, DemoLines.QUESTIONS);
                     var proposal = new U2PickProposalService.Proposal(
                             new U2PickDefinition(question.question(), question.choices()), json.createObjectNode(),
-                            wager, 300, false, null);
+                            wager, 300, null);
                     bet = u2picks.create(as(proposer), table.id(), proposal, key()).betId();
                 }
             } catch (RuntimeException refused) {

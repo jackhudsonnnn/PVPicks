@@ -67,10 +67,9 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         return mvc.perform(request).andReturn().getResponse();
     }
 
-    private MockHttpServletResponse propose(Player proposer, UUID table, long bigBlind, boolean forFun)
-            throws Exception {
+    private MockHttpServletResponse propose(Player proposer, UUID table, long bigBlind) throws Exception {
         return send(post("/tables/{id}/bets", table), proposer, Map.of("modeId", "holdem", "wagerCents", bigBlind,
-                "durationSec", 30, "forFun", forFun, "rules", Map.of("decisionSec", 20)));
+                "durationSec", 30, "rules", Map.of("decisionSec", 20)));
     }
 
     private UUID proposed(MockHttpServletResponse response) throws Exception {
@@ -129,7 +128,7 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         Player ann = player("ann");
         Player cat = player("cat");
         UUID table = table(pat, ann, cat);
-        UUID bet = proposed(propose(pat, table, 100, false));
+        UUID bet = proposed(propose(pat, table, 100));
         // A 10-big-blind stack lost in every hand, a hand per player (2 at the fewest), is held against the limit.
         assertThat(jdbc.queryForList("SELECT risk_cents FROM card_players WHERE bet_id = ?", Long.class, bet))
                 .containsOnly(2_000L);
@@ -238,12 +237,12 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         UUID table = table(host, ann);
         assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("holdemEnabled", false))
                 .getStatus()).isEqualTo(200);
-        assertThat(propose(ann, table, 100, false).getStatus()).isEqualTo(403);
+        assertThat(propose(ann, table, 100).getStatus()).isEqualTo(403);
         assertThat(send(patch("/tables/{id}/settings", table), host, Map.of("holdemEnabled", "sometimes"))
                 .getStatus()).isEqualTo(400);
-        assertThat(propose(host, table, 5, false).getStatus()).isEqualTo(400);
+        assertThat(propose(host, table, 5).getStatus()).isEqualTo(400);
         // 4fun: a 0 big blind (play chips), and nothing held against the limit.
-        UUID fun = proposed(propose(host, table, 0, true));
+        UUID fun = proposed(propose(host, table, 0));
         assertThat(jdbc.queryForList("SELECT risk_cents FROM card_players WHERE bet_id = ?", Long.class, fun))
                 .containsOnly(0L);
     }
@@ -254,10 +253,10 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         UUID table = table(pat, player("ann"));
         jdbc.update("UPDATE table_members SET own_points_limit_cents = 10000 WHERE user_id = ?", pat.id());
         // A 6.00 big blind: a 60.00 stack in each of two hands is 120.00, over the 100.00 limit.
-        MockHttpServletResponse full = propose(pat, table, 600, false);
+        MockHttpServletResponse full = propose(pat, table, 600);
         assertThat(full.getStatus()).isEqualTo(409);
         assertThat(full.getContentAsString()).contains("debt_cap_exceeded");
-        proposed(propose(pat, table, 400, false));
+        proposed(propose(pat, table, 400));
     }
 
     /** The pre-moves the viewer has set. */

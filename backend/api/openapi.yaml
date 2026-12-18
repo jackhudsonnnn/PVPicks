@@ -5314,7 +5314,7 @@ components:
     BetProposal:
       type: object
       additionalProperties: false
-      required: [modeId, config, wagerCents, durationSec, forFun]
+      required: [modeId, config, wagerCents, durationSec]
       properties:
         modeId:
           $ref: '#/components/schemas/BetMode'
@@ -5345,28 +5345,19 @@ components:
         wagerCents:
           type: integer
           minimum: 0
-          description: Non-4fun wagers must be between 10 and 1000 cents.
+          maximum: 1000
+          description: 10 to 1000 cents, or 0 for a 4fun bet (no points at stake).
+          not:
+            enum: [1, 2, 3, 4, 5, 6, 7, 8, 9]
         durationSec:
           type: integer
           minimum: 30
           maximum: 600
           description: Pick window in whole seconds; the server assigns the deadline.
-        forFun:
-          type: boolean
         includesOvertime:
           type: boolean
           description: Only applicable to stat and score modes.
       allOf:
-        - if:
-            properties:
-              forFun:
-                const: false
-            required: [forFun]
-          then:
-            properties:
-              wagerCents:
-                minimum: 10
-                maximum: 1000
         - if:
             properties:
               modeId:
@@ -5408,7 +5399,7 @@ components:
     HoldemProposal:
       type: object
       additionalProperties: false
-      required: [modeId, wagerCents, durationSec, forFun]
+      required: [modeId, wagerCents, durationSec]
       description: >-
         No-limit Texas hold'em over one full cycle (a hand per player, the
         button going round once; "Run it back" plays another).
@@ -5428,8 +5419,6 @@ components:
           type: integer
           minimum: 30
           maximum: 600
-        forFun:
-          type: boolean
         rules:
           type: object
           additionalProperties: false
@@ -5553,7 +5542,7 @@ components:
     JackblackProposal:
       type: object
       additionalProperties: false
-      required: [modeId, wagerCents, durationSec, forFun]
+      required: [modeId, wagerCents, durationSec]
       description: >-
         Everyone who joins deals once, in a random order, and
         banks that round against the rest. wagerCents is the ante per hand,
@@ -5572,8 +5561,6 @@ components:
           type: integer
           minimum: 30
           maximum: 600
-        forFun:
-          type: boolean
         rules:
           type: object
           additionalProperties: false
@@ -5886,6 +5873,7 @@ components:
           minimum: 0
         forFun:
           type: boolean
+          description: True when wagerCents is 0 (a 4fun bet), derived by the server.
         status:
           type: string
           enum: [ACTIVE, PENDING, SETTLED, WASHED]
