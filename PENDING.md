@@ -40,8 +40,9 @@ That favors portable parts, transferable accounts, usage metrics and runbooks.
 - **Address:** the app at `p2picks.com`; `www.p2picks.com` redirects to it.
 - **Cloudflare:** DNS only (grey cloud). Caddy gets the Let's Encrypt
   certificate itself. Switch to the proxy later only if attacked.
-- **Backups:** a nightly `pg_dump` to a Lightsail storage bucket (about
-  $1/mo, 30 days kept) plus Lightsail's automatic daily snapshots.
+- **Backups:** a nightly `pg_dump`, encrypted with age, to an S3 bucket the
+  server can only upload to (cents a month, 30 days kept; changed from a
+  Lightsail bucket on 2026-12-18), plus Lightsail's automatic daily snapshots.
 - **Deploys:** GitHub Actions, no Jenkins. Every push and pull request runs
   tests, lint and types. A version tag (`v0.1.0`) builds both images, pushes
   them to GitHub's container registry, and the server pulls and restarts.
@@ -206,10 +207,10 @@ keep their tombstone and history.
     no `trusted_proxies` is set).
   - Done: uploads are encrypted with age to a public key; the private key
     stays in the owner's password manager.
-  - Still open: the server's bucket key can delete the uploads. On a Lightsail
-    bucket every key has full read and write access, and deleting an object
-    removes all its versions, so versioning doesn't help. Snapshots (which
-    the server can't delete) cover the last 7 days. Owner decision.
+  - Done: the bucket is a plain S3 bucket (decided 2026-12-18, not a
+    Lightsail bucket, whose keys can always delete), and the server's key can
+    only upload. S3's lifecycle rule expires copies after 30 days. Setup
+    files: `infra/backup/aws/`.
   - Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
     Caddy's IPv6 address trusted as well).
 

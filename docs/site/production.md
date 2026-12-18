@@ -13,7 +13,7 @@ One server runs `infra/compose/docker-compose.prod.yml` (Compose project `pvpick
 | `caddy` | The only thing on the internet: HTTPS on 443 (HTTP/3 too), port 80 for certificates and the redirect. Serves the client's static build and proxies `/api` and `/docs` to the backend. Image: `client/Dockerfile`. | `edge`, at the fixed address `10.250.0.10` |
 | `backend` | Spring Boot with the `prod` profile (`application-prod.yml`). Heap capped at 70% of its 1 GB limit. | `edge` (out to the sports feed and Google), `data` |
 | `postgres` | PostgreSQL 16 with `pg_stat_statements`. 512 MB limit. Separate roles for the app and the backup job (below). | `data` only: no route to the internet |
-| `backup` | Nightly dumps with a restore check, encrypted and uploaded to a Lightsail bucket. Image: `infra/backup/`. | `data`, `outbound` |
+| `backup` | Nightly dumps with a restore check, encrypted and uploaded to an S3 bucket it can only write to. Image: `infra/backup/`. | `data`, `outbound` |
 
 Every container restarts unless stopped, and its logs rotate (Docker's `local` driver, 5 files of 10 MB).
 
@@ -84,10 +84,14 @@ Not yet done. In order:
 3. **DNS** (Cloudflare, DNS only): `A p2picks.com` and `A www.p2picks.com` to the static IP. No AAAA records
    (Caddy listens on IPv4 only, above).
 4. **Google:** the production OAuth client, redirect URI `https://p2picks.com/api/auth/oauth2/callback/google`.
-5. **Backups:** a Lightsail bucket and an access key limited to it, and the backup key pair:
-   `docker run --rm --entrypoint age-keygen pvpicks/backup:local` (any machine with the image) prints a private key
-   and its public key (`age1…`). Save the whole output in your password manager only; put the public key in
-   `PVPICKS_BACKUP_AGE_RECIPIENT`.
+5. **Backups** (files in `infra/backup/aws/`):
+   - An S3 bucket in the project's Region: public access blocked (the default), versioning on, and the lifecycle
+     rule from `lifecycle.json` (each backup deleted 30 days after upload).
+   - A key for the server that can only upload: an IAM user with `upload-only-policy.json` (the bucket's name in
+     place of `BUCKET_NAME`) and one access key. It can't list, read or delete.
+   - The encryption key pair: `docker run --rm --entrypoint age-keygen pvpicks/backup:local` (any machine with the
+     image) prints a private key and its public key (`age1…`). Save the whole output in your password manager
+     only; put the public key in `PVPICKS_BACKUP_AGE_RECIPIENT`.
 6. **Settings:** copy `docker-compose.prod.yml` and a filled-in `.env.prod` to the server, then `up -d --wait`.
    Caddy gets the certificates on first start.
 
@@ -109,15 +113,14 @@ Schema changes apply on start (Flyway). Take a backup first (below) when a relea
 
 - **Nightly dumps.** `backup` runs at `PVPICKS_BACKUP_HOUR_UTC` (default 9:00 UTC, 4 or 5 AM Eastern). It dumps the
   database, restores the dump into a scratch database and counts its accounts (a dump that can't be restored fails
-  that night), encrypts it with [age](https://age-encryption.org) to `PVPICKS_BACKUP_AGE_RECIPIENT`, uploads it to
-  `s3://<bucket>/daily/<name>.dump.age`, and deletes uploads older than `PVPICKS_BACKUP_KEEP_DAYS` (30). With a
-  bucket but no public key, it refuses to run: dumps hold every player's email. Only the private key in your
-  password manager can read the uploads, so the bucket and its access key alone reveal nothing. The last 3 dumps
-  also stay, unencrypted, in the server's `backups` volume. The container turns unhealthy when the last good backup
-  is over 26 hours old.
+  that night), encrypts it with [age](https://age-encryption.org) to `PVPICKS_BACKUP_AGE_RECIPIENT`, and uploads it
+  to `s3://<bucket>/daily/<name>.dump.age`. With a bucket but no public key, it refuses to run: dumps hold every
+  player's email. The server's key can only upload, and S3 deletes each copy after 30 days (a replaced version is
+  kept 30 days more), so even a compromised server can't read or destroy the off-site copies. Only the private key
+  in your password manager can decrypt them. The last 3 dumps also stay, unencrypted, in the server's `backups`
+  volume. The container turns unhealthy when the last good backup is over 26 hours old.
 - **Snapshots.** Lightsail's automatic daily snapshots of the whole disk (the last 7 are kept). The server holds no
-  AWS account credentials, so even a compromised server can't delete them; the bucket's access key can delete
-  uploads.
+  AWS account credentials, so it can't delete them either.
 - **A backup now** (before a risky change):
   `docker compose … exec backup backup.sh now`.
 
@@ -126,7 +129,7 @@ Schema changes apply on start (Flyway). Take a backup first (below) when a relea
 ```sh
 P() { docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod "$@"; }
 P stop backend
-P exec backup sh -c 'ls -1t /backups/*.dump | head -1'       # or fetch one from the bucket into /backups
+P exec backup sh -c 'ls -1t /backups/*.dump | head -1'       # or bring one from the bucket (below)
 P exec postgres sh -c 'dropdb -U postgres p2picks && createdb -U postgres -O p2picks p2picks'
 P exec -T backup cat /backups/<file>.dump | P exec -T postgres pg_restore -U p2picks --no-owner --exit-on-error -d p2picks
 P start backend
@@ -135,13 +138,14 @@ P start backend
 The superuser recreates the database; the restore runs as `p2picks`, so the app owns what it restores. Inside the
 database container, local connections need no password.
 
-**From the bucket** (a fresh server, or a dump older than the 3 kept locally): download and decrypt it into the
-`backups` volume, then restore as above. `--identity -` reads the private key from the terminal: paste it, then
-press Ctrl-D, so it never lands in a file or the shell history.
+**From the bucket** (a fresh server, or a dump older than the 3 kept locally): the server can't read the bucket, so
+download the file yourself (the S3 console, or `aws s3 cp` signed in as yourself), copy it to the server, and
+decrypt it into the `backups` volume. `--identity -` reads the private key from the terminal: paste it, then press
+Ctrl-D, so it never lands in a file or the shell history. Then restore as above.
 
 ```sh
-P exec backup sh -c 'aws s3 ls "s3://$PVPICKS_BACKUP_BUCKET/daily/" | tail -3'
-P exec backup sh -c 'aws s3 cp "s3://$PVPICKS_BACKUP_BUCKET/daily/<file>.dump.age" /backups/'
+scp <file>.dump.age <server>:                                  # from your machine
+P exec -T backup sh -c 'cat > /backups/<file>.dump.age' < ~/<file>.dump.age
 P exec backup age --decrypt --identity - --output /backups/<file>.dump /backups/<file>.dump.age
 ```
 
@@ -159,8 +163,10 @@ and restore the newest dump from the bucket.
   in `.env.prod` together, then `up -d`. The variables only set them when the volume is first created.
 - **Google client secret:** rotate in the Google Cloud console, update `.env.prod`, restart the backend.
 - **Backup key pair:** make a new pair (Set up the server, step 5), put the new public key in `.env.prod`, then
-  `up -d`. Keep the old private key until the last upload made with it is pruned (30 days). If the private key is
+  `up -d`. Keep the old private key until the last upload made with it expires (30 days). If the private key is
   lost, the bucket's uploads can't be read; snapshots and the server's last 3 dumps still can.
+- **Backup upload key:** make a second access key for the IAM user, put it in `.env.prod`, `up -d`, then delete
+  the old key.
 
 ## Logs and health
 
