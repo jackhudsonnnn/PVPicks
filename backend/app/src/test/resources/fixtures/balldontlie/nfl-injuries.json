@@ -1,0 +1,170 @@
+{
+  "data": [
+    {
+      "player": {
+        "id": 280489,
+        "first_name": "Giovanni",
+        "last_name": "Manu",
+        "position": "Offensive Tackle",
+        "position_abbreviation": "OT",
+        "height": "6' 7\"",
+        "weight": "345 lbs",
+        "jersey_number": "59",
+        "college": "British Columbia",
+        "experience": "3rd Season",
+        "age": 25,
+        "team": {
+          "id": 25,
+          "conference": "NFC",
+          "division": "NORTH",
+          "location": "Detroit",
+          "name": "Lions",
+          "full_name": "Detroit Lions",
+          "abbreviation": "DET"
+        }
+      },
+      "status": "NFI-R",
+      "comment": "The Lions moved Manu (knee) to the reserve/non-football injury list Sunday.",
+      "date": "2026-08-31T23:13:00.000Z"
+    },
+    {
+      "player": {
+        "id": 2479,
+        "first_name": "Kerby",
+        "last_name": "Joseph",
+        "position": "Safety",
+        "position_abbreviation": "S",
+        "height": "6' 0\"",
+        "weight": "210 lbs",
+        "jersey_number": "31",
+        "college": "Illinois",
+        "experience": "5th Season",
+        "age": 25,
+        "team": {
+          "id": 25,
+          "conference": "NFC",
+          "division": "NORTH",
+          "location": "Detroit",
+          "name": "Lions",
+          "full_name": "Detroit Lions",
+          "abbreviation": "DET"
+        }
+      },
+      "status": "PUP-R",
+      "comment": "Joseph (knee) did not travel to Munich with the Lions and is ruled out for Sunday's matchup against the Patriots.",
+      "date": "2026-11-12T22:13:00.000Z"
+    },
+    {
+      "player": {
+        "id": 1141,
+        "first_name": "Julian",
+        "last_name": "Hill",
+        "position": "Tight End",
+        "position_abbreviation": "TE",
+        "height": "6' 4\"",
+        "weight": "251 lbs",
+        "jersey_number": "80",
+        "college": "Campbell",
+        "experience": "4th Season",
+        "age": 26,
+        "team": {
+          "id": 1,
+          "conference": "AFC",
+          "division": "EAST",
+          "location": "New England",
+          "name": "Patriots",
+          "full_name": "New England Patriots",
+          "abbreviation": "NE"
+        }
+      },
+      "status": "IR",
+      "comment": "The Patriots placed Hill (knee) on IR on Monday, Evan Lazar of the team's official site reports.",
+      "date": "2026-06-01T21:13:00.000Z"
+    },
+    {
+      "player": {
+        "id": 13874502,
+        "first_name": "Caleb",
+        "last_name": "Lohner",
+        "position": "Tight End",
+        "position_abbreviation": "TE",
+        "height": "6' 7\"",
+        "weight": "250 lbs",
+        "jersey_number": "84",
+        "college": "Utah",
+        "experience": "1st Season",
+        "age": 25,
+        "team": {
+          "id": 15,
+          "conference": "AFC",
+          "division": "WEST",
+          "location": "Denver",
+          "name": "Broncos",
+          "full_name": "Denver Broncos",
+          "abbreviation": "DEN"
+        }
+      },
+      "status": "IR-R",
+      "comment": "Lohner (lower body) was placed on injured reserve by the Broncos on Sunday with a designation to return, Aric DiLalla of the team's official website reports.",
+      "date": "2026-08-31T16:50:00.000Z"
+    },
+    {
+      "player": {
+        "id": 813,
+        "first_name": "Brandon",
+        "last_name": "Aiyuk",
+        "position": "Wide Receiver",
+        "position_abbreviation": "WR",
+        "height": "6' 0\"",
+        "weight": "200 lbs",
+        "jersey_number": "11",
+        "college": "Arizona State",
+        "experience": "6th Season",
+        "age": 28,
+        "team": {
+          "id": 30,
+          "conference": "NFC",
+          "division": "WEST",
+          "location": "San Francisco",
+          "name": "49ers",
+          "full_name": "San Francisco 49ers",
+          "abbreviation": "SF"
+        }
+      },
+      "status": "Out",
+      "comment": "The 49ers reinstated Aiyuk (personal) from the reserve/left squad list Monday and were granted a two-week roster exemption for the wide receiver, Tom Pelissero of Netflix reports.",
+      "date": "2026-11-09T22:31:00.000Z"
+    },
+    {
+      "player": {
+        "id": 282040,
+        "first_name": "Brett",
+        "last_name": "Toth",
+        "position": "Center",
+        "position_abbreviation": "C",
+        "height": "6' 6\"",
+        "weight": "304 lbs",
+        "jersey_number": "78",
+        "college": "Army",
+        "experience": "7th Season",
+        "age": 30,
+        "team": {
+          "id": 30,
+          "conference": "NFC",
+          "division": "WEST",
+          "location": "San Francisco",
+          "name": "49ers",
+          "full_name": "San Francisco 49ers",
+          "abbreviation": "SF"
+        }
+      },
+      "status": "Questionable",
+      "comment": "The 49ers released Toth (concussion) from injured reserve with an injury settlement Monday, Matt Maiocco of NBC Sports Bay Area reports.",
+      "date": "2026-10-20T00:32:00.000Z"
+    }
+  ],
+  "meta": {
+    "next_cursor": 3386551,
+    "per_page": 100
+  }
+}

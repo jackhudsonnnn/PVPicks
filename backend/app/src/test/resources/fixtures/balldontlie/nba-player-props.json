@@ -1,0 +1,396 @@
+{
+  "data": [
+    {
+      "id": 11101841071,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "caesars",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sportsbook.caesars.com/us/{state}/bet/basketball/907fa3b9-f99a-4e35-bcb9-1d8fa42830fa/new-york-knicks-at-indiana-pacers"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=dc8bb264-74ea-3e82-b29f-b2fef4a1ede5&dl=betslip"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=6fa0c206-e38d-3cb2-a502-fa467ea6e1d0&dl=betslip"
+          }
+        }
+      },
+      "prop_type": "assists",
+      "line_value": "3.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -145,
+        "under_odds": 109
+      },
+      "updated_at": "2026-11-13T23:42:05.673Z"
+    },
+    {
+      "id": 11101841079,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "caesars",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sportsbook.caesars.com/us/{state}/bet/basketball/907fa3b9-f99a-4e35-bcb9-1d8fa42830fa/new-york-knicks-at-indiana-pacers"
+        },
+        "selections": {
+          "yes": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=5afa2d8f-18b5-339f-bfae-1de4f11404b4&dl=betslip"
+          }
+        }
+      },
+      "prop_type": "double_double",
+      "line_value": "0.5",
+      "market": {
+        "type": "milestone",
+        "odds": 450
+      },
+      "updated_at": "2026-11-13T23:42:05.673Z"
+    },
+    {
+      "id": 11101841088,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "caesars",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sportsbook.caesars.com/us/{state}/bet/basketball/907fa3b9-f99a-4e35-bcb9-1d8fa42830fa/new-york-knicks-at-indiana-pacers"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=616840d7-f59d-303b-97e5-3da3a18f8fd8&dl=betslip"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=7b91c8d0-d273-3306-867e-40ce55fa4c41&dl=betslip"
+          }
+        }
+      },
+      "prop_type": "points",
+      "line_value": "9.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -106,
+        "under_odds": -125
+      },
+      "updated_at": "2026-11-13T23:42:05.673Z"
+    },
+    {
+      "id": 11101841105,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "caesars",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sportsbook.caesars.com/us/{state}/bet/basketball/907fa3b9-f99a-4e35-bcb9-1d8fa42830fa/new-york-knicks-at-indiana-pacers"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=e0f2c7c7-2dfe-3cce-9999-23ae8e65b1c7&dl=betslip"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=ee65281d-fc32-3adf-a25c-44e6f594eb32&dl=betslip"
+          }
+        }
+      },
+      "prop_type": "rebounds",
+      "line_value": "7.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": 101,
+        "under_odds": -134
+      },
+      "updated_at": "2026-11-13T23:42:05.673Z"
+    },
+    {
+      "id": 11101841112,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "caesars",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sportsbook.caesars.com/us/{state}/bet/basketball/907fa3b9-f99a-4e35-bcb9-1d8fa42830fa/new-york-knicks-at-indiana-pacers"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=7d0ebc02-91af-3243-a68c-0f56f148176c&dl=betslip"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=ba3b4e4c-ca7f-367b-b30c-290e0ccefd3d&dl=betslip"
+          }
+        }
+      },
+      "prop_type": "threes",
+      "line_value": "1.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": 136,
+        "under_odds": -182
+      },
+      "updated_at": "2026-11-13T23:42:05.673Z"
+    },
+    {
+      "id": 11101841121,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "caesars",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sportsbook.caesars.com/us/{state}/bet/basketball/907fa3b9-f99a-4e35-bcb9-1d8fa42830fa/new-york-knicks-at-indiana-pacers"
+        },
+        "selections": {
+          "yes": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=722417da-9840-3ce0-80e1-ccef14682f4e&dl=betslip"
+          }
+        }
+      },
+      "prop_type": "triple_double",
+      "line_value": "0.5",
+      "market": {
+        "type": "milestone",
+        "odds": 4500
+      },
+      "updated_at": "2026-11-13T23:42:05.673Z"
+    },
+    {
+      "id": 11101841126,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "fanatics",
+      "deeplinks": null,
+      "prop_type": "double_double",
+      "line_value": "0.5",
+      "market": {
+        "type": "milestone",
+        "odds": 450
+      },
+      "updated_at": "2026-11-13T23:42:06.426Z"
+    },
+    {
+      "id": 11101841138,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "betmgm",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sports.{state}.betmgm.com/en/sports/events/new-york-knicks-at-indiana-pacers-20050407"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4530083-7432414&type=Single"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4530083-7432415&type=Single"
+          }
+        }
+      },
+      "prop_type": "assists",
+      "line_value": "3.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -135,
+        "under_odds": 100
+      },
+      "updated_at": "2026-11-13T23:42:07.133Z"
+    },
+    {
+      "id": 11101841147,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "betmgm",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sports.{state}.betmgm.com/en/sports/events/new-york-knicks-at-indiana-pacers-20050407"
+        },
+        "selections": {
+          "yes": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4530000-7432248&type=Single"
+          }
+        }
+      },
+      "prop_type": "double_double",
+      "line_value": "0.5",
+      "market": {
+        "type": "milestone",
+        "odds": 475
+      },
+      "updated_at": "2026-11-13T23:42:07.133Z"
+    },
+    {
+      "id": 11101841153,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "betmgm",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sports.{state}.betmgm.com/en/sports/events/new-york-knicks-at-indiana-pacers-20050407"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4530011-7432270&type=Single"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4530011-7432271&type=Single"
+          }
+        }
+      },
+      "prop_type": "points",
+      "line_value": "9.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -115,
+        "under_odds": -115
+      },
+      "updated_at": "2026-11-13T23:42:07.133Z"
+    },
+    {
+      "id": 11101841172,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "betmgm",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sports.{state}.betmgm.com/en/sports/events/new-york-knicks-at-indiana-pacers-20050407"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4535705-7443065&type=Single"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4535705-7443066&type=Single"
+          }
+        }
+      },
+      "prop_type": "points_rebounds",
+      "line_value": "17.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -105,
+        "under_odds": -130
+      },
+      "updated_at": "2026-11-13T23:42:07.133Z"
+    },
+    {
+      "id": 11101841179,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "betmgm",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sports.{state}.betmgm.com/en/sports/events/new-york-knicks-at-indiana-pacers-20050407"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4530084-7432416&type=Single"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4530084-7432417&type=Single"
+          }
+        }
+      },
+      "prop_type": "points_rebounds_assists",
+      "line_value": "20.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -130,
+        "under_odds": -105
+      },
+      "updated_at": "2026-11-13T23:42:07.133Z"
+    },
+    {
+      "id": 11101841196,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "betmgm",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sports.{state}.betmgm.com/en/sports/events/new-york-knicks-at-indiana-pacers-20050407"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4535676-7443024&type=Single"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4535676-7443025&type=Single"
+          }
+        }
+      },
+      "prop_type": "rebounds",
+      "line_value": "7.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": 105,
+        "under_odds": -140
+      },
+      "updated_at": "2026-11-13T23:42:07.133Z"
+    },
+    {
+      "id": 11101841206,
+      "game_id": 21718095,
+      "player_id": 202,
+      "vendor": "betmgm",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sports.{state}.betmgm.com/en/sports/events/new-york-knicks-at-indiana-pacers-20050407"
+        },
+        "selections": {
+          "over": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4537176-7445655&type=Single"
+          },
+          "under": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=6:49811-4537176-7445656&type=Single"
+          }
+        }
+      },
+      "prop_type": "rebounds_assists",
+      "line_value": "11.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": 105,
+        "under_odds": -145
+      },
+      "updated_at": "2026-11-13T23:42:07.133Z"
+    }
+  ],
+  "meta": {
+    "per_page": 2837
+  }
+}

@@ -1,0 +1,262 @@
+{
+  "data": [
+    {
+      "id": 270957617,
+      "game_id": 21718095,
+      "vendor": "draftkings",
+      "deeplinks": null,
+      "spread_home_value": "7.5",
+      "spread_home_odds": -108,
+      "spread_away_value": "-7.5",
+      "spread_away_odds": -112,
+      "moneyline_home_odds": 259,
+      "moneyline_away_odds": -321,
+      "total_value": "219.5",
+      "total_over_odds": -108,
+      "total_under_odds": -112,
+      "updated_at": "2026-11-13T23:53:00.559Z"
+    },
+    {
+      "id": 330436403,
+      "game_id": 21718095,
+      "vendor": "polymarket",
+      "deeplinks": null,
+      "spread_home_value": "7.5",
+      "spread_home_odds": 106,
+      "spread_away_value": "-7.5",
+      "spread_away_odds": -106,
+      "moneyline_home_odds": 264,
+      "moneyline_away_odds": -264,
+      "total_value": "218.5",
+      "total_over_odds": 102,
+      "total_under_odds": -102,
+      "updated_at": "2026-11-13T23:53:01.098Z"
+    },
+    {
+      "id": 343711859,
+      "game_id": 21718095,
+      "vendor": "kalshi",
+      "deeplinks": null,
+      "spread_home_value": "7.5",
+      "spread_home_odds": 106,
+      "spread_away_value": "-7.5",
+      "spread_away_odds": -106,
+      "moneyline_home_odds": 277,
+      "moneyline_away_odds": -264,
+      "total_value": "217.5",
+      "total_over_odds": -111,
+      "total_under_odds": 111,
+      "updated_at": "2026-11-13T23:52:31.631Z"
+    },
+    {
+      "id": 347473408,
+      "game_id": 21718095,
+      "vendor": "fanduel",
+      "deeplinks": null,
+      "spread_home_value": "8.5",
+      "spread_home_odds": -120,
+      "spread_away_value": "-8.5",
+      "spread_away_odds": -102,
+      "moneyline_home_odds": 245,
+      "moneyline_away_odds": -300,
+      "total_value": "219.5",
+      "total_over_odds": -104,
+      "total_under_odds": -118,
+      "updated_at": "2026-11-13T23:53:20.548Z"
+    },
+    {
+      "id": 347474569,
+      "game_id": 21718095,
+      "vendor": "rebet",
+      "deeplinks": null,
+      "spread_home_value": "7.5",
+      "spread_home_odds": -109,
+      "spread_away_value": "-7.5",
+      "spread_away_odds": -115,
+      "moneyline_home_odds": 250,
+      "moneyline_away_odds": -310,
+      "total_value": "219",
+      "total_over_odds": -110,
+      "total_under_odds": -110,
+      "updated_at": "2026-11-13T23:52:45.695Z"
+    },
+    {
+      "id": 347474899,
+      "game_id": 21718095,
+      "vendor": "fanatics",
+      "deeplinks": null,
+      "spread_home_value": "8",
+      "spread_home_odds": -110,
+      "spread_away_value": "-8",
+      "spread_away_odds": -110,
+      "moneyline_home_odds": 250,
+      "moneyline_away_odds": -320,
+      "total_value": "218.5",
+      "total_over_odds": -110,
+      "total_under_odds": -110,
+      "updated_at": "2026-11-13T23:51:02.413Z"
+    },
+    {
+      "id": 347491817,
+      "game_id": 21718095,
+      "vendor": "caesars",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sportsbook.caesars.com/us/{state}/bet/basketball/907fa3b9-f99a-4e35-bcb9-1d8fa42830fa/new-york-knicks-at-indiana-pacers"
+        },
+        "selections": {
+          "spread_home": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=ec71cff3-9853-3a2b-b061-e5b2491fc0f8&dl=betslip"
+          },
+          "spread_away": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=1e1f8d18-afd2-384b-b484-7069db150788&dl=betslip"
+          },
+          "moneyline_home": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=10f887ea-111b-32f7-b3a6-9568894a702a&dl=betslip"
+          },
+          "moneyline_away": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=afee236d-1382-3654-b4b6-fb768dc615da&dl=betslip"
+          },
+          "total_over": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=ed23b71e-dd0f-3273-99b3-53801c3d3540&dl=betslip"
+          },
+          "total_under": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=a57aab2f-77cc-3676-ad57-d4376d20578a&dl=betslip"
+          }
+        }
+      },
+      "spread_home_value": "8",
+      "spread_home_odds": -110,
+      "spread_away_value": "-8",
+      "spread_away_odds": -110,
+      "moneyline_home_odds": 260,
+      "moneyline_away_odds": -335,
+      "total_value": "218",
+      "total_over_odds": -110,
+      "total_under_odds": -110,
+      "updated_at": "2026-11-13T23:51:02.509Z"
+    },
+    {
+      "id": 347508368,
+      "game_id": 21718095,
+      "vendor": "betparx",
+      "deeplinks": null,
+      "spread_home_value": "7.5",
+      "spread_home_odds": -108,
+      "spread_away_value": "-7.5",
+      "spread_away_odds": -114,
+      "moneyline_home_odds": 235,
+      "moneyline_away_odds": -295,
+      "total_value": "218.5",
+      "total_over_odds": -113,
+      "total_under_odds": -109,
+      "updated_at": "2026-11-13T23:52:35.639Z"
+    },
+    {
+      "id": 347509086,
+      "game_id": 21718095,
+      "vendor": "betrivers",
+      "deeplinks": null,
+      "spread_home_value": "7.5",
+      "spread_home_odds": -108,
+      "spread_away_value": "-7.5",
+      "spread_away_odds": -114,
+      "moneyline_home_odds": 230,
+      "moneyline_away_odds": -305,
+      "total_value": "218.5",
+      "total_over_odds": -113,
+      "total_under_odds": -109,
+      "updated_at": "2026-11-13T23:53:06.018Z"
+    },
+    {
+      "id": 347509099,
+      "game_id": 21718095,
+      "vendor": "ballybet",
+      "deeplinks": null,
+      "spread_home_value": "7.5",
+      "spread_home_odds": -108,
+      "spread_away_value": "-7.5",
+      "spread_away_odds": -114,
+      "moneyline_home_odds": 235,
+      "moneyline_away_odds": -295,
+      "total_value": "218.5",
+      "total_over_odds": -113,
+      "total_under_odds": -109,
+      "updated_at": "2026-11-13T23:53:15.553Z"
+    },
+    {
+      "id": 347638631,
+      "game_id": 21718095,
+      "vendor": "betway",
+      "deeplinks": null,
+      "spread_home_value": "7.5",
+      "spread_home_odds": -105,
+      "spread_away_value": "-7.5",
+      "spread_away_odds": -115,
+      "moneyline_home_odds": 250,
+      "moneyline_away_odds": -330,
+      "total_value": "218.5",
+      "total_over_odds": -105,
+      "total_under_odds": -115,
+      "updated_at": "2026-11-13T23:52:28.233Z"
+    },
+    {
+      "id": 347767744,
+      "game_id": 21718095,
+      "vendor": "betmgm",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sports.{state}.betmgm.com/en/sports/events/new-york-knicks-at-indiana-pacers-20050407"
+        },
+        "selections": {
+          "spread_home": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=20050407-1578264059-2350496206&type=Single"
+          },
+          "spread_away": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=20050407-1578264059-2350496205&type=Single"
+          },
+          "moneyline_home": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=20050407-1571885017-2333238688&type=Single"
+          },
+          "moneyline_away": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=20050407-1571885017-2333238687&type=Single"
+          },
+          "total_over": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=20050407-1578264046-2350496168&type=Single"
+          },
+          "total_under": {
+            "url": null,
+            "url_template": "https://sports.{state}.betmgm.com/en/sports?options=20050407-1578264046-2350496169&type=Single"
+          }
+        }
+      },
+      "spread_home_value": "8.5",
+      "spread_home_odds": -115,
+      "spread_away_value": "-8.5",
+      "spread_away_odds": -105,
+      "moneyline_home_odds": 260,
+      "moneyline_away_odds": -325,
+      "total_value": "218.5",
+      "total_over_odds": -115,
+      "total_under_odds": -105,
+      "updated_at": "2026-11-13T23:51:02.613Z"
+    }
+  ],
+  "meta": {
+    "next_cursor": 330436405,
+    "per_page": 25
+  }
+}

@@ -1,0 +1,321 @@
+{
+  "data": [
+    {
+      "game_id": 21718092,
+      "order": 1,
+      "type": "Jumpball",
+      "text": "John Collins vs. Anthony Davis (Cade Cunningham gains possession)",
+      "home_score": 0,
+      "away_score": 0,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "12:00",
+      "scoring_play": false,
+      "shooting_play": false,
+      "score_value": null,
+      "team": {
+        "id": 9,
+        "conference": "East",
+        "division": "Central",
+        "city": "Detroit",
+        "name": "Pistons",
+        "full_name": "Detroit Pistons",
+        "abbreviation": "DET"
+      },
+      "coordinate_x": null,
+      "coordinate_y": null,
+      "wallclock": "2026-11-13T00:12:17.000Z",
+      "participants": [
+        101,
+        117,
+        17896075
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 2,
+      "type": "Jump Shot",
+      "text": "Daniss Jenkins makes 27-foot three point jumper (Ausar Thompson assists)",
+      "home_score": 0,
+      "away_score": 3,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "11:52",
+      "scoring_play": true,
+      "shooting_play": true,
+      "score_value": 3,
+      "team": {
+        "id": 9,
+        "conference": "East",
+        "division": "Central",
+        "city": "Detroit",
+        "name": "Pistons",
+        "full_name": "Detroit Pistons",
+        "abbreviation": "DET"
+      },
+      "coordinate_x": 16,
+      "coordinate_y": 26,
+      "wallclock": "2026-11-13T00:12:25.000Z",
+      "participants": [
+        1028240128,
+        56677826
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 3,
+      "type": "Fade Away Jump Shot",
+      "text": "Anthony Davis makes 3-foot fade away jump shot (Kyshawn George assists)",
+      "home_score": 2,
+      "away_score": 3,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "11:28",
+      "scoring_play": true,
+      "shooting_play": true,
+      "score_value": 2,
+      "team": {
+        "id": 30,
+        "conference": "East",
+        "division": "Southeast",
+        "city": "Washington",
+        "name": "Wizards",
+        "full_name": "Washington Wizards",
+        "abbreviation": "WAS"
+      },
+      "coordinate_x": 22,
+      "coordinate_y": 3,
+      "wallclock": "2026-11-13T00:12:49.000Z",
+      "participants": [
+        117,
+        1028026060
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 4,
+      "type": "Step Back Jump Shot",
+      "text": "Daniss Jenkins misses 26-foot three point step back jumpshot",
+      "home_score": 2,
+      "away_score": 3,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "11:09",
+      "scoring_play": false,
+      "shooting_play": true,
+      "score_value": null,
+      "team": {
+        "id": 9,
+        "conference": "East",
+        "division": "Central",
+        "city": "Detroit",
+        "name": "Pistons",
+        "full_name": "Detroit Pistons",
+        "abbreviation": "DET"
+      },
+      "coordinate_x": 50,
+      "coordinate_y": 8,
+      "wallclock": "2026-11-13T00:13:08.000Z",
+      "participants": [
+        1028240128
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 2,
+      "type": "Jump Shot",
+      "text": "Daniss Jenkins makes 27-foot three point jumper (Ausar Thompson assists)",
+      "home_score": 0,
+      "away_score": 3,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "11:52",
+      "scoring_play": true,
+      "shooting_play": true,
+      "score_value": 3,
+      "team": {
+        "id": 9,
+        "conference": "East",
+        "division": "Central",
+        "city": "Detroit",
+        "name": "Pistons",
+        "full_name": "Detroit Pistons",
+        "abbreviation": "DET"
+      },
+      "coordinate_x": 16,
+      "coordinate_y": 26,
+      "wallclock": "2026-11-13T00:12:25.000Z",
+      "participants": [
+        1028240128,
+        56677826
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 3,
+      "type": "Fade Away Jump Shot",
+      "text": "Anthony Davis makes 3-foot fade away jump shot (Kyshawn George assists)",
+      "home_score": 2,
+      "away_score": 3,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "11:28",
+      "scoring_play": true,
+      "shooting_play": true,
+      "score_value": 2,
+      "team": {
+        "id": 30,
+        "conference": "East",
+        "division": "Southeast",
+        "city": "Washington",
+        "name": "Wizards",
+        "full_name": "Washington Wizards",
+        "abbreviation": "WAS"
+      },
+      "coordinate_x": 22,
+      "coordinate_y": 3,
+      "wallclock": "2026-11-13T00:12:49.000Z",
+      "participants": [
+        117,
+        1028026060
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 8,
+      "type": "Running Layup Shot",
+      "text": "Ausar Thompson makes running layup",
+      "home_score": 2,
+      "away_score": 5,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "10:49",
+      "scoring_play": true,
+      "shooting_play": true,
+      "score_value": 2,
+      "team": {
+        "id": 9,
+        "conference": "East",
+        "division": "Central",
+        "city": "Detroit",
+        "name": "Pistons",
+        "full_name": "Detroit Pistons",
+        "abbreviation": "DET"
+      },
+      "coordinate_x": 24,
+      "coordinate_y": 3,
+      "wallclock": "2026-11-13T00:13:28.000Z",
+      "participants": [
+        56677826
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 12,
+      "type": "Running Jump Shot",
+      "text": "Kyshawn George makes 25-foot running jump shot (Trae Young assists)",
+      "home_score": 8,
+      "away_score": 5,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "10:10",
+      "scoring_play": true,
+      "shooting_play": true,
+      "score_value": 3,
+      "team": {
+        "id": 30,
+        "conference": "East",
+        "division": "Southeast",
+        "city": "Washington",
+        "name": "Wizards",
+        "full_name": "Washington Wizards",
+        "abbreviation": "WAS"
+      },
+      "coordinate_x": 0,
+      "coordinate_y": -3,
+      "wallclock": "2026-11-13T00:14:06.000Z",
+      "participants": [
+        1028026060,
+        490
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 14,
+      "type": "Running Pullup Jump Shot",
+      "text": "Trae Young makes 28-foot running pullup jump shot",
+      "home_score": 11,
+      "away_score": 5,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "9:52",
+      "scoring_play": true,
+      "shooting_play": true,
+      "score_value": 3,
+      "team": {
+        "id": 30,
+        "conference": "East",
+        "division": "Southeast",
+        "city": "Washington",
+        "name": "Wizards",
+        "full_name": "Washington Wizards",
+        "abbreviation": "WAS"
+      },
+      "coordinate_x": 23,
+      "coordinate_y": 29,
+      "wallclock": "2026-11-13T00:14:24.000Z",
+      "participants": [
+        490
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 16,
+      "type": "Alley Oop Layup Shot",
+      "text": "Anthony Davis makes alley oop layup (Kyshawn George assists)",
+      "home_score": 13,
+      "away_score": 8,
+      "period": 1,
+      "period_display": "1st Quarter",
+      "clock": "9:24",
+      "scoring_play": true,
+      "shooting_play": true,
+      "score_value": 2,
+      "team": {
+        "id": 30,
+        "conference": "East",
+        "division": "Southeast",
+        "city": "Washington",
+        "name": "Wizards",
+        "full_name": "Washington Wizards",
+        "abbreviation": "WAS"
+      },
+      "coordinate_x": 25,
+      "coordinate_y": 0,
+      "wallclock": "2026-11-13T00:14:52.000Z",
+      "participants": [
+        117,
+        1028026060
+      ]
+    },
+    {
+      "game_id": 21718092,
+      "order": 610,
+      "type": "End Game",
+      "text": "End of Game",
+      "home_score": 140,
+      "away_score": 144,
+      "period": 6,
+      "period_display": "2OT",
+      "clock": "0.0",
+      "scoring_play": false,
+      "shooting_play": false,
+      "score_value": null,
+      "team": null,
+      "coordinate_x": null,
+      "coordinate_y": null,
+      "wallclock": "2026-11-13T03:14:55.000Z",
+      "participants": []
+    }
+  ]
+}

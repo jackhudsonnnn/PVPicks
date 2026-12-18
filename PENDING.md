@@ -1,7 +1,7 @@
 # Pending (delete this file when everything here is done)
 
-The working list through the MVP and the Traction milestone. The docs
-describe what's built and keep the long-term product ideas
+The working plan through the MVP and the Traction milestone, in phases. The
+docs describe what's built and keep the long-term product ideas
 (`docs/site/roadmap.md`, "Later"); near-term work and open decisions live
 here. Background on the 2026-12-17 cost work (Kafka and Redis removed, events
 on PostgreSQL NOTIFY, limit counters in an unlogged table, Home refresh every
@@ -11,89 +11,67 @@ on PostgreSQL NOTIFY, limit counters in an unlogged table, Home refresh every
 docs say this neutrally (a Traction milestone, ready for a new operator).
 That favors portable parts, transferable accounts, usage metrics and runbooks.
 
-## Decided (2026-12-17)
+## Start here (next session, 2026-12-18)
 
-- **Next track:** the production path (sign-in, sessions, the server).
-- **Hosting:** one Lightsail 2 GB server running the Compose stack, about
-  $12.50/mo (cost artifact `3501b9a4-9c5c-4f5a-9099-10c555d6bab5`: about
-  $35/mo in all with both BallDontLie plans and the domain). Move the database to RDS later only if data or downtime demands
-  it. Design: ADR 0008.
-- **Sign-in:** Google directly from Spring Security, not Cognito or
-  serverless (ADR 0008).
-- **Sign-up:** anyone with a Google account; the first sign-in creates the
-  account and asks for a username.
-- **Sessions:** 30 days, sliding.
-- **Admins:** sign in with Google too; the admin role goes to Google accounts
-  allowlisted in server config. No passwords in production.
-- **Google data:** store the subject id and email only. Email is never shown
-  to other players; the privacy policy and retention decision cover it.
-- **Sign-up gate:** one checkbox at first sign-in, "I'm 18 or older and agree
-  to the Terms and Privacy Policy", with the date stored.
-- **Policy pages:** I draft plain-language Terms and Privacy Policy pages
-  (points language), and a lawyer reviews them before public launch.
-- **Indexes:** add both (done: `settlement_lines_settle_idx` and
-  `reports_open_target_idx` are in V1).
-- **Usage metrics:** our own, in PostgreSQL, on an admin tab. No third-party
-  tracker.
-- **Premium:** if it ever exists, it's only easier bet creation. Market
-  lines are for every player.
-- **Admin sessions:** 12 hours, never renewed. Google sign-in is a redirect,
-  not a popup.
-- **Address:** the app at `p2picks.com`; `www.p2picks.com` redirects to it.
-- **Cloudflare:** DNS only (grey cloud). Caddy gets the Let's Encrypt
-  certificate itself. Switch to the proxy later only if attacked.
-- **Backups:** a nightly `pg_dump`, encrypted with age, to an S3 bucket the
-  server can only upload to (cents a month, 30 days kept; changed from a
-  Lightsail bucket on 2026-12-18), plus Lightsail's automatic daily snapshots.
-- **Deploys:** GitHub Actions, no Jenkins. Every push and pull request runs
-  tests, lint and types. A version tag (`v0.1.0`) builds both images, pushes
-  them to GitHub's container registry, and the server pulls and restarts.
-  The nightly backup-restore check runs on the server, not in CI.
-- **LAN mode is removed** before the production stack: no party table, sign-in
-  codes, QR links, admin passwords or LAN stack. Parties use an ordinary table
-  in production. Dumps already in `recordings/lan/` stay.
+Begin with Phase 1, item 1.1, on `prod-prep`. Commit each item on its own
+and run its tests. Don't push to `main`.
 
-## Decisions for the owner
+- Ask the owner through AskUserQuestion when a choice is theirs. They read on
+  their phone and can't smoke-test for a few hours, so leave UI checks for
+  them and list what to check.
+- A cloud session has no API keys (BallDontLie, OpenRouter), no local
+  recordings and no `backend/.tools` JDK. Set up Java 21 as
+  `docs/site/backend.md` describes. Build and test against the committed
+  fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`: one
+  trimmed response per GOAT endpoint (box scores, plays, odds, player props,
+  injuries, NFL roster), taken from the 2026-11-13 trial samples. The NFL
+  player-props sample was empty, so that shape still needs a live fetch with
+  the key.
+- Integration tests need Docker (Testcontainers). If there isn't any, say so,
+  and run the unit tests only.
 
-### 1. Encrypt picks at rest
+## The phases
 
-Picks are stored in plaintext, so anyone with infrastructure access can read
-open picks.
+| Phase | What | When | Needs |
+| --- | --- | --- | --- |
+| 1 | Sports data foundation on GOAT | Before launch | — |
+| 2 | Live and lines | Before launch | 1 |
+| 3 | Play-by-play modes | Before launch | 1, 2.1 |
+| 4 | Natural-language bet builder | Before launch | 2.1, 2.3 |
+| 5 | MVP hardening and production | Before launch, once the features are in | 1 to 4 |
+| 6 | Clean V1 and launch (`v1.0.0`) | Last before launch | 1 to 5 |
+| 7 | Traction | After launch, ongoing | 6 |
 
-- **For:** protects pick secrecy before lock from whoever runs the server.
-- **Against:**
-  - It complicates every pick query (counts, lock-time reveal, resolution).
-  - The key would live on the same server, so it protects little against the
-    operator.
-- **Recommendation:** not for the MVP. Write the operator-access policy down
-  instead.
+Everything but Traction ships before launch (owner, 2026-12-18): every
+table and rule change lands in V1 with no migrations, at the cost of a later
+launch. Hardening comes after the features so the security review, UI
+cleanup and production setup cover the finished app; the owner's accounts
+and paperwork in Phase 5 (Google OAuth client, lawyer review) can start any
+time, since they take calendar time. Phases 3 and 4 don't depend on each
+other. Phase 6 is the last pass before the first production deploy; after it,
+every schema change is a forward-only migration. Each phase ends with its
+exit check. Refactors that the 2026-12-18 audit proposed are marked
+**Refactor**; each one is done in the phase that first needs it.
 
-### 2. Data retention
+## Phase 1: Sports data foundation on GOAT (before launch)
 
-How long to keep archived tables' data and a deleted account's data.
-Archives are hidden after 90 days but never deleted, and deleted accounts
-keep their tombstone and history.
-
-- **For a policy now:** a production privacy baseline, and you'd decide it
-  once.
-- **Against:** the points ledger must stay zero-sum, so history can be
-  anonymized but not removed.
-- **Decide:** the periods (for example, remove archive chat after 1 year and
-  anonymize deleted accounts at once), then build the cleanup job.
-
-## Sports data on GOAT (decided 2026-12-18)
+**Goal:** GOAT data flows in, is stored and replayable, and the app feels
+livelier, before the features that use it (Phases 2 and 3). The schema is still V1-only,
+so the new tables go into `V1__baseline.sql` now (schema-change skill, wipe).
 
 GOAT is bought for the NBA and the NFL (monthly, about $80/mo while both
-seasons run). It's a flat price with no per-request cost: 600 requests a
-minute per league. Everything below fits in a few percent of that, and the
-current server handles the storage. Docs: `player-stats.md` (Source and
-plan) and ADR 0005 say GOAT is bought and these features are planned.
+seasons run). It's a flat price with no per-request cost. The cap is 600
+requests a minute; check whether it's per league or shared across the
+account, and budget as if it were shared until then. Estimated peaks: a busy
+NFL Sunday (about 9 games at once: stats every 5 s, plays every 10 s, odds
+every 45 s) is about 170 requests a minute; a 12-game NBA night is about 90.
+That's 15 to 30% of the cap. Docs: `player-stats.md` (Source and plan) and
+ADR 0005 already say GOAT is bought and these features are planned.
 
-**Decided:**
+### Decisions for sports on GOAT (2026-12-18; they apply to Phases 1, 4 and 5)
 
-- **Build order:** the data foundation before the MVP launch (the schema is
-  still V1-only, so the new tables are free to add now). The features follow
-  after launch.
+- **Build order (changed the same day):** everything, features included,
+  before the MVP launch, so all of it lands in V1 with no migrations.
 - **Suggested lines:** the median line across sportsbooks, with prediction
   markets (Kalshi, Polymarket) left out. Spreads and totals come from odds;
   player props from the median prop line, else today's season average. King
@@ -114,9 +92,10 @@ plan) and ADR 0005 say GOAT is bought and these features are planned.
 - **Storage:** median line history only: one row per game and market (and
   player and stat for props) each time the median moves. Raw responses still
   go to dev recordings for replay.
-- **Polling:** about every 5 seconds during live games, from live box scores
-  (every live game in one request), replacing the per-game stats rotation.
-  Dev keeps its slow defaults, since it shares the key's budget.
+- **Polling:** about every 5 seconds during live games, replacing the
+  per-game stats rotation. NBA: live box scores (every live game in one
+  request). NFL: per-game stats, since there's no NFL live box-score
+  endpoint. Dev keeps its slow defaults, since it shares the key's budget.
 - **Resolution:** Next Score and King Of The Hill read play-by-play for the
   exact order of events, with today's stat totals as the fallback when plays
   lag. That means far fewer "Couldn't tell the scoring play" and
@@ -133,177 +112,185 @@ plan) and ADR 0005 say GOAT is bought and these features are planned.
 - **Not planned:** a live play feed on tickets, a "Who wins" mode (spreads
   with a suggested line cover it), and past seasons.
 
-### Before the MVP: data foundation
+### What the audit found (2026-12-18)
 
-- [ ] **Per-league plan setting** (`PVPICKS_BALLDONTLIE_PLAN_NBA`, `_NFL`, ADR
-  0005): it decides poll rates, which endpoints are called and which modes are
-  offered, so dropping the NFL to a lower plan off-season is only a
-  config change. Modes that need GOAT hide on a lower plan.
-- [ ] **Live polling about every 5 seconds** from live box scores, replacing
-  the per-game stats rotation. Retune the lock delay (`PVPICKS_SPORTS_LOCK_
-  DELAY_MULTIPLIER`) and the docs' request budget.
-- [ ] **Play-by-play ingestion:** a plays table (game, order, period, clock,
-  type, scoring flag, score after, team, participants), polled for live games
-  and kept after Final for corrections.
-- [ ] **Odds and player-prop ingestion:** median per game and market across
-  sportsbooks only, stored when it changes, with the newest source time for
-  the staleness rule. Before games every few minutes, live about every 30 to
-  60 seconds.
-- [ ] **Injuries and lineups ingestion** for the picker tags.
-- [ ] **Current-season backfill** of games, stats and plays, in the background
-  and resumable (minutes at GOAT rates). This replaces the old Sports item.
-- [ ] Provider specs and contract tests for the new endpoints (ADR 0005
-  pattern), recordings, and dev replay of plays and odds.
-- [ ] Docs: `player-stats.md` (sources, polling, storage), `dev-sports-data.md`,
-  `limits-and-events.md` if load changes, and ADR 0005 marked implemented.
+- `GamePoller` and `StatsPoller` each spend exactly one request per
+  scheduled tick, with hand-coded priorities (live games, finished games, a
+  1-in-4 share for player pages, then season averages). Right for All-Star's
+  60 a minute, but it can't use GOAT's budget or add new datasets cleanly.
+  Their backoff and refresh state lives in memory, so it's lost when the
+  polling lease moves to another instance or the app restarts.
+- `BallDontLieFeed` (352 lines) mixes HTTP, paging, recording, error mapping
+  and parsing for every endpoint; six more endpoints there would make it
+  unmanageable.
+- Plays can only be fetched per game, as the whole game (`game_id` is
+  required and there's no since-cursor): about 600 rows per NBA game each
+  time. Ingest must insert only new plays and notice revised ones (reviews,
+  corrections), and the dev recorder must not save the same 600 rows every
+  few seconds.
+- The NFL has no live box-score endpoint (the NBA has
+  `/nba/v1/box_scores/live`), so NFL live stats stay per game. NBA odds
+  are on `/nba/v2/odds` and `/nba/v2/odds/player_props`; the NFL's on
+  `/nfl/v1/odds…`. NFL injuries also have `player_designations`. The saved
+  specs are from 2026-11-14.
+- Dev replay (`devdata`) writes straight into the ingest classes
+  (`GameSync`, `StatsSync`), not through the feed. That's the right seam:
+  plays, lines and injuries get matching ingest classes, and scenarios can
+  script them.
 
-### After the MVP: features
+### Work
 
-- [ ] **Suggested line** prefilled in the propose form for spreads, totals
-  and player props, with the staleness rule. The bet stores its projected
-  line; bet details show it behind the (i).
-- [ ] **Whole-number lines:** the form steps 0.5 and the server accepts whole
-  lines; a tie washes. Update `reference/domain-rules.md` (the .5 rule and
-  the Push row) and the fairness check on ties.
-- [ ] **Injury tags** in the player picker.
-- [ ] **Bet box:** use the suggested line when none is said, plus the toasts
-  (see Natural-language bet builder).
-- [ ] **Next Score and King Of The Hill from play-by-play**, with the stat
-  totals as the fallback; rewrite their edge-case tables and tests. Run the
-  fairness-auditor on the diff.
-- [ ] **Predict Drive:** finish it on play-by-play and remove "Coming soon".
+- [ ] **1.1 Refactor: split the BallDontLie client.** One core
+  (`BallDontLieClient`: HTTP, auth, paging by cursor, 401/403/429 mapping to
+  `FeedUnavailable`, recording) and one small class per dataset (games,
+  stats, live box scores, plays, odds, player props, injuries, players,
+  season averages), each with its parser and contract test. `GameFeed`
+  becomes one of several feed interfaces, so tests and dev can swap any of
+  them.
+- [ ] **1.2 Refactor: plan profiles and a feed scheduler** in place of the
+  two one-request-per-tick pollers.
+  - `PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL` (ADR 0005) choose a profile:
+    the request budget, which datasets run, their cadences, and which modes
+    are offered (modes that need GOAT hide on a lower plan, so the NFL's
+    off-season drop is a config change).
+  - Each dataset is a job with a cadence that depends on game state (live,
+    pregame, final within 6 hours, idle). One scheduler spends a per-league
+    token budget (say half the plan's cap, leaving room for manual checks and
+    a dev stack) on the most overdue jobs first.
+  - Backoff, cursors and last-run times go to the database
+    (`sports_feed_status`, or one row per league and dataset), so they
+    survive a restart or a lease move.
+  - Retune `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (how long after lock a bet
+    starts counting depends on the poll interval) and the request-budget
+    text in `player-stats.md`.
+- [ ] **1.3 Schema (V1):**
+  - `plays`: game, provider order, period, clock, type, text, scoring flag,
+    score value, score after, team, participants (player ids), wallclock,
+    first and last seen; unique on (game, order). A revised play updates in
+    place and keeps a revision count.
+  - `game_lines`: median history per game and market (spread as the home
+    line, total), with the number of sources and the newest source time (for
+    the staleness rule), one row each time the median changes. Sportsbooks
+    only; no source names or links.
+  - `player_prop_lines`: the same per game, player and stat.
+  - `player_injuries`: player, status (out, doubtful, questionable,
+    probable), short note, updated at.
+  - Bets need no change: the projected line goes in `config` (Phase 2).
+- [ ] **1.4 Ingest:**
+  - Live stats about every 5 s: NBA live box scores in one request for all
+    live games; NFL per game. `StatsSync` keeps writing
+    `player_stat_snapshots` only on change.
+  - Plays for live games about every 5 to 10 s, and once more within 6
+    hours of Final for corrections.
+  - Odds and props: every few minutes before games, about every 30 to 60 s
+    live. Map each provider stat name to the canonical stat keys
+    (`player-stats.md`, Canonical stats) and drop stats no mode uses.
+  - Injuries and designations: a few times a day, and an hour before each
+    game.
+  - Current-season backfill of games, stats and plays, resumable, in the
+    scheduler's spare budget (this replaces the old historic-backfill item).
+- [ ] **1.5 Dev data:** ingest classes for plays, lines and injuries that
+  dev sources use too; scenario files can script plays, lines and injury
+  tags; recorded chunks replay them. The feed recorder skips a response
+  identical to the last one for the same request (plays and odds repeat a
+  lot).
+- [ ] **1.6 Specs and contract tests:** trimmed fixtures for the GOAT
+  endpoints are committed (see Start here); extend `ProviderContractTest` to
+  them. With the key: download fresh provider specs
+  (`backend/api/providers/balldontlie/`) and record the NFL player-props
+  fixture (ADR 0005 pattern).
+- [ ] **1.7 Admin sports explorer:** read-only plays and line-history tabs
+  per game, to check the data before any feature uses it.
+- [ ] **1.8 Docs:** `player-stats.md` (sources, polling, storage, budget),
+  `dev-sports-data.md`, `limits-and-events.md` if load changes, ADR 0005
+  marked implemented, `architecture.md` for the new classes.
 
-## MVP: security hardening
+**Exit check:** with the prod config, a full NBA night and an NFL Sunday
+are stored (plays, lines, injuries, 5 s stats) within the budget, the
+explorer shows them, a dev scenario scripts each dataset, and the backend
+suite passes.
 
-- [ ] Your security list (to come).
-- [ ] Self-host the fonts (today every visit loads Google Fonts, which sees
-  each visitor's IP address). Then drop the Privacy Policy's Google Fonts line
-  and the CSP's `fonts.googleapis.com` and `fonts.gstatic.com` sources.
-- [ ] Revoke a single session ("sign out of other devices"). Freezing and
-  deleting an account already end every session.
-- [ ] Security review of the production profile before launch: headers,
-  cookies, origins, secrets and exposed routes.
-  - Done on `prod-prep`: the Content-Security-Policy is enforced (the build
-    hashes the shell's inline scripts), and Tomcat trusts forwarded addresses
-    only from Caddy's fixed address.
-  - Still to test: a forged `X-Forwarded-For` doesn't change what the
-    throttles see (Caddy ignores incoming forwarded headers by default, since
-    no `trusted_proxies` is set).
-  - Done: uploads are encrypted with age to a public key; the private key
-    stays in the owner's password manager.
-  - Done: the bucket is a plain S3 bucket (decided 2026-12-18, not a
-    Lightsail bucket, whose keys can always delete), and the server's key can
-    only upload. S3's lifecycle rule expires copies after 30 days. Setup
-    files: `infra/backup/aws/`.
-  - Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
-    Caddy's IPv6 address trusted as well).
+## Phase 2: Live and lines (before launch)
 
-## MVP: UI cleanup
+**Goal:** suggested lines in the form, whole-number lines, injury tags, and
+tickets that update as fast as the feed.
 
-- [ ] Your UI list (to come).
+- [ ] **2.1 Refactor: server-owned sports drafts.** Today
+  `client/src/features/bets/sports-model.ts` copies server rules: default
+  lines, line limits, the .5 stepping, the question and choices the server
+  builds, the starting line from season averages, the live total floor and
+  `playerProblem` ("mirrors the server's checks"). Every change below would
+  touch both copies. Instead:
+  - A `SportsDraft` service on the server takes a mode, game and partial
+    terms and returns the question and choices, the problems (each with its
+    field), the limits and step for each number, and the suggested line with
+    its freshness.
+  - A preview endpoint (no write, cheap rate limit) serves it to the propose
+    form, which renders what it says; `SportsProposalService` validates with
+    the same code; the bet box's draft endpoint (Phase 4) reuses it.
+  - Delete the client copies (keep only display helpers). Matches the
+    "client rules to server" decision (move a copy when its code is touched).
+- [ ] **2.2 Whole-number lines:** the server accepts any multiple of 0.5 in
+  range and the form steps 0.5; an exact tie washes (the push rule already
+  handles it). Update `reference/domain-rules.md` (the .5 rule and the Push
+  row) and run the fairness-auditor.
+- [ ] **2.3 Suggested and projected lines:** prefill spreads, totals and
+  player props from 1.3's tables with the staleness rule; King Of The Hill
+  keeps the season average. The bet stores the projected line in `config`;
+  bet details show it behind the (i). Copy-review the new text.
+- [ ] **2.4 Injury tags** in the player picker (Out, Questionable). Never
+  hide a player.
+- [ ] **2.5 Live updates by event:**
+  1. Ingest emits a per-game change event (ids only) after commit.
+  2. Sports resolution runs for that game's pending bets from a
+     `CommittedEvent` listener on the instance holding the lease; the
+     30-second scan becomes a slow sweep for time-driven cases and missed
+     events.
+  3. A realtime `game.changed` (in `realtime.schema.json`) invalidates live
+     tickets and bet live stats, replacing the 15-second `/bets/{id}/live`
+     poll (about 20 requests a minute per Home viewer) with a slow backstop.
+- [ ] **2.6 NFL off-season:** drop the NFL to a lower plan in mid-February
+  and back to GOAT in August; with 1.2 it's a config change, and GOAT-only
+  modes hide meanwhile.
 
-## MVP: production setup
+**Exit check:** a proposal on a live game opens with a fresh suggested line,
+whole lines push correctly, tickets move within seconds of the feed, and no
+client code re-derives a sports rule.
 
-- [ ] The server (ADR 0008), with HTTPS on the project's domain and DNS on
-  Cloudflare.
-- [x] Google sign-in (built 2026-12-17 on `prod-prep`): PKCE code flow,
-  accounts linked by Google id, `/welcome` sign-up with username and the
-  18+/Terms checkbox, 30-day renewing player sessions (90-day cap), 12-hour
-  admin sessions, admins by verified email (`PVPICKS_GOOGLE_ADMINS`, pinned to
-  the first Google account), `__Host-` cookies, draft `/terms` and `/privacy`. Security review: no
-  critical or high findings; the medium and low ones are fixed or listed here.
-  Docs: Backend, "Google sign-in".
-- [x] Remove LAN mode (done 2026-12-17 on `prod-prep`): the `lan` package and
-  profile, sign-in codes, QR links, known devices, admin passwords, the
-  sign-in throttle and lockouts, admin-created players, the LAN Compose stack
-  and scripts, `docs/site/lan.md`, the `lan-party` skill. Dev keeps its
-  stand-in sign-in. `infra/caddy/Caddyfile` and `client/Dockerfile` stay as
-  the base for the production stack. A player's Google email shows in their (logged) admin audit only.
-  Afterwards (2026-12-17): the `lan` DNS record is deleted, the certbot
-  Cloudflare token revoked, and the local LAN secrets, certificate and
-  Let's Encrypt folder removed.
-- [x] Production stack (built 2026-12-17 on `prod-prep`, tested locally on
-  `https://localhost`): `application-prod.yml` and `AppMode.PROD` with a
-  startup check that refuses missing secrets, test overrides and dev
-  features; Secure `__Host-` cookies outside dev; Caddy for `p2picks.com` with
-  HSTS (`includeSubDomains`), an enforced CSP and the `www` redirect; forwarded
-  headers trusted only from Caddy; log rotation, memory caps and a JVM cap;
-  `pg_stat_statements`; nightly dumps with a restore check, uploaded to a
-  bucket; separate non-superuser database roles for the app and the backup
-  job; IPv4-only listening (no AAAA record). Security review: no critical or
-  high findings; the rest are fixed or listed under security hardening.
-  Runbook: docs, "Production".
-- [ ] GitHub Actions: a test workflow on pushes and pull requests, and a
-  release workflow on version tags (build for the server's CPU, push to
-  GitHub's container registry, deploy). The web image needs
-  `--build-context caddy=infra/caddy` (the Compose file passes it). Prune old images (private storage is
-  limited on the free plan).
-- [ ] Google sign-in follow-ups:
-  - **You:** create the Google OAuth client in a Google Cloud project that
-    can be transferred (not tied to a personal account). Set the consent
-    screen's app name, the Terms and Privacy URLs, and the redirect URI
-    `https://<domain>/api/auth/oauth2/callback/google`. Add a separate test
-    client for `http://localhost:5173` to try it in dev.
-  - **You and a lawyer:** review the Terms and Privacy drafts
-    (`client/src/features/legal/`). Fill in governing law and the retention
-    periods, then set `DRAFT` to false in `legal/operator.ts`.
-  - Known limitation: signing in with Google doesn't end the browser's earlier
-    session (the return from Google can't see the SameSite=Strict cookie). It
-    still expires or ends at sign-out. Fix if it matters: revoke it from the
-    welcome or home page's first request.
-  - Before any email beyond account notices (for example re-engagement): an
-    unsubscribe setting, and a Privacy Policy line about it.
-- [ ] If production uses TLS to PostgreSQL, set it in the JDBC URL or Hikari's
-  `data-source-properties`. The realtime listener copies those.
-- [ ] Retry-key rotation and recovery. Today, replacing the key makes protected
-  writes fail closed and invalidates chat cursors.
-- [ ] Observability: metrics, logs and alarms on a hosted service. Watch:
-  - realtime listener reconnects (`RealtimeListener`)
-  - feed health and backoff (`GamePoller`, `StatsPoller`)
-  - lock and resolution failures (`BetLockWorker`, `SportsResolutionWorker`)
-  - connected sockets (`RealtimeSessions`)
-  - limit rejections (`LoginThrottle`, `RateLimits`)
+## Phase 3: Play-by-play modes (before launch)
 
-  Also show listener reconnects on the Perf tab.
+- [ ] **3.1 Refactor: a `SportsMode` registry and a game timeline.**
+  - Each sports mode is one class (like `CardGameMode` for card games) that
+    owns its terms (parse and validate), question and choices, live
+    progress and outcome. That replaces the string `switch`es spread over
+    `SportsOutcome`, `PlayerOutcome`, `NextScoreOutcome` and
+    `SportsProposalService`, and the ever-growing `SportsOutcome.Terms`
+    record. Adding Predict Drive becomes one class.
+  - A `GameTimeline` gives outcomes an ordered list of events (scores and
+    stat increments with the player and team), built from plays, and from
+    score and stat snapshots when plays lag or are missing. Outcomes read
+    the timeline instead of querying stats directly.
+- [ ] **3.2 Next Score and King Of The Hill on the timeline:** the exact
+  order of events, so far fewer "Couldn't tell the scoring play" and
+  "same update" washes. Rewrite their edge-case tables in
+  `reference/domain-rules.md` (revised plays, plays that lag the score) and
+  run the fairness-auditor.
+- [ ] **3.3 Predict Drive:** finish it on play-by-play (turnovers on downs are
+  visible) and remove "Coming soon".
 
-## MVP: clean V1 before launch (decided 2026-12-18)
+**Exit check:** replayed recordings of past games resolve every Next Score
+and King Of The Hill bet that washed under the old logic, except true ties.
 
-The last pre-MVP pass, right before production goes live. Afterwards the code,
-schema and docs read as one fresh version 1 with no leftovers from earlier
-designs. Git history stays (blame and bisect keep working).
-
-- [ ] Remove dead code and leftovers: unused classes, endpoints, flags,
-  fixtures, config keys, the stray `prototype-ui` tag, and the `prototypes/`
-  folder once its feature is built or dropped.
-- [ ] Rename every identifier that still uses old money words, internal ones
-  included: error codes (`debt_cap_exceeded`), classes and methods
-  (`DebtCalculator`, `DebtCapExceeded`), DB columns and API fields (`*_cents`,
-  `wagerCents`). Pick the new unit name first (see the roadmap's undecided
-  rename of "points") so this is done once.
-- [ ] Re-read `V1__baseline.sql` against the code: no unused columns,
-  constraints or indexes, consistent names, comments that describe now.
-- [ ] Docs: fold superseded ADRs into the current pages (keep only ADRs that
-  explain choices still in force), remove history notes and LAN-era wording,
-  check every page describes the current state.
-- [ ] Set the version to `1.0.0` (backend and client), wipe the databases, and
-  tag `v1.0.0` for the first production deploy.
-
-**From that deploy on, the no-backwards-compatibility rule ends** (owner:
-when MVP prod goes live). The versioning process replaces it:
-
-- Flyway migrations are forward-only: `V2__…`, `V3__…`, never edited once
-  merged. Schema changes go expand-then-contract (add, deploy, backfill,
-  switch, remove later), so a deploy never breaks the running app or data.
-- Semantic version tags (`v1.2.0`) drive the GitHub Actions deploys; a short
-  `CHANGELOG.md` entry per release.
-- Update `CLAUDE.md`, `.claude/rules/backend.md` and the `schema-change` skill
-  to the new process in the same pass.
-
-## Natural-language bet builder (next: build it from the prototype)
+## Phase 4: Natural-language bet builder (before launch)
 
 A player types "Curry over 4.5 threes, 2 pts" in a text box at the top of the
 Propose sheet and lands on the Preview, filled in. There's no confirm step and
 no chat: the Preview is the check, and Back opens the filled-in setup.
+
+**Depends on Phase 2:** the draft endpoint builds on the server-side
+`SportsDraft` service (2.1), and a missing line takes the suggested line
+(2.3). Phases 3 and 4 don't depend on each other: swap them if the bet box
+matters more than play-by-play.
 
 **Prototype:** `prototypes/nl-mode-config` (Flask, not production code). The
 owner will hand it to a fresh session to reimplement in the app: a React
@@ -338,8 +325,8 @@ draft endpoint uses the backend's own checks.
   refused.
 - **Lines (changed 2026-12-18 with GOAT):** a whole-number line stays whole
   ("over 225" is 225, a tie washes), replacing the prototype's round-up to .5.
-  A spread, total or prop with no line said takes the suggested line (see
-  Sports data on GOAT) and still opens the Preview.
+  A spread, total or prop with no line said takes the suggested line
+  (Phase 2) and still opens the Preview.
 - **Toasts for the bet box's notes:** "Using the suggested line", "Add the
   game", "Check the options" and the like show as toasts, not text on the
   page. The setup also marks the field to fill.
@@ -376,7 +363,8 @@ draft endpoint uses the backend's own checks.
 Server:
 
 - [ ] A draft endpoint (never creates a bet) that uses the table's real
-  games, rosters and settings. Modes and leagues the host turned off are
+  games, rosters and settings, built on `SportsDraft` (2.1) so the typed bet,
+  the form and the final proposal share one set of rules. Modes and leagues the host turned off are
   never routed to, and the mode dropdown lists only what the table offers.
 - [ ] The nickname file next to the roster:
   `backend/app/src/main/resources/sports/nicknames.json` and
@@ -449,7 +437,137 @@ Data and privacy:
 - Jev is early access: rate limits, SLA and data retention are undocumented.
   Keep it behind one interface so the model can be swapped.
 
-## Traction (after the MVP)
+## Phase 5: MVP hardening and production (before launch)
+
+### 5.1 Security hardening
+
+- [ ] Your security list (to come).
+- [ ] Self-host the fonts (today every visit loads Google Fonts, which sees
+  each visitor's IP address). Then drop the Privacy Policy's Google Fonts line
+  and the CSP's `fonts.googleapis.com` and `fonts.gstatic.com` sources.
+- [ ] Revoke a single session ("sign out of other devices"). Freezing and
+  deleting an account already end every session.
+- [ ] Security review of the production profile before launch: headers,
+  cookies, origins, secrets and exposed routes.
+  - Done on `prod-prep`: the Content-Security-Policy is enforced (the build
+    hashes the shell's inline scripts), and Tomcat trusts forwarded addresses
+    only from Caddy's fixed address.
+  - Still to test: a forged `X-Forwarded-For` doesn't change what the
+    throttles see (Caddy ignores incoming forwarded headers by default, since
+    no `trusted_proxies` is set).
+  - Done: uploads are encrypted with age to a public key; the private key
+    stays in the owner's password manager.
+  - Done: the bucket is a plain S3 bucket (decided 2026-12-18, not a
+    Lightsail bucket, whose keys can always delete), and the server's key can
+    only upload. S3's lifecycle rule expires copies after 30 days. Setup
+    files: `infra/backup/aws/`.
+  - Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
+    Caddy's IPv6 address trusted as well).
+
+### 5.2 UI cleanup
+
+- [ ] Your UI list (to come).
+
+### 5.3 Production setup
+
+- [ ] The server (ADR 0008), with HTTPS on the project's domain and DNS on
+  Cloudflare.
+- [x] Google sign-in (built 2026-12-17 on `prod-prep`): PKCE code flow,
+  accounts linked by Google id, `/welcome` sign-up with username and the
+  18+/Terms checkbox, 30-day renewing player sessions (90-day cap), 12-hour
+  admin sessions, admins by verified email (`PVPICKS_GOOGLE_ADMINS`, pinned to
+  the first Google account), `__Host-` cookies, draft `/terms` and `/privacy`. Security review: no
+  critical or high findings; the medium and low ones are fixed or listed here.
+  Docs: Backend, "Google sign-in".
+- [x] Remove LAN mode (done 2026-12-17 on `prod-prep`): the `lan` package and
+  profile, sign-in codes, QR links, known devices, admin passwords, the
+  sign-in throttle and lockouts, admin-created players, the LAN Compose stack
+  and scripts, `docs/site/lan.md`, the `lan-party` skill. Dev keeps its
+  stand-in sign-in. `infra/caddy/Caddyfile` and `client/Dockerfile` stay as
+  the base for the production stack. A player's Google email shows in their (logged) admin audit only.
+  Afterwards (2026-12-17): the `lan` DNS record is deleted, the certbot
+  Cloudflare token revoked, and the local LAN secrets, certificate and
+  Let's Encrypt folder removed.
+- [x] Production stack (built 2026-12-17 on `prod-prep`, tested locally on
+  `https://localhost`): `application-prod.yml` and `AppMode.PROD` with a
+  startup check that refuses missing secrets, test overrides and dev
+  features; Secure `__Host-` cookies outside dev; Caddy for `p2picks.com` with
+  HSTS (`includeSubDomains`), an enforced CSP and the `www` redirect; forwarded
+  headers trusted only from Caddy; log rotation, memory caps and a JVM cap;
+  `pg_stat_statements`; nightly dumps with a restore check, uploaded to a
+  bucket; separate non-superuser database roles for the app and the backup
+  job; IPv4-only listening (no AAAA record). Security review: no critical or
+  high findings; the rest are fixed or listed under security hardening.
+  Runbook: docs, "Production".
+- [ ] GitHub Actions: a test workflow on pushes and pull requests, and a
+  release workflow on version tags (build for the server's CPU, push to
+  GitHub's container registry, deploy). The web image needs
+  `--build-context caddy=infra/caddy` (the Compose file passes it). Prune old images (private storage is
+  limited on the free plan).
+- [ ] Google sign-in follow-ups:
+  - **You:** create the Google OAuth client in a Google Cloud project that
+    can be transferred (not tied to a personal account). Set the consent
+    screen's app name, the Terms and Privacy URLs, and the redirect URI
+    `https://<domain>/api/auth/oauth2/callback/google`. Add a separate test
+    client for `http://localhost:5173` to try it in dev.
+  - **You and a lawyer:** review the Terms and Privacy drafts
+    (`client/src/features/legal/`). Fill in governing law and the retention
+    periods, then set `DRAFT` to false in `legal/operator.ts`.
+  - Known limitation: signing in with Google doesn't end the browser's earlier
+    session (the return from Google can't see the SameSite=Strict cookie). It
+    still expires or ends at sign-out. Fix if it matters: revoke it from the
+    welcome or home page's first request.
+  - Before any email beyond account notices (for example re-engagement): an
+    unsubscribe setting, and a Privacy Policy line about it.
+- [ ] If production uses TLS to PostgreSQL, set it in the JDBC URL or Hikari's
+  `data-source-properties`. The realtime listener copies those.
+- [ ] Retry-key rotation and recovery. Today, replacing the key makes protected
+  writes fail closed and invalidates chat cursors.
+- [ ] Observability: metrics, logs and alarms on a hosted service. Watch:
+  - realtime listener reconnects (`RealtimeListener`)
+  - feed health and backoff (`GamePoller`, `StatsPoller`)
+  - lock and resolution failures (`BetLockWorker`, `SportsResolutionWorker`)
+  - connected sockets (`RealtimeSessions`)
+  - limit rejections (`LoginThrottle`, `RateLimits`)
+  - the feed scheduler's budget use, backoffs and stale datasets per league
+    (1.2)
+
+  Also show listener reconnects on the Perf tab.
+
+## Phase 6: Clean V1 and launch (last before the MVP)
+
+The last pre-MVP pass, right before production goes live. Afterwards the code,
+schema and docs read as one fresh version 1 with no leftovers from earlier
+designs. Git history stays (blame and bisect keep working).
+
+- [ ] Remove dead code and leftovers: unused classes, endpoints, flags,
+  fixtures, config keys, the stray `prototype-ui` tag, and the `prototypes/`
+  folder once its feature is built or dropped.
+- [ ] Rename every identifier that still uses old money words, internal ones
+  included: error codes (`debt_cap_exceeded`), classes and methods
+  (`DebtCalculator`, `DebtCapExceeded`), DB columns and API fields (`*_cents`,
+  `wagerCents`). Pick the new unit name first (see the roadmap's undecided
+  rename of "points") so this is done once.
+- [ ] Re-read `V1__baseline.sql` against the code: no unused columns,
+  constraints or indexes, consistent names, comments that describe now.
+- [ ] Docs: fold superseded ADRs into the current pages (keep only ADRs that
+  explain choices still in force), remove history notes and LAN-era wording,
+  check every page describes the current state.
+- [ ] Set the version to `1.0.0` (backend and client), wipe the databases, and
+  tag `v1.0.0` for the first production deploy.
+
+**From that deploy on, the no-backwards-compatibility rule ends** (owner:
+when MVP prod goes live). The versioning process replaces it:
+
+- Flyway migrations are forward-only: `V2__…`, `V3__…`, never edited once
+  merged. Schema changes go expand-then-contract (add, deploy, backfill,
+  switch, remove later), so a deploy never breaks the running app or data.
+- Semantic version tags (`v1.2.0`) drive the GitHub Actions deploys; a short
+  `CHANGELOG.md` entry per release.
+- Update `CLAUDE.md`, `.claude/rules/backend.md` and the `schema-change` skill
+  to the new process in the same pass.
+
+## Phase 7: Traction (after launch, ongoing)
 
 - [ ] Usage metrics on a new admin tab: weekly active players, retention by
   sign-up week, tables and bets per week, modes played. Counted on the server
@@ -463,29 +581,16 @@ Data and privacy:
 - [ ] Optional: serve the static client from S3 and CloudFront (pennies;
   takes load off the server).
 
-## Sports
+## Backlog (no phase yet)
 
-- [ ] Drop the NFL to a lower plan in mid-February (the end of its season) and
-  back to GOAT in August, once the plan setting is built (Sports data on
-  GOAT).
-- [ ] Event-driven sports resolution (matters more once polling runs every 5 s:
-  the 30-second scan and the 15-second ticket poll then set how live it feels):
-  1. `GameSync` and `StatsSync` emit per-game events.
-  2. The instance holding the resolution lease resolves only that game's
-     pending bets, from a `CommittedEvent` listener.
-  3. The 30-second scan becomes a slow sweep, for time-driven cases and
-     events missed during a reconnect.
-- [ ] Live sports tickets poll `/bets/{id}/live` every 15 s (about 20 requests a
-  minute per Home viewer). Refresh them on those per-game events instead.
-
-## Load and code
+### Load and code
 
 - [ ] Audience lookups run on every instance even when no member is connected
   there. This only matters with more than one instance.
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the
   queries without a realtime invalidation `staleTime: 0`.
 
-## Housekeeping
+### Housekeeping
 
 - [ ] Leftovers from the LAN removal (2026-12-17), all minor:
   - `infra/compose/.env.auth` (local, git-ignored) still holds an unused
@@ -496,3 +601,78 @@ Data and privacy:
 - [ ] Delete the dumps taken before the 2026-12-17 wipe once nothing needs
   them: `recordings/lan/2026-12-17-lan-before-postgres-only.sql`,
   `recordings/dev/2026-12-17-dev-before-postgres-only.sql`.
+
+## Decisions for the owner
+
+### 1. Encrypt picks at rest
+
+Picks are stored in plaintext, so anyone with infrastructure access can read
+open picks.
+
+- **For:** protects pick secrecy before lock from whoever runs the server.
+- **Against:**
+  - It complicates every pick query (counts, lock-time reveal, resolution).
+  - The key would live on the same server, so it protects little against the
+    operator.
+- **Recommendation:** not for the MVP. Write the operator-access policy down
+  instead.
+
+### 2. Data retention
+
+How long to keep archived tables' data and a deleted account's data.
+Archives are hidden after 90 days but never deleted, and deleted accounts
+keep their tombstone and history.
+
+- **For a policy now:** a production privacy baseline, and you'd decide it
+  once.
+- **Against:** the points ledger must stay zero-sum, so history can be
+  anonymized but not removed.
+- **Sports history too (new with GOAT):** `game_snapshots`,
+  `player_stat_snapshots`, plays and line history only ever grow, faster at
+  5-second polling. Disputes and corrections settle within days, so a
+  recommendation: keep them for the current and previous season, then delete
+  (or compact to final lines) in the same cleanup job.
+- **Decide:** the periods (for example, remove archive chat after 1 year and
+  anonymize deleted accounts at once), then build the cleanup job.
+
+## Reference: decided 2026-12-17
+
+- **Next track:** the production path (sign-in, sessions, the server).
+- **Hosting:** one Lightsail 2 GB server running the Compose stack, about
+  $12.50/mo (cost artifact `3501b9a4-9c5c-4f5a-9099-10c555d6bab5`: about
+  $35/mo in all with both BallDontLie plans and the domain). Move the database to RDS later only if data or downtime demands
+  it. Design: ADR 0008.
+- **Sign-in:** Google directly from Spring Security, not Cognito or
+  serverless (ADR 0008).
+- **Sign-up:** anyone with a Google account; the first sign-in creates the
+  account and asks for a username.
+- **Sessions:** 30 days, sliding.
+- **Admins:** sign in with Google too; the admin role goes to Google accounts
+  allowlisted in server config. No passwords in production.
+- **Google data:** store the subject id and email only. Email is never shown
+  to other players; the privacy policy and retention decision cover it.
+- **Sign-up gate:** one checkbox at first sign-in, "I'm 18 or older and agree
+  to the Terms and Privacy Policy", with the date stored.
+- **Policy pages:** I draft plain-language Terms and Privacy Policy pages
+  (points language), and a lawyer reviews them before public launch.
+- **Indexes:** add both (done: `settlement_lines_settle_idx` and
+  `reports_open_target_idx` are in V1).
+- **Usage metrics:** our own, in PostgreSQL, on an admin tab. No third-party
+  tracker.
+- **Premium:** if it ever exists, it's only easier bet creation. Market
+  lines are for every player.
+- **Admin sessions:** 12 hours, never renewed. Google sign-in is a redirect,
+  not a popup.
+- **Address:** the app at `p2picks.com`; `www.p2picks.com` redirects to it.
+- **Cloudflare:** DNS only (grey cloud). Caddy gets the Let's Encrypt
+  certificate itself. Switch to the proxy later only if attacked.
+- **Backups:** a nightly `pg_dump`, encrypted with age, to an S3 bucket the
+  server can only upload to (cents a month, 30 days kept; changed from a
+  Lightsail bucket on 2026-12-18), plus Lightsail's automatic daily snapshots.
+- **Deploys:** GitHub Actions, no Jenkins. Every push and pull request runs
+  tests, lint and types. A version tag (`v0.1.0`) builds both images, pushes
+  them to GitHub's container registry, and the server pulls and restarts.
+  The nightly backup-restore check runs on the server, not in CI.
+- **LAN mode is removed** before the production stack: no party table, sign-in
+  codes, QR links, admin passwords or LAN stack. Parties use an ordinary table
+  in production. Dumps already in `recordings/lan/` stay.

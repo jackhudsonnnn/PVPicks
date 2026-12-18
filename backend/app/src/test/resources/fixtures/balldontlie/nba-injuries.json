@@ -1,0 +1,108 @@
+{
+  "data": [
+    {
+      "player": {
+        "id": 38017730,
+        "first_name": "Dominick",
+        "last_name": "Barlow",
+        "position": "F",
+        "height": "6-9",
+        "weight": "224",
+        "jersey_number": "25",
+        "college": "Overtime Elite",
+        "country": "USA",
+        "draft_year": null,
+        "draft_round": null,
+        "draft_number": null,
+        "team_id": 23
+      },
+      "return_date": "2026-11-18",
+      "description": "Barlow (back) participated in Thursday's shootaround but doesn't have a timeline to return to game action, Ky Carlin of USA Today reports. Barlow has been dealing with back soreness dating back to the preseason, so his participation in shootaround is an encouraging step. However, the 76ers have yet to provide a firm return date, and he'll likely need to ramp up further before he's cleared to play. Barlow should be monitored in deeper formats, but he isn't someone who needs to be rostered while he remains sidelined.",
+      "status": "Out"
+    },
+    {
+      "player": {
+        "id": 17896073,
+        "first_name": "Jalen",
+        "last_name": "Suggs",
+        "position": "G",
+        "height": "6-5",
+        "weight": "207",
+        "jersey_number": "4",
+        "college": "Gonzaga",
+        "country": "USA",
+        "draft_year": 2021,
+        "draft_round": 1,
+        "draft_number": 5,
+        "team_id": 22
+      },
+      "return_date": null,
+      "description": "Injury/Illness - Right Knee Contusion / Bone Bruise (2026-11-13, MIL@ORL).",
+      "status": "Available"
+    },
+    {
+      "player": {
+        "id": 56677823,
+        "first_name": "Brandon",
+        "last_name": "Miller",
+        "position": "F",
+        "height": "6-7",
+        "weight": "210",
+        "jersey_number": "24",
+        "college": "Alabama",
+        "country": "USA",
+        "draft_year": 2023,
+        "draft_round": 1,
+        "draft_number": 2,
+        "team_id": 4
+      },
+      "return_date": "2026-11-15",
+      "description": "Miller (groin) is listed as out for Thursday's game against Phoenix. Miller injured his groin during the 119-80 loss to Boston on Friday and subsequently missed Monday's meeting with Cleveland. Now that Miller is confirmed to be sidelined for a second consecutive contest, Sion James is the favorite to remain in the starting lineup.",
+      "status": "Day-To-Day"
+    },
+    {
+      "player": {
+        "id": 380,
+        "first_name": "Norman",
+        "last_name": "Powell",
+        "position": "F-G",
+        "height": "6-4",
+        "weight": "215",
+        "jersey_number": "24",
+        "college": "UCLA",
+        "country": "USA",
+        "draft_year": 2015,
+        "draft_round": 2,
+        "draft_number": 46,
+        "team_id": 5
+      },
+      "return_date": null,
+      "description": "Injury/Illness - Low Back Spasms (2026-11-13, ATL@CHI).",
+      "status": "Questionable"
+    },
+    {
+      "player": {
+        "id": 1057275262,
+        "first_name": "Nolan",
+        "last_name": "Traoré",
+        "position": "G",
+        "height": "6-4",
+        "weight": "190",
+        "jersey_number": "13",
+        "college": "Saint-Quentin",
+        "country": "France",
+        "draft_year": 2025,
+        "draft_round": 1,
+        "draft_number": 19,
+        "team_id": 3
+      },
+      "return_date": "2026-11-14",
+      "description": "Injury/Illness - Right Calf Tightness / Soreness (2026-11-14, BKN@MEM). Prior reporting (2026-11-13): Traore (calf) is listed as probable for Saturday's game against Memphis. Traore appears on track to suit up despite dealing with discomfort in his right calf. The guard's expected availability should help Brooklyn maintain its backcourt depth, though his fantasy appeal remains dependent on his playing time and opportunities in the rotation. His status should be confirmed ahead of Saturday's tipoff.",
+      "status": "Probable"
+    }
+  ],
+  "meta": {
+    "next_cursor": 15572971,
+    "per_page": 100
+  }
+}

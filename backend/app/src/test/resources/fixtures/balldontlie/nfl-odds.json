@@ -1,0 +1,166 @@
+{
+  "data": [
+    {
+      "id": 269576011,
+      "game_id": 1392366,
+      "vendor": "caesars",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://sportsbook.caesars.com/us/{state}/bet/americanfootball/faa98a96-ed6b-e0a9-94c7-71f707d9e752/indianapolis-colts-at-houston-texans"
+        },
+        "selections": {
+          "spread_home": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=6e1b9a51-fbdc-3f7e-be62-380aa2ad1d74&dl=betslip"
+          },
+          "spread_away": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=278cdc82-0090-3436-b5ac-d0f37a0c6136&dl=betslip"
+          },
+          "moneyline_home": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=ed04e479-25b8-3677-abdc-55fa99ae178a&dl=betslip"
+          },
+          "moneyline_away": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=98011cf4-c909-3187-ab72-01d7a280bfd0&dl=betslip"
+          },
+          "total_over": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=c07f6594-2c70-384a-9b43-bcd295172ffa&dl=betslip"
+          },
+          "total_under": {
+            "url": null,
+            "url_template": "https://sportsbook.caesars.com/us/{state}/bet?selectionIds=160a56f2-8449-3fb2-b8e7-b723f77e146f&dl=betslip"
+          }
+        }
+      },
+      "spread_home_value": "-10",
+      "spread_home_odds": -109,
+      "spread_away_value": "10",
+      "spread_away_odds": -109,
+      "moneyline_home_odds": -500,
+      "moneyline_away_odds": 375,
+      "total_value": "43.5",
+      "total_over_odds": -106,
+      "total_under_odds": -114,
+      "updated_at": "2026-11-13T23:40:02.960Z"
+    },
+    {
+      "id": 330175608,
+      "game_id": 1392366,
+      "vendor": "polymarket",
+      "deeplinks": null,
+      "spread_home_value": "-9.5",
+      "spread_home_odds": -104,
+      "spread_away_value": "9.5",
+      "spread_away_odds": 104,
+      "moneyline_home_odds": -456,
+      "moneyline_away_odds": 456,
+      "total_value": "40.5",
+      "total_over_odds": 100,
+      "total_under_odds": 100,
+      "updated_at": "2026-11-13T23:39:03.853Z"
+    },
+    {
+      "id": 344024338,
+      "game_id": 1392366,
+      "vendor": "kalshi",
+      "deeplinks": null,
+      "spread_home_value": "-9.5",
+      "spread_home_odds": -102,
+      "spread_away_value": "9.5",
+      "spread_away_odds": 102,
+      "moneyline_home_odds": -426,
+      "moneyline_away_odds": 426,
+      "total_value": "43.5",
+      "total_over_odds": 108,
+      "total_under_odds": -108,
+      "updated_at": "2026-11-13T23:02:28.337Z"
+    },
+    {
+      "id": 344659785,
+      "game_id": 1392366,
+      "vendor": "fanduel",
+      "deeplinks": null,
+      "spread_home_value": "-9.5",
+      "spread_home_odds": -115,
+      "spread_away_value": "9.5",
+      "spread_away_odds": -105,
+      "moneyline_home_odds": -550,
+      "moneyline_away_odds": 410,
+      "total_value": "43.5",
+      "total_over_odds": 100,
+      "total_under_odds": -120,
+      "updated_at": "2026-11-13T23:40:01.064Z"
+    },
+    {
+      "id": 344761074,
+      "game_id": 1392366,
+      "vendor": "draftkings",
+      "deeplinks": null,
+      "spread_home_value": "-10",
+      "spread_home_odds": -110,
+      "spread_away_value": "10",
+      "spread_away_odds": -110,
+      "moneyline_home_odds": -455,
+      "moneyline_away_odds": 350,
+      "total_value": "44.5",
+      "total_over_odds": -110,
+      "total_under_odds": -110,
+      "updated_at": "2026-11-13T23:40:01.350Z"
+    },
+    {
+      "id": 344872827,
+      "game_id": 1392366,
+      "vendor": "betrivers",
+      "deeplinks": {
+        "event": {
+          "url": null,
+          "url_template": "https://{state}.betrivers.com/?page=sportsbook#event/1028824801"
+        },
+        "selections": {
+          "spread_home": {
+            "url": null,
+            "url_template": "https://{state}.betrivers.com/?page=sportsbook#event/1028824801?coupon={pickType}|4412042794|{wagerAmount}"
+          },
+          "spread_away": {
+            "url": null,
+            "url_template": "https://{state}.betrivers.com/?page=sportsbook#event/1028824801?coupon={pickType}|4412042795|{wagerAmount}"
+          },
+          "moneyline_home": {
+            "url": null,
+            "url_template": "https://{state}.betrivers.com/?page=sportsbook#event/1028824801?coupon={pickType}|4412039947|{wagerAmount}"
+          },
+          "moneyline_away": {
+            "url": null,
+            "url_template": "https://{state}.betrivers.com/?page=sportsbook#event/1028824801?coupon={pickType}|4412039948|{wagerAmount}"
+          },
+          "total_over": {
+            "url": null,
+            "url_template": "https://{state}.betrivers.com/?page=sportsbook#event/1028824801?coupon={pickType}|4412031495|{wagerAmount}"
+          },
+          "total_under": {
+            "url": null,
+            "url_template": "https://{state}.betrivers.com/?page=sportsbook#event/1028824801?coupon={pickType}|4412031494|{wagerAmount}"
+          }
+        }
+      },
+      "spread_home_value": "-10",
+      "spread_home_odds": -114,
+      "spread_away_value": "10",
+      "spread_away_odds": -107,
+      "moneyline_home_odds": -500,
+      "moneyline_away_odds": 375,
+      "total_value": "44",
+      "total_over_odds": -113,
+      "total_under_odds": -108,
+      "updated_at": "2026-11-13T23:40:03.444Z"
+    }
+  ],
+  "meta": {
+    "next_cursor": 269576014,
+    "per_page": 25
+  }
+}

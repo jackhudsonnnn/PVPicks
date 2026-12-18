@@ -1,0 +1,99 @@
+{
+  "data": [
+    {
+      "player": {
+        "id": 13874880,
+        "first_name": "Drew",
+        "last_name": "Kendall",
+        "position": "Center",
+        "position_abbreviation": "C",
+        "height": "6' 4\"",
+        "weight": "308 lbs",
+        "jersey_number": "66",
+        "college": "Boston College",
+        "experience": "2nd Season",
+        "age": 24
+      },
+      "position": "C",
+      "depth": 1,
+      "player_name": "Drew Kendall",
+      "injury_status": null
+    },
+    {
+      "player": {
+        "id": 13874549,
+        "first_name": "Jake",
+        "last_name": "Majors",
+        "position": "Center",
+        "position_abbreviation": "C",
+        "height": "6' 3\"",
+        "weight": "306 lbs",
+        "jersey_number": "75",
+        "college": "Texas",
+        "experience": "1st Season",
+        "age": 24
+      },
+      "position": "C",
+      "depth": 2,
+      "player_name": "Jake Majors",
+      "injury_status": null
+    },
+    {
+      "player": {
+        "id": 2181,
+        "first_name": "Landon",
+        "last_name": "Dickerson",
+        "position": "Guard",
+        "position_abbreviation": "G",
+        "height": "6' 6\"",
+        "weight": "332 lbs",
+        "jersey_number": "69",
+        "college": "Alabama",
+        "experience": "6th Season",
+        "age": 28
+      },
+      "position": "LG",
+      "depth": 1,
+      "player_name": "Landon Dickerson",
+      "injury_status": null
+    },
+    {
+      "player": {
+        "id": 13874733,
+        "first_name": "Willie",
+        "last_name": "Lampkin",
+        "position": "Center",
+        "position_abbreviation": "C",
+        "height": "5' 11\"",
+        "weight": "290 lbs",
+        "jersey_number": "61",
+        "college": "North Carolina",
+        "experience": "2nd Season",
+        "age": 24
+      },
+      "position": "LG",
+      "depth": 2,
+      "player_name": "Willie Lampkin",
+      "injury_status": null
+    },
+    {
+      "player": {
+        "id": 2464,
+        "first_name": "Jordan",
+        "last_name": "Mailata",
+        "position": "Offensive Tackle",
+        "position_abbreviation": "OT",
+        "height": "6' 8\"",
+        "weight": "365 lbs",
+        "jersey_number": "68",
+        "college": null,
+        "experience": "9th Season",
+        "age": 29
+      },
+      "position": "LT",
+      "depth": 1,
+      "player_name": "Jordan Mailata",
+      "injury_status": null
+    }
+  ]
+}

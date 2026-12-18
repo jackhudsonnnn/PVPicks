@@ -20,8 +20,23 @@ own table, and one way to sign in (Google) keeps the code base small.
 
 ## Milestone 2: MVP: production
 
-People play from anywhere, over weeks. Data is kept and backed up. Three
-tracks, in parallel where they can be: security hardening, UI cleanup, and
+People play from anywhere, over weeks. Data is kept and backed up. The
+richer sports data and the features built on it ship before launch, so the
+first production schema already holds them (not yet implemented):
+
+- livelier sports data from BallDontLie's GOAT plan (bought for both
+  leagues): about 5-second live stats, play-by-play, and injury tags in the
+  player picker;
+- a suggested line, prefilled in the propose form for spreads, totals and
+  player props, and lines that may be whole numbers (an exact tie washes);
+- Next Score and King Of The Hill decided from play-by-play, and Predict
+  Drive (NFL) finished on it;
+- describing a bet in plain words: a text box at the top of the Propose
+  sheet turns a message into a draft (it never creates a bet) and opens the
+  Preview, or the mode's filled-in setup when something is missing or
+  unsure (prototype in `prototypes/nl-mode-config`).
+
+Then three tracks finish the milestone: security hardening, UI cleanup, and
 production setup. The production design is
 [ADR 0008](/adr/0008-production-hosting-and-sign-in). The stack is built and
 tested locally ([Production](/production)); the server, DNS, Google client and
@@ -61,22 +76,10 @@ hand over.
 
 **Betting**
 
-- Predict Drive (NFL only, never the NBA), designed on team totals of player stats; blocked
-  until turnovers on downs can be detected
-  ([Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - Quick Pick subscriptions and copying results between tables, with
   end-to-end points-limit enforcement across copies.
 - More mode-specific wash triggers (owner's list; see the domain rules,
   "Wash triggers").
-- Describe a bet in plain words (not yet implemented; prototype in
-  `prototypes/nl-mode-config`). A text box at the top of the Propose sheet;
-  the server turns the message into a draft (it never creates a bet) and the
-  sheet opens on the Preview, or on the mode's filled-in setup when something
-  is missing or unsure. A message no mode covers opens a filled-in U2Pick
-  setup. Before building: a fairness rule for custom bets about a live game
-  (hosts settle by default; a short window or a wash if it's decided before
-  picks lock), an abuse limit on the draft endpoint, and a model provider
-  that doesn't train on users' messages.
 - Host-override options: a table setting for whether the host may override
   sports results they're in, and showing host-changed outcomes in the
   settlement message (domain rules, "Sports outcomes and host overrides").
