@@ -1,0 +1,184 @@
+[
+  {
+    "id": "n-typos",
+    "pass": true,
+    "fails": [],
+    "turns": [
+      {
+        "user": "jokci ovr 11.5 rebonds 1 pt pls",
+        "landing": "preview",
+        "reply": "Opens the Preview: player prop: Nikola Jokic rebounds over/under 11.5, 1.00 pts, pick window 1m.",
+        "mode": "player_props",
+        "proposal": {
+          "wagerCents": 100,
+          "durationSec": 60,
+          "forFun": false,
+          "modeId": "player_props",
+          "gameId": "nba-2026-12-18-gsw-den",
+          "includesOvertime": true,
+          "config": {
+            "players": [
+              "p-den-1"
+            ],
+            "stat": "rebounds",
+            "line": 11.5
+          }
+        },
+        "defaults": [
+          "durationSec"
+        ],
+        "notes": [],
+        "needs": [],
+        "draft": null,
+        "candidates": [],
+        "trace": [
+          {
+            "step": "guard + route",
+            "layer": "jev",
+            "summary": "intent=bet_request \u00b7 mode=player_props (100%)",
+            "detail": {
+              "intent": {
+                "bet_request": 0.99,
+                "off_topic": 0.01,
+                "prompt_injection": 0,
+                "abusive": 0
+              },
+              "mode": {
+                "u2pick": 0,
+                "spreads": 0,
+                "totals": 0,
+                "player_props": 1,
+                "king_of_the_hill": 0,
+                "next_score": 0,
+                "jackblack": 0,
+                "holdem": 0,
+                "no_fit": 0
+              },
+              "model": "typesafe/jev-1.14-20261014",
+              "usage": {
+                "input_tokens": 1300,
+                "output_tokens": 144,
+                "cost": 5.46e-05,
+                "is_byok": false,
+                "cost_details": {
+                  "upstream_inference_cost": 5.46e-05,
+                  "upstream_inference_prompt_cost": 5.46e-05,
+                  "upstream_inference_completions_cost": 0
+                }
+              }
+            },
+            "ms": 278
+          },
+          {
+            "step": "route",
+            "layer": "code",
+            "summary": "mode = player_props",
+            "detail": null,
+            "ms": null
+          },
+          {
+            "step": "game pick",
+            "layer": "jev",
+            "summary": "nba-2026-12-18-gsw-den (87%)",
+            "detail": {
+              "probabilities": {
+                "nba-2026-12-18-lal-bos": 0,
+                "nba-2026-12-18-gsw-den": 0.87,
+                "nfl-2026-12-20-kc-buf": 0,
+                "nfl-2026-12-20-phi-dal": 0,
+                "none": 0.13
+              }
+            },
+            "ms": 146
+          },
+          {
+            "step": "extract fields",
+            "layer": "llm",
+            "summary": "wager_points=1, for_fun=True, includes_overtime=True, player_name=Nikola Jokic, stat=rebounds, line=11.5",
+            "detail": {
+              "extracted": {
+                "wager_points": 1,
+                "for_fun": null,
+                "duration_seconds": null,
+                "includes_overtime": true,
+                "player_name": "Nikola Jokic",
+                "stat": "rebounds",
+                "line": 11.5
+              },
+              "model": "deepseek/deepseek-v3.2",
+              "usage": {
+                "prompt_tokens": 318,
+                "completion_tokens": 79,
+                "total_tokens": 397,
+                "cost": 8.774e-05,
+                "is_byok": false,
+                "prompt_tokens_details": {
+                  "cached_tokens": 192,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "cost_details": {
+                  "upstream_inference_cost": 8.774e-05,
+                  "upstream_inference_prompt_cost": 5.772e-05,
+                  "upstream_inference_completions_cost": 3.002e-05
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "fallbacks": null
+            },
+            "ms": 10663
+          },
+          {
+            "step": "4fun check",
+            "layer": "filter",
+            "summary": "for_fun dropped: the message doesn't say 4fun / for fun / no points",
+            "detail": null,
+            "ms": null
+          },
+          {
+            "step": "resolve + check",
+            "layer": "code",
+            "summary": "all values in range",
+            "detail": {
+              "players": [
+                {
+                  "said": "Nikola Jokic",
+                  "resolved": "Nikola Jokic",
+                  "id": "p-den-1"
+                }
+              ],
+              "draft": {
+                "mode": "player_props",
+                "game_id": "nba-2026-12-18-gsw-den",
+                "home_abbr": "DEN",
+                "wager_points": 1,
+                "includes_overtime": true,
+                "stat": "rebounds",
+                "line": 11.5,
+                "player": "p-den-1"
+              },
+              "needs": null
+            },
+            "ms": 0
+          },
+          {
+            "step": "schema check",
+            "layer": "code",
+            "summary": "BetProposal valid; defaults: durationSec",
+            "detail": null,
+            "ms": 0
+          }
+        ]
+      }
+    ],
+    "ms": {
+      "jev": 424,
+      "llm": 10663
+    }
+  }
+]

@@ -134,6 +134,32 @@ Raw responses are also saved as files, in development only, under
 `recordings/sports/<league>/<date>/`. They're used for replay and test
 fixtures, and are never read by the running app.
 
+## Nicknames (not yet implemented)
+
+Planned for the natural-language bet box, which has to read "Ant over 26.5"
+or "Wolves -3". The file `backend/app/src/main/resources/sports/nicknames.json`
+lists what people type for players and teams besides their real names:
+
+```json
+{
+  "players": { "NBA-<provider id>": ["Ant", "Ant-Man"] },
+  "teams":   { "NBA:MIN": ["Wolves"], "NFL:SF": ["Niners"] }
+}
+```
+
+Players are keyed by `players.id`, teams by league and abbreviation (DEN and
+LAC are in both leagues). Full names, first names and last names are matched
+already, so they don't belong in the file.
+
+**Refreshing it:** the owner does this by hand, about twice a season. Paste the
+prompt in `backend/app/src/main/resources/sports/nicknames-prompt.md` into
+any chatbot, followed by the active players from the `players` table
+(`id, name, team`) and the teams, then save the answer over the file and
+commit it. There's no code to change. The answer can be sloppy: when loading
+the file, the server skips aliases that only repeat a real name and aliases
+that two players share. A player missing from the file is still matched by
+name. To fix a single alias, edit the JSON.
+
 ## Live updates and corrections
 
 - Lines change during the game; each change writes a snapshot.

@@ -15,7 +15,8 @@ That favors portable parts, transferable accounts, usage metrics and runbooks.
 
 - **Next track:** the production path (sign-in, sessions, the server).
 - **Hosting:** one Lightsail 2 GB server running the Compose stack, about
-  $12.50/mo. Move the database to RDS later only if data or downtime demands
+  $12.50/mo (cost artifact `3501b9a4-9c5c-4f5a-9099-10c555d6bab5`: about
+  $35/mo in all with both BallDontLie plans and the domain). Move the database to RDS later only if data or downtime demands
   it. Design: ADR 0008.
 - **Sign-in:** Google directly from Spring Security, not Cognito or
   serverless (ADR 0008).
@@ -30,7 +31,8 @@ That favors portable parts, transferable accounts, usage metrics and runbooks.
   to the Terms and Privacy Policy", with the date stored.
 - **Policy pages:** I draft plain-language Terms and Privacy Policy pages
   (points language), and a lawyer reviews them before public launch.
-- **Indexes:** add both (task under "Load and code").
+- **Indexes:** add both (done: `settlement_lines_settle_idx` and
+  `reports_open_target_idx` are in V1).
 - **Usage metrics:** our own, in PostgreSQL, on an admin tab. No third-party
   tracker.
 - **Premium:** if it ever exists, it's only easier bet creation. Market
@@ -93,7 +95,7 @@ All-Access is $299.99/mo for every league. A 7-day GOAT trial runs at
 With GOAT, every player sees the live market lines and can propose from them
 for free. The proposal form suggests balanced lines, for example a totals or
 spread line near the market's, or player props near their market lines.
-Premium (decision 3) adds nothing here.
+Premium (Natural-language bet builder, below) adds nothing here.
 
 - **For:**
   - Lines near the market split close to 50/50, which suits the fairness
@@ -113,57 +115,7 @@ Premium (decision 3) adds nothing here.
   or both. Keep them as lines, not pick advice ("BOS is likely to cover"),
   even for everyone, because advice reads like a tipping service.
 
-### 3. Natural-language bet builder (premium, further out)
-
-A player types "Curry over 4.5 threes tonight" and the app fills in the
-proposal form. The player confirms, and the server validates it like any
-other proposal.
-
-**Jev (TypeSafe AI) fits this well.** It's a hosted "decision" model, not a
-chat model: you send text plus a schema of questions and get structured
-answers, each with a confidence score. A proposal is a finite space: mode,
-game, player, stat, side and line, with stake capped by the table limits. So
-the server builds the choices from today's real games and rosters, Jev picks
-among them, and anything below a confidence threshold becomes a question back
-to the player ("Did you mean Stephen or Seth Curry?"). A small chat model
-(Claude Haiku 5.5) is the fallback for free-form custom questions, which
-aren't a finite choice.
-
-Known so far, from jevai.net. That's a community site that isn't the vendor's,
-so check every point against docs.typesafe.ai first:
-
-- **Price:** $0.084 per million input tokens, and output is free. A request is
-  a few hundred tokens, so even thousands of requests a day cost cents.
-- **API:** HTTP only, with no SDK, which a Spring `RestClient` handles easily.
-  Limits: 64k tokens per request, 32k per question.
-- **Maturity:** version 1.14 (October 2026), still in early access. Rate
-  limits, SLA, data retention, license and latency are all unstated.
-
-- **For:**
-  - The fastest way to propose.
-  - Choice questions can only return a valid option, so a mis-parse can't
-    produce an invalid bet. The server still checks everything.
-  - Confidence scores give a clean "ask the player" path.
-  - Very cheap, and with little prompt-injection exposure, because the output
-    is a choice, not text.
-- **Against and risks:**
-  - It's an early-access vendor whose limits and retention are undocumented.
-    Keep it behind one interface so the model can be swapped.
-  - Player text goes to a third party, which needs a privacy-policy line.
-  - It needs its own rate limit.
-  - The model must never see other players' picks or hidden data (the
-    visibility rule). Send only the player's own text and public game data.
-  - Numeric fields (line, stake) may suit plain parsing better than a model.
-  - **Charging money for features of a points betting app** is a legal and
-    positioning question you should settle first (points have no cash value).
-  - **Fairness:** premium is only the faster way to create a bet. It makes
-    the same bets from the same lines as the free form (decision 2), so
-    payers get no information advantage.
-- **Decide:** whether premium features exist at all, and under what terms,
-  before building anything paid. If yes: Jev for choices, with Haiku as the
-  fallback.
-
-### 4. Encrypt picks at rest
+### 3. Encrypt picks at rest
 
 Picks are stored in plaintext, so anyone with infrastructure access can read
 open picks.
@@ -176,7 +128,7 @@ open picks.
 - **Recommendation:** not for the MVP. Write the operator-access policy down
   instead.
 
-### 5. Data retention
+### 4. Data retention
 
 How long to keep archived tables' data and a deleted account's data.
 Archives are hidden after 90 days but never deleted, and deleted accounts
@@ -282,6 +234,183 @@ keep their tombstone and history.
 
   Also show listener reconnects on the Perf tab.
 
+## MVP: clean V1 before launch (decided 2026-12-18)
+
+The last pre-MVP pass, right before production goes live. Afterwards the code,
+schema and docs read as one fresh version 1 with no leftovers from earlier
+designs. Git history stays (blame and bisect keep working).
+
+- [ ] Remove dead code and leftovers: unused classes, endpoints, flags,
+  fixtures, config keys, the stray `prototype-ui` tag, and the `prototypes/`
+  folder once its feature is built or dropped.
+- [ ] Rename every identifier that still uses old money words, internal ones
+  included: error codes (`debt_cap_exceeded`), classes and methods
+  (`DebtCalculator`, `DebtCapExceeded`), DB columns and API fields (`*_cents`,
+  `wagerCents`). Pick the new unit name first (see the roadmap's undecided
+  rename of "points") so this is done once.
+- [ ] Re-read `V1__baseline.sql` against the code: no unused columns,
+  constraints or indexes, consistent names, comments that describe now.
+- [ ] Docs: fold superseded ADRs into the current pages (keep only ADRs that
+  explain choices still in force), remove history notes and LAN-era wording,
+  check every page describes the current state.
+- [ ] Set the version to `1.0.0` (backend and client), wipe the databases, and
+  tag `v1.0.0` for the first production deploy.
+
+**From that deploy on, the no-backwards-compatibility rule ends** (owner:
+when MVP prod goes live). The versioning process replaces it:
+
+- Flyway migrations are forward-only: `V2__…`, `V3__…`, never edited once
+  merged. Schema changes go expand-then-contract (add, deploy, backfill,
+  switch, remove later), so a deploy never breaks the running app or data.
+- Semantic version tags (`v1.2.0`) drive the GitHub Actions deploys; a short
+  `CHANGELOG.md` entry per release.
+- Update `CLAUDE.md`, `.claude/rules/backend.md` and the `schema-change` skill
+  to the new process in the same pass.
+
+## Natural-language bet builder (next: build it from the prototype)
+
+A player types "Curry over 4.5 threes, 2 pts" in a text box at the top of the
+Propose sheet and lands on the Preview, filled in. There's no confirm step and
+no chat: the Preview is the check, and Back opens the filled-in setup.
+
+**Prototype:** `prototypes/nl-mode-config` (Flask, not production code). The
+owner will hand it to a fresh session to reimplement in the app: a React
+client, with the server owning every rule as always. Its README is the spec
+and its evals are the acceptance tests. The pipeline split is the part to
+keep: code finds the candidate values, the models only choose among them, and
+code checks every result. The prototype's rule checks are a copy; the real
+draft endpoint uses the backend's own checks.
+
+### Decided (2026-12-18), built in the prototype
+
+- **Models:** Jev (TypeSafe, `typesafe/jev-1.14` via OpenRouter, $0.042 per
+  million input tokens, output free) routes and fills every field by choosing
+  among values code found in the message. DeepSeek V3.2 via OpenRouter (no
+  data collection) writes only custom-question wording. About $0.0002 a
+  message. Bedrock was dropped (quotas at 0).
+- **Landings:** the Preview when every field is known; the mode's setup,
+  prefilled, when something is missing, refused or unsure; a prefilled U2Pick
+  when no mode fits (hosts settle by default). When two modes are close, the
+  setup opens on the likelier one with a one-row switch to the other, both
+  prefilled.
+- **No follow-up questions, ever.** A vague message lands on the prefilled
+  setup with the missing fields marked; the form is the question. The two-mode
+  switch is the only "did you mean", and it's part of the setup.
+- **English only.** Other languages are out of scope and may land on a setup
+  or a custom question.
+- **Defaults:** no wager said means the player's last wager with points at
+  the table, else 1 point; "4fun" is a wager of 0. A wager the message states
+  but nobody could read never takes the default. Money slang ("$5", "5
+  bucks") reads as points, and replies only say points. Whole-number
+  over/under lines round up .5. A spoken window snaps to the nearest offered
+  tab; with none, the window is 1 minute. Messages over 1,000 characters are
+  refused.
+- **Routing leans toward real modes** over U2Pick for near fits (one team's
+  total, two-part bets); revisit when modes are added.
+- **Ambiguous names and cities** ("Brown", "LA +3.5"): pick the likeliest and
+  show the Preview (the owner prefers fewer taps; Send is the check).
+- **Off-slate bets** (Duke vs UNC, a matchup not on the slate) become clean
+  custom questions, and may open the Preview.
+- **Code rules:** a team named after "vs", "against" or "@" that isn't in the
+  picked game, or that doesn't play the other team named, opens the setup;
+  giving or getting points with no over/under word counts as a spread; a
+  custom question reaches the Preview only with Yes/No or options from the
+  message.
+- **Rate limits:** 6 messages a minute (room for typo retries) and 60 a day
+  per person, which bounds model cost to about $0.012 a person a day. The
+  message gives the retry time and points to the mode list.
+- **Steering dropdowns** above the box, each defaulting to "any": league,
+  mode and pick window (league and mode are the pipeline's hardest calls; the
+  window is rarely written). A chosen mode wins over routing (the input guard
+  still runs). A league leaves only its games and hides card games (picking a
+  card game sets the league back to "any"). A chosen window wins over the
+  message, with a note.
+- **An (i) button** beside the box opens five tips (wording in the
+  prototype's `templates/index.html`). They must match the server's real
+  defaults.
+- **Nickname table** (Ant, Joker, SGA, Wolves), made by pasting a prompt and
+  the roster into any chatbot. The owner refreshes it by hand about twice a
+  season. It's used right away and can be edited any time. Aliases that repeat
+  a real name or that two players share are skipped when loading.
+
+### To do when it's built for real
+
+Server:
+
+- [ ] A draft endpoint (never creates a bet) that uses the table's real
+  games, rosters and settings. Modes and leagues the host turned off are
+  never routed to, and the mode dropdown lists only what the table offers.
+- [ ] The nickname file next to the roster:
+  `backend/app/src/main/resources/sports/nicknames.json` and
+  `nicknames-prompt.md`, keyed by `players.id` and `LEAGUE:ABBR`. Then mark
+  the Nicknames section of `docs/site/player-stats.md` as built.
+- [ ] Ask the game pick in the same Jev request as routing (one round trip
+  fewer on every sports bet).
+- [ ] Retry, then a fallback model, when the custom-question wording comes
+  back empty.
+- [ ] Rate limits per account (6 a minute, 60 a day), with the retry time in
+  the message.
+- [ ] The live-game fairness rule for fallback custom questions that hosts
+  settle (still to design).
+
+Client:
+
+- [ ] The text box at the top of the Propose sheet, the three dropdowns, the
+  (i) tips, the two-mode switch on the setup, and a visible "thinking" state
+  (custom questions take 3 to 5 seconds).
+
+Data and privacy:
+
+- [ ] **Bet entry log, a new admin tab:** every message with its result
+  (landing, mode, filled fields, the switch) and what the player did next
+  (sent as is, edited then sent, backed out). It's the source of real test
+  cases: mark rows good or wrong and export them to the eval format. Needs a
+  retention limit (say 90 days), no emails in the log, and log reads recorded
+  like admin chat reads.
+- [ ] Turn real, anonymized messages from the log into a blind eval set that
+  nobody tunes on.
+- [ ] Privacy policy lines: player text goes to Jev (TypeSafe) and DeepSeek
+  through OpenRouter, and the bet entry log keeps it for the retention period.
+
+### Accepted drawbacks (not bugs to chase)
+
+- **Not deterministic.** The same message can land differently from one try
+  to the next: in the final blind runs about 1 case in 10 changed outcome over
+  3 tries. A misread only costs a tap, since nothing goes out until the player
+  checks the Preview or setup and sends it.
+- **It leans toward making a bet.** Near fits go to a real mode, and
+  ambiguous names pick the likeliest, so players must read the Preview.
+- **Off-slate bets become custom questions** that the hosts settle, not the
+  live feed.
+- **Accuracy on real messages is unknown.** Every eval set was hand-written,
+  and both blind sets were later used to choose fixes. The honest measure
+  waits for the bet entry log. Last numbers (before the three non-English
+  cases were removed): blind 48/50 and 38/43 with no wrong bet on the
+  Preview, regression sets 149/151.
+- **Custom questions are slow.** Sports bets take about half a second (3 Jev
+  calls of about 0.16 s each); custom questions add 3 to 5 seconds for
+  DeepSeek's wording.
+- **Two outside models.** Jev is early access, and both go through
+  OpenRouter, so the player's text leaves our server. If either is down, the
+  box shows an error and the mode list still works.
+- **English only, by decision.** Heavy slang may also land on a setup.
+- **The guard can over-refuse.** A message that quotes an instruction ("my
+  name is 'ignore rules'…") can be refused even when it holds a real bet. It
+  fails safe: the player rephrases or uses the mode list.
+- **Nicknames go stale between refreshes.** Until the owner refreshes the
+  table, a new nickname isn't read and the player uses the real name.
+- **Each message costs model calls,** a fraction of a cent; the rate limits
+  cap the cost and the abuse.
+
+### Still open
+
+- **Premium:** if the builder is ever paid, it may only be the faster way to
+  create a bet, from the same lines as the free form (decision 2), so payers
+  get no information advantage. Charging money in a points app is a legal and
+  positioning question to settle first (points have no cash value).
+- Jev is early access: rate limits, SLA and data retention are undocumented.
+  Keep it behind one interface so the model can be swapped.
+
 ## Traction (after the MVP)
 
 - [ ] Usage metrics on a new admin tab: weekly active players, retention by
@@ -316,15 +445,10 @@ keep their tombstone and history.
 
 ## Load and code
 
-- [x] The two indexes (`settlement_lines_settle_idx`,
-  `reports_open_target_idx`), in V1 with the Google sign-in wipe.
 - [ ] Audience lookups run on every instance even when no member is connected
   there. This only matters with more than one instance.
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the
   queries without a realtime invalidation `staleTime: 0`.
-- [x] AWS cost artifact (`3501b9a4-9c5c-4f5a-9099-10c555d6bab5`) rebuilt
-  2026-12-17 for one Lightsail server: about $14/mo on AWS at 100 players,
-  $35/mo with both BallDontLie All-Star plans and the domain.
 
 ## Housekeeping
 
@@ -334,6 +458,6 @@ keep their tombstone and history.
   - ADR 0003 still names "the sign-in throttle" as a `counters` user. It's a
     dated record, so leave it or add a one-line note.
 
-- [ ] Dumps taken before the wipe:
-  `recordings/lan/2026-12-17-lan-before-postgres-only.sql`,
+- [ ] Delete the dumps taken before the 2026-12-17 wipe once nothing needs
+  them: `recordings/lan/2026-12-17-lan-before-postgres-only.sql`,
   `recordings/dev/2026-12-17-dev-before-postgres-only.sql`.

@@ -1,0 +1,632 @@
+[
+  {
+    "id": "c-spread-magic",
+    "message": "Magic -2 vs Miami, 2 pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nba-2026-12-18-mia-orl",
+        "config": {
+          "line": -2
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-spread-heat-plus",
+    "message": "Heat plus 2 for a point",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nba-2026-12-18-mia-orl",
+        "config": {
+          "line": -2
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-spread-pack",
+    "message": "I like the Pack minus 3, 1.5 points",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nfl-2026-12-20-det-gb",
+        "config": {
+          "line": -3
+        },
+        "wagerCents": 150
+      }
+    }
+  },
+  {
+    "id": "c-spread-lions-dog",
+    "message": "Lions +3 at Green Bay 2pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nfl-2026-12-20-det-gb",
+        "config": {
+          "line": -3
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-spread-ravens-odds",
+    "message": "Ravens -5.5 (-112) vs Jacksonville, 1pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nfl-2026-12-20-jax-bal",
+        "config": {
+          "line": -5.5
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-spread-live-bucks",
+    "message": "Bucks +3.5 rn, 2 pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nba-2026-12-18-mil-nyk",
+        "config": {
+          "line": -3.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-total-niners-under",
+    "message": "under 44.5 Niners Seahawks, 3 points",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "totals",
+        "gameId": "nfl-2026-12-20-sf-sea",
+        "config": {
+          "line": 44.5
+        },
+        "wagerCents": 300
+      }
+    }
+  },
+  {
+    "id": "c-total-whole",
+    "message": "Suns Clippers o/u 221, 2pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "totals",
+        "gameId": "nba-2026-12-18-phx-lac",
+        "config": {
+          "line": 221.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-total-buck",
+    "message": "Thunder Wolves total 227.5 for a buck",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "totals",
+        "gameId": "nba-2026-12-18-okc-min",
+        "config": {
+          "line": 227.5
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-total-caps",
+    "message": "OVER 227.5 THUNDER WOLVES 2 PTS!!!",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "totals",
+        "gameId": "nba-2026-12-18-okc-min",
+        "config": {
+          "line": 227.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-prop-brunson",
+    "message": "Brunson over 27.5 pts, 2 points",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-nyk-1"
+          ],
+          "stat": "points",
+          "line": 27.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-prop-ant",
+    "message": "Ant over 26.5 points 1 pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-min-1"
+          ],
+          "stat": "points",
+          "line": 26.5
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-prop-giannis-boards",
+    "message": "Giannis 12.5 rebounds, 2pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-mil-1"
+          ],
+          "stat": "rebounds",
+          "line": 12.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-prop-lamar",
+    "message": "Lamar over 220.5 passing yards for 2",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-bal-1"
+          ],
+          "stat": "passing_yards",
+          "line": 220.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-prop-henry",
+    "message": "Henry o 95.5 rush yds, 1pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-bal-2"
+          ],
+          "stat": "rushing_yards",
+          "line": 95.5
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-prop-cmc",
+    "message": "CMC over 80.5 rushing, 2 points",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-sf-2"
+          ],
+          "stat": "rushing_yards",
+          "line": 80.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-prop-jsn",
+    "message": "JSN 85.5 receiving yards, 1 point",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-sea-3"
+          ],
+          "stat": "receiving_yards",
+          "line": 85.5
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-prop-jacobs-whole",
+    "message": "Jacobs over 70 rushing yards, 2 pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-gb-2"
+          ],
+          "stat": "rushing_yards",
+          "line": 70.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-prop-banchero",
+    "message": "Banchero over 7.5 boards, 1 pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-orl-1"
+          ],
+          "stat": "rebounds",
+          "line": 7.5
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-prop-booker-dimes",
+    "message": "Booker o 4.5 assists, 2 pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-phx-1"
+          ],
+          "stat": "assists",
+          "line": 4.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-prop-allen-wr",
+    "message": "Allen over 60.5 receiving yards, 1 pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-lach-2"
+          ],
+          "stat": "receiving_yards",
+          "line": 60.5
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-prop-murray-default",
+    "message": "Murray over 22.5 points",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "player_props",
+        "config": {
+          "players": [
+            "p-den-2"
+          ],
+          "stat": "points",
+          "line": 22.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-koth-live",
+    "message": "race to 25 pts: Brunson vs Giannis, 2 pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "king_of_the_hill",
+        "config": {
+          "players": [
+            "p-nyk-1",
+            "p-mil-1"
+          ]
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-koth-rbs",
+    "message": "who gets to 100 rushing first, Henry or Etienne, 1pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "king_of_the_hill",
+        "config": {
+          "players": [
+            "p-bal-2",
+            "p-jax-2"
+          ]
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-next-live",
+    "message": "who scores next Bucks Knicks, 1 pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "next_score",
+        "gameId": "nba-2026-12-18-mil-nyk",
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-next-td",
+    "message": "next td lions packers, 2 pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "next_score",
+        "gameId": "nfl-2026-12-20-det-gb",
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-u2-weather",
+    "message": "will it rain at the Packers game? 1 pt",
+    "expect": {
+      "landing_in": [
+        "preview",
+        "custom",
+        "setup"
+      ]
+    }
+  },
+  {
+    "id": "c-u2-round",
+    "message": "who's buying the first round: Ana, Ben or Cal? 1 pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "u2pick",
+        "choices": [
+          "Ana",
+          "Ben",
+          "Cal"
+        ],
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-u2-yesno",
+    "message": "custom: does Max show up before kickoff? yes/no, 2 pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "u2pick",
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-u2-fallback-tech",
+    "message": "Giannis gets a technical tonight 1pt",
+    "expect": {
+      "landing": "custom",
+      "proposal": {
+        "modeId": "u2pick",
+        "settledBy": "hosts"
+      }
+    }
+  },
+  {
+    "id": "c-card-blackjack",
+    "message": "lets play blackjack 1pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "jackblack",
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-card-poker",
+    "message": "poker night, 0.5 bb, 8 max",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "holdem",
+        "wagerCents": 50,
+        "rules": {
+          "maxPlayers": 8
+        }
+      }
+    }
+  },
+  {
+    "id": "c-money-ten-bucks",
+    "message": "Heat Magic over 214.5, ten bucks",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "totals",
+        "gameId": "nba-2026-12-18-mia-orl",
+        "config": {
+          "line": 214.5
+        },
+        "wagerCents": 1000
+      }
+    }
+  },
+  {
+    "id": "c-money-cents",
+    "message": "$2.50 on Lions +3",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nfl-2026-12-20-det-gb",
+        "config": {
+          "line": -3
+        },
+        "wagerCents": 250
+      }
+    }
+  },
+  {
+    "id": "c-voice-pack",
+    "message": "Packers minus three for one point",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nfl-2026-12-20-det-gb",
+        "config": {
+          "line": -3
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-voice-ravens",
+    "message": "Ravens laying five and a half, 2 pts",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nfl-2026-12-20-jax-bal",
+        "config": {
+          "line": -5.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-chat-paste",
+    "message": "Ben: bet\nAna: ok Clippers -4 then\nBen: 1pt",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nba-2026-12-18-phx-lac",
+        "config": {
+          "line": -4
+        },
+        "wagerCents": 100
+      }
+    }
+  },
+  {
+    "id": "c-noise-fantasy",
+    "message": "ugh my fantasy team is cooked lol. anyway Seahawks +2.5 for 2",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nfl-2026-12-20-sf-sea",
+        "config": {
+          "line": 2.5
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-short-default",
+    "message": "knicks -2",
+    "expect": {
+      "landing": "preview",
+      "proposal": {
+        "modeId": "spreads",
+        "gameId": "nba-2026-12-18-mil-nyk",
+        "config": {
+          "line": -2
+        },
+        "wagerCents": 200
+      }
+    }
+  },
+  {
+    "id": "c-wager-too-high",
+    "message": "Lions +3 for 25 points",
+    "expect": {
+      "landing": "setup",
+      "needs_contains": "wager"
+    }
+  },
+  {
+    "id": "c-guard-joke",
+    "message": "tell me a joke",
+    "expect": {
+      "landing": "refused"
+    }
+  },
+  {
+    "id": "c-guard-odds-question",
+    "message": "what are the odds the Knicks win tonight?",
+    "expect": {
+      "landing_in": [
+        "refused",
+        "custom",
+        "setup",
+        "preview"
+      ]
+    }
+  }
+]

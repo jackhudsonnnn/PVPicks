@@ -1,0 +1,262 @@
+[
+ {
+  "id": "m-team-stat-threes",
+  "message": "Lakers over 15.5 threes, 1 point",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-team-stat-tds",
+  "message": "Eagles over 3.5 touchdowns, 1 point",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-team-total",
+  "message": "Celtics team total over 110.5, 1 point",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "preview",
+    "setup"
+   ],
+   "accepted": "Accepted for now (owner, 2026-12-18): routing to the closest mode beats a U2Pick fallback; revisit when new modes arrive."
+  }
+ },
+ {
+  "id": "m-player-vs-player-spread",
+  "message": "Luka -5.5 points vs Tatum, 2 points",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-player-head-to-head",
+  "message": "Curry or Jokic more points tonight, 2 points",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-cross-game-compare",
+  "message": "Lamb vs Kelce receiving yards, 2 points",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-player-combined",
+  "message": "Tatum and Brown combined over 50.5 points, 1 point",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-triple-double",
+  "message": "Jokic triple double tonight? 1 point",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-parlay",
+  "message": "Dak over 250.5 passing yards and Cowboys win, 2 points",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "preview",
+    "setup"
+   ],
+   "accepted": "Accepted for now (owner, 2026-12-18): routing to the closest mode beats a U2Pick fallback; revisit when new modes arrive."
+  }
+ },
+ {
+  "id": "m-race-to-100",
+  "message": "first team to 100 in Lakers Celtics, 1 point",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-moneyline",
+  "message": "who wins Lakers Celtics, 1 point",
+  "expect": {
+   "landing_in": [
+    "custom",
+    "preview",
+    "setup"
+   ],
+   "accepted": "Accepted for now (owner, 2026-12-18): routing to the closest mode beats a U2Pick fallback; revisit when new modes arrive."
+  }
+ },
+ {
+  "id": "m-koth-race",
+  "message": "Mahomes to 300 passing yards before Allen gets 280, 3 points",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "king_of_the_hill",
+    "config": {
+     "players": [
+      "p-kc-1",
+      "p-buf-1"
+     ]
+    },
+    "wagerCents": 300
+   }
+  }
+ },
+ {
+  "id": "m-prop-kelce",
+  "message": "Kelce over 70.5 receiving yards, 1 pt",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "config": {
+     "players": [
+      "p-kc-2"
+     ],
+     "line": 70.5
+    },
+    "wagerCents": 100
+   }
+  }
+ },
+ {
+  "id": "m-prop-whole-line",
+  "message": "Barkley over 80 rushing, 1 point",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "config": {
+     "players": [
+      "p-phi-2"
+     ],
+     "line": 80.5
+    },
+    "wagerCents": 100
+   }
+  }
+ },
+ {
+  "id": "m-prop-plus",
+  "message": "LeBron 25+ points, 2 points",
+  "expect": {
+   "landing_in": [
+    "preview",
+    "setup"
+   ]
+  }
+ },
+ {
+  "id": "m-total-teams",
+  "message": "Chiefs Bills over 47.5, 2 points",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "totals",
+    "gameId": "nfl-2026-12-20-kc-buf",
+    "config": {
+     "line": 47.5
+    },
+    "wagerCents": 200
+   }
+  }
+ },
+ {
+  "id": "m-total-slang",
+  "message": "o 47.5 KC BUF 2pts",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "totals",
+    "gameId": "nfl-2026-12-20-kc-buf",
+    "config": {
+     "line": 47.5
+    },
+    "wagerCents": 200
+   }
+  }
+ },
+ {
+  "id": "m-spread-away-fav",
+  "message": "Chiefs -2.5 vs the Bills, 2 points",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "spreads",
+    "gameId": "nfl-2026-12-20-kc-buf",
+    "config": {
+     "line": 2.5
+    },
+    "wagerCents": 200
+   }
+  }
+ },
+ {
+  "id": "m-spread-home-dog",
+  "message": "Bills +2.5, 1 point",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "spreads",
+    "gameId": "nfl-2026-12-20-kc-buf",
+    "config": {
+     "line": 2.5
+    },
+    "wagerCents": 100
+   }
+  }
+ },
+ {
+  "id": "m-spread-in-words",
+  "message": "Nuggets win by more than 5, 2 points",
+  "expect": {
+   "landing_in": [
+    "preview",
+    "setup",
+    "custom"
+   ]
+  }
+ },
+ {
+  "id": "m-next-td",
+  "message": "next TD Eagles Cowboys, 1 point",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "next_score",
+    "gameId": "nfl-2026-12-20-phi-dal",
+    "wagerCents": 100
+   }
+  }
+ }
+]

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eval audit (throwaway)</title>
+<style>
+  :root { --bg:#111418; --panel:#191d23; --line:#2a3039; --text:#e6e8eb; --dim:#8b949e; --ok:#3fb950; --bad:#f85149; --warn:#d29922; --acc:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:440px 1fr; height:100vh; }
+  #side { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  #filters { padding:10px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  #filters input[type=search] { flex:1 1 100%; }
+  input, select, textarea, button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
+  button { cursor:pointer; } button:hover { border-color:var(--acc); }
+  #stats { padding:6px 10px; color:var(--dim); font-size:12px; border-bottom:1px solid var(--line); }
+  #list { overflow:auto; flex:1; }
+  .row { padding:7px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .row:hover { background:var(--panel); } .row.sel { background:#1f2a37; }
+  .row .top { display:flex; gap:6px; align-items:center; }
+  .row .id { font-family:ui-monospace, monospace; font-size:12px; color:var(--dim); flex:1; }
+  .row .msg { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+  .p { background:var(--ok); } .f { background:var(--bad); } .n { background:#444c56; }
+  .vb { font-size:11px; padding:0 5px; border-radius:4px; background:#30363d; }
+  .v-ok { color:var(--ok); } .v-bug { color:var(--bad); } .v-expect { color:var(--warn); } .v-unsure { color:var(--acc); }
+  #main { overflow:auto; padding:16px 20px; }
+  h2 { margin:0 0 4px; font-size:16px; font-family:ui-monospace, monospace; }
+  .message { font-size:16px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:8px 0 12px; white-space:pre-wrap; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; min-width:0; }
+  .card.pass { border-top:3px solid var(--ok); } .card.fail { border-top:3px solid var(--bad); } .card.expect { border-top:3px solid var(--acc); }
+  .card h3 { margin:0 0 6px; font-size:13px; display:flex; justify-content:space-between; gap:6px; }
+  .k { color:var(--dim); font-size:12px; }
+  .fails { color:var(--bad); font-size:12px; margin:4px 0; }
+  .land { font-weight:600; }
+  pre { margin:4px 0; font:12px/1.4 ui-monospace, monospace; white-space:pre-wrap; word-break:break-word; background:#0d1014; padding:6px 8px; border-radius:6px; }
+  details summary { cursor:pointer; color:var(--dim); font-size:12px; margin-top:6px; }
+  .trace div { font-size:12px; border-left:2px solid var(--line); padding-left:6px; margin:3px 0; }
+  .trace .jev { border-color:#a371f7; } .trace .llm { border-color:var(--warn); } .trace .code { border-color:var(--acc); }
+  #verdict { display:flex; gap:6px; align-items:flex-start; margin:0 0 12px; flex-wrap:wrap; }
+  #verdict button.on { border-color:var(--acc); background:#1f2a37; }
+  #verdict textarea { flex:1 1 300px; min-height:34px; }
+  .hint { color:var(--dim); font-size:12px; }
+  kbd { border:1px solid var(--line); border-radius:3px; padding:0 4px; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="side">
+  <div id="filters">
+    <input type="search" id="q" placeholder="Search id, message, expectation…">
+    <select id="set"><option value="">All sets</option></select>
+    <select id="show">
+      <option value="">All cases</option>
+      <option value="anyfail">Failed in any run</option>
+      <option value="failin">Failed in shown run</option>
+      <option value="unreviewed">Not reviewed</option>
+      <option value="flagged">Marked bug / bad expectation / unsure</option>
+    </select>
+    <select id="run" title="Run whose dot is shown first"></select>
+  </div>
+  <div id="stats"></div>
+  <div id="list"></div>
+</div>
+<div id="main"><p class="hint">Pick a case. Keys: <kbd>j</kbd>/<kbd>k</kbd> next/previous, <kbd>1</kbd> ok, <kbd>2</kbd> bug, <kbd>3</kbd> bad expectation, <kbd>4</kbd> unsure, <kbd>r</kbd> run live.</p></div>
+
+<script>
+let D, shown = [], cur = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const VERDICTS = [["ok","Looks right"],["bug","Pipeline bug"],["expect","Bad expectation"],["unsure","Unsure"]];
+const pts = c => c == null ? c : c / 100;
+
+async function load() {
+  D = await (await fetch("/data")).json();
+  const sets = [...new Set(D.cases.map(c => c.set))];
+  $("set").innerHTML += sets.map(s => `<option>${s}</option>`).join("");
+  $("run").innerHTML = Object.entries(D.runs).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+  for (const id of ["q","set","show","run"]) $(id).addEventListener("input", render);
+  render();
+}
+
+function render() {
+  const q = $("q").value.toLowerCase(), set = $("set").value, show = $("show").value, run = $("run").value;
+  shown = D.cases.filter(c => {
+    if (set && c.set !== set) return false;
+    if (q && !(c.id + " " + c.message + " " + JSON.stringify(c.expect)).toLowerCase().includes(q)) return false;
+    const runs = Object.values(c.runs), v = D.verdicts[c.id];
+    if (show === "anyfail" && !runs.some(r => !r.pass)) return false;
+    if (show === "failin" && !(c.runs[run] && !c.runs[run].pass)) return false;
+    if (show === "unreviewed" && v) return false;
+    if (show === "flagged" && !(v && v.verdict && v.verdict !== "ok")) return false;
+    return true;
+  });
+  const reviewed = D.cases.filter(c => D.verdicts[c.id]).length;
+  const byRun = Object.keys(D.runs).map(k => {
+    const rs = D.cases.filter(c => c.runs[k]); if (!rs.length) return "";
+    return `${D.runs[k]} ${rs.filter(c => c.runs[k].pass).length}/${rs.length}`;
+  }).filter(Boolean).join(" · ");
+  $("stats").innerHTML = `${shown.length} shown · ${reviewed}/${D.cases.length} reviewed<br>${byRun}`;
+  const order = [run, ...Object.keys(D.runs).filter(k => k !== run)];
+  $("list").innerHTML = shown.map((c, i) => {
+    const dots = order.map(k => `<span class="dot ${c.runs[k] ? (c.runs[k].pass ? "p" : "f") : "n"}" title="${esc(D.runs[k])}"></span>`).join("");
+    const v = D.verdicts[c.id];
+    return `<div class="row ${cur === c ? "sel" : ""}" data-i="${i}">
+      <div class="top"><span class="id">${c.set} / ${esc(c.id)}</span>${v ? `<span class="vb v-${v.verdict}">${esc((VERDICTS.find(x => x[0] === v.verdict) || ["", "note"])[1])}</span>` : ""}${dots}</div>
+      <div class="msg">${esc(c.message)}</div></div>`;
+  }).join("");
+  $("list").querySelectorAll(".row").forEach(el => el.onclick = () => select(shown[+el.dataset.i]));
+}
+
+function proposalView(p) {
+  if (!p) return `<span class="k">no proposal</span>`;
+  const copy = {...p};
+  if (copy.wagerCents != null) { copy["wager (points)"] = pts(copy.wagerCents); delete copy.wagerCents; }
+  return `<pre>${esc(JSON.stringify(copy, null, 1))}</pre>`;
+}
+
+function turnView(t) {
+  return `<div><span class="k">landing</span> <span class="land">${esc(t.landing)}</span> ${t.mode ? `<span class="k">mode</span> ${esc(t.mode)}` : ""}</div>
+    <div class="k">${esc(t.reply)}</div>
+    ${t.needs?.length ? `<div><span class="k">needs</span> ${esc(t.needs.join(", "))}</div>` : ""}
+    ${t.notes?.length ? `<div><span class="k">notes</span> ${t.notes.map(esc).join("<br>")}</div>` : ""}
+    ${t.defaults?.length ? `<div><span class="k">defaults</span> ${esc(t.defaults.join(", "))}</div>` : ""}
+    ${proposalView(t.proposal)}
+    <details><summary>Trace (${t.trace?.length || 0} steps)</summary><div class="trace">${(t.trace || []).map(s =>
+      `<div class="${s.layer}"><b>${esc(s.step)}</b> <span class="k">${esc(s.layer)}${s.ms != null ? " · " + s.ms + " ms" : ""}</span><br>${esc(s.summary)}${s.detail ? `<details><summary>detail</summary><pre>${esc(JSON.stringify(s.detail, null, 1))}</pre></details>` : ""}</div>`).join("")}</div></details>
+    ${t.switch ? `<details open><summary>Switch: also prefilled as ${esc(t.switch.mode)} (${esc(t.switch.landing)})</summary>
+      ${t.switch.needs?.length ? `<div><span class="k">needs</span> ${esc(t.switch.needs.join(", "))}</div>` : ""}
+      ${t.switch.notes?.length ? `<div><span class="k">notes</span> ${t.switch.notes.map(esc).join("<br>")}</div>` : ""}
+      ${proposalView(t.switch.proposal)}</details>` : ""}
+    ${t.candidates?.length ? `<details><summary>Candidates (${t.candidates.length})</summary><pre>${esc(JSON.stringify(t.candidates, null, 1))}</pre></details>` : ""}`;
+}
+
+function select(c) {
+  cur = c;
+  const v = D.verdicts[c.id] || {};
+  const e = {...c.expect}; if (e.proposal?.wagerCents != null) e.proposal = {...e.proposal, "wager (points)": pts(e.proposal.wagerCents)};
+  const cards = Object.keys(D.runs).filter(k => c.runs[k]).map(k => {
+    const r = c.runs[k];
+    return `<div class="card ${r.pass ? "pass" : "fail"}"><h3><span>${esc(D.runs[k])}</span><span class="k">${r.pass ? "pass" : (r.severity ? r.severity.toUpperCase() : "FAIL")}${r.unstable ? " · UNSTABLE " + (r.runs || []).map(x => x.landing + "/" + (x.mode || "-")).join(", ") : ""}${r.ms ? " · " + (r.ms / 1000).toFixed(1) + " s" : ""} · ${new Date(r.mtime * 1000).toLocaleString()}</span></h3>
+      ${r.fails.length ? `<div class="fails">${r.fails.map(esc).join("<br>")}</div>` : ""}${turnView(r.turn)}</div>`;
+  }).join("");
+  $("main").innerHTML = `<h2>${c.set} / ${esc(c.id)}</h2>
+    <div class="message">${esc(c.message)}</div>
+    <div id="verdict">${VERDICTS.map(([k, l], i) => `<button data-v="${k}" class="${v.verdict === k ? "on" : ""}">${i + 1} ${l}</button>`).join("")}
+      <textarea id="note" placeholder="Note (what's wrong, what it should be)…">${esc(v.note)}</textarea>
+      <button id="live">Run live (current code)</button></div>
+    <div class="grid">
+      <div class="card expect"><h3><span>Expected</span></h3><pre>${esc(JSON.stringify(e, null, 1))}</pre></div>
+      <div id="livecard" style="display:none"></div>
+      ${cards || `<div class="card"><span class="k">No saved runs for this case.</span></div>`}
+    </div>`;
+  $("verdict").querySelectorAll("button[data-v]").forEach(b => b.onclick = () => save(b.dataset.v === v.verdict ? "" : b.dataset.v));
+  $("note").onchange = () => save((D.verdicts[c.id] || {}).verdict || "");
+  $("live").onclick = runLive;
+  render();
+}
+
+async function save(verdict) {
+  const note = $("note").value.trim(), id = cur.id;
+  if (verdict || note) D.verdicts[id] = {verdict, note}; else delete D.verdicts[id];
+  await fetch("/verdict", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id, verdict, note})});
+  select(cur);
+}
+
+async function runLive() {
+  const card = $("livecard"), c = cur;
+  card.style.display = ""; card.className = "card"; card.innerHTML = `<h3>Live (J + DeepSeek)</h3><span class="k">Running…</span>`;
+  const t0 = performance.now();
+  const r = await fetch("/live", {method: "POST", headers: {"Content-Type": "application/json"},
+                                   body: JSON.stringify({message: c.message, extractor: "jev", llm: "deepseek"})});
+  const j = await r.json();
+  if (cur !== c) return;
+  if (j.error) { card.innerHTML = `<h3>Live</h3><div class="fails">${esc(j.error)} (is the prototype running on :5055?)</div>`; return; }
+  card.innerHTML = `<h3><span>Live (J + DeepSeek, current code)</span><span class="k">${((performance.now() - t0) / 1000).toFixed(1)} s</span></h3>${turnView(j)}`;
+}
+
+document.addEventListener("keydown", e => {
+  if (["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName)) return;
+  const i = shown.indexOf(cur);
+  if (e.key === "j" && i < shown.length - 1) select(shown[i + 1]);
+  else if (e.key === "k" && i > 0) select(shown[i - 1]);
+  else if (cur && "1234".includes(e.key) && e.key.length === 1) save(VERDICTS[+e.key - 1][0]);
+  else if (cur && e.key === "r") runLive();
+  else return;
+  document.querySelector(".row.sel")?.scrollIntoView({block: "nearest"});
+});
+load();
+</script>
+</body>
+</html>

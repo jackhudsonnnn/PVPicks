@@ -33,6 +33,10 @@ bucket aren't set up yet:
   creates the account, so anyone can join, and table invite links bring
   friends in;
 - sessions last 30 days and renew while used.
+- a final clean pass before launch (not yet implemented): dead code and
+  old names removed, one fresh V1 schema and version `1.0.0`; from the first
+  production deploy on, schema changes are forward-only migrations and
+  releases are semantic-version tags.
 
 The working list, with the owner's open decisions, is `PENDING.md` in the
 repository root until the MVP ships.
@@ -64,6 +68,15 @@ hand over.
   end-to-end points-limit enforcement across copies.
 - More mode-specific wash triggers (owner's list; see the domain rules,
   "Wash triggers").
+- Describe a bet in plain words (not yet implemented; prototype in
+  `prototypes/nl-mode-config`). A text box at the top of the Propose sheet;
+  the server turns the message into a draft (it never creates a bet) and the
+  sheet opens on the Preview, or on the mode's filled-in setup when something
+  is missing or unsure. A message no mode covers opens a filled-in U2Pick
+  setup. Before building: a fairness rule for custom bets about a live game
+  (hosts settle by default; a short window or a wash if it's decided before
+  picks lock), an abuse limit on the draft endpoint, and a model provider
+  that doesn't train on users' messages.
 - Host-override options: a table setting for whether the host may override
   sports results they're in, and showing host-changed outcomes in the
   settlement message (domain rules, "Sports outcomes and host overrides").
@@ -87,6 +100,14 @@ hand over.
 
 - Keep reactions on older loaded chat messages current. Today a change
   refreshes the newest window and the message you reacted to.
+
+**Maybe (undecided)**
+
+- Rename the stake unit. "Points" collides with game scores ("over 225.5
+  points for 2 points"). No name chosen yet. Any new name must follow the
+  points-language rule: no currency or casino words ("mock dollars", coins,
+  chips, bucks). Until then, keep "points"; most people already say "for 2.5
+  points" and context makes it clear.
 
 **Documentation**
 
