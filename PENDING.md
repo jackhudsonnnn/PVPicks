@@ -179,13 +179,14 @@ ADR 0005 already say GOAT is bought and these features are planned.
     stats then come from live box scores.
   - Security review (2026-12-18): production refuses a window after lock
     under 15 s for its plans and budget; a players refresh stuck over an hour
-    is dropped and backs off. Open, for the owner: resolution still trusts the
-    last observation before a bet's start, so a 429 pause or backoff can stretch
-    the real lag past the window (as before the scheduler). Fix: keep a bet
-    waiting until the feed has seen its game after the start, baselines from
-    that first observation, wash if it never comes. Also open: the 2 s
-    `sports.feed` lease is shorter than a slow round, so during a deploy
-    overlap two instances could both poll (renew the lease anytime, longer).
+    is dropped and backs off. The `sports.feed` lease now covers a round for
+    up to 30 s, so a slow round can't overlap one on another instance.
+- [ ] **1.2b Wait for fresh data after lock** (owner chose, 2026-12-18):
+  resolution still trusts the last observation before a bet's start, so a
+  429 pause or backoff can stretch the real lag past the window. Keep a bet
+  waiting until the feed has seen its game after the start, take baselines
+  from that first observation, and wash if it never comes. Fairness review
+  and a domain-rules update.
 - [ ] **1.3 Schema (V1):**
   - `plays`: game, provider order, period, clock, type, text, scoring flag,
     score value, score after, team, participants (player ids), wallclock,

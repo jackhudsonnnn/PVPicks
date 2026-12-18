@@ -29,6 +29,8 @@ class SportsConfiguration {
     @EnableScheduling
     static class FeedScheduling {
         static final Duration TICK = Duration.ofSeconds(2);
+        /** How long a round may hold the lease: well past a slow round (a few provider timeouts). */
+        static final Duration LONGEST_ROUND = Duration.ofSeconds(30);
         private static final Logger log = LoggerFactory.getLogger(FeedScheduling.class);
         private final FeedScheduler scheduler;
         private final JobLeases leases;
@@ -41,7 +43,7 @@ class SportsConfiguration {
         @Scheduled(fixedDelayString = "PT2S", initialDelayString = "PT5S")
         void tick() {
             try {
-                leases.runOncePer("sports.feed", TICK, scheduler::tick);
+                leases.runOncePer("sports.feed", TICK, LONGEST_ROUND, scheduler::tick);
             } catch (RuntimeException exception) {
                 log.warn("Sports feed round failed", exception);
             }

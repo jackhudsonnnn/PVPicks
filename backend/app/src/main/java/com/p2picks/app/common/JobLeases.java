@@ -46,7 +46,14 @@ public class JobLeases {
     }
 
     boolean take(String job, Duration every, String instance) {
-        double seconds = every.toMillis() / 1000.0;
+        return take(job, every, every, instance);
+    }
+
+    /**
+     * Takes the lease until {@code now() + hold}. Another instance may take it only once it has been out for
+     * {@code grace}, which leaves its holder the first chance to renew.
+     */
+    boolean take(String job, Duration hold, Duration grace, String instance) {
         return jdbc.update("""
                 INSERT INTO job_leases (job, leased_until, leased_by)
                 VALUES (?, now() + make_interval(secs => ?), ?)
@@ -54,7 +61,11 @@ public class JobLeases {
                 WHERE job_leases.leased_until <= now()
                   AND (job_leases.leased_by = EXCLUDED.leased_by
                        OR job_leases.leased_until <= now() - make_interval(secs => ?))
-                """, job, seconds, instance, seconds) == 1;
+                """, job, seconds(hold), instance, seconds(grace)) == 1;
+    }
+
+    private static double seconds(Duration duration) {
+        return duration.toMillis() / 1000.0;
     }
 
     /** Runs {@code task} if this instance takes the lease (see {@link #take}). */
@@ -68,5 +79,39 @@ public class JobLeases {
             return;
         }
         if (taken) task.run();
+    }
+
+    /**
+     * Like {@link #runOncePer(String, Duration, Runnable)}, for a job whose run can outlast its interval: the lease
+     * covers the run for up to {@code longest}, then is cut back to {@code every} from the run's end, so the next run
+     * still comes an interval later and a slow run can't overlap one on another instance. A run longer than
+     * {@code longest} (a hang) can be taken over once a further interval has passed.
+     */
+    public void runOncePer(String job, Duration every, Duration longest, Runnable task) {
+        runOncePer(job, every, longest, task, INSTANCE);
+    }
+
+    void runOncePer(String job, Duration every, Duration longest, Runnable task, String instance) {
+        boolean taken;
+        try {
+            taken = take(job, longest, every, instance);
+        } catch (RuntimeException exception) {
+            log.warn("Could not take the lease for {}", job, exception);
+            return;
+        }
+        if (!taken) return;
+        try {
+            task.run();
+        } finally {
+            try {
+                jdbc.update("""
+                        UPDATE job_leases SET leased_until = now() + make_interval(secs => ?)
+                        WHERE job = ? AND leased_by = ?
+                        """, seconds(every), job, instance);
+            } catch (RuntimeException exception) {
+                // The lease then runs out at now() + longest: a missed round or two, nothing worse.
+                log.warn("Could not shorten the lease for {}", job, exception);
+            }
+        }
     }
 }

@@ -121,7 +121,10 @@ A tick takes the job's lease until `now() + interval` and runs only if it
 got it. The lease is held for the whole interval, so instances ticking a
 moment apart don't both run. It is sticky: the holder renews it, and another
 instance takes over only after the holder has missed a whole interval
-(stopped or hung). The feed scheduler keeps its backoff, cursors and last
+(stopped or hung). A feed round can outlast its 2 s interval when the
+provider answers slowly, so its lease covers the round for up to 30 s and
+is cut back to 2 s from the round's end: rounds never overlap, and a hung
+holder is replaced 32 s after its round began. The feed scheduler keeps its backoff, cursors and last
 runs in `sports_feed_status`, so a takeover picks up where the holder left
 off; only its request budget's token bucket lives in memory and starts full
 again. Times come from PostgreSQL, so clock skew
