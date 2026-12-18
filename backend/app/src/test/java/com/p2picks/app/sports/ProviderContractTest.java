@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 /**
  * Real provider responses (trimmed fixtures from the recordings) must still match the provider's published specs
  * (dated copies in api/providers), and our parser must accept them. A failure here means the provider or its
- * spec changed: re-download the spec, re-check the mapping in {@link BallDontLieFeed}, and update the fixtures.
+ * spec changed: re-download the spec, re-check the mapping in the {@code BallDontLie*} dataset classes, and update the fixtures.
  */
 class ProviderContractTest {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -30,6 +30,14 @@ class ProviderContractTest {
         "/providers/balldontlie/nba-2026-11-14.yml, NBAStats, nba-stats.json",
         "/providers/balldontlie/nfl-2026-11-14.yml, NFLGame, nfl-games.json",
         "/providers/balldontlie/nfl-2026-11-14.yml, NFLStats, nfl-stats.json",
+        "/providers/balldontlie/nba-2026-11-14.yml, NBABoxScore, nba-box-scores.json",
+        "/providers/balldontlie/nba-2026-11-14.yml, NBAPlay, nba-plays.json",
+        "/providers/balldontlie/nfl-2026-11-14.yml, NFLPlay, nfl-plays.json",
+        "/providers/balldontlie/nba-2026-11-14.yml, NBABettingOdd, nba-odds.json",
+        "/providers/balldontlie/nfl-2026-11-14.yml, NFLBettingOdd, nfl-odds.json",
+        "/providers/balldontlie/nba-2026-11-14.yml, NBAPlayerProp, nba-player-props.json",
+        "/providers/balldontlie/nba-2026-11-14.yml, NBAPlayerInjury, nba-injuries.json",
+        "/providers/balldontlie/nfl-2026-11-14.yml, NFLPlayerInjury, nfl-injuries.json",
     })
     void recordedResponsesMatchTheSavedSpec(String spec, String schema, String fixture) throws IOException {
         JsonSchema validator = schema(spec, schema);
@@ -44,7 +52,7 @@ class ProviderContractTest {
     @CsvSource({"nba-games.json, NBA", "nfl-games.json, NFL"})
     void everyRecordedGameParses(String fixture, League league) throws IOException {
         for (JsonNode game : fixture(fixture).path("data")) {
-            FeedGame parsed = league == League.NBA ? BallDontLieFeed.nba(game) : BallDontLieFeed.nfl(game);
+            FeedGame parsed = league == League.NBA ? BallDontLieGames.nba(game) : BallDontLieGames.nfl(game);
             assertThat(parsed).as("%s game %s", fixture, game.path("id")).isNotNull();
             assertThat(parsed.providerState()).isEqualTo(game.path("status_state").asText());
             if (parsed.status() == GameStatus.FINAL) {
@@ -83,6 +91,94 @@ class ProviderContractTest {
         assertThat(StatLine.minutesPlayed("0:12")).isTrue();
     }
 
+    @org.junit.jupiter.api.Test
+    void recordedLiveBoxScoresMapToAGameAndItsPlayersLines() throws IOException {
+        List<LiveBoxScoreFeed.LiveBoxScore> scores = BallDontLieBoxScores.parse(fixture("nba-box-scores.json").path("data"));
+        assertThat(scores).hasSize(1);
+        LiveBoxScoreFeed.LiveBoxScore score = scores.getFirst();
+        assertThat(score.game().id()).isEqualTo("NBA-21718091");
+        assertThat(score.game().status()).isEqualTo(GameStatus.FINAL);
+        assertThat(score.game().home().score()).isEqualTo(123);
+        assertThat(score.lines()).hasSize(4).allSatisfy(line -> {
+            assertThat(line.gameProviderId()).isEqualTo("21718091");
+            assertThat(line.player().teamAbbreviation()).isIn("PHI", "TOR");
+            assertThat(line.stats()).containsKeys("points", "rebounds", "assists", "threes", "stocks");
+        });
+        assertThat(score.lines()).anySatisfy(line -> assertThat(line.played()).isFalse());
+    }
+
+    @org.junit.jupiter.api.Test
+    void recordedPlaysMapInOrderOncePerPlay() throws IOException {
+        List<FeedPlay> nba = BallDontLiePlays.parse(League.NBA, fixture("nba-plays.json").path("data"));
+        // The sample lists plays 2 and 3 twice; each counts once.
+        assertThat(nba).extracting(FeedPlay::order).containsExactly(1L, 2L, 3L, 4L, 8L, 12L, 14L, 16L, 610L);
+        FeedPlay three = nba.get(1);
+        assertThat(three.scoring()).isTrue();
+        assertThat(three.scoreValue()).isEqualTo(3);
+        assertThat(three.teamAbbreviation()).isEqualTo("DET");
+        assertThat(three.awayScore()).isEqualTo(3);
+        assertThat(three.participants()).containsExactly("1028240128", "56677826");
+        assertThat(three.gameProviderId()).isEqualTo("21718092");
+        assertThat(nba.getLast().teamAbbreviation()).as("end of game has no team").isNull();
+
+        List<FeedPlay> nfl = BallDontLiePlays.parse(League.NFL, fixture("nfl-plays.json").path("data"));
+        assertThat(nfl).extracting(FeedPlay::providerId)
+                .containsExactly("40187305240", "40187305263", "40187305288", "401873052110", "401873052598");
+        FeedPlay kickoff = nfl.getFirst();
+        assertThat(kickoff.gameProviderId()).isEqualTo("1392352");
+        assertThat(kickoff.type()).isEqualTo("Kickoff");
+        assertThat(kickoff.clock()).isEqualTo("15:00");
+        assertThat(kickoff.scoreValue()).as("NFL plays carry only the scores").isNull();
+        assertThat(kickoff.participants()).containsExactly("33934112", "33939999");
+        assertThat(kickoff.wallclock()).isEqualTo(java.time.Instant.parse("2026-11-13T01:15:38Z"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void recordedOddsKeepOnlySportsbookSpreadsAndTotals() throws IOException {
+        List<FeedGameLine> nba = BallDontLieLines.parse(League.NBA, fixture("nba-odds.json").path("data"));
+        assertThat(nba).as("12 sources less Kalshi and Polymarket").hasSize(10)
+                .allSatisfy(line -> assertThat(line.gameProviderId()).isEqualTo("21718095"));
+        assertThat(nba).extracting(FeedGameLine::homeSpread).extracting(java.math.BigDecimal::toPlainString)
+                .contains("7.5", "8.5", "8");
+        assertThat(nba).extracting(FeedGameLine::total).extracting(java.math.BigDecimal::toPlainString)
+                .contains("219.5", "219", "218").doesNotContain("217.5");
+        List<FeedGameLine> nfl = BallDontLieLines.parse(League.NFL, fixture("nfl-odds.json").path("data"));
+        assertThat(nfl).isNotEmpty().allSatisfy(line -> {
+            assertThat(line.homeSpread()).isNotNull();
+            assertThat(line.updatedAt()).isNotNull();
+        });
+        assertThat(nfl.getFirst().homeSpread().toPlainString()).isEqualTo("-10");
+    }
+
+    @org.junit.jupiter.api.Test
+    void recordedPropsKeepOnlyOverUnderLinesOnCanonicalStats() throws IOException {
+        List<FeedPropLine> props = BallDontLiePropLines.parse(League.NBA, fixture("nba-player-props.json").path("data"));
+        // Two sources' points, rebounds and assists, and one source's threes; milestones and combined stats drop.
+        assertThat(props).hasSize(7).allSatisfy(line -> {
+            assertThat(line.playerProviderId()).isEqualTo("202");
+            assertThat(line.gameProviderId()).isEqualTo("21718095");
+        });
+        assertThat(props).extracting(FeedPropLine::stat).containsOnly("points", "rebounds", "assists", "threes");
+        assertThat(props).filteredOn(line -> line.stat().equals("points"))
+                .extracting(line -> line.line().toPlainString()).containsOnly("9.5");
+    }
+
+    @org.junit.jupiter.api.Test
+    void recordedInjuriesMapToFourStatuses() throws IOException {
+        List<FeedInjury> nba = BallDontLieInjuries.parse(League.NBA, fixture("nba-injuries.json").path("data"));
+        assertThat(nba).as("Available isn't a report").extracting(FeedInjury::status).containsExactly(
+                FeedInjury.Status.OUT, FeedInjury.Status.QUESTIONABLE, FeedInjury.Status.QUESTIONABLE,
+                FeedInjury.Status.PROBABLE);
+        assertThat(nba.getFirst().playerProviderId()).isEqualTo("38017730");
+        assertThat(nba.getFirst().returnDate()).isEqualTo(java.time.LocalDate.parse("2026-11-18"));
+        assertThat(nba.getFirst().note()).startsWith("Barlow (back)").hasSizeLessThanOrEqualTo(FeedInjury.MAX_NOTE);
+        List<FeedInjury> nfl = BallDontLieInjuries.parse(League.NFL, fixture("nfl-injuries.json").path("data"));
+        assertThat(nfl).extracting(FeedInjury::status).containsExactly(FeedInjury.Status.OUT,
+                FeedInjury.Status.OUT, FeedInjury.Status.OUT, FeedInjury.Status.OUT, FeedInjury.Status.OUT,
+                FeedInjury.Status.QUESTIONABLE);
+        assertThat(nfl.getFirst().reportedAt()).isEqualTo(java.time.Instant.parse("2026-08-31T23:13:00Z"));
+    }
+
     static JsonSchema schema(String spec, String name) throws IOException {
         try (InputStream input = Objects.requireNonNull(ProviderContractTest.class.getResourceAsStream(spec), spec)) {
             JsonNode contract = new ObjectMapper(new YAMLFactory()).readTree(input);
@@ -90,6 +186,20 @@ class ProviderContractTest {
             // e.g. passing_yards for a player with no attempts or home_team_ot without overtime; and per-attempt
             // averages (yards_per_*) typed as integers are decimals. Totals stay strict integers.
             if (spec.contains("/nfl-")) allowNulls(contract.path("components").path("schemas"));
+            // Known NBA deviations (GOAT trial samples, 2026-11-13): plays send null score_value on non-scoring
+            // plays and a null team on "End Game"; injuries a null return_date; players null draft fields
+            // (undrafted); props more prop types (double_double, points_rebounds, ...) and sources than the spec
+            // enumerates.
+            if (spec.contains("/nba-")) {
+                JsonNode schemas = contract.path("components").path("schemas");
+                for (String lenient : List.of("NBAPlay", "NBAPlayer", "NBAPlayerInjury")) allowNulls(schemas.path(lenient));
+                ObjectNode play = (ObjectNode) schemas.path("NBAPlay").path("properties");
+                play.set("team", JSON.createObjectNode().set("anyOf", JSON.createArrayNode()
+                        .add(play.get("team")).add(JSON.createObjectNode().put("type", "null"))));
+                ObjectNode prop = (ObjectNode) schemas.path("NBAPlayerProp").path("properties");
+                ((ObjectNode) prop.path("prop_type")).remove("enum");
+                ((ObjectNode) prop.path("vendor")).remove("enum");
+            }
             ObjectNode schema = JSON.createObjectNode();
             schema.put("$ref", "#/components/schemas/" + name);
             schema.set("components", contract.path("components"));

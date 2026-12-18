@@ -42,7 +42,10 @@ class StatsPoller {
     private static final java.time.ZoneId SEASON_ZONE = java.time.ZoneId.of("America/New_York");
 
     private final JdbcTemplate jdbc;
-    private final BallDontLieFeed feed;
+    private final BallDontLieClient client;
+    private final PlayerStatsFeed stats;
+    private final PlayerFeed players;
+    private final SeasonAverageFeed averages;
     private final StatsSync sync;
     private final Clock clock;
     /** How often each league's active-player list is refreshed (every page, so every response is recorded). */
@@ -55,11 +58,15 @@ class StatsPoller {
     private final java.util.Set<League> averagesNotInPlan = java.util.EnumSet.noneOf(League.class);
     private long runs;
 
-    StatsPoller(JdbcTemplate jdbc, BallDontLieFeed feed, StatsSync sync, Clock clock,
+    StatsPoller(JdbcTemplate jdbc, BallDontLieClient client, PlayerStatsFeed stats, PlayerFeed players,
+            SeasonAverageFeed averages, StatsSync sync, Clock clock,
             @org.springframework.beans.factory.annotation.Value("${pvpicks.sports.players.interval:PT10M}")
             Duration playersInterval) {
         this.jdbc = jdbc;
-        this.feed = feed;
+        this.client = client;
+        this.stats = stats;
+        this.players = players;
+        this.averages = averages;
         this.sync = sync;
         this.clock = clock;
         this.playersInterval = playersInterval;
@@ -70,7 +77,7 @@ class StatsPoller {
     private record Refresh(Instant startedAt, String cursor) {}
 
     void runOnce() {
-        if (!feed.configured()) return;
+        if (!client.configured()) return;
         Instant now = clock.instant();
         if (now.isBefore(pausedUntil)) return;
         try {
@@ -81,16 +88,16 @@ class StatsPoller {
             } else if (!refreshPlayers(now)) {
                 refreshAverages(now);
             }
-        } catch (GameFeed.FeedUnavailable exception) {
+        } catch (FeedUnavailable exception) {
             if (exception.rateLimited()) pausedUntil = now.plus(RATE_LIMIT_PAUSE);
             log.debug("Player data unavailable: {}", exception.getMessage());
         }
         lastFetched.values().removeIf(at -> at.isBefore(now.minus(FINAL_WINDOW.multipliedBy(2))));
     }
 
-    private void fetchGames(List<Candidate> games, Instant now) throws GameFeed.FeedUnavailable {
+    private void fetchGames(List<Candidate> games, Instant now) throws FeedUnavailable {
         games.forEach(game -> lastFetched.put(game.id(), now));
-        Map<String, List<StatLine>> lines = feed.playerStats(games.getFirst().league(),
+        Map<String, List<StatLine>> lines = stats.playerStats(games.getFirst().league(),
                 games.stream().map(Candidate::providerId).toList());
         for (Candidate game : games) sync.recordGame(game.id(), lines.get(game.providerId()), now);
     }
@@ -109,14 +116,14 @@ class StatsPoller {
     }
 
     /** One page of a league's active players, if a refresh is due. Returns whether it made a request. */
-    private boolean refreshPlayers(Instant now) throws GameFeed.FeedUnavailable {
+    private boolean refreshPlayers(Instant now) throws FeedUnavailable {
         for (League league : League.values()) {
             Refresh refresh = refreshing.get(league);
             if (refresh == null) {
                 if (!refreshDue(sync.playersRefreshedAt(league), now, playersInterval)) continue;
                 refresh = new Refresh(now, null);
             }
-            BallDontLieFeed.PlayerPage page = feed.activePlayers(league, refresh.cursor());
+            PlayerFeed.PlayerPage page = players.activePlayers(league, refresh.cursor());
             boolean finished = page.nextCursor() == null;
             sync.recordActivePlayers(league, page.players(), refresh.startedAt(), now, finished);
             if (finished) refreshing.remove(league);
@@ -129,7 +136,7 @@ class StatsPoller {
     private record Due(String id, String providerId) {}
 
     /** Season averages for up to 100 players with a game in the next day whose averages are missing or a day old. */
-    private void refreshAverages(Instant now) throws GameFeed.FeedUnavailable {
+    private void refreshAverages(Instant now) throws FeedUnavailable {
         for (League league : League.values()) {
             if (averagesNotInPlan.contains(league)) continue;
             List<Due> due = jdbc.query("""
@@ -146,16 +153,16 @@ class StatsPoller {
                     java.sql.Timestamp.from(now.minus(AVERAGES_REFRESH)));
             if (due.isEmpty()) continue;
             int season = SeasonAverage.seasonOf(java.time.LocalDate.ofInstant(now, SEASON_ZONE));
-            List<SeasonAverage> averages;
+            List<SeasonAverage> found;
             try {
-                averages = feed.seasonAverages(league, season, due.stream().map(Due::providerId).toList());
-            } catch (GameFeed.FeedUnavailable exception) {
+                found = averages.seasonAverages(league, season, due.stream().map(Due::providerId).toList());
+            } catch (FeedUnavailable exception) {
                 if (!exception.notInPlan()) throw exception;
                 averagesNotInPlan.add(league);
                 log.info("{} season averages aren't in this plan; the picker ranks by position alone", league);
                 return;
             }
-            sync.recordSeasonAverages(league, season, averages, due.stream().map(Due::id).toList(), now);
+            sync.recordSeasonAverages(league, season, found, due.stream().map(Due::id).toList(), now);
             return;
         }
     }

@@ -41,9 +41,16 @@ public record StatLine(League league, String gameProviderId, FeedPlayer player, 
 
     /** NBA row from {@code /v1/stats}; null when the player or game can't be read. */
     static StatLine nba(JsonNode row) {
-        FeedPlayer player = FeedPlayer.from(League.NBA, row.path("player"), row.path("team"));
-        String game = row.path("game").path("id").asText("");
-        if (player == null || game.isEmpty()) return null;
+        return nba(row, row.path("team"), row.path("game").path("id").asText(""));
+    }
+
+    /**
+     * NBA player row from a live box score, where the team and game come from the enclosing objects; the stat fields
+     * are the same as in {@code /v1/stats}.
+     */
+    static StatLine nba(JsonNode row, JsonNode team, String game) {
+        FeedPlayer player = FeedPlayer.from(League.NBA, row.path("player"), team);
+        if (player == null || game == null || game.isEmpty()) return null;
         Map<String, Integer> stats = new LinkedHashMap<>();
         stats.put("points", count(row, "pts"));
         stats.put("rebounds", count(row, "reb"));

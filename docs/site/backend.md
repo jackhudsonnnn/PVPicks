@@ -336,7 +336,8 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   [Dev sports data](/dev-sports-data); cut chunks with `scripts/cut-sports-chunk.py`.
 - Dated copies of the provider's OpenAPI specs live in `api/providers/`;
   `ProviderContractTest` checks trimmed real responses against them. When it
-  fails, re-download the spec and re-check the mapping in `BallDontLieFeed`.
+  fails, re-download the spec and re-check the mapping in the `BallDontLie*`
+  dataset class for that endpoint.
 - Privileged database operators bypass application rules (including the role
   guard trigger) and can read plaintext picks.
 

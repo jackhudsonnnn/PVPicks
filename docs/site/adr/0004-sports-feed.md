@@ -23,8 +23,11 @@ available feed cannot establish their outcomes.
 
 ## Implementation
 
-`sports.GameFeed` returns canonical `FeedGame` snapshots. `BallDontLieFeed`
-follows the provider docs (https://docs.balldontlie.io for NBA,
+`sports.GameFeed` returns canonical `FeedGame` snapshots. `BallDontLieGames`
+implements it on the shared `BallDontLieClient` (HTTP, key, paging, recording
+and error mapping), beside one small class per other dataset (stats, players,
+season averages, live box scores, plays, game lines, player prop lines,
+injuries), each behind its own feed interface. They follow the provider docs (https://docs.balldontlie.io for NBA,
 https://nfl.balldontlie.io for NFL) and reads `PVPICKS_BALLDONTLIE_API_KEY`;
 without a key nothing is polled and the ticker reports itself unavailable.
 Every `PVPICKS_SPORTS_POLL_INTERVAL` (default 60 seconds) the poller makes one

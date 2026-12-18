@@ -141,13 +141,22 @@ ADR 0005 already say GOAT is bought and these features are planned.
 
 ### Work
 
-- [ ] **1.1 Refactor: split the BallDontLie client.** One core
-  (`BallDontLieClient`: HTTP, auth, paging by cursor, 401/403/429 mapping to
-  `FeedUnavailable`, recording) and one small class per dataset (games,
-  stats, live box scores, plays, odds, player props, injuries, players,
-  season averages), each with its parser and contract test. `GameFeed`
-  becomes one of several feed interfaces, so tests and dev can swap any of
-  them.
+- [x] **1.1 Refactor: split the BallDontLie client** (done 2026-12-18).
+  `BallDontLieClient` (HTTP, key, cursor paging capped at 5 pages, 401/403/429
+  as `FeedUnavailable`, recording) and one `BallDontLie*` class per dataset
+  behind its own interface (`GameFeed`, `PlayerStatsFeed`, `PlayerFeed`,
+  `SeasonAverageFeed`, `LiveBoxScoreFeed`, `PlayFeed`, `LineFeed`,
+  `PropLineFeed`, `InjuryFeed`), each with a static `parse` for replay and a
+  fixture test in `ProviderContractTest`. New records: `FeedPlay`,
+  `FeedGameLine`, `FeedPropLine`, `FeedInjury`. Parsers drop odds, prices,
+  source names, links and prediction markets (Kalshi, Polymarket); props keep
+  only over/under lines on canonical stats; injuries map to Out, Doubtful,
+  Questionable, Probable ("Available" is skipped). The new datasets aren't
+  polled yet (1.2, 1.4). Check with the key in 1.6: the odds endpoints'
+  `game_ids` parameter (the spec has no `[]`), the NFL prop type names, and
+  whether NBA props have a steals-plus-blocks type (`stocks` has none, so it
+  keeps the season average). The NBA spec deviations found in the samples
+  are listed in `ProviderContractTest`.
 - [ ] **1.2 Refactor: plan profiles and a feed scheduler** in place of the
   two one-request-per-tick pollers.
   - `PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL` (ADR 0005) choose a profile:

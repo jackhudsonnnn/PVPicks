@@ -110,9 +110,11 @@ cover.
   dependencies and acyclicity, that shared modules and the kernel do not
   depend on features, and that calculators stay pure Java. Negative fixtures
   under `com.p2picks.archfixture` prove violations are detected.
-- `sports`: `BallDontLieFeedTest` (provider samples mapped to the canonical
-  schema; API key, date and rate-limit handling against a local HTTP server)
-  and `SportsIntegrationTest` (scripted-feed polling, one event per changing
+- `sports`: `BallDontLieGamesTest` (provider game samples mapped to the
+  canonical schema), `BallDontLieClientTest` (API key, dates, paging, recording,
+  rate-limit and plan errors against a local HTTP server),
+  `ProviderContractTest` (each GOAT dataset's trimmed fixture against the saved
+  spec and through its parser) and `SportsIntegrationTest` (scripted-feed polling, one event per changing
   poll, failure recording, ticker scope across a daylight-saving date, 503 when
   stale, `GET /ticker` against the OpenAPI schema, the in-memory ticker
   cache and its invalidation by the committed event).

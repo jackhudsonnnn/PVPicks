@@ -54,7 +54,7 @@ class GamePoller {
             sync.record(league, dedupe(games), now);
             if (state != null) log.info("{} feed recovered", league);
             backoff.remove(league);
-        } catch (GameFeed.FeedUnavailable exception) {
+        } catch (FeedUnavailable exception) {
             int failures = state == null ? 1 : state.failures() + 1;
             Duration delay = interval.multipliedBy(1L << Math.min(failures, 6));
             if (exception.rateLimited() && delay.compareTo(Duration.ofMinutes(1)) < 0) delay = Duration.ofMinutes(1);
