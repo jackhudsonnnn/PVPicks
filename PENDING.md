@@ -14,7 +14,8 @@ That favors portable parts, transferable accounts, usage metrics and runbooks.
 ## Start here (next session, 2026-12-18)
 
 Begin with Phase 1, item 1.1, on `prod-prep`. Commit each item on its own
-and run its tests. Don't push to `main`.
+and run its tests, then push `prod-prep` (owner, 2026-12-18). Don't push to
+`main`.
 
 - Ask the owner through AskUserQuestion when a choice is theirs. They read on
   their phone and can't smoke-test for a few hours, so leave UI checks for
@@ -48,7 +49,7 @@ launch. Hardening comes after the features so the security review, UI
 cleanup and production setup cover the finished app; the owner's accounts
 and paperwork in Phase 5 (Google OAuth client, lawyer review) can start any
 time, since they take calendar time. Phases 3 and 4 don't depend on each
-other. Phase 6 is the last pass before the first production deploy; after it,
+other; Phase 3 goes first (owner, 2026-12-18). Phase 6 is the last pass before the first production deploy; after it,
 every schema change is a forward-only migration. Each phase ends with its
 exit check. Refactors that the 2026-12-18 audit proposed are marked
 **Refactor**; each one is done in the phase that first needs it.
@@ -61,8 +62,8 @@ so the new tables go into `V1__baseline.sql` now (schema-change skill, wipe).
 
 GOAT is bought for the NBA and the NFL (monthly, about $80/mo while both
 seasons run). It's a flat price with no per-request cost. The cap is 600
-requests a minute; check whether it's per league or shared across the
-account, and budget as if it were shared until then. Estimated peaks: a busy
+requests a minute per league (owner, 2026-12-18), and the scheduler spends
+half of each league's cap (1.2). Estimated peaks: a busy
 NFL Sunday (about 9 games at once: stats every 5 s, plays every 10 s, odds
 every 45 s) is about 170 requests a minute; a 12-game NBA night is about 90.
 That's 15 to 30% of the cap. Docs: `player-stats.md` (Source and plan) and
@@ -155,8 +156,8 @@ ADR 0005 already say GOAT is bought and these features are planned.
     off-season drop is a config change).
   - Each dataset is a job with a cadence that depends on game state (live,
     pregame, final within 6 hours, idle). One scheduler spends a per-league
-    token budget (say half the plan's cap, leaving room for manual checks and
-    a dev stack) on the most overdue jobs first.
+    token budget (half the plan's cap, decided 2026-12-18, leaving room for
+    manual checks and a dev stack) on the most overdue jobs first.
   - Backoff, cursors and last-run times go to the database
     (`sports_feed_status`, or one row per league and dataset), so they
     survive a restart or a lease move.
