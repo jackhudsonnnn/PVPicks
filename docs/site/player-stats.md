@@ -7,11 +7,13 @@ and the edge cases they handle. All of it is implemented.
 
 ## Source and plan
 
-BallDontLie serves per-player game stats for both leagues on the **All-Star**
-plan ($9.99/month per league), which the project has for the NBA and the NFL
-(bought after the GOAT trial, 2026-11). The stats update during games, so they work
-for live bets. GOAT is needed only for play-by-play, market odds and
-player props, and advanced stats. Predict Drive (how a drive ends) is NFL
+The project has BallDontLie's **GOAT** plan for the NBA and the NFL ($39.99/month
+per league, bought 2026-12-18; All-Star before that). The app still calls
+only the All-Star endpoints (per-player game stats, active players, season
+averages) at All-Star rates. Faster polling, live box scores, play-by-play,
+suggested lines from odds and player props, and injury tags are planned
+(not yet implemented). The stats update during games, so they work for live
+bets. Predict Drive (how a drive ends) is NFL
 only and has an All-Star design (below), but it stays "Coming soon" until
 turnovers on downs can be detected.
 Next Score works on All-Star for both leagues from team totals of player

@@ -55,67 +55,7 @@ That favors portable parts, transferable accounts, usage metrics and runbooks.
 
 ## Decisions for the owner
 
-### 1. BallDontLie GOAT for the NBA after the NFL season
-
-GOAT is **$39.99/mo per league** (not $60), versus All-Star at $9.99.
-All-Access is $299.99/mo for every league. A 7-day GOAT trial runs at
-5 requests a minute.
-
-- **For:**
-  - **Rate limit:** 600 requests a minute, versus 60 on All-Star. Polling
-    could run at a few seconds, and the historic backfill (Production setup,
-    below) would take minutes instead of a day.
-  - **Live box scores:** one call returns every live game's player stats. That
-    could replace the stats poller's per-game rotation, which is simpler and
-    fresher.
-  - **Market lines:** betting odds (spreads, totals, moneyline) and player
-    props from the 2025 season on. These are the input for the market
-    lines every player sees (decision 2).
-  - **More data:** season averages, advanced stats, play-by-play, win
-    probabilities, lineups, standings and leaders, which open new NBA modes.
-- **Against:**
-  - About +$30/mo, so the provider would cost 3× the server.
-  - Code work comes first: the per-league plan setting (Sports, below),
-    odds ingestion and storage, and dev replay of odds. The odds code can only
-    be tested with a GOAT key, through the trial or recordings.
-  - NBA play-by-play is no reason to buy GOAT for Predict Drive: that mode is
-    NFL only (owner decision, 2026-12-17).
-- **Terms (balldontlie.io, 2026-10-20):**
-  - Commercial use, display and caching are allowed.
-  - You may not call it "official league data".
-  - Live data is best effort.
-  - It shouldn't be the only basis for settling bets without verification.
-    Host overrides already cover this.
-- **Recommendation:** let All-Star NFL lapse when the season ends. Use the
-  GOAT trial to prototype odds ingestion. Buy GOAT for the NBA only once
-  decision 2 is a yes.
-
-### 2. Market lines for everyone (needs decision 1)
-
-With GOAT, every player sees the live market lines and can propose from them
-for free. The proposal form suggests balanced lines, for example a totals or
-spread line near the market's, or player props near their market lines.
-Premium (Natural-language bet builder, below) adds nothing here.
-
-- **For:**
-  - Lines near the market split close to 50/50, which suits the fairness
-    rule.
-  - Faster proposals.
-  - A clear first use of GOAT data.
-- **Against and risks:**
-  - **Fairness:** every player sees the same lines, so there's no
-    information advantage. A suggestion must help set a neutral line, never
-    say which side is likely to win.
-  - **Points language:** the data comes from sportsbooks (DraftKings,
-    FanDuel, Kalshi and others). The UI can show the line itself ("BOS −6.5",
-    "Total 221.5") but never "Vegas", book names, odds or prices, or anything
-    that reads like a sportsbook. Call it the "market line" or just "line".
-  - It needs a stored odds history and a fallback when no line exists.
-- **Decide:** whether lines are shown on the game, pre-filled in the form,
-  or both. Keep them as lines, not pick advice ("BOS is likely to cover"),
-  even for everyone, because advice reads like a tipping service.
-
-### 3. Encrypt picks at rest
+### 1. Encrypt picks at rest
 
 Picks are stored in plaintext, so anyone with infrastructure access can read
 open picks.
@@ -128,7 +68,7 @@ open picks.
 - **Recommendation:** not for the MVP. Write the operator-access policy down
   instead.
 
-### 4. Data retention
+### 2. Data retention
 
 How long to keep archived tables' data and a deleted account's data.
 Archives are hidden after 90 days but never deleted, and deleted accounts
@@ -140,6 +80,98 @@ keep their tombstone and history.
   anonymized but not removed.
 - **Decide:** the periods (for example, remove archive chat after 1 year and
   anonymize deleted accounts at once), then build the cleanup job.
+
+## Sports data on GOAT (decided 2026-12-18)
+
+GOAT is bought for the NBA and the NFL (monthly, about $80/mo while both
+seasons run). It's a flat price with no per-request cost: 600 requests a
+minute per league. Everything below fits in a few percent of that, and the
+current server handles the storage. Docs: `player-stats.md` (Source and
+plan) and ADR 0005 say GOAT is bought and these features are planned.
+
+**Decided:**
+
+- **Build order:** the data foundation before the MVP launch (the schema is
+  still V1-only, so the new tables are free to add now). The features follow
+  after launch.
+- **Suggested lines:** the median line across sportsbooks, with prediction
+  markets (Kalshi, Polymarket) left out. Spreads and totals come from odds;
+  player props from the median prop line, else today's season average. King
+  Of The Hill targets keep the average (no market exists). Lines refresh live
+  during games too; a delay of up to about a minute is fine.
+- **Stale or missing line:** no prefill when the newest source is older than
+  about 2 minutes in a live game or 1 hour before it. The field stays empty.
+- **Where lines show:** prefilled in the propose form, labeled "Suggested
+  line". Bet details show the "Projected line" (the suggested line when the
+  bet was proposed) behind the (i) only, so nobody confuses it with the bet's
+  own line. Never on game cards or tickets.
+- **Whole-number lines with ties:** the form steps 0.5, so 221 and 221.5 are
+  both allowed. An exact tie washes (the existing push rule). This replaces
+  the 2026-11-22 rule that every line ends in .5.
+- **Points language:** never book names, odds, prices, links or "Vegas" in
+  the UI, API or stored tables. Source names and links exist only in raw dev
+  recordings.
+- **Storage:** median line history only: one row per game and market (and
+  player and stat for props) each time the median moves. Raw responses still
+  go to dev recordings for replay.
+- **Polling:** about every 5 seconds during live games, from live box scores
+  (every live game in one request), replacing the per-game stats rotation.
+  Dev keeps its slow defaults, since it shares the key's budget.
+- **Resolution:** Next Score and King Of The Hill read play-by-play for the
+  exact order of events, with today's stat totals as the fallback when plays
+  lag. That means far fewer "Couldn't tell the scoring play" and
+  same-update washes.
+- **Predict Drive:** unblocked by play-by-play (turnovers on downs become
+  visible).
+- **Injuries:** a small "Out" or "Questionable" tag next to the player in the
+  picker. Players are never hidden.
+- **Backfill:** the current season only (games, stats and plays), for the
+  admin explorer and season averages.
+- **Billing:** monthly. The NFL drops to a lower plan from mid-February to
+  August (saves about $240 to $280 a year), so the app must adapt when a
+  league's plan changes.
+- **Not planned:** a live play feed on tickets, a "Who wins" mode (spreads
+  with a suggested line cover it), and past seasons.
+
+### Before the MVP: data foundation
+
+- [ ] **Per-league plan setting** (`PVPICKS_BALLDONTLIE_PLAN_NBA`, `_NFL`, ADR
+  0005): it decides poll rates, which endpoints are called and which modes are
+  offered, so dropping the NFL to a lower plan off-season is only a
+  config change. Modes that need GOAT hide on a lower plan.
+- [ ] **Live polling about every 5 seconds** from live box scores, replacing
+  the per-game stats rotation. Retune the lock delay (`PVPICKS_SPORTS_LOCK_
+  DELAY_MULTIPLIER`) and the docs' request budget.
+- [ ] **Play-by-play ingestion:** a plays table (game, order, period, clock,
+  type, scoring flag, score after, team, participants), polled for live games
+  and kept after Final for corrections.
+- [ ] **Odds and player-prop ingestion:** median per game and market across
+  sportsbooks only, stored when it changes, with the newest source time for
+  the staleness rule. Before games every few minutes, live about every 30 to
+  60 seconds.
+- [ ] **Injuries and lineups ingestion** for the picker tags.
+- [ ] **Current-season backfill** of games, stats and plays, in the background
+  and resumable (minutes at GOAT rates). This replaces the old Sports item.
+- [ ] Provider specs and contract tests for the new endpoints (ADR 0005
+  pattern), recordings, and dev replay of plays and odds.
+- [ ] Docs: `player-stats.md` (sources, polling, storage), `dev-sports-data.md`,
+  `limits-and-events.md` if load changes, and ADR 0005 marked implemented.
+
+### After the MVP: features
+
+- [ ] **Suggested line** prefilled in the propose form for spreads, totals
+  and player props, with the staleness rule. The bet stores its projected
+  line; bet details show it behind the (i).
+- [ ] **Whole-number lines:** the form steps 0.5 and the server accepts whole
+  lines; a tie washes. Update `reference/domain-rules.md` (the .5 rule and
+  the Push row) and the fairness check on ties.
+- [ ] **Injury tags** in the player picker.
+- [ ] **Bet box:** use the suggested line when none is said, plus the toasts
+  (see Natural-language bet builder).
+- [ ] **Next Score and King Of The Hill from play-by-play**, with the stat
+  totals as the fallback; rewrite their edge-case tables and tests. Run the
+  fairness-auditor on the diff.
+- [ ] **Predict Drive:** finish it on play-by-play and remove "Coming soon".
 
 ## MVP: security hardening
 
@@ -301,10 +333,16 @@ draft endpoint uses the backend's own checks.
 - **Defaults:** no wager said means the player's last wager with points at
   the table, else 1 point; "4fun" is a wager of 0. A wager the message states
   but nobody could read never takes the default. Money slang ("$5", "5
-  bucks") reads as points, and replies only say points. Whole-number
-  over/under lines round up .5. A spoken window snaps to the nearest offered
+  bucks") reads as points, and replies only say points. A spoken window snaps to the nearest offered
   tab; with none, the window is 1 minute. Messages over 1,000 characters are
   refused.
+- **Lines (changed 2026-12-18 with GOAT):** a whole-number line stays whole
+  ("over 225" is 225, a tie washes), replacing the prototype's round-up to .5.
+  A spread, total or prop with no line said takes the suggested line (see
+  Sports data on GOAT) and still opens the Preview.
+- **Toasts for the bet box's notes:** "Using the suggested line", "Add the
+  game", "Check the options" and the like show as toasts, not text on the
+  page. The setup also marks the field to fill.
 - **Routing leans toward real modes** over U2Pick for near fits (one team's
   total, two-part bets); revisit when modes are added.
 - **Ambiguous names and cities** ("Brown", "LA +3.5"): pick the likeliest and
@@ -405,8 +443,8 @@ Data and privacy:
 ### Still open
 
 - **Premium:** if the builder is ever paid, it may only be the faster way to
-  create a bet, from the same lines as the free form (decision 2), so payers
-  get no information advantage. Charging money in a points app is a legal and
+  create a bet, from the same suggested lines as the free form, so payers get
+  no information advantage. Charging money in a points app is a legal and
   positioning question to settle first (points have no cash value).
 - Jev is early access: rate limits, SLA and data retention are undocumented.
   Keep it behind one interface so the model can be swapped.
@@ -427,11 +465,11 @@ Data and privacy:
 
 ## Sports
 
-- [ ] Make the sports plan a per-league setting that drives poll rates,
-  endpoints and the modes offered (ADR 0005). This comes before decision 1.
-- [ ] Pause each league's plan in its off-season. That saves about $90 a year on
-  All-Star; the NFL ends in February.
-- [ ] Event-driven sports resolution:
+- [ ] Drop the NFL to a lower plan in mid-February (the end of its season) and
+  back to GOAT in August, once the plan setting is built (Sports data on
+  GOAT).
+- [ ] Event-driven sports resolution (matters more once polling runs every 5 s:
+  the 30-second scan and the 15-second ticket poll then set how live it feels):
   1. `GameSync` and `StatsSync` emit per-game events.
   2. The instance holding the resolution lease resolves only that game's
      pending bets, from a `CommittedEvent` listener.
@@ -439,9 +477,6 @@ Data and privacy:
      events missed during a reconnect.
 - [ ] Live sports tickets poll `/bets/{id}/live` every 15 s (about 20 requests a
   minute per Home viewer). Refresh them on those per-game events instead.
-- [ ] Historic backfill of past games, snapshots and player stats into the admin
-  explorer, in the background and resumable. At All-Star rates a season takes
-  about a day; with GOAT it takes minutes.
 
 ## Load and code
 
