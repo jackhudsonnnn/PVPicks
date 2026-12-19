@@ -850,6 +850,90 @@ CREATE TABLE player_stat_snapshots (
 );
 CREATE INDEX player_stat_snapshots_idx ON player_stat_snapshots USING btree (game_id, player_id, observed_at, id);
 
+-- plays: each game's play-by-play, one row per play in the order it happened (NBA: the provider's play number;
+-- NFL: its growing play id). A play the provider revises is updated in place and counted in revisions.
+-- participants are our player ids. Scores are the score after the play.
+CREATE TABLE plays (
+    game_id text NOT NULL,
+    play_order bigint NOT NULL,
+    provider_id text NOT NULL,
+    period integer,
+    clock text,
+    type text,
+    text text,
+    scoring boolean NOT NULL,
+    score_value integer,
+    home_score integer,
+    away_score integer,
+    team_abbreviation text,
+    participants text[] DEFAULT '{}'::text[] NOT NULL,
+    wallclock timestamp with time zone,
+    first_seen_at timestamp with time zone NOT NULL,
+    last_seen_at timestamp with time zone NOT NULL,
+    revisions integer DEFAULT 0 NOT NULL,
+    CONSTRAINT plays_period_check CHECK (((period IS NULL) OR (period >= 1))),
+    CONSTRAINT plays_text_check CHECK (((text IS NULL) OR (char_length(text) <= 1000))),
+    CONSTRAINT plays_score_value_check CHECK (((score_value IS NULL) OR (score_value >= 0))),
+    CONSTRAINT plays_home_score_check CHECK (((home_score IS NULL) OR (home_score >= 0))),
+    CONSTRAINT plays_away_score_check CHECK (((away_score IS NULL) OR (away_score >= 0))),
+    CONSTRAINT plays_revisions_check CHECK ((revisions >= 0)),
+    CONSTRAINT plays_seen_check CHECK ((last_seen_at >= first_seen_at)),
+    CONSTRAINT plays_pkey PRIMARY KEY (game_id, play_order),
+    CONSTRAINT plays_game_id_fkey FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+);
+
+-- game_lines: the median line across sportsbooks per game and market, one row each time the median changes. Spread
+-- is the home team's line (negative when home gives points). Sources stay anonymous: only how many there were and
+-- the newest one's time (the staleness rule); no names, links, odds or prices. Prediction markets are left out.
+CREATE TABLE game_lines (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    game_id text NOT NULL,
+    market text NOT NULL,
+    line numeric(7,2) NOT NULL,
+    sources integer NOT NULL,
+    newest_source_at timestamp with time zone,
+    observed_at timestamp with time zone NOT NULL,
+    CONSTRAINT game_lines_market_check CHECK ((market = ANY (ARRAY['spread'::text, 'total'::text]))),
+    CONSTRAINT game_lines_total_check CHECK (((market <> 'total'::text) OR (line > (0)::numeric))),
+    CONSTRAINT game_lines_sources_check CHECK ((sources >= 1)),
+    CONSTRAINT game_lines_pkey PRIMARY KEY (id),
+    CONSTRAINT game_lines_game_id_fkey FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+);
+CREATE INDEX game_lines_game_idx ON game_lines USING btree (game_id, market, observed_at);
+
+-- player_prop_lines: the same median history per game, player and canonical stat (over/under lines only).
+CREATE TABLE player_prop_lines (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    game_id text NOT NULL,
+    player_id text NOT NULL,
+    stat text NOT NULL,
+    line numeric(7,2) NOT NULL,
+    sources integer NOT NULL,
+    newest_source_at timestamp with time zone,
+    observed_at timestamp with time zone NOT NULL,
+    CONSTRAINT player_prop_lines_stat_check CHECK ((stat ~ '^[a-z_]+$'::text)),
+    CONSTRAINT player_prop_lines_line_check CHECK ((line >= (0)::numeric)),
+    CONSTRAINT player_prop_lines_sources_check CHECK ((sources >= 1)),
+    CONSTRAINT player_prop_lines_pkey PRIMARY KEY (id),
+    CONSTRAINT player_prop_lines_game_id_fkey FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE,
+    CONSTRAINT player_prop_lines_player_id_fkey FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE
+);
+CREATE INDEX player_prop_lines_game_idx ON player_prop_lines USING btree (game_id, player_id, stat, observed_at);
+
+-- player_injuries: each player's current injury report, for the player picker. No row: nothing reported.
+CREATE TABLE player_injuries (
+    player_id text NOT NULL,
+    status text NOT NULL,
+    note text,
+    return_date date,
+    reported_at timestamp with time zone,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT player_injuries_status_check CHECK ((status = ANY (ARRAY['OUT'::text, 'DOUBTFUL'::text, 'QUESTIONABLE'::text, 'PROBABLE'::text]))),
+    CONSTRAINT player_injuries_note_check CHECK (((note IS NULL) OR (char_length(note) <= 500))),
+    CONSTRAINT player_injuries_pkey PRIMARY KEY (player_id),
+    CONSTRAINT player_injuries_player_id_fkey FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE
+);
+
 -- poll_votes
 CREATE TABLE poll_votes (
     message_id uuid NOT NULL,

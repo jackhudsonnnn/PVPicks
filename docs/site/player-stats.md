@@ -162,7 +162,12 @@ Rules every mode can rely on:
 | `players` | One row per league player: `id` is `NBA-<provider id>` or `NFL-<provider id>`, plus name, position, team and whether they're on the active list. |
 | `player_game_stats` | Each player's current whole-game line per game: canonical `stats` (JSON), `played`, `observed_at`. |
 | `player_stat_snapshots` | One row per observed change to a line, never updated or deleted. King Of The Hill reads it to find who crossed a target first; an overtime cutoff reads the last snapshot before overtime began. |
-| `sports_feed_status.players_refreshed_at` | When each league's active list was last fully refreshed. |
+| `sports_feed_status` | Per league and dataset: last run, success and failure, backoff, and the players refresh's cursor and cycle. |
+| `game_observations` | Each fetch that saw a game while it could move, kept 7 days; sports bets count from the first one after their start. |
+| `plays` | Each game's play-by-play, one row per play in order (NBA play number, NFL play id); a revised play is updated in place with a revision count. Participants are our player ids. Not filled yet (1.4). |
+| `game_lines` | The median sportsbook line per game and market (home spread, total), one row per change, with the number of sources and the newest one's time. No source names, links, odds or prices. Not filled yet (1.4). |
+| `player_prop_lines` | The same median history per game, player and stat (over/under lines). Not filled yet (1.4). |
+| `player_injuries` | Each player's current injury report: Out, Doubtful, Questionable or Probable, a short note, a return date (NBA) and report time (NFL). Not filled yet (1.4). |
 
 Raw responses are also saved as files, in development only, under
 `recordings/sports/<league>/<date>/`. They're used for replay and test

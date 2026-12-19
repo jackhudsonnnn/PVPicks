@@ -204,7 +204,7 @@ ADR 0005 already say GOAT is bought and these features are planned.
     a final game are refetched only within 6 h of the scheduled start, so a
     long delay can leave a stat bet waiting to the 48 h wash; measure from
     `final_at`.
-- [ ] **1.3 Schema (V1):**
+- [x] **1.3 Schema (V1):** (tables in V1; DemoReset keeps them)
   - `plays`: game, provider order, period, clock, type, text, scoring flag,
     score value, score after, team, participants (player ids), wallclock,
     first and last seen; unique on (game, order). A revised play updates in

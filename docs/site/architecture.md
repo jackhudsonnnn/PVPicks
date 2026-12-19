@@ -62,7 +62,7 @@ flowchart LR
 | `moderation` | `reports`, `admin_user_flags` (strikes): the admin queue, strikes and unfreezing |
 | `accounts` | `users.status` (freezing, unfreezing and the deletion tombstone) and the admin's player list. Coordinates the other modules' account cleanup through their APIs, so each module still writes only its own tables. |
 | `common` | `http_idempotency`, `http_idempotency_key_guard`, `counters` (rate limits, `Counters`), `job_leases` (one runner per costly background job, `JobLeases`); sends events (modules call `Outbox.append`) |
-| `sports` | `games`, `game_snapshots`, `players`, `player_game_stats`, `player_stat_snapshots`, `sports_feed_status`; the admin sports explorer |
+| `sports` | `games`, `game_snapshots`, `game_observations`, `players`, `player_game_stats`, `player_stat_snapshots`, `plays`, `game_lines`, `player_prop_lines`, `player_injuries`, `sports_feed_status`; the admin sports explorer |
 | `config` | Nothing: `GET /config` (the app mode), the mode check before Flyway, and the dev docs endpoint |
 | `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless dev sign-in (the demo admin, or any account from the admin portal) through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, settlement and moderation services |
 | `devdata` | Nothing of its own: dev profile only, it writes `DEV-` games and stats through `sports.GameSync` and `StatsSync` from scenario files and recorded chunks |
