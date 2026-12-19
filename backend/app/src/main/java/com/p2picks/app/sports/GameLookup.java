@@ -30,6 +30,26 @@ public class GameLookup {
         }
     }
 
+    /** What a fetch could see of a game: the scoreboard or player stats ({@code game_observations.kind}). */
+    public enum Observed { GAME, STATS }
+
+    /** A fetch that saw a game: when, and (scoreboard fetches) the status it showed. */
+    public record Observation(Instant observedAt, GameStatus status) {}
+
+    /**
+     * The first fetch of {@code kind} that saw the game at or after {@code at}, if any yet. Fetches are noted while
+     * the game can move (live, due within 15 minutes, or changing), and kept 7 days.
+     */
+    public Optional<Observation> firstObservation(String gameId, Observed kind, Instant at) {
+        return jdbc.query("""
+                SELECT observed_at, status FROM game_observations
+                WHERE game_id = ? AND kind = ? AND observed_at >= ?
+                ORDER BY observed_at LIMIT 1
+                """, (rs, row) -> new Observation(rs.getTimestamp("observed_at").toInstant(),
+                rs.getString("status") == null ? null : GameStatus.valueOf(rs.getString("status"))),
+                gameId, kind.name().toLowerCase(java.util.Locale.ROOT), Timestamp.from(at)).stream().findFirst();
+    }
+
     public Optional<Game> find(String gameId) {
         List<Game> games = jdbc.query("""
                 SELECT id, league, status, provider_state, starts_at, final_at, home_abbreviation, home_score,

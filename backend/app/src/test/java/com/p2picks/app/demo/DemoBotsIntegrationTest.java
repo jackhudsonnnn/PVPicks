@@ -193,6 +193,11 @@ class DemoBotsIntegrationTest {
         assertThat(count("""
                 SELECT count(*) FROM picks p JOIN bets b ON b.id = p.bet_id WHERE p.user_id = ? AND b.status = 'PENDING'
                 """, DemoWorld.PRO)).isEqualTo(DemoHistory.PRO_PENDING);
+        // Past score bets are settled by their games, not washed for a game that seemed over at lock.
+        assertThat(count("""
+                SELECT count(*) FROM picks p JOIN bets b ON b.id = p.bet_id
+                WHERE p.user_id = ? AND b.game_id LIKE '%-DEV-history-%' AND b.status = 'SETTLED'
+                """, DemoWorld.PRO)).as("settled from their games").isPositive();
         assertThat(count("""
                 SELECT count(DISTINCT (created_at AT TIME ZONE 'UTC')::date) FROM bets b
                 JOIN picks p ON p.bet_id = b.id WHERE p.user_id = ?

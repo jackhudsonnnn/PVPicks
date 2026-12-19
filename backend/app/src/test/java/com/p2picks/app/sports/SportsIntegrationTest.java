@@ -376,6 +376,53 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT active FROM players WHERE id = ?", Boolean.class, stays.id())).isTrue();
     }
 
+    @Autowired
+    private GameLookup games;
+    @Autowired
+    private ObservationCleanup observationCleanup;
+
+    private List<String> fetchesOf(String gameId) {
+        return jdbc.queryForList("""
+                SELECT kind || '@' || extract(epoch FROM observed_at)::bigint FROM game_observations
+                WHERE game_id = ? ORDER BY observed_at, kind
+                """, String.class, gameId);
+    }
+
+    @Test
+    void fetchesAreNotedWhileAGameCanMoveAndCleanedAfterAWeek() {
+        String id = "o" + ThreadLocalRandom.current().nextLong(1L << 40);
+        Instant at = Instant.parse("2026-11-13T00:00:00Z");
+        List<FeedGame> board = List.of(
+                game(League.NBA, id + "live", GameStatus.LIVE, at.minusSeconds(3600), 2, "Q2", 30, 28),
+                game(League.NBA, id + "soon", GameStatus.SCHEDULED, at.plusSeconds(600), null, null, null, null),
+                game(League.NBA, id + "later", GameStatus.SCHEDULED, at.plusSeconds(5 * 3600), null, null, null, null),
+                game(League.NBA, id + "done", GameStatus.FINAL, at.minusSeconds(3 * 3600), null, null, 101, 99),
+                game(League.NBA, id + "old", GameStatus.FINAL, at.minusSeconds(20 * 3600), null, null, 90, 80));
+        sync.record(League.NBA, board, at);
+        sync.record(League.NBA, board, at.plusSeconds(5));
+        long first = at.getEpochSecond();
+        long second = first + 5;
+        // A fetch is noted when the game is new or changed, and at every fetch while it can still move.
+        assertThat(fetchesOf("NBA-" + id + "live")).containsExactly("game@" + first, "game@" + second);
+        assertThat(fetchesOf("NBA-" + id + "soon")).containsExactly("game@" + first, "game@" + second);
+        assertThat(fetchesOf("NBA-" + id + "done")).as("just over").containsExactly("game@" + first, "game@" + second);
+        assertThat(fetchesOf("NBA-" + id + "later")).as("hours away").containsExactly("game@" + first);
+        assertThat(fetchesOf("NBA-" + id + "old")).as("long over").containsExactly("game@" + first);
+
+        // A stats fetch is noted even when no player has a line yet.
+        stats.recordGame("NBA-" + id + "live", List.of(), at.plusSeconds(6));
+        assertThat(games.firstObservation("NBA-" + id + "live", GameLookup.Observed.GAME, at.plusSeconds(1)))
+                .contains(new GameLookup.Observation(at.plusSeconds(5), GameStatus.LIVE));
+        assertThat(games.firstObservation("NBA-" + id + "live", GameLookup.Observed.STATS, at))
+                .contains(new GameLookup.Observation(at.plusSeconds(6), null));
+        assertThat(games.firstObservation("NBA-" + id + "live", GameLookup.Observed.STATS, at.plusSeconds(7)))
+                .isEmpty();
+
+        // These are weeks old now: the daily cleanup keeps 7 days.
+        observationCleanup.deleteOlderThan(ObservationCleanup.RETENTION);
+        assertThat(fetchesOf("NBA-" + id + "live")).isEmpty();
+    }
+
     private static FeedGame.Team team(String abbreviation, int score, List<Integer> periods) {
         return new FeedGame.Team(abbreviation, abbreviation, abbreviation, score, periods);
     }

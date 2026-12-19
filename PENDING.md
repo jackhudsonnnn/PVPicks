@@ -181,12 +181,25 @@ ADR 0005 already say GOAT is bought and these features are planned.
     under 15 s for its plans and budget; a players refresh stuck over an hour
     is dropped and backs off. The `sports.feed` lease now covers a round for
     up to 30 s, so a slow round can't overlap one on another instance.
-- [ ] **1.2b Wait for fresh data after lock** (owner chose, 2026-12-18):
+- [x] **1.2b Wait for fresh data after lock** (owner chose, 2026-12-18):
   resolution still trusts the last observation before a bet's start, so a
   429 pause or backoff can stretch the real lag past the window. Keep a bet
   waiting until the feed has seen its game after the start, take baselines
   from that first observation, and wash if it never comes. Fairness review
   and a domain-rules update.
+  - Done: `game_observations` notes each fetch that saw a game while it can
+    move (kept 7 days); a bet counts from the first scoreboard fetch after its
+    start, plus the first stats fetch for stat-judged modes. 1.4's box-score
+    job must note `stats` fetches too when NBA live stats move there.
+  - Fairness review, open (owner): (a) a stats fetch after the start is
+    trusted even if its box score lags the scoreboard; fix: accept it only
+    when team totals explain the score, else wait or wash. (b) Older gap:
+    with Overtime counts off, a bet can lock in the break after a tied
+    regulation, when the result is already sure; fix: treat "Q4 at 0:00,
+    tied" as regulation over (wash and refuse proposals). (c) Low: stats for
+    a final game are refetched only within 6 h of the scheduled start, so a
+    long delay can leave a stat bet waiting to the 48 h wash; measure from
+    `final_at`.
 - [ ] **1.3 Schema (V1):**
   - `plays`: game, provider order, period, clock, type, text, scoring flag,
     score value, score after, team, participants (player ids), wallclock,

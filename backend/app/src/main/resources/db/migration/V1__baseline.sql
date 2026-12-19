@@ -776,6 +776,21 @@ CREATE TABLE game_snapshots (
 );
 CREATE INDEX game_snapshots_game_idx ON game_snapshots USING btree (game_id, observed_at, id);
 
+-- game_observations: each feed fetch that saw a game while it could move (live, starting soon, or changing), by
+-- kind: 'game' (the scoreboard) or 'stats' (player stats). A sports bet counts from the first fetch of each kind
+-- it needs after its start, so a stalled feed can't count plays made before lock. Kept 7 days.
+CREATE TABLE game_observations (
+    game_id text NOT NULL,
+    kind text NOT NULL,
+    observed_at timestamp with time zone NOT NULL,
+    status text,
+    CONSTRAINT game_observations_kind_check CHECK ((kind = ANY (ARRAY['game'::text, 'stats'::text]))),
+    CONSTRAINT game_observations_status_check CHECK (((kind = 'stats'::text) = (status IS NULL)) AND ((status IS NULL) OR (status = ANY (ARRAY['SCHEDULED'::text, 'LIVE'::text, 'FINAL'::text, 'POSTPONED'::text])))),
+    CONSTRAINT game_observations_pkey PRIMARY KEY (game_id, kind, observed_at),
+    CONSTRAINT game_observations_game_id_fkey FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+);
+CREATE INDEX game_observations_observed_idx ON game_observations USING btree (observed_at);
+
 -- players
 CREATE TABLE players (
     id text NOT NULL,

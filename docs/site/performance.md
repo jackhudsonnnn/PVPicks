@@ -104,8 +104,9 @@ no longer depend on how much history the tables hold.
 Every backend instance schedules the same 16 `@Scheduled` jobs. Most are
 safe to run everywhere: the lock worker and the card-game
 worker claim rows with `FOR UPDATE SKIP LOCKED` or row locks, so a second
-instance shares the work instead of repeating it, and the perf flush and
-socket sweep only touch their own instance's memory.
+instance shares the work instead of repeating it, the perf flush and
+socket sweep only touch their own instance's memory, and the daily cleanups
+(retry records, sessions, feed fetch log) delete idempotently.
 
 Three jobs would cost something if they ran on every instance, so they run on
 one instance at a time under a lease (`common.JobLeases`, the `job_leases`

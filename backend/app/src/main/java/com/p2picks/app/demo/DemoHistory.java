@@ -130,6 +130,9 @@ public class DemoHistory {
 
     private record Played(UUID bet, Instant createdAt, Instant locksAt, Instant closedAt) {}
 
+    /** Past any window after lock (bets.LiveBetWindow: well under a minute on real plans). */
+    private static final Duration FETCH_AFTER_LOCK = Duration.ofMinutes(5);
+
     /** One seeding run: its random source, sessions, and what to backdate at the end. */
     private final class Run {
         private final Instant now;
@@ -198,7 +201,7 @@ public class DemoHistory {
                 if (open.isEmpty() || count == 0) continue;
                 long firstMessage = lastMessage();
                 Game game = random.nextDouble() < 0.6 ? game(evening) : null;
-                List<UUID> sportsBets = new ArrayList<>();
+                List<Played> sportsBets = new ArrayList<>();
                 List<UUID[]> u2pickBets = new ArrayList<>();
                 Instant closed = evening;
                 for (int i = 0; i < count && made < limit; i++) {
@@ -212,19 +215,38 @@ public class DemoHistory {
                     Instant locksAt = createdAt.plus(window);
                     Instant closesAt = sports ? game.finalAt().plus(Duration.ofMinutes(20))
                             : locksAt.plus(Duration.ofMinutes(30 + random.nextInt(150)));
-                    played.add(new Played(bet, createdAt, locksAt, closesAt));
+                    Played ticket = new Played(bet, createdAt, locksAt, closesAt);
+                    played.add(ticket);
                     if (closesAt.isAfter(closed)) closed = closesAt;
-                    if (sports) sportsBets.add(bet);
+                    if (sports) sportsBets.add(ticket);
                     else u2pickBets.add(new UUID[] {bet, table.host()});
                 }
-                if (game != null) finish(game);
-                for (UUID bet : sportsBets) {
-                    // As of an hour after the bet locked (or the run's clock, if later): its game is long over, and
-                    // that's well past the window after lock in which nothing is decided (bets.LiveBetWindow).
-                    Timestamp lockedAt = jdbc.queryForObject("SELECT locked_at FROM bets WHERE id = ?",
-                            Timestamp.class, bet);
-                    Instant after = lockedAt == null ? now : lockedAt.toInstant().plus(Duration.ofHours(1));
-                    sportsResults.resolve(bet, after.isAfter(now) ? after : now);
+                if (game != null) {
+                    // A sports bet counts from the first feed fetch after its start, a moment after lock
+                    // (bets.LiveBetWindow): note one a few minutes after each lock, in the story's own time, and
+                    // lock each bet then too (backdate() keeps that time).
+                    sportsBets.sort(java.util.Comparator.comparing(Played::locksAt));
+                    for (Played ticket : sportsBets) {
+                        Instant fetch = ticket.locksAt().plus(FETCH_AFTER_LOCK);
+                        if (fetch.isBefore(game.finalAt())) {
+                            games.recordDev(game.league(), List.of(feed(game, false)), fetch);
+                        }
+                    }
+                    finish(game);
+                    for (Played ticket : sportsBets) {
+                        Instant fetch = ticket.locksAt().plus(FETCH_AFTER_LOCK);
+                        if (!fetch.isBefore(game.finalAt())) {
+                            games.recordDev(game.league(), List.of(feed(game, true)), fetch);
+                        }
+                    }
+                }
+                for (Played ticket : sportsBets) {
+                    UUID bet = ticket.bet();
+                    // Locked in the story (one-sided bets already washed at lock); then resolved as of now: its game
+                    // is long over.
+                    jdbc.update("UPDATE bets SET locked_at = ? WHERE id = ? AND locked_at IS NOT NULL",
+                            Timestamp.from(ticket.locksAt()), bet);
+                    sportsResults.resolve(bet, now);
                 }
                 for (UUID[] bet : u2pickBets) resolveU2Pick(bet[0], bet[1]);
                 if (user.equals(DemoWorld.PRO)) {

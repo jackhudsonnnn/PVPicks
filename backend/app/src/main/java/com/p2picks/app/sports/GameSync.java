@@ -107,6 +107,7 @@ public class GameSync {
                 statement.setTimestamp(++i, Timestamp.from(observedAt));
                 return statement;
             });
+            if (isChanged || canMove(game, observedAt)) observe(game.id(), "game", game.status(), observedAt);
             if (isChanged) {
                 jdbc.update(connection -> {
                     var statement = connection.prepareStatement("""
@@ -129,6 +130,28 @@ public class GameSync {
             }
         }
         return changed;
+    }
+
+    /**
+     * Whether a sports bet could still count from this fetch: the game is live, or due within {@link GamesJob#SOON},
+     * or started within {@link #NOTED_AFTER_START} (late, just over, or called off). Older and later games are noted
+     * only when they change.
+     */
+    private static boolean canMove(FeedGame game, Instant observedAt) {
+        return game.status() == GameStatus.LIVE
+                || (!game.startsAt().isAfter(observedAt.plus(GamesJob.SOON))
+                    && game.startsAt().isAfter(observedAt.minus(NOTED_AFTER_START)));
+    }
+
+    /** Longer than any game, delays included, so a bet locked late in one still finds a fetch after its start. */
+    static final java.time.Duration NOTED_AFTER_START = java.time.Duration.ofHours(12);
+
+    /** Notes that a fetch saw the game (table {@code game_observations}); sports bets count from one. */
+    private void observe(String gameId, String kind, GameStatus status, Instant observedAt) {
+        jdbc.update("""
+                INSERT INTO game_observations (game_id, kind, observed_at, status) VALUES (?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+                """, gameId, kind, Timestamp.from(observedAt), status == null ? null : status.name());
     }
 
     private static List<Integer> periods(java.sql.Array array) throws java.sql.SQLException {

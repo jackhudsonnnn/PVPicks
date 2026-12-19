@@ -75,6 +75,18 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 UPDATE games SET status = 'FINAL', provider_state = 'final', home_score = ?, away_score = ?,
                                  final_at = ? WHERE id = ?
                 """, home, away, java.sql.Timestamp.from(finalAt), gameId);
+        fetched(finalAt);
+    }
+
+    /** A feed fetch at {@code at} that saw the game as stored now: the scoreboard and its player stats. */
+    private void fetched(Instant at) {
+        jdbc.update("""
+                INSERT INTO game_observations (game_id, kind, observed_at, status)
+                SELECT id, 'game', ?, status FROM games WHERE id = ? ON CONFLICT DO NOTHING
+                """, java.sql.Timestamp.from(at), gameId);
+        jdbc.update("""
+                INSERT INTO game_observations (game_id, kind, observed_at) VALUES (?, 'stats', ?) ON CONFLICT DO NOTHING
+                """, gameId, java.sql.Timestamp.from(at));
     }
 
     private long delta(UUID bet, UUID user) {
@@ -118,6 +130,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
 
         // Live, then Final but within the grace period: nothing happens.
         jdbc.update("UPDATE games SET status = 'LIVE', home_score = 60, away_score = 58 WHERE id = ?", gameId);
+        fetched(Instant.now());
         assertThat(resolutions.resolve(betId, Instant.now())).isEqualTo(SportsResolutionService.Outcome.WAITING);
         finishGame(120, 110, Instant.now());
         assertThat(resolutions.resolve(betId, Instant.now())).isEqualTo(SportsResolutionService.Outcome.WAITING);
@@ -210,7 +223,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 """, id, id.substring(4), first, last, team);
     }
 
-    /** A stat update as the feed would store it: the current line plus a history snapshot. */
+    /** A stat update as a stats fetch would store it: the current line, a history snapshot and the fetch. */
     private void points(String playerId, int points, Instant at) {
         String stats = "{\"points\": " + points + "}";
         jdbc.update("""
@@ -222,6 +235,9 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO player_stat_snapshots (game_id, player_id, observed_at, played, stats)
                 VALUES (?, ?, ?, true, ?::jsonb)
                 """, gameId, playerId, java.sql.Timestamp.from(at), stats);
+        jdbc.update("""
+                INSERT INTO game_observations (game_id, kind, observed_at) VALUES (?, 'stats', ?) ON CONFLICT DO NOTHING
+                """, gameId, java.sql.Timestamp.from(at));
     }
 
     private UUID propose(Cookie session, Csrf csrf, String mode, String config, int expectedStatus) throws Exception {
@@ -249,6 +265,9 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     private SportsBetLoader betLoader;
 
     @Autowired
+    private com.p2picks.app.sports.SportsPlans sportsPlans;
+
+    @Autowired
     private com.p2picks.app.sports.GameLookup gameLookup;
 
     @Autowired
@@ -272,7 +291,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
         // The All-Star plan: scores every 15 s, stats every 3 s, multiplier 1, so bets count from 15 s after lock.
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1));
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         java.util.function.BiFunction<UUID, Instant, SportsResolutionService.Outcome> windowed =
                 (bet, now) -> inTransaction.execute(status -> service.resolve(bet, now));
@@ -287,6 +306,10 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(windowed.apply(early, lockedAt(early).plusSeconds(10)))
                 .as("nothing is decided inside the window").isEqualTo(SportsResolutionService.Outcome.WAITING);
         assertThat(windowed.apply(early, lockedAt(early).plusSeconds(16)))
+                .as("no fetch has seen the game since the window ended").isEqualTo(
+                        SportsResolutionService.Outcome.WAITING);
+        fetched(lockedAt(early).plusSeconds(16));
+        assertThat(windowed.apply(early, lockedAt(early).plusSeconds(17)))
                 .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(state(early)).isEqualTo("WASHED:" + LiveBetWindow.LINE_AROUND_LOCK);
 
@@ -294,6 +317,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 "{\"line\":29.5,\"stat\":\"points\",\"players\":[\"NBA-lw1\"]}", 201);
         picks(later, "Over", "Under");
         locks.lock(later);
+        fetched(lockedAt(later).plusSeconds(16));
         points("NBA-lw1", 30, lockedAt(later).plusSeconds(20));
         assertThat(windowed.apply(later, lockedAt(later).plusSeconds(25)))
                 .as("crossed after the window: no wash; Player Props waits for the final").isEqualTo(
@@ -307,13 +331,37 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aFeedThatStallsAcrossLockCountsFromItsFirstFetchAfterTheWindow() throws Exception {
+        seed("st", Instant.now().minusSeconds(1800));
+        jdbc.update("UPDATE games SET status = 'LIVE' WHERE id = ?", gameId);
+        player("NBA-st1", "Dee", "Dunn", "LAL");
+        points("NBA-st1", 20, Instant.now().minusSeconds(1200));
+        Cookie aliceSession = loginAs("sta");
+        SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+        var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        UUID bet = propose(aliceSession, csrf(), "player_props",
+                "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-st1\"]}", 201);
+        picks(bet, "Over", "Under");
+        locks.lock(bet);
+        // The feed stalls (rate limited) from before lock until 40 s after it; its first fetch back shows a basket
+        // made before lock. Counting from the window's end alone would call that a crossing after lock.
+        fetched(lockedAt(bet).plusSeconds(40));
+        points("NBA-st1", 25, lockedAt(bet).plusSeconds(40));
+        SportsResolutionService.Outcome outcome =
+                inTransaction.execute(status -> service.resolve(bet, lockedAt(bet).plusSeconds(41)));
+        assertThat(outcome).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        assertThat(state(bet)).isEqualTo("WASHED:" + LiveBetWindow.LINE_AROUND_LOCK);
+    }
+
+    @Test
     void aGameTheFeedShowsOverByTheStartWashesWhateverTheSide() throws Exception {
         seed("ge", Instant.now().minusSeconds(1800));
         jdbc.update("UPDATE games SET status = 'LIVE', home_score = 98, away_score = 90 WHERE id = ?", gameId);
         Cookie aliceSession = loginAs("gea");
         Csrf csrf = csrf();
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1));
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         UUID spread = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
                 csrf, proposal("spreads", "-4.5"))).andExpect(status().isCreated()).andReturn().getResponse()
@@ -324,6 +372,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         locks.lock(spread);
         // The buzzer went a moment before lock; the feed shows Final 5 s after it. Someone who saw it knows the margin.
         finishGame(100, 90, lockedAt(spread).plusSeconds(5));
+        fetched(lockedAt(spread).plusSeconds(16));
         SportsResolutionService.Outcome outcome =
                 inTransaction.execute(status -> service.resolve(spread, lockedAt(spread).plusSeconds(16)));
         assertThat(outcome).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
@@ -416,6 +465,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         locks.lock(hill);
         assertThat(state(hill)).isEqualTo("PENDING:");
         assertThat(resolutions.resolve(hill, Instant.now())).isEqualTo(SportsResolutionService.Outcome.WAITING);
+        fetched(lockedAt(hill));
         points("NBA-pm2", 31, Instant.now());
         assertThat(resolutions.resolve(hill, Instant.now())).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(state(hill)).isEqualTo("SETTLED:Ben Baker");

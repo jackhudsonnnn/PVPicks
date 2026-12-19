@@ -227,8 +227,19 @@ its plan, or its request budget when that is slower) times
 `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (production 3: 5 s × 3 = 15 seconds on
 GOAT, 45 on All-Star; dev 1: 24 seconds at its 5 requests a minute).
 
-- Nothing is decided before the start; a canceled or postponed game still
-  washes at once.
+- The bet counts from the **first feed fetch at or after the start**, not the
+  start itself: the first scoreboard fetch, and for modes judged on player
+  stats (Player Props, King Of The Hill, Next Score) the first stats fetch too,
+  whichever comes later. What that fetch shows counts as before lock. A feed
+  that stalled across lock (rate limited, backing off, a provider outage)
+  would otherwise show a play made before lock as if it came after the start.
+  A scoreboard fetch showing the game not yet started, or already over, needs
+  no stats fetch, nor does a league whose plan has no stats. Until the fetch
+  comes the bet waits; with none it washes under the no-result rule, 48 hours
+  after the game's scheduled start (so a bet locked before the game can wait
+  longer than 48 hours after lock). Below, "the start" means this point.
+- Nothing is decided before the start. A canceled or postponed game still
+  washes at once, fetch or not; a suspended one follows the suspension rule.
 - Next Score's baseline is taken at the start, so a score the feed first shows
   between lock and the start doesn't count; the next one decides.
 - A game the feed shows over by the start washes, whatever the mode or side
@@ -246,8 +257,9 @@ The provider adds its own delay on top of polling, so this narrows the gap
 rather than closing it for every play. If plays that arrive late still decide
 tickets, raise the multiplier.
 
-In code: `bets/LiveBetWindow` (the delay and the line and target check) and
-`SportsResolutionService.decide`; tests in `LiveBetWindowTest`,
+In code: `bets/LiveBetWindow` (the delay and the line and target check),
+`SportsResolutionService.decide` and `countedFrom` (the first fetch, from
+`game_observations` via `GameLookup.firstObservation`); tests in `LiveBetWindowTest`,
 `NextScoreOutcomeTest` and `SportsBetIntegrationTest`.
 
 ## Proposal, pick and lock

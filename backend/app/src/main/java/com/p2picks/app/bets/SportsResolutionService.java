@@ -1,7 +1,10 @@
 package com.p2picks.app.bets;
 
 import com.p2picks.app.sports.GameLookup;
+import com.p2picks.app.sports.FeedDataset;
+import com.p2picks.app.sports.GameStatus;
 import com.p2picks.app.sports.PlayerStatsLookup;
+import com.p2picks.app.sports.SportsPlans;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -22,10 +25,12 @@ public class SportsResolutionService {
     private final BetResolutionWriter writer;
     private final PlayerStatsLookup stats;
     private final LiveBetWindow window;
+    private final SportsPlans plans;
 
     SportsResolutionService(JdbcTemplate jdbc, SportsBetLoader loader, GameLookup games, BetResolutionWriter writer,
-            PlayerStatsLookup stats, LiveBetWindow window) {
+            PlayerStatsLookup stats, LiveBetWindow window, SportsPlans plans) {
         this.window = window;
+        this.plans = plans;
         this.jdbc = jdbc;
         this.loader = loader;
         this.games = games;
@@ -35,8 +40,9 @@ public class SportsResolutionService {
 
     /**
      * The automatic result for a bet's terms, with the no-result wash once the wait has gone on too long. The bet
-     * counts from its start, a moment after lock ({@link LiveBetWindow}): nothing is decided before then, a line already
-     * reached by then washes, and Next Score's starting point moves there.
+     * counts from its start, a moment after lock ({@link LiveBetWindow}), or rather from the first feed fetch after
+     * then ({@link #countedFrom}): nothing is decided before then, a line already reached by then washes, and Next
+     * Score's starting point moves there.
      */
     private SportsOutcome.Result decide(SportsOutcome.Terms terms, String gameId, Instant now) {
         GameLookup.Game game = games.find(gameId).orElse(null);
@@ -46,20 +52,51 @@ public class SportsResolutionService {
             SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);
             return interrupted != null ? interrupted : new SportsOutcome.Result.Wait();
         }
-        if (start != null && game != null && LiveBetWindow.endedByStart(game.finalAt(),
-                terms.includesOvertime() ? null : stats.overtimeStart(gameId), terms.includesOvertime(), start)) {
+        Instant from = start == null || game == null ? start : countedFrom(terms, game, start);
+        if (start != null && game != null && from == null) {
+            // A canceled or suspended game needs no fresh fetch: nobody gains from when it was seen.
+            SportsOutcome.Result interrupted = SportsOutcome.interruption(game, games.suspendedSince(game.id()), now);
+            if (interrupted != null) return interrupted;
+            // No fetch has seen the game since the start: wait for one (or wash after the no-result limit).
+            return SportsOutcome.orNoResult(new SportsOutcome.Result.Wait(), game, terms.lockedAt(), now);
+        }
+        if (from != null && game != null && LiveBetWindow.endedByStart(game.finalAt(),
+                terms.includesOvertime() ? null : stats.overtimeStart(gameId), terms.includesOvertime(), from)) {
             return new SportsOutcome.Result.Wash(LiveBetWindow.GAME_ENDED_AROUND_LOCK);
         }
-        if (start != null && game != null) {
+        if (from != null && game != null) {
             Integer combined = terms.mode().equals("totals")
-                    ? combinedAt(gameId, start, terms.includesOvertime()) : null;
+                    ? combinedAt(gameId, from, terms.includesOvertime()) : null;
             var around = LiveBetWindow.reachedAroundLock(terms, combined,
-                    // At or before the start, as Next Score's baseline counts (the database keeps microseconds).
-                    player -> stats.valueBefore(gameId, player, terms.statFor(player), start.plusNanos(1_000)));
+                    // At or before the count's start, as Next Score's baseline counts (the database keeps microseconds).
+                    player -> stats.valueBefore(gameId, player, terms.statFor(player), from.plusNanos(1_000)));
             if (around.isPresent()) return new SportsOutcome.Result.Wash(around.get());
         }
-        SportsOutcome.Terms counted = start == null ? terms : terms.countedFrom(start);
+        SportsOutcome.Terms counted = from == null ? terms : terms.countedFrom(from);
         return SportsOutcome.orNoResult(decideMode(counted, game, gameId, now), game, terms.lockedAt(), now);
+    }
+
+    /**
+     * When the bet starts counting: the first scoreboard fetch at or after {@code start}, and for modes judged on
+     * player stats (player modes, Next Score) the first stats fetch too, whichever is later; null until both have
+     * come. What those fetches show counts as before lock. A feed that stalled across lock would otherwise show plays
+     * made before lock as if made after it (security review, 2026-12-18). A scoreboard showing the game not started
+     * needs no stats fetch (there are no stats yet), nor one showing it over (the game-ended wash decides).
+     */
+    private Instant countedFrom(SportsOutcome.Terms terms, GameLookup.Game game, Instant start) {
+        String gameId = game.id();
+        var board = games.firstObservation(gameId, GameLookup.Observed.GAME, start).orElse(null);
+        if (board == null) return null;
+        // A plan without stats never fetches them: the scoreboard is all there is to wait for.
+        boolean judgedOnStats = (SportsProposalService.PLAYER_MODES.contains(terms.mode())
+                || terms.mode().equals(SportsProposalService.NEXT_SCORE))
+                && plans.offers(game.league(), FeedDataset.STATS);
+        if (!judgedOnStats || board.status() == GameStatus.SCHEDULED || board.status() == GameStatus.FINAL) {
+            return board.observedAt();
+        }
+        var lines = games.firstObservation(gameId, GameLookup.Observed.STATS, start).orElse(null);
+        if (lines == null) return null;
+        return lines.observedAt().isAfter(board.observedAt()) ? lines.observedAt() : board.observedAt();
     }
 
     /**

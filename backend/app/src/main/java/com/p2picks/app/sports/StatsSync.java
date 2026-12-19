@@ -29,6 +29,11 @@ public class StatsSync {
         jdbc.query("SELECT player_id, played, stats::text AS stats FROM player_game_stats WHERE game_id = ?", rs -> {
             previous.put(rs.getString("player_id"), new Previous(rs.getBoolean("played"), read(rs.getString("stats"))));
         }, gameId);
+        // A fetch that came back is an observation even when nothing changed (or nobody has a line yet).
+        jdbc.update("""
+                INSERT INTO game_observations (game_id, kind, observed_at) VALUES (?, 'stats', ?)
+                ON CONFLICT DO NOTHING
+                """, gameId, Timestamp.from(observedAt));
         int changed = 0;
         for (StatLine line : lines) {
             upsertPlayer(line.player(), observedAt, false);

@@ -46,6 +46,14 @@ slower (`SportsPlans.liveRefresh`). Times
 `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER`, that is how long after lock a sports
 bet starts counting: production's multiplier 3 makes 15 s on GOAT (45 s if a
 league drops to All-Star), and dev's 1 makes 24 s at 5 requests a minute.
+The bet then counts from the first fetch after that, so a stalled feed can't
+count plays made before lock ([Live bets start after lock](/reference/domain-rules#live-bets-start-after-lock)).
+
+**Fetch log.** Each scoreboard fetch notes every game it saw that is live, due
+within 15 minutes, or started in the last 12 hours (and any game that changed),
+and each stats fetch notes its games, in `game_observations`. The log is kept 7
+days (`sports/ObservationCleanup`, daily at 04:50); a live NBA night adds tens
+of thousands of small rows.
 
 | League | Endpoint | Rows |
 |---|---|---|

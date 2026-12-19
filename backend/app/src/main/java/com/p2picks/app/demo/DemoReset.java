@@ -25,7 +25,8 @@ public class DemoReset {
     private static final Logger log = LoggerFactory.getLogger(DemoReset.class);
 
     /** Kept by a reset: the migration history and sports data, so the ticker isn't empty afterwards. */
-    static final Set<String> KEPT = Set.of("flyway_schema_history", "games", "game_snapshots", "players",
+    static final Set<String> KEPT = Set.of("flyway_schema_history", "games", "game_snapshots", "game_observations",
+            "players",
             "player_game_stats", "player_stat_snapshots", "sports_feed_status",
             // Request timings describe the server, not the demo world.
             "perf_minutes");
