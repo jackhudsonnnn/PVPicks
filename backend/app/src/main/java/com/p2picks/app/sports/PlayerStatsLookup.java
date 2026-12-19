@@ -207,13 +207,15 @@ public class PlayerStatsLookup {
     /** The game's stored plays in game order: each as now stored (revisions in place), with when it was first seen. */
     public List<GameTimeline.Play> plays(String gameId) {
         return jdbc.query("""
-                SELECT play_order, first_seen_at, period, scoring, score_value, home_score, away_score, participants
+                SELECT play_order, first_seen_at, period, scoring, score_value, home_score, away_score, participants,
+                       type, team_abbreviation
                 FROM plays WHERE game_id = ? ORDER BY play_order
                 """, (rs, row) -> new GameTimeline.Play(rs.getLong("play_order"),
                 rs.getTimestamp("first_seen_at").toInstant(), (Integer) rs.getObject("period"),
                 rs.getBoolean("scoring"), (Integer) rs.getObject("score_value"),
                 (Integer) rs.getObject("home_score"), (Integer) rs.getObject("away_score"),
-                List.of((String[]) rs.getArray("participants").getArray())), gameId);
+                List.of((String[]) rs.getArray("participants").getArray()), rs.getString("type"),
+                rs.getString("team_abbreviation")), gameId);
     }
 
     /** Every stored score update of the game, oldest first (one per change). */

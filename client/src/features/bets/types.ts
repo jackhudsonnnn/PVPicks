@@ -5,6 +5,7 @@ export type ModeId =
   | "player_props"
   | "king_of_the_hill"
   | "next_score"
+  | "predict_drive"
   | "jackblack"
   | "holdem";
 

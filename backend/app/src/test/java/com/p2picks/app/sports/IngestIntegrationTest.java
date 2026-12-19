@@ -84,8 +84,11 @@ class IngestIntegrationTest extends IntegrationTestSupport {
         plays.record(game, List.of(play(1, "Jump ball", null, 0), play(2, "Pat makes a 3-pointer", 3, 3, id + "p")),
                 at.plusSeconds(5));
         assertThat(lookup.plays(game)).containsExactly(
-                new GameTimeline.Play(1, at, 1, false, null, 0, 0, List.of()),
-                new GameTimeline.Play(2, at.plusSeconds(5), 1, true, 3, 3, 0, List.of("NBA-" + id + "p")));
+                new GameTimeline.Play(1, at, 1, false, null, 0, 0, List.of(), "Shot", "BOS"),
+                new GameTimeline.Play(2, at.plusSeconds(5), 1, true, 3, 3, 0, List.of("NBA-" + id + "p"), "Shot", "BOS"));
+        assertThat(jdbc.queryForList("SELECT observed_at FROM game_observations WHERE game_id = ? AND kind = 'plays' "
+                + "ORDER BY observed_at", java.sql.Timestamp.class, game).stream().map(java.sql.Timestamp::toInstant))
+                .as("each plays fetch is noted").containsExactly(at, at.plusSeconds(5));
     }
 
     @Test

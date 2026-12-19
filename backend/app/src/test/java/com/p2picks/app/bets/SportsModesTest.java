@@ -11,7 +11,7 @@ class SportsModesTest {
     @Test
     void listsEverySportsModeOnce() {
         assertThat(SportsModes.ids()).containsExactly("totals", "spreads", "player_props", "king_of_the_hill",
-                "next_score");
+                "next_score", "predict_drive");
         assertThat(SportsProposalService.MODES).isEqualTo(SportsModes.ids());
         assertThatThrownBy(() -> SportsModes.of("u2pick")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> SportsModes.ids().add("x")).isInstanceOf(UnsupportedOperationException.class);

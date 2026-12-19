@@ -209,7 +209,7 @@ CREATE TABLE tables (
     points_limit_cents integer,
     CONSTRAINT sharing_requires_quickpicks CHECK (((NOT quickpick_sharing) OR quickpicks_enabled)),
     CONSTRAINT tables_emoji_check CHECK ((btrim(emoji) <> ''::text)),
-    CONSTRAINT tables_sports_modes_off_check CHECK ((sports_modes_off <@ ARRAY['spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text])),
+    CONSTRAINT tables_sports_modes_off_check CHECK ((sports_modes_off <@ ARRAY['spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text, 'predict_drive'::text])),
     CONSTRAINT tables_leagues_off_check CHECK ((leagues_off <@ ARRAY['NBA'::text, 'NFL'::text])),
     CONSTRAINT tables_name_check CHECK ((btrim(name) <> ''::text)),
     CONSTRAINT tables_name_length CHECK ((char_length(name) <= 14)),
@@ -330,7 +330,7 @@ CREATE TABLE bets (
     CONSTRAINT bets_config_check CHECK ((jsonb_typeof(config) = 'object'::text)),
     CONSTRAINT bets_game_required CHECK (((mode = ANY (ARRAY['u2pick'::text, 'jackblack'::text, 'holdem'::text])) OR (game_id IS NOT NULL))),
     CONSTRAINT bets_locked CHECK ((((status = 'ACTIVE'::text) AND (locked_at IS NULL)) OR ((status <> 'ACTIVE'::text) AND (locked_at IS NOT NULL)))),
-    CONSTRAINT bets_mode_check CHECK ((mode = ANY (ARRAY['u2pick'::text, 'spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text, 'jackblack'::text, 'holdem'::text]))),
+    CONSTRAINT bets_mode_check CHECK ((mode = ANY (ARRAY['u2pick'::text, 'spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text, 'predict_drive'::text, 'jackblack'::text, 'holdem'::text]))),
     CONSTRAINT bets_override_audit CHECK (((overridden_by IS NULL) = (overridden_at IS NULL))),
     CONSTRAINT bets_question_check CHECK ((btrim(question) <> ''::text)),
     CONSTRAINT bets_settler_rule_check CHECK ((settler_rule = ANY (ARRAY['anyone'::text, 'non_participants'::text, 'hosts'::text, 'me'::text]))),
@@ -782,15 +782,15 @@ CREATE TABLE game_snapshots (
 CREATE INDEX game_snapshots_game_idx ON game_snapshots USING btree (game_id, observed_at, id);
 
 -- game_observations: each feed fetch that saw a game while it could move (live, starting soon, or changing), by
--- kind: 'game' (the scoreboard) or 'stats' (player stats). A sports bet counts from the first fetch of each kind
+-- kind: 'game' (the scoreboard), 'stats' (player stats) or 'plays' (play-by-play). A sports bet counts from the first fetch of each kind
 -- it needs after its start, so a stalled feed can't count plays made before lock. Kept 7 days.
 CREATE TABLE game_observations (
     game_id text NOT NULL,
     kind text NOT NULL,
     observed_at timestamp with time zone NOT NULL,
     status text,
-    CONSTRAINT game_observations_kind_check CHECK ((kind = ANY (ARRAY['game'::text, 'stats'::text]))),
-    CONSTRAINT game_observations_status_check CHECK (((kind = 'stats'::text) = (status IS NULL)) AND ((status IS NULL) OR (status = ANY (ARRAY['SCHEDULED'::text, 'LIVE'::text, 'FINAL'::text, 'POSTPONED'::text])))),
+    CONSTRAINT game_observations_kind_check CHECK ((kind = ANY (ARRAY['game'::text, 'stats'::text, 'plays'::text]))),
+    CONSTRAINT game_observations_status_check CHECK (((kind <> 'game'::text) = (status IS NULL)) AND ((status IS NULL) OR (status = ANY (ARRAY['SCHEDULED'::text, 'LIVE'::text, 'FINAL'::text, 'POSTPONED'::text])))),
     CONSTRAINT game_observations_pkey PRIMARY KEY (game_id, kind, observed_at),
     CONSTRAINT game_observations_game_id_fkey FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
 );

@@ -56,6 +56,7 @@ const SPORTS_LIVE: Record<SportsMode, LiveView | null> = {
   totals: LineBars,
   spreads: Spread,
   next_score: null,
+  predict_drive: null,
 };
 
 /**

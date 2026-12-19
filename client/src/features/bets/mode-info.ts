@@ -114,6 +114,40 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       },
     ],
   },
+  predict_drive: {
+    how: [
+      "Pick an NFL game. The choices are how the next drive ends: Touchdown, Field goal, Punt or Turnover. Before kickoff or between drives, that's the next drive to start; during a drive, it's the one after.",
+    ],
+    notes: [
+      ...SPORTS_NOTES,
+      "Turnover covers interceptions, lost fumbles, missed field goals, turnovers on downs and safeties: the ball changing hands without a punt, or the other team scoring.",
+      "A punt counts as Punt even if it's blocked or returned for a score. An onside kick the kicking team recovers makes it their drive.",
+      "If the half or the game ends during the drive, or the play-by-play can't show how it ended within two minutes, it washes.",
+    ],
+    examples: [
+      {
+        title: "Three and out",
+        setup: ["NFL, BUF at NE", "Wager 2.00"],
+        story:
+          "Ann picks Punt, Ben picks Touchdown, Cal picks Field goal. NE goes three and out and punts.",
+        result: "Ann takes both stakes: +4.00. Ben and Cal −2.00 each.",
+      },
+      {
+        title: "Fourth down",
+        setup: ["NFL, DAL at PHI", "Wager 1.00"],
+        story:
+          "Dee picks Field goal, Eli picks Turnover. PHI goes for it on fourth down and comes up short.",
+        result: "A turnover on downs is a Turnover: Eli +1.00, Dee −1.00.",
+      },
+      {
+        title: "Out of time",
+        setup: ["NFL, KC at DEN", "Wager 1.00"],
+        story: "Ann picks Touchdown, Ben picks Punt. KC's drive is still going when the half ends.",
+        result: "The drive never ended, so the bet washes: everyone gets their stake back.",
+        wash: true,
+      },
+    ],
+  },
   totals: {
     how: [
       "Pick a game and set a line for the combined final score. Everyone picks Over or Under. A final score exactly on a whole-number line is a push, and the bet washes.",

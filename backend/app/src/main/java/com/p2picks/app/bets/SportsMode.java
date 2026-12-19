@@ -84,7 +84,9 @@ interface SportsMode {
         /** Also the first stats fetch whose team totals match the score (the player modes). */
         MATCHING_STATS,
         /** Also the first stats fetch at all; the mode lets lagging stats catch up itself (Next Score). */
-        ANY_STATS
+        ANY_STATS,
+        /** Also the first plays fetch whose plays have caught up with the score (Predict Drive). */
+        PLAYS
     }
 
     /** What the form needs from the server to word and check a mode's terms. */

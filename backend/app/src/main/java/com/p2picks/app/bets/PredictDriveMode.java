@@ -1,0 +1,259 @@
+package com.p2picks.app.bets;
+
+import com.p2picks.app.sports.FeedDataset;
+import com.p2picks.app.sports.GameLookup;
+import com.p2picks.app.sports.GameTimeline;
+import com.p2picks.app.sports.League;
+import com.p2picks.app.sports.PlayerStatsLookup;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Predict Drive (NFL): how the next drive after the bet's start ends. Touchdown, Field goal, Punt or Turnover. Read
+ * only from the play-by-play, so only a plan with plays offers it (owner decision, 2026-12-19: no team-totals
+ * fallback). "Overtime counts" doesn't apply.
+ *
+ * <p>Drives come from the plays in game order ({@link #drives}). The team a play lists has the ball as it starts; a
+ * kickoff lists the receiving team and starts its drive. Only scrimmage plays and kicks count for possession
+ * (penalties, timeouts and period ends don't), and tries after a touchdown are skipped. A drive ends:
+ * <ul>
+ *   <li>Touchdown: the drive's team scores 6 to 8 in one play (a kickoff returned for a touchdown included).</li>
+ *   <li>Field goal: the drive's team scores 3.</li>
+ *   <li>Punt: a punt play (blocked or returned for a score too).</li>
+ *   <li>Turnover: the other team scores (a pick-six, a fumble return, a safety), or the next play is theirs without
+ *       an ending first: an interception, a lost fumble, a missed field goal, or a turnover on downs.</li>
+ * </ul>
+ * A possession change right after a kickoff (an onside kick, a muffed return) restarts that drive for whoever has the
+ * ball (owner decision, 2026-12-19).
+ *
+ * <p>The bet covers the first drive whose first play wasn't seen by its start: pregame or between drives, the next
+ * one; mid-drive, the one after (owner decision, 2026-12-19). It washes when the half or the game ends during the
+ * drive, when the game ends before it, and when the ending can't be read (a play that moves both scores or by an
+ * amount no ending scores, a drive ended by a kickoff with no ending, the scoreboard ahead of the plays): after up to
+ * {@link SportsOutcome#PLAY_LAG}, so a revised play can still settle it (owner decision, 2026-12-19). A result
+ * settles when its play is seen and stands if the provider revises the play later.
+ */
+final class PredictDriveMode implements SportsMode {
+    static final List<String> CHOICES = List.of("Touchdown", "Field goal", "Punt", "Turnover");
+    static final String UNCLEAR = "Couldn't tell how the drive ended";
+    static final String HALF_ENDED = "The half or game ended mid-drive";
+    static final String GAME_ENDED = "The game ended before the drive";
+
+    @Override
+    public String id() {
+        return "predict_drive";
+    }
+
+    @Override
+    public Set<League> leagues() {
+        return EnumSet.of(League.NFL);
+    }
+
+    @Override
+    public FeedDataset settledFrom() {
+        return FeedDataset.PLAYS;
+    }
+
+    @Override
+    public Shape shape() {
+        return Shape.NONE;
+    }
+
+    @Override
+    public boolean overtimeSetting() {
+        return false;
+    }
+
+    @Override
+    public Counting counting() {
+        return Counting.PLAYS;
+    }
+
+    @Override
+    public Worded draft(Drafting drafting, SportsDraftService.Terms terms, GameLookup.Game game,
+            List<SportsDraftService.Problem> problems) {
+        return new Worded(game.away().abbreviation() + " @ " + game.home().abbreviation()
+                + ": how does the next drive end?", CHOICES, null, List.of(), drafting.object());
+    }
+
+    @Override
+    public List<Tracked> tracked(SportsBet bet, GameLookup.Game game, PlayerStatsLookup players) {
+        return List.of();
+    }
+
+    @Override
+    public Map<String, Integer> values(SportsBet bet, GameLookup.Game game, GameTimeline timeline) {
+        return Map.of();
+    }
+
+    @Override
+    public SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince, Instant now,
+            GameTimeline timeline) {
+        SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);
+        if (interrupted != null) return interrupted;
+        Instant from = bet.lockedAt();
+        if (from == null) return new SportsOutcome.Result.Wait();
+        List<GameTimeline.Play> plays = timeline.plays();
+        Drive covered = null;
+        for (Drive drive : drives(plays, game.home().abbreviation())) {
+            if (drive.startSeen.isAfter(from)) {
+                covered = drive;
+                break;
+            }
+        }
+        if (covered != null && covered.ending != null) {
+            return switch (covered.ending) {
+                case TOUCHDOWN -> bet.winner(0);
+                case FIELD_GOAL -> bet.winner(1);
+                case PUNT -> bet.winner(2);
+                case TURNOVER -> bet.winner(3);
+                case HALF -> new SportsOutcome.Result.Wash(HALF_ENDED);
+                case UNCLEAR -> now.isBefore(covered.endSeen.plus(SportsOutcome.PLAY_LAG))
+                        ? new SportsOutcome.Result.Wait() : new SportsOutcome.Result.Wash(UNCLEAR);
+            };
+        }
+        // Still open, or not started: the plays may be behind a score the scoreboard already shows.
+        Instant behindSince = scoreboardAhead(plays, timeline);
+        if (behindSince != null) {
+            return now.isBefore(behindSince.plus(SportsOutcome.PLAY_LAG)) ? new SportsOutcome.Result.Wait()
+                    : new SportsOutcome.Result.Wash(UNCLEAR);
+        }
+        if (SportsOutcome.settledFinal(game, now)) {
+            return new SportsOutcome.Result.Wash(covered == null ? GAME_ENDED : HALF_ENDED);
+        }
+        return new SportsOutcome.Result.Wait();
+    }
+
+    /** When the scoreboard first showed a score no play has shown, or null when the plays have caught up. */
+    private static Instant scoreboardAhead(List<GameTimeline.Play> plays, GameTimeline timeline) {
+        int home = 0;
+        int away = 0;
+        for (GameTimeline.Play play : plays) {
+            if (play.home() != null) home = Math.max(home, play.home());
+            if (play.away() != null) away = Math.max(away, play.away());
+        }
+        for (PlayerStatsLookup.ScoreUpdate update : timeline.scores()) {
+            if (update.home() > home || update.away() > away) return update.observedAt();
+        }
+        return null;
+    }
+
+    enum Ending { TOUCHDOWN, FIELD_GOAL, PUNT, TURNOVER, HALF, UNCLEAR }
+
+    /**
+     * One drive: the team with the ball, when its first play was first seen, and how it ended (null while open) with
+     * when that was first seen.
+     */
+    static final class Drive {
+        String team;
+        final Instant startSeen;
+        final int startPeriod;
+        boolean onlyKickoff;
+        Ending ending;
+        Instant endSeen;
+
+        Drive(String team, Instant startSeen, int startPeriod, boolean kickoff) {
+            this.team = team;
+            this.startSeen = startSeen;
+            this.startPeriod = startPeriod;
+            this.onlyKickoff = kickoff;
+        }
+
+        void end(Ending how, Instant seen) {
+            if (ending != null) return;
+            ending = how;
+            endSeen = seen;
+        }
+    }
+
+    /** The drives in the plays, in game order (see the class comment for the rules). */
+    static List<Drive> drives(List<GameTimeline.Play> plays, String homeTeam) {
+        List<Drive> drives = new ArrayList<>();
+        Drive current = null;
+        int home = 0;
+        int away = 0;
+        for (GameTimeline.Play play : plays) {
+            String type = play.type() == null ? "" : play.type().toLowerCase(Locale.ROOT);
+            int period = play.period() == null ? (current == null ? 1 : current.startPeriod) : play.period();
+            int homeMoved = play.home() == null ? 0 : play.home() - home;
+            int awayMoved = play.away() == null ? 0 : play.away() - away;
+            if (play.home() != null) home = play.home();
+            if (play.away() != null) away = play.away();
+            if (isTry(type) || play.team() == null) continue;
+            boolean kickoff = type.contains("kickoff");
+            if (!kickoff && !isScrimmage(type)) continue;
+            if (current != null && current.ending == null && crossesHalf(current.startPeriod, period)) {
+                current.end(Ending.HALF, play.firstSeenAt());
+            }
+            if (kickoff) {
+                // A kick ends a drive with no ending yet (one the plays never showed ending).
+                if (current != null) current.end(Ending.UNCLEAR, play.firstSeenAt());
+                current = new Drive(play.team(), play.firstSeenAt(), period, true);
+                drives.add(current);
+            } else if (current == null) {
+                current = new Drive(play.team(), play.firstSeenAt(), period, false);
+                drives.add(current);
+            } else if (!play.team().equals(current.team)) {
+                if (current.onlyKickoff && current.ending == null) {
+                    // An onside kick or a muffed return: the drive is whoever's ball it is now.
+                    current.team = play.team();
+                } else {
+                    current.end(Ending.TURNOVER, play.firstSeenAt());
+                    current = new Drive(play.team(), play.firstSeenAt(), period, false);
+                    drives.add(current);
+                }
+            } else if (current.ending != null) {
+                // The same team has the ball again after its drive ended (a punt it recovered).
+                current = new Drive(play.team(), play.firstSeenAt(), period, false);
+                drives.add(current);
+            }
+            if (!kickoff) current.onlyKickoff = false;
+            Ending ending = ending(type, current.team.equals(homeTeam), homeMoved, awayMoved);
+            if (ending != null) current.end(ending, play.firstSeenAt());
+        }
+        return drives;
+    }
+
+    /** How a play ends the drive of {@code driveTeam}, or null when it doesn't. */
+    private static Ending ending(String type, boolean driveIsHome, int homeMoved, int awayMoved) {
+        if (homeMoved < 0 || awayMoved < 0 || (homeMoved > 0 && awayMoved > 0)) return Ending.UNCLEAR;
+        if (homeMoved == 0 && awayMoved == 0) return type.contains("punt") ? Ending.PUNT : null;
+        boolean forDrive = (homeMoved > 0) == driveIsHome;
+        int points = Math.max(homeMoved, awayMoved);
+        if (forDrive) {
+            if (points >= 6 && points <= 8) return Ending.TOUCHDOWN;
+            if (points == 3) return Ending.FIELD_GOAL;
+            return Ending.UNCLEAR;
+        }
+        return type.contains("punt") ? Ending.PUNT : Ending.TURNOVER;
+    }
+
+    /** Whether a drive that started in {@code startPeriod} is still going in another half (each overtime its own). */
+    private static boolean crossesHalf(int startPeriod, int period) {
+        return half(startPeriod) != half(period);
+    }
+
+    private static int half(int period) {
+        return period <= 2 ? 1 : period <= 4 ? 2 : period;
+    }
+
+    private static boolean isTry(String type) {
+        return type.contains("extra point") || type.contains("two-point") || type.contains("two point")
+                || type.contains("2pt") || type.contains("conversion");
+    }
+
+    private static final List<String> SCRIMMAGE = List.of("rush", "pass", "sack", "kneel", "spike", "punt",
+            "field goal", "fumble", "interception", "touchdown", "safety");
+
+    private static boolean isScrimmage(String type) {
+        for (String word : SCRIMMAGE) {
+            if (type.contains(word)) return true;
+        }
+        return false;
+    }
+}

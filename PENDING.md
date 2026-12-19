@@ -339,8 +339,20 @@ client code re-derives a sports rule.
     count as before, as the scoreboard does, so no one gains from a faster
     picture, and nothing depends on a side or the proposer.
   - Still open: the exit check on replayed GOAT recordings (owner records).
-- [ ] **3.3 Predict Drive:** finish it on play-by-play (turnovers on downs are
+- [x] **3.3 Predict Drive:** finish it on play-by-play (turnovers on downs are
   visible) and remove "Coming soon".
+  - Done: `PredictDriveMode` (NFL, GOAT only) reads drives from the plays
+    (possession from each play's team, kickoffs start the receiver's drive,
+    tries skipped) and covers the first drive that starts after the bet's
+    start. The start waits for a plays fetch whose plays show the
+    scoreboard's score (plays fetches are now noted in `game_observations`).
+    Washes per the decisions below; a punt blocked or returned for a score
+    is still Punt. New dev scenario `nfl-drives`; demo bots propose it. The
+    propose sheet now starts a mode limited to fewer leagues on one it's
+    offered in (it used to start on NBA). There was no "Coming soon" left
+    in the code.
+  - Still open: the NFL play-type words are checked against five fixture
+    plays only; confirm them on the owner's GOAT recordings (exit check).
 
 Owner decisions (2026-12-19):
 - **Play lag:** when the score moves before its play arrives, a bet waits up
@@ -355,6 +367,12 @@ Owner decisions (2026-12-19):
   between drives follows the next drive (a kickoff returned for a touchdown
   is that drive's Touchdown). Open pregame too, where it covers the opening
   drive.
+- **Predict Drive, more (2026-12-19):** when the plays can't tell how the
+  drive ended (an unrecognized play, or its last play still missing), wait
+  up to 2 minutes, then wash ("Couldn't tell how the drive ended"). After an
+  onside kick the kicking team recovers, the bet follows whoever has the
+  ball next. Offered only while the NFL plan has play-by-play (GOAT); no
+  team-totals fallback.
 - **Recordings:** the owner records a GOAT game night locally and cuts chunks;
   until then, dev scenarios with scripted plays stand in.
 

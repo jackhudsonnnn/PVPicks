@@ -15,6 +15,7 @@ const MODE_IDS = [
   "player_props",
   "king_of_the_hill",
   "next_score",
+  "predict_drive",
   "jackblack",
   "holdem",
 ];
@@ -124,7 +125,15 @@ export const proposalOptions: ProposalOptions = {
   pickWindowSec: { choices: [30, 60, 120, 300, 600], start: 60 },
   modes: [
     ...(
-      ["u2pick", "spreads", "totals", "player_props", "king_of_the_hill", "next_score"] as const
+      [
+        "u2pick",
+        "spreads",
+        "totals",
+        "player_props",
+        "king_of_the_hill",
+        "next_score",
+        "predict_drive",
+      ] as const
     ).map((id) => ({ id, available: true })),
     {
       id: "jackblack",

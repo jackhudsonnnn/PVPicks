@@ -96,24 +96,27 @@ public class SportsResolutionService {
         return moment.decided() || (regulationOnly && moment.regulationOver());
     }
 
-    /**
-     * When the bet starts counting: the first scoreboard fetch at or after {@code start}, and for modes judged on
-     * player stats (player modes, Next Score) the first stats fetch too, whichever is later; null until both have
-     * come. What those fetches show counts as before lock. A feed that stalled across lock would otherwise show plays
-     * made before lock as if made after it (security review, 2026-12-18). A scoreboard showing the game not started
-     * needs no stats fetch (there are no stats yet), nor one showing it over (the game-ended wash decides).
-     */
     /** Where a bet starts counting, or the wash when that can't be told. */
     private record Counted(Instant from, String wash) {}
 
     static final String STATS_OFF_AROUND_LOCK = "Stats didn't match the score around lock";
+    static final String PLAYS_OFF_AROUND_LOCK = "Plays didn't match the score around lock";
     /** How long after a bet's start its stats may take to match the score before it washes. */
     static final java.time.Duration STATS_MATCH_LIMIT = java.time.Duration.ofMinutes(2);
 
+    /**
+     * When the bet starts counting: the first scoreboard fetch at or after {@code start}, and for modes judged on
+     * player stats (player modes, Next Score) or plays (Predict Drive) the first such fetch too, whichever is later;
+     * null until both have come. What those fetches show counts as before lock. A feed that stalled across lock would
+     * otherwise show plays made before lock as if made after it (security review, 2026-12-18). A scoreboard showing
+     * the game not started needs no other fetch (there's nothing yet), nor one showing it over (the game-ended wash
+     * decides).
+     */
     private Counted countedFrom(SportsMode mode, GameLookup.Game game, Instant start, GameTimeline timeline) {
         String gameId = game.id();
         var board = games.firstObservation(gameId, GameLookup.Observed.GAME, start).orElse(null);
         if (board == null) return null;
+        if (mode.counting() == SportsMode.Counting.PLAYS) return playsFrom(game, start, board, timeline);
         // A plan without stats never fetches them: the scoreboard is all there is to wait for.
         boolean judgedOnStats = mode.counting() != SportsMode.Counting.SCOREBOARD
                 && plans.offers(game.league(), FeedDataset.STATS);
@@ -132,6 +135,33 @@ public class SportsResolutionService {
         boolean pastLimit = games.firstObservation(gameId, GameLookup.Observed.STATS, start.plus(STATS_MATCH_LIMIT))
                 .isPresent();
         return pastLimit ? new Counted(null, STATS_OFF_AROUND_LOCK) : null;
+    }
+
+    /**
+     * Predict Drive's start: the first plays fetch from {@code start} to the match limit whose plays show the score the
+     * scoreboard showed then. Plays behind the score would put a drive already under way after lock.
+     */
+    private Counted playsFrom(GameLookup.Game game, Instant start, GameLookup.Observation board,
+            GameTimeline timeline) {
+        if (board.status() == GameStatus.SCHEDULED || board.status() == GameStatus.FINAL) {
+            return new Counted(board.observedAt(), null);
+        }
+        List<Instant> fetches = games.observations(game.id(), GameLookup.Observed.PLAYS, start,
+                start.plus(STATS_MATCH_LIMIT));
+        for (Instant fetch : fetches) {
+            int home = 0;
+            int away = 0;
+            for (GameTimeline.Play play : timeline.plays()) {
+                if (play.firstSeenAt().isAfter(fetch)) continue;
+                if (play.home() != null) home = Math.max(home, play.home());
+                if (play.away() != null) away = Math.max(away, play.away());
+            }
+            PlayerStatsLookup.ScoreUpdate score = timeline.scoreAt(fetch);
+            if (score.home() == home && score.away() == away) return new Counted(later(fetch, board.observedAt()), null);
+        }
+        boolean pastLimit = games.firstObservation(game.id(), GameLookup.Observed.PLAYS, start.plus(STATS_MATCH_LIMIT))
+                .isPresent();
+        return pastLimit ? new Counted(null, PLAYS_OFF_AROUND_LOCK) : null;
     }
 
     /**

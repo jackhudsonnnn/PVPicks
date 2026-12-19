@@ -750,6 +750,36 @@ describe("U2Pick betting", () => {
     expect(await screen.findByRole("tab", { name: "NFL" })).toBeInTheDocument();
   });
 
+  it("starts an NFL-only mode on an NFL game, not the NBA game listed first", async () => {
+    const nflGame: TickerGame = {
+      ...liveGame,
+      id: "NFL-1",
+      league: "NFL",
+      home: { abbreviation: "PHI", score: 14 },
+      away: { abbreviation: "DAL", score: 7 },
+    };
+    vi.mocked(getTicker).mockResolvedValue([liveGame, nflGame]);
+    vi.mocked(getProposalOptions).mockResolvedValue({
+      ...proposalOptions,
+      modes: proposalOptions.modes.map((m) =>
+        m.id === "predict_drive" ? { ...m, leagues: ["NFL"] } : m,
+      ),
+    });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    // Wait for GET /modes, so the mode's leagues are known when it's picked.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Predict Drive/ })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Predict Drive/ }));
+    expect(
+      await screen.findByRole("radio", { name: /DAL.*PHI/, checked: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /NYK.*BOS/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No NBA games/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Overtime counts" })).not.toBeInTheDocument();
+  });
+
   it("stacks up to four games and scrolls five or more sideways", async () => {
     const nfl = (n: number): TickerGame => ({ ...liveGame, id: `NFL-${n}`, league: "NFL" });
     vi.mocked(getTicker).mockResolvedValue([liveGame, ...[1, 2, 3, 4, 5].map((n) => nfl(n))]);

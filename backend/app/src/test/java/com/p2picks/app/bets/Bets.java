@@ -36,6 +36,10 @@ final class Bets {
         return new SportsBet("next_score", true, choices, lockedAt, config());
     }
 
+    static SportsBet predictDrive(Instant lockedAt) {
+        return new SportsBet("predict_drive", false, PredictDriveMode.CHOICES, lockedAt, config());
+    }
+
     /** The bet's automatic result from its mode. */
     static SportsOutcome.Result decide(SportsBet bet, com.p2picks.app.sports.GameLookup.Game game,
             Instant suspendedSince, Instant now, com.p2picks.app.sports.GameTimeline timeline) {

@@ -119,16 +119,18 @@ export function ProposeBetSheet({
     { wagerCents: wager, ...cardRules },
     !!cardMode && !!cardRules,
   );
-  // Leagues closed at the table, and those whose data plan doesn't offer this mode (`GET /modes`).
-  const modeLeagues = offer?.modes.find((m) => m.id === mode?.id)?.leagues;
-  const closedLeagues = table.betting.leagues
-    .filter(
-      (league) =>
-        !league.available ||
-        (modeLeagues !== undefined && !modeLeagues.some((l) => l === league.id)),
-    )
-    .map((league) => league.id);
-  const sports = useSportsDraft(mode, open, from, closedLeagues);
+  // Leagues closed at the table, and those whose data plan doesn't offer the mode (`GET /modes`).
+  function closedLeaguesFor(modeId: string | undefined) {
+    const modeLeagues = offer?.modes.find((m) => m.id === modeId)?.leagues;
+    return table.betting.leagues
+      .filter(
+        (league) =>
+          !league.available ||
+          (modeLeagues !== undefined && !modeLeagues.some((l) => l === league.id)),
+      )
+      .map((league) => league.id);
+  }
+  const sports = useSportsDraft(mode, open, from, closedLeaguesFor(mode?.id));
   // Resend: the bet whose filled-in terms still need checking before the preview opens.
   const [checking, setChecking] = useState<string | null>(null);
 
@@ -177,7 +179,7 @@ export function ProposeBetSheet({
   function pickMode(next: ModeDef) {
     setMode(next);
     setAbout(false);
-    sports.startMode(next, forGame);
+    sports.startMode(next, forGame, closedLeaguesFor(next.id));
   }
 
   // Resend: once the setup and the game's data have loaded, the filled-in terms open on the preview if they still

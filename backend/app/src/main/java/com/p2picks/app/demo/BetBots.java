@@ -38,7 +38,7 @@ final class BetBots extends BotPlanner {
     private record Game(String id, String league, String status, Integer homeScore, Integer awayScore, Integer period) {}
 
     private static final List<String> SPORTS_MODES = List.of("spreads", "totals",
-            "player_props", "king_of_the_hill", "next_score");
+            "player_props", "king_of_the_hill", "next_score", "predict_drive");
 
     private record LockedU2Pick(UUID id, UUID table, UUID proposer, List<String> choices, String settler,
             Instant lockedAt, boolean proIn) {}
@@ -193,7 +193,7 @@ final class BetBots extends BotPlanner {
     /**
      * A sports proposal in {@code mode} on {@code game}, with sensible terms: lines near the pace, player lines and
      * targets a little above the players' current numbers. Null when the game can't take that mode (Next Score off
-     * NFL or before kickoff, a player mode before the game has players).
+     * NFL or before kickoff, Predict Drive off NFL, a player mode before the game has players).
      */
     SportsProposalService.Proposal sportsProposal(Game game, String mode, long wager, int window) {
         boolean overtime = random().nextBoolean();
@@ -202,6 +202,10 @@ final class BetBots extends BotPlanner {
                     mode.equals("totals") ? totalLine(game) : spreadLine(), overtime, wager, window);
             case "next_score" -> game.league().equals("NFL") && game.status().equals("LIVE")
                     ? new SportsProposalService.Proposal(mode, game.id(), null, true, wager, window, null,
+                            List.of())
+                    : null;
+            case "predict_drive" -> game.league().equals("NFL") && !game.status().equals("FINAL")
+                    ? new SportsProposalService.Proposal(mode, game.id(), null, false, wager, window, null,
                             List.of())
                     : null;
             default -> {

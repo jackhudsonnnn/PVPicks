@@ -19,7 +19,14 @@ const proposalSchema = z.object({
 });
 /** A score-mode proposal; the server builds the question and choices from the game. */
 const sportsProposalSchema = z.object({
-  modeId: z.enum(["spreads", "totals", "player_props", "king_of_the_hill", "next_score"]),
+  modeId: z.enum([
+    "spreads",
+    "totals",
+    "player_props",
+    "king_of_the_hill",
+    "next_score",
+    "predict_drive",
+  ]),
   gameId: z.string().regex(/^(NBA|NFL)-[A-Za-z0-9_-]+$/),
   /** The spread or total or a Player Props line; null for King Of The Hill and Next Score. */
   line: z

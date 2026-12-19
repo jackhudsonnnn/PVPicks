@@ -32,10 +32,9 @@ from one dataset (`SportsProposalService.settledFrom`): Spreads and Totals
 from the scoreboard, the player modes and Next Score from player stats. A
 league whose plan lacks it doesn't offer the mode: `GET /modes` lists each
 sports mode's `leagues`, the propose form shows only those leagues' games,
-and the draft (so the proposal too) refuses another league's game. Play-by-play
-modes will need `PLAYS` the same way. Predict Drive (how a drive ends)
-is NFL only and has an All-Star design (below), but it stays "Coming soon"
-until turnovers on downs can be detected. Next Score works for both leagues
+and the draft (so the proposal too) refuses another league's game. Predict Drive
+(how an NFL drive ends) is settled from `PLAYS`, so only a plan with
+play-by-play (GOAT) offers it ([below](#predict-drive-from-plays)). Next Score works for both leagues
 from team totals of player stats (below); NBA ones wash more often, because
 baskets come fast.
 
@@ -62,7 +61,7 @@ count plays made before lock ([Live bets start after lock](/reference/domain-rul
 
 **Fetch log.** Each scoreboard fetch notes every game it saw that is live, due
 within 15 minutes, or started in the last 12 hours (and any game that changed),
-and each stats fetch notes its games, in `game_observations`. The log is kept 7
+and each stats or plays fetch notes its games, in `game_observations`. The log is kept 7
 days (`sports/ObservationCleanup`, daily at 04:50); a live NBA night adds tens
 of thousands of small rows.
 
@@ -426,49 +425,58 @@ which the feed doesn't report and Next Score skips. One team shows one
 touchdown more than its score, likely a stale row after a stat correction.
 That case is what the disagreement wash is for.
 
-## Predict Drive from team totals (design, blocked)
+## Predict Drive from plays
 
-Not scheduled, and blocked on one open problem. Decided 2026-11-15.
+Implemented (owner decisions, 2026-11-15, 2026-12-17 and 2026-12-19). **NFL
+only**: an NFL drive lasts minutes, long enough to pick on, while NBA
+possessions end faster than the feed updates. Read only from the
+play-by-play, so only a plan with plays (GOAT) offers it; there's no
+team-totals fallback, because team totals can't show a turnover on downs.
 
-**NFL only, never the NBA** (owner decision, 2026-12-17). An NFL drive lasts
-minutes, long enough to pick on. NBA possessions (about 14 seconds each) end
-faster than stats update, and the live NBA modes (Next Score, Totals, Player
-Props) already cover in-game bets, so GOAT's play-by-play wouldn't change
-this. The design uses the same team totals as
-[Next Score](#next-score-from-team-totals).
-
-- **Question.** How does the drive in progress when picks lock end?
+- **Question.** "AWY @ HOM: how does the next drive end?"
 - **Choices.** Touchdown, Field goal, Punt, Turnover.
-- **Deciding.** The first drive-ending total to rise after lock, for either
-  team:
+- **Which drive.** The first drive whose first play wasn't seen by the bet's
+  start: before kickoff or between drives, the next one to start; during a
+  drive, the one after.
+- **Start.** The bet counts from the first plays fetch after its start (lock
+  plus the window) whose plays show the scoreboard's score then; plays behind
+  the score could put a drive already under way after lock. None within two
+  minutes washes ("Plays didn't match the score around lock").
 
-  | Total rises | Outcome |
-  |---|---|
-  | Touchdowns (every type) | Touchdown, unless a turnover rose in the same update: a pick-six or fumble return is Turnover |
-  | Field goals made | Field goal |
-  | `punts` | Punt |
-  | Interceptions thrown (`passing_interceptions`), `fumbles_lost`, missed field goals (attempts minus makes), or a safety (a 2-point rise not explained as a try) | Turnover |
+**Drives.** Plays are read in game order. The team a play lists has the ball
+as it starts; a kickoff lists the receiving team and starts its drive. Only
+scrimmage plays and kicks count for possession (rush, pass, sack, punt, field
+goal, fumble, interception, touchdown, safety, kickoff); penalties, timeouts
+and period ends don't. Tries after a touchdown (extra point, two-point
+conversion) are skipped. A possession change right after a kickoff (an onside
+kick, a muffed return) makes it the recovering team's drive.
 
-- **Washes.**
-  - The half, regulation or the game ends before the drive does.
-  - The drive ends before picks lock ("Drive ended before picks locked").
-    Stats lag, so an ending first seen within one stats-poll interval after
-    lock also washes.
-  - Two drive endings appear in the same update, except the touchdown and
-    turnover pair above.
+| The drive ends with | Outcome |
+|---|---|
+| The drive's team scoring 6 to 8 in one play (a kickoff returned for a touchdown included) | Touchdown |
+| The drive's team scoring 3 | Field goal |
+| A punt play (blocked or returned for a score too) | Punt |
+| The other team scoring (a pick-six, a fumble return, a safety) | Turnover |
+| The other team's next play without an ending first (an interception, a lost fumble, a missed field goal, a turnover on downs) | Turnover |
 
-**Blocker: turnover on downs.** It never appears in the feed, so the bet
-would wrongly settle on the next drive's ending. One possible workaround:
-possession passes to the opponent of the team whose drive just ended, so an
-ending credited to the team that shouldn't have the ball means the drive
-changed hands silently. It can't work for the first drive of a half, when
-the kickoff winner is unknown. Onside kicks also break the pattern. The owner
-decided to keep the mode "Coming soon" until this is solved.
+**Washes.**
+- The half or the game ends during the drive ("The half or game ended
+  mid-drive"); each overtime counts as its own half.
+- The game ends before the drive starts ("The game ended before the drive").
+- The ending can't be read ("Couldn't tell how the drive ended"): a play that
+  moves both scores, or by an amount no ending scores; a kickoff with no ending
+  before it (a missing play); the scoreboard showing a score the plays don't
+  have. Each waits up to two minutes (`SportsOutcome.PLAY_LAG`) for the plays
+  to catch up or be revised first.
 
-**Evidence.** In the 2026-11-15 NFL recordings (12 games), every team's
-drive endings add up to about 11 a game, the normal NFL count. Only 13 of
-220 updates with a drive ending held two or more, even at the trial's
-refresh of about every 2 minutes per game.
+A result settles when its play is seen and stands if the provider later
+revises the play; the host can override. The play-type words are checked
+against a handful of recorded plays only; a GOAT game night's recordings are
+the exit check (PENDING, Phase 3).
+
+Code: `bets/PredictDriveMode` (`drives`, `decide`), the start in
+`SportsResolutionService.playsFrom`; tests in `PredictDriveTest` and
+`SportsBetIntegrationTest`.
 
 ## Testing player behavior
 

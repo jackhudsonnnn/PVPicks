@@ -305,7 +305,7 @@ paths:
       summary: Propose a bet at a table
       description: >-
         Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime
-        (default true; ignored by next_score) and a config: score modes
+        (default true; ignored by next_score and predict_drive) and a config: score modes
         config.line in half points (the home team's spread for spreads, the
         total for totals); player modes config.players (player ids from that
         game: one for player_props, two for king_of_the_hill). player_props
@@ -314,7 +314,8 @@ paths:
         king_of_the_hill sends config.stats and config.targets, one per player
         in config.players order (they may differ: each player races to their
         own whole-number target in their own stat, above their current
-        number); next_score (NFL and NBA) takes no config. The
+        number); next_score (NFL and NBA) and predict_drive (NFL, while the
+        league's plan has play-by-play) take no config. The
         server builds the question and choices from the stored game and
         players. Terms the game can't take answer 409 invalid_terms. A sports
         mode or league a host turned off at the table (sportsModesOff,
@@ -2581,7 +2582,7 @@ paths:
         - name: mode
           in: path
           required: true
-          schema: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score]}
+          schema: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score, predict_drive]}
         - name: gameId
           in: query
           schema: {type: string, pattern: '^(NBA|NFL)-[A-Za-z0-9_-]{1,80}$'}
@@ -5172,7 +5173,7 @@ components:
       additionalProperties: false
       required: [mode, gameId, question, choices, problems, line, targets, playerCount, liveStats, projectedLine]
       properties:
-        mode: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score]}
+        mode: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score, predict_drive]}
         gameId: {type: [string, 'null']}
         question: {type: [string, 'null'], description: Null until the terms are complete enough to word.}
         choices:
@@ -5298,7 +5299,7 @@ components:
       maxItems: 5
       items:
         type: string
-        enum: [spreads, totals, player_props, king_of_the_hill, next_score]
+        enum: [spreads, totals, player_props, king_of_the_hill, next_score, predict_drive]
     LeaguesOff:
       type: array
       description: Leagues whose games a host turned off for sports bets at the table (the Bet types setting).
@@ -5587,7 +5588,7 @@ components:
               includesOvertime: false
     BetMode:
       type: string
-      enum: [u2pick, spreads, totals, player_props, king_of_the_hill, next_score, jackblack, holdem]
+      enum: [u2pick, spreads, totals, player_props, king_of_the_hill, next_score, predict_drive, jackblack, holdem]
     HoldemProposal:
       type: object
       additionalProperties: false

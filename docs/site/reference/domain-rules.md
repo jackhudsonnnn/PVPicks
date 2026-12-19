@@ -182,6 +182,7 @@ points limit at the table) are dropped first. "No guess" isn't a pick.
 | The feed shows the line already reached by the bet's start, a moment after lock (it may have been reached just before lock; see [Live bets start after lock](#live-bets-start-after-lock)) | Totals, Player Props | "Line reached around lock" | Implemented |
 | The feed shows either player's target already reached by the bet's start | King Of The Hill | "Target reached around lock" | Implemented |
 | No stats fetch within two minutes of the bet's start adds up to the scoreboard's score, so the stats can't show the picture at lock | Player Props, King Of The Hill | "Stats didn't match the score around lock" | Implemented |
+| No plays fetch within two minutes of the bet's start shows the scoreboard's score, so the plays can't show which drive was under way at lock | Predict Drive | "Plays didn't match the score around lock" | Implemented |
 | The feed shows the game over by the bet's start (with Overtime counts off, regulation over), whether it ended while picks were open or in the moment after lock: the result may have been known before lock. "Over" includes a clock run out before the feed says Final: the fourth quarter or an overtime ended with one side ahead, or, with Overtime counts off, regulation ended at all (tied included) | Sports | "Game ended around lock" | Implemented |
 
 **At resolution** (when the result is known).
@@ -198,6 +199,9 @@ points limit at the table) are dropped first. "No guess" isn't a pick.
 | On team totals (no play to read, below): stats behind the score at the bet's start (a moment after lock), and the score moves again before they catch up | Next Score | "Couldn't tell the scoring play" | Implemented |
 | No automatic result 48 hours after the game's scheduled start (game stuck, or player stats never delivered; suspended games keep their own rule) | Sports | "No result from the feed" | Implemented |
 | On team totals (no play to read: a score's play still missing two minutes after the scoreboard showed it, a play that doesn't read as one score, or no play-by-play on the league's plan): team scoring totals still disagree with the score once the grace period has passed, or two different scores (either team's touchdown or field goal, or 3 or 2) first appear in the same update | Next Score | "Couldn't tell the scoring play" | Implemented |
+| The half or the game ends during the covered drive (each overtime its own half) | Predict Drive | "The half or game ended mid-drive" | Implemented |
+| The game ends before the covered drive starts | Predict Drive | "The game ended before the drive" | Implemented |
+| The drive's ending can't be read from the plays (a play moving both scores or by an amount no ending scores, a kickoff with no ending before it, the scoreboard ahead of the plays), still two minutes later | Predict Drive | "Couldn't tell how the drive ended" | Implemented |
 | Nobody called the result 7 days after lock (checked every ten minutes) | U2Pick | "Nobody called the result" | Implemented |
 | The admin deleted a player who proposed or picked in it ([Admin account deletion](#admin-account-deletion)) | All | "A player's account was deleted" | Implemented |
 | Fewer than two players at the deal (after dropping anyone who can't bet here or cover their worst case) | Jackblack | "Not enough players" | Implemented |
@@ -216,6 +220,16 @@ only source on plans without plays (see
 [Player stats](/player-stats#next-score-from-plays)). A result settles when
 its play is seen and stands if the provider later revises the play; the host
 can override (owner decisions, 2026-12-19).
+
+Predict Drive (NFL only, on plans with play-by-play) bets on how the next
+drive ends: Touchdown, Field goal, Punt or Turnover. Before kickoff or between
+drives it's the next drive to start; during a drive, the one after. Drives and
+their endings come only from the plays: a punt is Punt even if returned for a
+score; the other team scoring, or having the ball next without an ending
+first (an interception, a lost fumble, a missed field goal, a turnover on
+downs), is Turnover; an onside kick the kicking team recovers makes it their
+drive (see [Player stats](/player-stats#predict-drive-from-plays); owner
+decisions, 2026-12-19).
 
 Add any further mode-specific trigger to these tables, at lock or at
 resolution, with its reason and tests.
@@ -272,6 +286,9 @@ minute). Everyone on a bet gets the same window.
   sure thing.
 - A line or target the feed shows reached by the start washes ("Line reached
   around lock", "Target reached around lock").
+- Predict Drive also waits for a plays fetch whose plays show the scoreboard's
+  score (or washes after two minutes, "Plays didn't match the score around
+  lock"), and covers the first drive that starts after that point.
 - Every sports mode's (i) says a game over by then washes; Next Score, Totals,
   Player Props and King Of The Hill also say what the start means for them.
   Spreads counts the whole game's margin, so a score made before lock belongs
@@ -1206,11 +1223,10 @@ loaded profile by profile to find someone.
 
 Implemented (dev) for the score modes (2026-11-14), and for the player modes
 and Next Score (2026-11-15): proposals on a stored game, locking, automatic
-results and washes from the feed, and the host override. Predict Drive
-(planned, NFL only; never offered for the NBA) is not implemented, blocked on
-detecting turnovers on downs, so it isn't a mode yet. Sports bets resolve from the
+results and washes from the feed, and the host override; Predict Drive (NFL
+only, on plans with play-by-play) since 2026-12-19. Sports bets resolve from the
 feed (ADR 0004, ADR 0005); [Player stats](/player-stats) has how each player
-mode and Next Score decides.
+mode, Next Score and Predict Drive decides.
 
 Implementation notes:
 

@@ -158,7 +158,7 @@ export interface paths {
         put?: never;
         /**
          * Propose a bet at a table
-         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) takes no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed, or its clock has run out on a settled result (the fourth quarter or an overtime over with one side ahead; with includesOvertime false, regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and the proposer's points limit at the table, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically.
+         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score and predict_drive) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) and predict_drive (NFL, while the league's plan has play-by-play) take no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed, or its clock has run out on a settled result (the fourth quarter or an overtime over with one side ahead; with includesOvertime false, regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and the proposer's points limit at the table, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically.
          */
         post: operations["proposeBet"];
         delete?: never;
@@ -2751,7 +2751,7 @@ export interface components {
         };
         SportsDraft: {
             /** @enum {string} */
-            mode: "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score";
+            mode: "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive";
             gameId: string | null;
             /** @description Null until the terms are complete enough to word. */
             question: string | null;
@@ -2817,7 +2817,7 @@ export interface components {
             score: number | null;
         };
         /** @description Sports modes a host turned off at the table (the Bet types setting). */
-        SportsModesOff: ("spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score")[];
+        SportsModesOff: ("spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive")[];
         /** @description Leagues whose games a host turned off for sports bets at the table (the Bet types setting). */
         LeaguesOff: ("NBA" | "NFL")[];
         /** @description One of the caller's tables in a list. Never the whole member list. */
@@ -2949,7 +2949,7 @@ export interface components {
             includesOvertime?: boolean;
         } & (unknown & unknown);
         /** @enum {string} */
-        BetMode: "u2pick" | "spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "jackblack" | "holdem";
+        BetMode: "u2pick" | "spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive" | "jackblack" | "holdem";
         /** @description No-limit Texas hold'em over one full cycle (a hand per player, the button going round once; "Run it back" plays another). wagerCents is the big blind (the small blind is half; every hand starts everyone on the same 10-big-blind stack, so nobody busts out), or 0 for a 4fun game, which plays with chips worth nothing. durationSec is the join window. A whole stack lost in every hand, for the fewest players, must fit the proposer's points limit. */
         HoldemProposal: {
             /** @constant */
@@ -6123,7 +6123,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                mode: "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score";
+                mode: "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive";
             };
             cookie?: never;
         };

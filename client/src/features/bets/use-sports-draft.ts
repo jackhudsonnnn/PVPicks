@@ -225,18 +225,25 @@ export function useSportsDraft(
 
   /**
    * A newly chosen mode: a sports mode starts on `forGame` (from the game page), or else on the first open game in
-   * your league (or the NFL). A `forGame` that has stopped taking bets stays chosen, so the setup says so.
+   * your league (or the NFL), among the leagues that offer it (`nextLeaguesOff` is the new mode's closed leagues: this
+   * render's are still the old mode's). A `forGame` that has stopped taking bets stays chosen, so the setup says so.
    */
-  function startMode(next: ModeDef, forGame?: string | null) {
+  function startMode(
+    next: ModeDef,
+    forGame?: string | null,
+    nextLeaguesOff: readonly string[] = leaguesOff,
+  ) {
     setPlayerIds([]);
     setOwnLine(null);
     setOwnSecond(null);
     setStat(null);
     setOwnSecondStat(null);
     if (!isSportsMode(next.id)) return;
-    const startLeague = leagues.includes(league) ? league : (leagues[0] ?? "NFL");
+    const offered = LEAGUES.filter((l) => !nextLeaguesOff.includes(l));
+    const openGames = proposableGames(ticker.data).filter((g) => offered.includes(g.league));
+    const startLeague = offered.includes(league) ? league : (offered[0] ?? "NFL");
     const asked = forGame ? ticker.data?.find((g) => g.id === forGame) : undefined;
-    const first = asked ?? games.find((g) => g.league === startLeague) ?? games[0];
+    const first = asked ?? openGames.find((g) => g.league === startLeague) ?? openGames[0];
     setGameId(forGame ?? first?.id ?? null);
     setLeague(first?.league ?? startLeague);
   }
@@ -280,7 +287,9 @@ export function useSportsDraft(
         ...(draft.projectedLine !== null ? { projectedLine: draft.projectedLine } : {}),
       },
       gameId: game.id,
-      ...(sportsMode === "next_score" ? {} : { includesOvertime: overtime }),
+      ...(sportsMode === "next_score" || sportsMode === "predict_drive"
+        ? {}
+        : { includesOvertime: overtime }),
       question: draft.question,
       choices: draft.choices,
     };
@@ -297,7 +306,7 @@ export function useSportsDraft(
     return {
       modeId: sportsMode,
       gameId: game.id,
-      line: sportsMode === "next_score" || sportsMode === "king_of_the_hill" ? null : line,
+      line: isScoreMode(sportsMode) || sportsMode === "player_props" ? line : null,
       targets: sportsMode === "king_of_the_hill" ? [line, secondTarget] : [],
       stat: playerMode === "player_props" ? statKey : null,
       stats:

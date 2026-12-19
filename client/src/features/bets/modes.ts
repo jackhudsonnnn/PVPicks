@@ -3,6 +3,7 @@ import {
   Crown,
   Flame,
   PenLine,
+  Route,
   Scale,
   Spade,
   Split,
@@ -74,6 +75,13 @@ export const MODES: ModeDef[] = [
     description:
       "Which team scores next, and how: a touchdown or field goal (NFL), or a 3 or a 2 (NBA)? Or no more scores before the end. Safeties and free throws don't count.",
     icon: Flame,
+  },
+  {
+    id: "predict_drive",
+    name: "Predict Drive",
+    tagline: "Call how the drive ends",
+    description: "Call how an NFL drive ends: a touchdown, a field goal, a punt or a turnover.",
+    icon: Route,
   },
   {
     id: "u2pick",

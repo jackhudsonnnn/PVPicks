@@ -746,7 +746,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         // Everything off at once is one notice; so is everything back on.
         String allOff = """
                 {"u2pickEnabled":false,"jackblackEnabled":false,"holdemEnabled":false,
-                 "sportsModesOff":["spreads","totals","player_props","king_of_the_hill","next_score"],
+                 "sportsModesOff":["spreads","totals","player_props","king_of_the_hill","next_score","predict_drive"],
                  "leaguesOff":["NBA","NFL"]}""";
         mvc.perform(settingsPatch(table, session, csrf, "off", allOff)).andExpect(status().isOk());
         String allOn = """

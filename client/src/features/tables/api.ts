@@ -18,6 +18,7 @@ export const BET_TYPE_SPORTS_MODES = [
   "player_props",
   "king_of_the_hill",
   "next_score",
+  "predict_drive",
 ] as const;
 export const BET_TYPE_LEAGUES = ["NBA", "NFL"] as const;
 const sportsModesOff = z.array(z.enum(BET_TYPE_SPORTS_MODES)).max(BET_TYPE_SPORTS_MODES.length);

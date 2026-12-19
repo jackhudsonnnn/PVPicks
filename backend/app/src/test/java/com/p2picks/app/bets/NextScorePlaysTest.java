@@ -39,7 +39,7 @@ class NextScorePlaysTest {
         /** A play first seen at {@code seconds}, with the score after it. */
         Feed play(int seconds, int home, int away) {
             timeline.plays.add(new GameTimeline.Play(++order, START.plusSeconds(seconds), 2, true, null, home, away,
-                    List.of()));
+                    List.of(), "Shot", null));
             return this;
         }
 

@@ -66,9 +66,10 @@ Everything here runs in dev, and in the production stack locally; the production
   result or wash.
 - Sports modes on NBA and NFL games, before or during a game: the score modes
   (Spreads, Totals), the player modes (Player Props, King Of The Hill, each
-  player with their own stat and target) and Next Score (which team scores next and how: NFL
-  touchdown or field goal, NBA 3 or 2). They settle from the feed (most 20
-  minutes after Final, King Of The Hill and Next Score as soon as it's
+  player with their own stat and target), Next Score (which team scores next and how: NFL
+  touchdown or field goal, NBA 3 or 2) and Predict Drive (how the next NFL
+  drive ends, on plans with play-by-play). They settle from the feed (most 20
+  minutes after Final, King Of The Hill, Next Score and Predict Drive as soon as it's
   decided), and the host can wash or set a result until points are settled.
 - Jackblack (replaced Blackjack): everyone who joins deals once,
   in a random order, and banks that round against the rest. Players act in
@@ -153,8 +154,6 @@ Everything here runs in dev, and in the production stack locally; the production
 ## Not yet available
 
 - Quick Pick subscriptions and copying results between tables.
-- Predict Drive, NFL only (a design exists, blocked on detecting turnovers on
-  downs; see [Player stats](/player-stats#predict-drive-from-team-totals-design-blocked)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
 - Production: the server itself (Lightsail, DNS, the Google client, the backup

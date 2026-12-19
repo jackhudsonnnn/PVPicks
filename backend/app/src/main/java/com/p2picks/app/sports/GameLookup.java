@@ -30,8 +30,8 @@ public class GameLookup {
         }
     }
 
-    /** What a fetch could see of a game: the scoreboard or player stats ({@code game_observations.kind}). */
-    public enum Observed { GAME, STATS }
+    /** What a fetch could see of a game: the scoreboard, player stats or plays ({@code game_observations.kind}). */
+    public enum Observed { GAME, STATS, PLAYS }
 
     /** A fetch that saw a game: when, and (scoreboard fetches) the status it showed. */
     public record Observation(Instant observedAt, GameStatus status) {}

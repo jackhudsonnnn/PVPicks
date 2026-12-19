@@ -765,6 +765,88 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .containsExactly("NYK 3", "NYK 2", "BOS 3", "BOS 2", "No more scores");
     }
 
+    /** A scoreboard fetch of the NFL game {@code game} at {@code at} that stored a change. */
+    private void nflBoard(String game, int home, int away, Instant at) {
+        jdbc.update("""
+                INSERT INTO game_snapshots (game_id, observed_at, status, period, clock, home_score, away_score,
+                                            home_periods, away_periods)
+                VALUES (?, ?, 'LIVE', 1, 'Q1 10:00', ?, ?, '{}', '{}')
+                """, game, java.sql.Timestamp.from(at), home, away);
+        jdbc.update("""
+                INSERT INTO game_observations (game_id, kind, observed_at, status) VALUES (?, 'game', ?, 'LIVE')
+                ON CONFLICT DO NOTHING
+                """, game, java.sql.Timestamp.from(at));
+    }
+
+    /** A plays fetch at {@code at} that saw these plays for the first time: order, type, team, home, away. */
+    private void nflPlays(String game, Instant at, Object[]... plays) {
+        for (Object[] play : plays) {
+            jdbc.update("""
+                    INSERT INTO plays (game_id, play_order, provider_id, period, type, scoring, home_score, away_score,
+                                       team_abbreviation, first_seen_at, last_seen_at)
+                    VALUES (?, ?, ?, 1, ?, false, ?, ?, ?, ?, ?)
+                    """, game, play[0], "p" + play[0], play[1], play[3], play[4], play[2],
+                    java.sql.Timestamp.from(at), java.sql.Timestamp.from(at));
+        }
+        jdbc.update("INSERT INTO game_observations (game_id, kind, observed_at) VALUES (?, 'plays', ?)",
+                game, java.sql.Timestamp.from(at));
+    }
+
+    @Test
+    void predictDriveCountsFromPlaysThatCaughtUpWithTheScoreAndCoversTheNextDrive() throws Exception {
+        seed("pd", Instant.now().minusSeconds(1800));
+        String nfl = "NFL-" + providerId;
+        jdbc.update("""
+                INSERT INTO games (id, league, provider_id, status, starts_at, home_abbreviation, home_name, home_city,
+                                   away_abbreviation, away_name, away_city, observed_at)
+                VALUES (?, 'NFL', ?, 'LIVE', ?, 'DET', 'Lions', 'Detroit', 'GB', 'Packers', 'Green Bay', now())
+                """, nfl, providerId, java.sql.Timestamp.from(Instant.now().minusSeconds(1800)));
+        Cookie aliceSession = loginAs("pda");
+        Csrf csrf = csrf();
+        String body = """
+                {"modeId":"predict_drive","gameId":"%s","config":{},"includesOvertime":false,
+                 "wagerCents":100,"durationSec":600}""".formatted(nfl);
+        UUID bet = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
+                csrf, body)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+                .path("id").asText());
+        assertThat(jdbc.queryForObject("SELECT question FROM bets WHERE id = ?", String.class, bet))
+                .isEqualTo("GB @ DET: how does the next drive end?");
+        // Predict Drive is NFL only.
+        propose(aliceSession, csrf, "predict_drive", "{}", 409);
+        picks(bet, "Punt", "Touchdown");
+        locks.lock(bet);
+        Instant start = lockedAt(bet).plusSeconds(15);
+        SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
+                timelines, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+        var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        java.util.function.Function<Instant, SportsResolutionService.Outcome> resolve =
+                now -> inTransaction.execute(status -> service.resolve(bet, now));
+
+        nflBoard(nfl, 0, 0, start.minusSeconds(600));
+        nflPlays(nfl, start.minusSeconds(300), new Object[] {1, "Kickoff", "GB", 0, 0},
+                new Object[] {2, "Rush", "GB", 0, 0});
+        // GB scores just before the start: the scoreboard shows it, the first plays fetch after the start doesn't.
+        nflBoard(nfl, 0, 7, start.plusSeconds(1));
+        nflPlays(nfl, start.plusSeconds(1));
+        assertThat(resolve.apply(start.plusSeconds(2))).isEqualTo(SportsResolutionService.Outcome.WAITING);
+        // The next fetch has the touchdown, the try and the kickoff to DET: plays caught up, so the bet starts here,
+        // and DET's drive, already seen, isn't the one it covers.
+        nflPlays(nfl, start.plusSeconds(5), new Object[] {3, "Passing Touchdown", "GB", 0, 6},
+                new Object[] {4, "Extra Point Good", "GB", 0, 7}, new Object[] {5, "Kickoff", "DET", 0, 7});
+        nflPlays(nfl, start.plusSeconds(60), new Object[] {6, "Rush", "DET", 0, 7},
+                new Object[] {7, "Passing Touchdown", "DET", 6, 7});
+        assertThat(resolve.apply(start.plusSeconds(61))).isEqualTo(SportsResolutionService.Outcome.WAITING);
+        // GB's next drive is the covered one: it ends in a punt.
+        nflBoard(nfl, 7, 7, start.plusSeconds(70));
+        nflPlays(nfl, start.plusSeconds(70), new Object[] {8, "Extra Point Good", "DET", 7, 7},
+                new Object[] {9, "Kickoff", "GB", 7, 7});
+        nflPlays(nfl, start.plusSeconds(120), new Object[] {10, "Sack", "GB", 7, 7},
+                new Object[] {11, "Punt", "GB", 7, 7});
+        assertThat(resolve.apply(start.plusSeconds(121))).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        assertThat(state(bet)).isEqualTo("SETTLED:Punt");
+        assertThat(delta(bet, alice)).isPositive();
+    }
+
     @Test
     void liveTotalsMustStartAboveTheCombinedScoreAndWashIfPassedBeforeLock() throws Exception {
         seed("tl", Instant.now().minusSeconds(1800));

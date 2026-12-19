@@ -11,7 +11,7 @@ final class SportsModes {
 
     static {
         for (SportsMode mode : List.of(new TotalsMode(), new SpreadsMode(), new PlayerPropsMode(),
-                new KingOfTheHillMode(), new NextScoreMode())) {
+                new KingOfTheHillMode(), new NextScoreMode(), new PredictDriveMode())) {
             MODES.put(mode.id(), mode);
         }
     }

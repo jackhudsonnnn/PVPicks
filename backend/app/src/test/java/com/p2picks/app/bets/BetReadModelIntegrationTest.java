@@ -176,10 +176,10 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
         modes.forEach(mode -> {
             if (mode.path("available").asBoolean()) available.add(mode.path("id").asText());
         });
-        assertThat(modes.size()).isEqualTo(8);
+        assertThat(modes.size()).isEqualTo(9);
         assertThat(available).containsExactly("u2pick", "spreads", "totals", "player_props",
-                "king_of_the_hill", "next_score", "jackblack", "holdem");
-        JsonNode holdem = modes.get(7).path("settings");
+                "king_of_the_hill", "next_score", "predict_drive", "jackblack", "holdem");
+        JsonNode holdem = modes.get(8).path("settings");
         assertThat(holdem.path("players").toString()).isEqualTo("{\"min\":2,\"max\":9}");
         assertThat(holdem.path("stackBigBlinds").asInt()).isEqualTo(10);
         assertThat(modes.get(0).has("settings")).isFalse();

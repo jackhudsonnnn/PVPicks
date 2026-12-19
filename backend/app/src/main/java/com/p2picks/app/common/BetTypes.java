@@ -17,7 +17,8 @@ public final class BetTypes {
             "totals", "Totals",
             "player_props", "Player Props",
             "king_of_the_hill", "King Of The Hill",
-            "next_score", "Next Score");
+            "next_score", "Next Score",
+            "predict_drive", "Predict Drive");
     public static final List<String> LEAGUES = List.of("NBA", "NFL");
     public static final String U2PICK = "u2pick";
     public static final String JACKBLACK = "jackblack";

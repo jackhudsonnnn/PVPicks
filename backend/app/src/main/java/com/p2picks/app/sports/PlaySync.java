@@ -85,6 +85,11 @@ public class PlaySync {
             statement.setTimestamp(4, at);
             return statement;
         });
+        // Noted like scoreboard and stats fetches: a bet judged on plays counts from the first one after its start.
+        jdbc.update("""
+                INSERT INTO game_observations (game_id, kind, observed_at) VALUES (?, 'plays', ?)
+                ON CONFLICT DO NOTHING
+                """, gameId, at);
         if (changed > 0) changes.announce(gameId);
         return changed;
     }

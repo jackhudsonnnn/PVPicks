@@ -118,7 +118,7 @@ class PlayerModeTest {
     /** An NBA scoring play by {@code scorer}, in game order. */
     private static GameTimeline.Play basket(long order, String scorer, int points, int period) {
         return new GameTimeline.Play(order, FINAL_AT.minusSeconds(3600 - order), period, true, points, null, null,
-                List.of(scorer));
+                List.of(scorer), "Jump Shot", null);
     }
 
     @Test

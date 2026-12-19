@@ -45,9 +45,9 @@ export const isPlayerMode = (mode: string): mode is PlayerMode =>
   (PLAYER_MODES as readonly string[]).includes(mode);
 
 /** Every mode that binds to a game. */
-export type SportsMode = ScoreMode | PlayerMode | "next_score";
+export type SportsMode = ScoreMode | PlayerMode | "next_score" | "predict_drive";
 export const isSportsMode = (mode: string): mode is SportsMode =>
-  isScoreMode(mode) || isPlayerMode(mode) || mode === "next_score";
+  isScoreMode(mode) || isPlayerMode(mode) || mode === "next_score" || mode === "predict_drive";
 
 /**
  * A value moved onto a server rule's allowed values (`min`, `min + step`, … up to `max`): the nearest one, for a

@@ -15,6 +15,7 @@ const betSchema = z
       "player_props",
       "king_of_the_hill",
       "next_score",
+      "predict_drive",
       "jackblack",
       "holdem",
     ]),
@@ -310,7 +311,14 @@ const draftNumberSchema = z.object({
 export type DraftNumber = z.infer<typeof draftNumberSchema>;
 
 const sportsDraftSchema = z.object({
-  mode: z.enum(["totals", "spreads", "player_props", "king_of_the_hill", "next_score"]),
+  mode: z.enum([
+    "totals",
+    "spreads",
+    "player_props",
+    "king_of_the_hill",
+    "next_score",
+    "predict_drive",
+  ]),
   gameId: z.string().nullable(),
   question: z.string().nullable(),
   choices: z.array(z.string()),

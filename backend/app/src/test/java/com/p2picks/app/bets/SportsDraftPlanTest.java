@@ -51,14 +51,25 @@ class SportsDraftPlanTest {
         assertThat(drafts.leagues("player_props")).containsExactly("NBA");
         assertThat(drafts.leagues("king_of_the_hill")).containsExactly("NBA");
         assertThat(drafts.leagues("next_score")).containsExactly("NBA");
+        assertThat(drafts.leagues("predict_drive")).as("NFL only, and this NFL plan has no plays").isEmpty();
     }
 
     @Test
     void theDraftAndSoTheProposalRefuseSuchAGame() {
-        for (String mode : List.of("player_props", "king_of_the_hill", "next_score")) {
+        for (String mode : List.of("player_props", "king_of_the_hill", "next_score", "predict_drive")) {
             assertThat(draft(mode).problems()).as(mode).contains(new SportsDraftService.Problem("game",
                     "NFL games don't offer this mode right now. Pick another game or mode."));
         }
         assertThat(draft("totals").problems()).extracting(SportsDraftService.Problem::field).doesNotContain("game");
+    }
+
+    @Test
+    void predictDriveIsNflOnlyAndNeedsPlays() {
+        when(plans.offers(League.NFL, FeedDataset.PLAYS)).thenReturn(true);
+        assertThat(drafts.leagues("predict_drive")).containsExactly("NFL");
+        SportsDraftService.Draft draft = draft("predict_drive");
+        assertThat(draft.problems()).isEmpty();
+        assertThat(draft.question()).isEqualTo("DAL @ PHI: how does the next drive end?");
+        assertThat(draft.choices()).containsExactly("Touchdown", "Field goal", "Punt", "Turnover");
     }
 }

@@ -132,6 +132,7 @@ Included scenarios:
 | `edit-me.json` | A live NFL game with no script, for editing by hand. |
 | `nfl-late-touchdown.json` | A late touchdown by a named receiver, then Final: player touchdowns, spread, total. |
 | `nba-total-on-the-line.json` | Ends on exactly 224 combined: a 224 total pushes, 224.5 goes Under; plus a player who didn't play. |
+| `nfl-drives.json` | Several NFL drives from plays (a punt, a touchdown, an interception, a drive cut off by the half): Predict Drive. |
 
 ## Recorded chunks
 
@@ -180,8 +181,8 @@ responses carry no period). The two older chunks, `atl-chi-overtime` (tied
 
 ## Limits
 
-- Predict Drive isn't covered: it isn't built (its design is blocked on
-  detecting turnovers on downs). Next Score
+- Predict Drive reads only plays, so a scenario needs NFL plays with a
+  `type` and `team` for each (`nfl-drives` scripts several drives). Next Score
   reads team totals of player stats, so a scenario must keep each team's
   `touchdowns` and its kicker's `field_goals` and `extra_points` in step with
   its score, or Next Score bets wash. Recorded chunks are real data and

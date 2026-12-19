@@ -29,7 +29,14 @@ describe("allowed bet types", () => {
         u2pickEnabled: false,
         jackblackEnabled: false,
         holdemEnabled: false,
-        sportsModesOff: ["totals", "spreads", "player_props", "king_of_the_hill", "next_score"],
+        sportsModesOff: [
+          "totals",
+          "spreads",
+          "player_props",
+          "king_of_the_hill",
+          "next_score",
+          "predict_drive",
+        ],
         leaguesOff: ["NBA", "NFL"],
       }),
     ).toBe("off");
@@ -38,7 +45,7 @@ describe("allowed bet types", () => {
   it("starts collapsed, shows mixed, and turns everything on from a mix in one change", () => {
     const start = renderSetting({ sportsModesOff: ["player_props"], holdemEnabled: false });
     expect(screen.queryByRole("switch", { name: "Player Props" })).toBeNull();
-    expect(screen.getByText(/8 of 10 on/)).toBeInTheDocument();
+    expect(screen.getByText(/9 of 11 on/)).toBeInTheDocument();
     const all = screen.getByRole("checkbox", { name: "All bet types" });
     expect(all).toHaveAttribute("aria-checked", "mixed");
     fireEvent.click(all);

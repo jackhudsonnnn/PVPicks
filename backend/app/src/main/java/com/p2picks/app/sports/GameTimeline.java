@@ -15,10 +15,11 @@ public interface GameTimeline {
      * One play, in game order ({@code order}), as first seen ({@code firstSeenAt}). Scores are both teams' scores
      * after the play (null when the provider left them out); {@code scoreValue} is the points it scored when the
      * provider says (NBA). {@code participants} are player ids ({@code NBA-…}); in an NBA scoring play the first is
-     * the scorer.
+     * the scorer. {@code type} is the provider's play type ("Rush", "Punt", "Kickoff", …) and {@code team} the
+     * team it lists (NFL: the team with the ball as the play starts; a kickoff lists the receiving team).
      */
     record Play(long order, Instant firstSeenAt, Integer period, boolean scoring, Integer scoreValue, Integer home,
-                Integer away, List<String> participants) {
+                Integer away, List<String> participants, String type, String team) {
         public Play {
             participants = List.copyOf(participants);
         }
