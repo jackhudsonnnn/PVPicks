@@ -1311,6 +1311,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modes/{mode}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A sports proposal's terms as far as they're filled in
+         * @description Worked out by the server so the propose form only renders it: the question and choices (empty until the terms are complete), the problems (each with its field, in the order to fix them), each number's range, step and suggested value, how many players the mode takes, and the live stats the bet would follow. A missing line or target is filled with the suggested one. Proposing checks the same terms with the same code (a problem there is 409 `invalid_terms` with the same message). Rate limited (300 a minute); the form debounces.
+         */
+        get: operations["getSportsDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/gifs": {
         parameters: {
             query?: never;
@@ -2726,6 +2746,32 @@ export interface components {
         TableCreationResult: {
             table: components["schemas"]["Table"];
             outcomes: components["schemas"]["MemberRequestOutcome"][];
+        };
+        SportsDraft: {
+            /** @enum {string} */
+            mode: "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score";
+            gameId: string | null;
+            /** @description Null until the terms are complete enough to word. */
+            question: string | null;
+            choices: string[];
+            problems: {
+                /** @enum {string} */
+                field: "game" | "stat" | "players" | "line" | "targets";
+                message: string;
+            }[];
+            /** @description Totals, Spreads and Player Props (once a player is picked); null otherwise. */
+            line: components["schemas"]["DraftNumber"] | null;
+            /** @description King Of The Hill, one per picked player. */
+            targets: components["schemas"]["DraftNumber"][];
+            playerCount: number;
+            liveStats: components["schemas"]["BetLiveStats"] | null;
+        };
+        /** @description Allowed values are min, min + step, … up to max. */
+        DraftNumber: {
+            min: number;
+            max: number;
+            step: number;
+            suggested: number;
         };
         BetLiveStats: {
             /** @description The bet is resolved or washed: current, the score, status, period and clock are as they were when it was called, and stop changing. */
@@ -6050,6 +6096,40 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getSportsDraft: {
+        parameters: {
+            query?: {
+                gameId?: string;
+                line?: number;
+                includesOvertime?: boolean;
+                stat?: string;
+                players?: string[];
+                targets?: number[];
+                stats?: string[];
+            };
+            header?: never;
+            path: {
+                mode: "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsDraft"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
     listGifs: {

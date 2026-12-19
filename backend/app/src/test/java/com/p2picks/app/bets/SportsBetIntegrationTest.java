@@ -106,7 +106,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
 
         mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("totals", "224.25")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict());
         JsonNode bet = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
                 proposal("totals", "224.5"))).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString());
@@ -184,10 +184,13 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Cookie hostSession = loginAs("sqh");
         Cookie aliceSession = loginAs("sqa");
         Csrf csrf = csrf();
-        // Lines end in .5 so they can't push: a whole number (or a quarter) is refused.
+        // Lines end in .5 so they can't push: a whole number (or a quarter) is refused with the draft's reason.
         for (String whole : List.of("-3", "-3.0", "4", "-3.25")) {
-            mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("spreads", whole)))
-                    .andExpect(status().isBadRequest());
+            JsonNode refused = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
+                    proposal("spreads", whole))).andExpect(status().isConflict()).andReturn().getResponse()
+                    .getContentAsString());
+            assertThat(refused.path("code").asText()).isEqualTo("invalid_terms");
+            assertThat(refused.path("message").asText()).isEqualTo("Lines end in .5, so they can't push.");
         }
         JsonNode bet = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
                 proposal("spreads", "-3.5"))).andExpect(status().isCreated()).andReturn().getResponse()
@@ -214,6 +217,78 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(resolutions.resolve(canceled, Instant.now())).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(jdbc.queryForObject("SELECT status || ':' || wash_reason FROM bets WHERE id = ?", String.class,
                 canceled)).isEqualTo("WASHED:Game canceled or postponed");
+    }
+
+    private JsonNode draft(Cookie session, String mode, String query) throws Exception {
+        JsonNode draft = json.readTree(mvc.perform(get("/modes/" + mode + "/draft?" + query).cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(com.p2picks.app.OpenApiSchemas.load("SportsDraft").validate(draft)).isEmpty();
+        return draft;
+    }
+
+    @Test
+    void theDraftWordsTheTermsFindsProblemsAndSuggestsLines() throws Exception {
+        seed("dr", Instant.now().minusSeconds(1800));
+        jdbc.update("UPDATE games SET status = 'LIVE', home_score = 60, away_score = 58 WHERE id = ?", gameId);
+        // Made-up teams: rosters list the players table by team, which other tests share; stats put them in the game.
+        player("NBA-dr1", "Ann", "Archer", "ZDA");
+        player("NBA-dr2", "Ben", "Baker", "ZDB");
+        points("NBA-dr1", 20, Instant.now().minusSeconds(600));
+        points("NBA-dr2", 10, Instant.now().minusSeconds(600));
+        jdbc.update("""
+                INSERT INTO player_season_averages (player_id, season, games, averages, refreshed_at)
+                VALUES ('NBA-dr1', 2026, 12, '{"points": 26.4}'::jsonb, now())
+                """);
+        Cookie session = loginAs("dra");
+
+        // No game yet: that's the only problem.
+        JsonNode empty = draft(session, "totals", "");
+        assertThat(empty.path("problems").get(0).path("field").asText()).isEqualTo("game");
+        assertThat(empty.path("question").isNull()).isTrue();
+
+        // A live total starts above the combined score (118), and the suggestion is the league's default.
+        JsonNode totals = draft(session, "totals", "gameId=" + gameId);
+        assertThat(totals.path("line").path("min").decimalValue()).isEqualByComparingTo("118.5");
+        assertThat(totals.path("line").path("suggested").decimalValue()).isEqualByComparingTo("224.5");
+        assertThat(totals.path("question").asText()).isEqualTo("NYK + BOS combined: over or under 224.5?");
+        assertThat(totals.path("problems").size()).isZero();
+        assertThat(totals.at("/liveStats/rows/0/current").asInt()).isEqualTo(118);
+        JsonNode passed = draft(session, "totals", "gameId=" + gameId + "&line=117.5");
+        assertThat(passed.at("/problems/0/message").asText())
+                .isEqualTo("The line must be above the current combined score.");
+        assertThat(draft(session, "spreads", "gameId=" + gameId + "&line=-3").at("/problems/0/field").asText())
+                .isEqualTo("line");
+
+        // Player Props: pick a player first; then the line starts above their number, suggested from the average.
+        JsonNode noPlayer = draft(session, "player_props", "gameId=" + gameId + "&stat=points");
+        assertThat(noPlayer.at("/problems/0/message").asText()).isEqualTo("Pick a player.");
+        assertThat(noPlayer.path("playerCount").asInt()).isEqualTo(1);
+        JsonNode prop = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1");
+        assertThat(prop.at("/line/min").decimalValue()).isEqualByComparingTo("20.5");
+        assertThat(prop.at("/line/suggested").decimalValue()).isEqualByComparingTo("26.5");
+        assertThat(prop.path("question").asText()).isEqualTo("Ann Archer points scored: over or under 26.5?");
+        assertThat(draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1&line=19.5")
+                .at("/problems/0/message").asText()).isEqualTo("The line must be above the player's current number.");
+        assertThat(draft(session, "player_props", "gameId=" + gameId + "&stat=nope&players=NBA-dr1")
+                .at("/problems/0/field").asText()).isEqualTo("stat");
+
+        // King Of The Hill: one stat for both shares a target that suits both (26 from Ann's average, above Ben's 10).
+        JsonNode king = draft(session, "king_of_the_hill",
+                "gameId=" + gameId + "&stats=points&players=NBA-dr1&players=NBA-dr2");
+        assertThat(king.path("targets").size()).isEqualTo(2);
+        assertThat(king.at("/targets/0/min").asInt()).isEqualTo(21);
+        assertThat(king.at("/targets/1/min").asInt()).isEqualTo(11);
+        assertThat(king.at("/targets/0/suggested").asInt()).isEqualTo(26);
+        assertThat(king.at("/targets/1/suggested").asInt()).isEqualTo(26);
+        assertThat(king.path("question").asText()).isEqualTo("First to 26 points scored: Ann Archer or Ben Baker?");
+        assertThat(draft(session, "king_of_the_hill",
+                "gameId=" + gameId + "&stats=points&players=NBA-dr1&players=NBA-dr2&targets=20&targets=30")
+                .at("/problems/0/message").asText()).isEqualTo("Each target must be above that player's current number.");
+
+        // Next Score needs nothing more; a non-sports mode has no draft, and junk is a 400.
+        assertThat(draft(session, "next_score", "gameId=" + gameId).path("choices").size()).isEqualTo(5);
+        mvc.perform(get("/modes/u2pick/draft").cookie(session)).andExpect(status().isNotFound());
+        mvc.perform(get("/modes/totals/draft?gameId=x&line=1e9").cookie(session)).andExpect(status().isBadRequest());
     }
 
     private void player(String id, String first, String last, String team) {

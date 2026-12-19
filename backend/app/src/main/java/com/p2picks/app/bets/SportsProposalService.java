@@ -6,10 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameStatus;
-import com.p2picks.app.sports.League;
-import com.p2picks.app.sports.PlayerStatsLookup;
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -34,7 +31,6 @@ public class SportsProposalService {
     static final String KING = "king_of_the_hill";
     static final Set<String> MODES = Set.of("spreads", "totals", "player_props", "king_of_the_hill", NEXT_SCORE);
     private static final String OPERATION = "bet.sports.propose.v1";
-    private static final BigDecimal HALF = new BigDecimal("0.5");
     /** Above every mode's largest line or target (999.5). */
     private static final BigDecimal MAX_LINE = new BigDecimal("1000");
 
@@ -72,38 +68,25 @@ public class SportsProposalService {
             if (needsLine != (line != null)) throw new IllegalArgumentException("Line mismatch");
             if (targets == null) targets = List.of();
             if (mode.equals(KING) == targets.isEmpty()) throw new IllegalArgumentException("Targets mismatch");
-            if (mode.equals(KING)) {
-                if (targets.size() != players.size()) throw new IllegalArgumentException("One target per player");
-                List<BigDecimal> whole = new ArrayList<>();
-                for (BigDecimal target : targets) {
-                    // Magnitude first, as for lines below. Targets are whole numbers, so they never push.
-                    if (target == null || target.abs().compareTo(MAX_LINE) > 0 || target.signum() <= 0
-                            || target.stripTrailingZeros().scale() > 0 || target.compareTo(new BigDecimal("999")) > 0) {
-                        throw new IllegalArgumentException("Target must be a whole number");
-                    }
-                    whole.add(BigDecimal.valueOf(target.intValueExact()));
-                }
-                targets = List.copyOf(whole);
+            if (mode.equals(KING) && targets.size() != players.size()) {
+                throw new IllegalArgumentException("One target per player");
             }
-            if (line != null) {
-                // First, a magnitude check (cheap at any size): every mode's line is under 1000, and the arithmetic
-                // below costs time that grows with a number's exponent (1e300000 takes seconds).
-                if (line.abs().compareTo(MAX_LINE) > 0) throw new IllegalArgumentException("Line out of range");
-                // Lines end in .5, so they never push (owner decision, 2026-11-22).
-                if (line.remainder(BigDecimal.ONE).abs().compareTo(HALF) != 0) {
-                    throw new IllegalArgumentException("Line must end in .5");
+            // Magnitude only (cheap at any size; arithmetic on 1e300000 takes seconds): every line and target is
+            // under 1000. Ranges, steps and floors are the draft's (SportsDraftService), checked at create.
+            if (line != null && line.abs().compareTo(MAX_LINE) > 0) throw new IllegalArgumentException("Line out of range");
+            for (BigDecimal target : targets) {
+                if (target == null || target.abs().compareTo(MAX_LINE) > 0) {
+                    throw new IllegalArgumentException("Target out of range");
                 }
-                if (mode.equals("totals") && (line.signum() <= 0 || line.compareTo(new BigDecimal("999.5")) > 0)) {
-                    throw new IllegalArgumentException("Total line out of range");
-                }
-                if (mode.equals("spreads") && line.abs().compareTo(new BigDecimal("99.5")) > 0) {
-                    throw new IllegalArgumentException("Spread out of range");
-                }
-                if (mode.equals("player_props") && (line.signum() <= 0 || line.compareTo(new BigDecimal("999.5")) > 0)) {
-                    throw new IllegalArgumentException("Prop line out of range");
-                }
-                line = line.stripTrailingZeros();
             }
+            if (line != null) line = plain(line);
+            targets = targets.stream().map(Proposal::plain).toList();
+        }
+
+        /** Without trailing zeros, and never in exponent form (30, not 3E+1), as it's stored and shown. */
+        private static BigDecimal plain(BigDecimal value) {
+            BigDecimal stripped = value.stripTrailingZeros();
+            return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
         }
 
         /** A score-mode proposal. */
@@ -124,19 +107,19 @@ public class SportsProposalService {
     /** The proposal can't be made on this game as it stands: a player or line the rules don't allow. */
     static class InvalidTerms extends Refusal {
         InvalidTerms(String message) {
-            super(409, "invalid_terms", message + ".");
+            super(409, "invalid_terms", message);
         }
     }
 
     private final BetProposalWriter writer;
     private final GameLookup games;
-    private final PlayerStatsLookup players;
+    private final SportsDraftService drafts;
     private final ObjectMapper json;
 
-    SportsProposalService(BetProposalWriter writer, GameLookup games, PlayerStatsLookup players, ObjectMapper json) {
+    SportsProposalService(BetProposalWriter writer, GameLookup games, SportsDraftService drafts, ObjectMapper json) {
         this.writer = writer;
         this.games = games;
-        this.players = players;
+        this.drafts = drafts;
         this.json = json;
     }
 
@@ -169,7 +152,12 @@ public class SportsProposalService {
             boolean regulationOnly = !proposal.mode().equals(NEXT_SCORE) && !proposal.includesOvertime();
             if (now != null && now.decided()) throw new BetProposalWriter.ResultSettled(false);
             if (now != null && regulationOnly && now.regulationOver()) throw new BetProposalWriter.ResultSettled(true);
-            Terms terms = terms(proposal, game);
+            // The form's draft, checked again: the same code words the question and finds what's wrong.
+            SportsDraftService.Draft draft = drafts.draft(new SportsDraftService.Terms(proposal.mode(), game.id(),
+                    proposal.line(), proposal.includesOvertime(), proposal.stat(), proposal.players(),
+                    proposal.targets(), proposal.stats()));
+            if (!draft.problems().isEmpty()) throw new InvalidTerms(draft.problems().getFirst().message());
+            Terms terms = new Terms(draft.question(), draft.choices());
             ObjectNode config = json.createObjectNode();
             if (proposal.line() != null) config.put("line", proposal.line());
             if (proposal.stat() != null) config.put("stat", proposal.stat());
@@ -185,58 +173,6 @@ public class SportsProposalService {
     }
 
     record Terms(String question, List<String> choices) {}
-
-    private Terms terms(Proposal proposal, GameLookup.Game game) {
-        String home = game.home().abbreviation();
-        String away = game.away().abbreviation();
-        if (proposal.mode().equals("totals") && BigDecimal.valueOf(
-                SportsOutcome.combinedScore(game, proposal.includesOvertime())).compareTo(proposal.line()) >= 0) {
-            // Like Player Props: a line the score already passed would make Over a sure thing (domain rules).
-            throw new InvalidTerms("The line must be above the current combined score");
-        }
-        if (SCORE_MODES.contains(proposal.mode())) return terms(proposal.mode(), proposal.line(), home, away);
-        if (proposal.mode().equals(NEXT_SCORE)) {
-            // Away team first (owner decision, 2026-11-21). NFL: safeties and other 2-point plays don't count; NBA:
-            // free throws don't.
-            String what = game.league() == League.NFL ? "next touchdown or field goal?" : "next basket?";
-            return new Terms(away + " @ " + home + ": " + what, NextScoreOutcome.choices(game.league(), away, home));
-        }
-        List<String> statKeys = proposal.stats().isEmpty() ? List.of(proposal.stat()) : proposal.stats();
-        for (String key : statKeys) {
-            if (!PlayerStatsLookup.isStat(game.league(), key)) throw new InvalidTerms("Unknown stat");
-        }
-        List<PlayerStatsLookup.GamePlayer> picked = new ArrayList<>();
-        for (String id : proposal.players()) {
-            picked.add(players.player(game.id(), id).orElseThrow(() -> new InvalidTerms("Player isn't in this game")));
-        }
-        List<String> labels = statKeys.stream()
-                .map(key -> PlayerStatsLookup.label(game.league(), key).toLowerCase(java.util.Locale.ROOT)).toList();
-        String stat = labels.getFirst();
-        List<String> names = names(picked);
-        return switch (proposal.mode()) {
-            case "player_props" -> {
-                PlayerStatsLookup.GamePlayer player = picked.getFirst();
-                // The line must start above the player's current number (domain rules, "Wash triggers").
-                if (BigDecimal.valueOf(player.stat(proposal.stat())).compareTo(proposal.line()) >= 0) {
-                    throw new InvalidTerms("The line must be above the player's current number");
-                }
-                String line = proposal.line().toPlainString();
-                yield new Terms(names.getFirst() + " " + stat + ": over or under " + line + "?",
-                        List.of("Over", "Under"));
-            }
-            case "king_of_the_hill" -> {
-                List<Integer> targets = proposal.targets().stream().map(BigDecimal::intValueExact).toList();
-                for (int i = 0; i < picked.size(); i++) {
-                    // Each target starts above its own player's number in their stat (domain rules, "Wash triggers").
-                    if (picked.get(i).stat(statKeys.get(i)) >= targets.get(i)) {
-                        throw new InvalidTerms("Each target must be above that player's current number");
-                    }
-                }
-                yield kingTerms(labels, names, targets);
-            }
-            default -> throw new IllegalStateException("Not a player mode");
-        };
-    }
 
     /**
      * King Of The Hill's question and choices. The choices are the names and Neither; the numbers are in the question
@@ -259,15 +195,6 @@ public class SportsProposalService {
         String first = names.get(0) + " (" + targets.get(0) + ")";
         String second = names.get(1) + " (" + targets.get(1) + ")";
         return new Terms("First to their " + stat + " target: " + first + " or " + second + "?", choices);
-    }
-
-    /** Display names as choices; two players with the same name are told apart by team. */
-    private static List<String> names(List<PlayerStatsLookup.GamePlayer> players) {
-        List<String> names = players.stream().map(PlayerStatsLookup.GamePlayer::name).toList();
-        if (names.size() == 2 && names.get(0).equalsIgnoreCase(names.get(1))) {
-            return players.stream().map(player -> player.name() + " (" + player.team() + ")").toList();
-        }
-        return names;
     }
 
     /**

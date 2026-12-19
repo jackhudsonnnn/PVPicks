@@ -2564,6 +2564,66 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /modes/{mode}/draft:
+    get:
+      operationId: getSportsDraft
+      summary: A sports proposal's terms as far as they're filled in
+      description: >-
+        Worked out by the server so the propose form only renders it: the
+        question and choices (empty until the terms are complete), the
+        problems (each with its field, in the order to fix them), each
+        number's range, step and suggested value, how many players the mode
+        takes, and the live stats the bet would follow. A missing line or
+        target is filled with the suggested one. Proposing checks the same
+        terms with the same code (a problem there is 409 `invalid_terms` with
+        the same message). Rate limited (300 a minute); the form debounces.
+      parameters:
+        - name: mode
+          in: path
+          required: true
+          schema: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score]}
+        - name: gameId
+          in: query
+          schema: {type: string, pattern: '^(NBA|NFL)-[A-Za-z0-9_-]{1,80}$'}
+        - name: line
+          in: query
+          schema: {type: number}
+        - name: includesOvertime
+          in: query
+          schema: {type: boolean, default: true}
+        - name: stat
+          in: query
+          schema: {type: string, maxLength: 100}
+        - name: players
+          in: query
+          style: form
+          explode: true
+          schema: {type: array, maxItems: 2, items: {type: string, maxLength: 100}}
+        - name: targets
+          in: query
+          style: form
+          explode: true
+          schema: {type: array, maxItems: 2, items: {type: number}}
+        - name: stats
+          in: query
+          style: form
+          explode: true
+          schema: {type: array, maxItems: 2, items: {type: string, maxLength: 100}}
+      responses:
+        '200':
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SportsDraft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /gifs:
     get:
       operationId: listGifs
@@ -5091,6 +5151,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MemberRequestOutcome'
+    SportsDraft:
+      type: object
+      additionalProperties: false
+      required: [mode, gameId, question, choices, problems, line, targets, playerCount, liveStats]
+      properties:
+        mode: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score]}
+        gameId: {type: [string, 'null']}
+        question: {type: [string, 'null'], description: Null until the terms are complete enough to word.}
+        choices:
+          type: array
+          items: {type: string}
+        problems:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, message]
+            properties:
+              field: {type: string, enum: [game, stat, players, line, targets]}
+              message: {type: string}
+        line:
+          description: Totals, Spreads and Player Props (once a player is picked); null otherwise.
+          oneOf:
+            - $ref: '#/components/schemas/DraftNumber'
+            - type: 'null'
+        targets:
+          description: King Of The Hill, one per picked player.
+          type: array
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/DraftNumber'
+        playerCount: {type: integer, minimum: 0, maximum: 2}
+        liveStats:
+          oneOf:
+            - $ref: '#/components/schemas/BetLiveStats'
+            - type: 'null'
+    DraftNumber:
+      type: object
+      additionalProperties: false
+      required: [min, max, step, suggested]
+      description: Allowed values are min, min + step, … up to max.
+      properties:
+        min: {type: number}
+        max: {type: number}
+        step: {type: number}
+        suggested: {type: number}
     BetLiveStats:
       type: object
       additionalProperties: false

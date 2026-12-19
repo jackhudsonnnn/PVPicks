@@ -293,6 +293,67 @@ export async function getBetLiveStats(betId: string, signal?: AbortSignal): Prom
   );
 }
 
+const draftNumberSchema = z.object({
+  min: z.number(),
+  max: z.number(),
+  step: z.number(),
+  suggested: z.number(),
+});
+/** A number's allowed values, from the server: min, min + step, … up to max, and a suggested one. */
+export type DraftNumber = z.infer<typeof draftNumberSchema>;
+
+const sportsDraftSchema = z.object({
+  mode: z.enum(["totals", "spreads", "player_props", "king_of_the_hill", "next_score"]),
+  gameId: z.string().nullable(),
+  question: z.string().nullable(),
+  choices: z.array(z.string()),
+  problems: z.array(
+    z.object({
+      field: z.enum(["game", "stat", "players", "line", "targets"]),
+      message: z.string(),
+    }),
+  ),
+  line: draftNumberSchema.nullable(),
+  targets: z.array(draftNumberSchema),
+  playerCount: z.number().int(),
+  liveStats: liveStatsSchema.nullable(),
+});
+/** A sports proposal's terms as the server works them out (`GET /modes/{mode}/draft`). */
+export type SportsDraftResult = z.infer<typeof sportsDraftSchema>;
+
+/** The terms as far as they're filled in; a missing line or targets ask for the suggested ones. */
+export type SportsDraftTerms = {
+  gameId: string | null;
+  line?: number | null;
+  includesOvertime: boolean;
+  stat?: string | null;
+  players?: string[];
+  targets?: number[];
+  stats?: string[];
+};
+
+export async function getSportsDraft(
+  mode: string,
+  terms: SportsDraftTerms,
+  signal?: AbortSignal,
+): Promise<SportsDraftResult> {
+  const query = new URLSearchParams();
+  if (terms.gameId) query.set("gameId", terms.gameId);
+  if (terms.line !== undefined && terms.line !== null) query.set("line", String(terms.line));
+  query.set("includesOvertime", String(terms.includesOvertime));
+  if (terms.stat) query.set("stat", terms.stat);
+  for (const id of terms.players ?? []) query.append("players", id);
+  for (const target of terms.targets ?? []) query.append("targets", String(target));
+  for (const stat of terms.stats ?? []) query.append("stats", stat);
+  return read(
+    await request(
+      `/modes/${encodeURIComponent(mode)}/draft?${query.toString()}`,
+      signal ? { signal } : undefined,
+    ),
+    sportsDraftSchema,
+  );
+}
+
 /** `tsc` fails here when the spec and these schemas drift apart (`npm run gen:api` after a spec change). */
 export type BetsParseSpec = AllParse<
   [
@@ -300,5 +361,6 @@ export type BetsParseSpec = AllParse<
     ParsesSpec<Spec["BetPage"], typeof betPageSchema>,
     ParsesSpec<Spec["ProposalOptions"], typeof proposalOptionsSchema>,
     ParsesSpec<SpecResponse<"quoteCardGame">, typeof quoteSchema>,
+    ParsesSpec<Spec["SportsDraft"], typeof sportsDraftSchema>,
   ]
 >;

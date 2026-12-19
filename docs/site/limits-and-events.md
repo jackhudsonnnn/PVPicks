@@ -209,6 +209,7 @@ limits directly.
 | Poll votes | `PUT`/`DELETE /messages/*/vote` | 30 a minute |
 | Reactions | `PUT`/`DELETE /messages/*/reaction` | 60 a minute |
 | Bet proposals | `POST /tables/*/bets` | 10 a minute |
+| Sports bet drafts | `GET /modes/*/draft` | 300 a minute (the propose form asks once its setup has stayed still for 0.3 s, and every 15 s on a live game) |
 | Picks | `PUT`/`DELETE /bets/*/pick` | 30 a minute |
 | Card-game seats (Jackblack, Hold'em) | `PUT`/`DELETE /bets/*/game/seat` | 30 a minute |
 | Card-game moves | `POST /bets/*/game/actions` | 120 a minute |

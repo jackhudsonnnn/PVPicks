@@ -263,21 +263,14 @@ suite passes.
 **Goal:** suggested lines in the form, whole-number lines, injury tags, and
 tickets that update as fast as the feed.
 
-- [ ] **2.1 Refactor: server-owned sports drafts.** Today
-  `client/src/features/bets/sports-model.ts` copies server rules: default
-  lines, line limits, the .5 stepping, the question and choices the server
-  builds, the starting line from season averages, the live total floor and
-  `playerProblem` ("mirrors the server's checks"). Every change below would
-  touch both copies. Instead:
-  - A `SportsDraft` service on the server takes a mode, game and partial
-    terms and returns the question and choices, the problems (each with its
-    field), the limits and step for each number, and the suggested line with
-    its freshness.
-  - A preview endpoint (no write, cheap rate limit) serves it to the propose
-    form, which renders what it says; `SportsProposalService` validates with
-    the same code; the bet box's draft endpoint (Phase 4) reuses it.
-  - Delete the client copies (keep only display helpers). Matches the
-    "client rules to server" decision (move a copy when its code is touched).
+- [x] **2.1 Refactor: server-owned sports drafts.** Done 2026-12-19:
+  `bets.SportsDraftService` works out the question and choices, problems
+  (each with its field), each number's range and step, the player count and
+  the suggested line or targets; `GET /modes/{mode}/draft` (300 a minute)
+  serves it to the propose form, and `SportsProposalService` checks with the
+  same code. The client's rule copies are gone (`sports-model.ts` keeps the
+  game list and `snapTo`). The suggestion's freshness comes with 2.3, which
+  adds the lines it would describe; the bet box (Phase 4) reuses the service.
 - [ ] **2.2 Whole-number lines:** the server accepts any multiple of 0.5 in
   range and the form steps 0.5; an exact tie washes (the push rule already
   handles it). Update `reference/domain-rules.md` (the .5 rule and the Push

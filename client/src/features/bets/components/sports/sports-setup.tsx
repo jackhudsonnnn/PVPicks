@@ -2,7 +2,7 @@ import { Switch } from "@/components/ui/switch";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LoadingList } from "@/components/loading";
 import { GameChoices, type TickerGame } from "@/features/sports";
-import { LINE_LIMITS, stepLine } from "@/features/bets/sports-model";
+import { snapTo } from "@/features/bets/sports-model";
 import type { SportsDraft } from "@/features/bets/use-sports-draft";
 import { Section, ValueSlider } from "@/features/bets/components/form-parts";
 import { PlayerSetup } from "./player-setup";
@@ -40,7 +40,9 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
     secondFollows,
     setSecondTarget,
     scoreMode,
-    totalFloor,
+    lineRule,
+    targetRules,
+    draft: worked,
     overtime,
     setOvertime,
   } = draft;
@@ -90,6 +92,9 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
           onPlayers={(ids) => choosePlayers(ids)}
           line={line}
           onLine={setLine}
+          lineRule={lineRule}
+          targetRules={targetRules}
+          playerCount={worked?.playerCount ?? null}
           second={secondTarget}
           onSecond={setSecondTarget}
           secondFollows={secondFollows}
@@ -98,33 +103,28 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
           secondStatFollows={secondStatFollows}
         />
       )}
-      {scoreMode && (
+      {scoreMode && game && (
         <Section label="Setup">
           <div className="grid gap-1.5 text-xs font-medium text-muted-foreground">
-            {scoreMode === "totals"
-              ? "Total points line"
-              : `${game?.home.abbreviation ?? "Home"} spread`}
-            <ValueSlider
-              value={line}
-              // Lines end in .5 (never a push), so they move a whole point at a time.
-              step={1}
-              min={
-                scoreMode === "totals" && totalFloor !== null
-                  ? totalFloor
-                  : LINE_LIMITS[scoreMode].min
-              }
-              max={LINE_LIMITS[scoreMode].max}
-              label={scoreMode === "totals" ? "Total points line" : "Home team spread"}
-              format={(v) => (scoreMode === "spreads" && v > 0 ? `+${v}` : String(v))}
-              // Totals run into the hundreds; 399.5 covers any game. Spreads stay under 100.
-              sliderMax={scoreMode === "totals" ? 399.5 : undefined}
-              onChange={(v) =>
-                setLine(Math.max(totalFloor ?? -Infinity, stepLine(scoreMode, v, 0)))
-              }
-            />
-            {totalFloor !== null && (
+            {scoreMode === "totals" ? "Total points line" : `${game.home.abbreviation} spread`}
+            {lineRule ? (
+              <ValueSlider
+                value={line}
+                step={lineRule.step}
+                min={lineRule.min}
+                max={lineRule.max}
+                label={scoreMode === "totals" ? "Total points line" : "Home team spread"}
+                format={(v) => (scoreMode === "spreads" && v > 0 ? `+${v}` : String(v))}
+                // Totals run into the hundreds; 399.5 covers any game. Spreads stay under 100.
+                sliderMax={scoreMode === "totals" ? Math.max(399.5, lineRule.min) : undefined}
+                onChange={(v) => setLine(snapTo(lineRule, v))}
+              />
+            ) : (
+              <LoadingList label="Loading the line" rows={1} rowClassName="h-10" />
+            )}
+            {scoreMode === "totals" && game.status === "LIVE" && worked?.liveStats?.rows[0] && (
               <span className="font-normal">
-                Now: {totalFloor - 0.5} combined. The line starts above that.
+                Now: {worked.liveStats.rows[0].current ?? 0} combined. The line starts above that.
               </span>
             )}
           </div>

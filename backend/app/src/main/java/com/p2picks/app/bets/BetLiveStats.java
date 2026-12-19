@@ -131,6 +131,28 @@ public class BetLiveStats {
                 (String) clock.get("clock"), away, home, List.copyOf(rows), bet.closed()));
     }
 
+    /**
+     * A proposal's live stats before it exists, for the proposal sheet's preview: what the bet would follow, as it is
+     * now (proposed and current are the same; nothing has locked). Empty when the game is gone.
+     */
+    public Optional<Live> preview(String mode, String gameId, JsonNode config, boolean includesOvertime) {
+        Optional<GameLookup.Game> game = games.find(gameId);
+        if (game.isEmpty()) return Optional.empty();
+        GameLookup.Game g = game.get();
+        Bet bet = new Bet(mode, gameId, config, includesOvertime, null, "ACTIVE");
+        Map<String, Integer> now = values(bet);
+        List<Row> rows = new ArrayList<>();
+        for (Tracked tracked : tracked(bet, g)) {
+            Integer value = now.get(tracked.key());
+            rows.add(new Row(tracked.label(), tracked.detail(), value, null, value, tracked.target(),
+                    tracked.targetLabel()));
+        }
+        Map<String, Object> clock = jdbc.queryForMap("SELECT period, clock FROM games WHERE id = ?", gameId);
+        return Optional.of(new Live(g.id(), g.league().name(), g.status().name(), (Integer) clock.get("period"),
+                (String) clock.get("clock"), new Team(g.away().abbreviation(), g.away().score()),
+                new Team(g.home().abbreviation(), g.home().score()), List.copyOf(rows), false));
+    }
+
     private record Tracked(String key, String label, String detail, BigDecimal target, String targetLabel) {}
 
     /** What each mode follows, in display order. */

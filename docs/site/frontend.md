@@ -413,11 +413,18 @@ earlier prototype (git tag `prototype-ui`).
   changed; a stat of player 2's own gives them a target of their own in it, and
   new players or a new stat for player 1 make a following target follow
   again); and
-  whether overtime counts. A line or
-  target starts at the season average (`suggestedLine`) and can't be set at or below what's already happened (the slider's Min
-  is just above the players' current numbers, or a live game's combined score
-  for a total), and it follows them up while you set it, so nothing proposed
-  washes at lock for being already decided; a "Now:" line shows the numbers. Lines end in .5 and targets are whole numbers; both step by
+  whether overtime counts. The server works the terms out
+  (`GET /modes/{mode}/draft`, asked once the setup has stayed still for 0.3 s
+  and every 15 s on a live game): the question and choices, what's wrong (shown
+  under the form; Preview waits until the check is in), each number's Min, Max
+  and step, how many players to pick, and a suggested line or target (the
+  season average). The form keeps no copy of those rules (`sports-model.ts`
+  only lists the games and snaps a slider value to the server's step). A line
+  or target you haven't moved follows the suggestion; it can't be set at or
+  below what's already happened (the Min is just above the players' current
+  numbers, or a live game's combined score for a total), and one you set moves
+  up if the game passes it, so nothing proposed washes at lock for being
+  already decided; a "Now:" line shows the numbers. Lines end in .5 and targets are whole numbers; both step by
   one (the step shows under − and +), in the shared slider widget
   (`ValueSlider`: the value large, the slider, then Min, −step, +step and Max,
   all tappable). Its Max is the ceiling: 399.5 for totals, about 600 for yard

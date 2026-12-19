@@ -179,7 +179,11 @@ export function ProposeBetSheet({
   // terms' fault: the preview shows those.)
   const termsProblem = mode?.custom ? customProblem : sports.problem;
   const checkLoading =
-    !offer || timer === null || sports.ticker.isLoading || sports.roster.isLoading;
+    !offer ||
+    timer === null ||
+    sports.ticker.isLoading ||
+    sports.roster.isLoading ||
+    sports.draftLoading;
   // Only once the check can be made; everything else is read as it is then.
   const check = useLatest({ mode, termsProblem, lostGame: sports.lostGame, reset, pickMode });
   useEffect(() => {

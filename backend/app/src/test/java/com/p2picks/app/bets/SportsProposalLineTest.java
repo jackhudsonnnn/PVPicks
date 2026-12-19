@@ -9,7 +9,10 @@ import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** A sports line's range is checked before any arithmetic whose cost grows with the number's size. */
+/**
+ * A proposal's shape and each number's magnitude are checked before any arithmetic whose cost grows with the number's
+ * size; the ranges and steps are the draft's ({@link SportsDraftService.NumberRule}).
+ */
 class SportsProposalLineTest {
     private static SportsProposalService.Proposal total(String line) {
         return new SportsProposalService.Proposal("totals", "NBA-1", new BigDecimal(line), true, 100, 60,
@@ -38,11 +41,13 @@ class SportsProposalLineTest {
         assertThatThrownBy(() -> king(null, "30")).hasMessageContaining("One target per player");
         assertThatThrownBy(() -> king(null)).hasMessageContaining("Targets mismatch");
         assertThatThrownBy(() -> king(new BigDecimal("30"), "30", "30")).hasMessageContaining("Line mismatch");
-        assertThatThrownBy(() -> king(null, "30", "24.5")).hasMessageContaining("whole number");
-        assertThatThrownBy(() -> king(null, "30", "0")).hasMessageContaining("whole number");
-        assertThatThrownBy(() -> king(null, "30", "1000")).hasMessageContaining("whole number");
+        assertThatThrownBy(() -> king(null, "30", "1001")).hasMessageContaining("out of range");
         assertTimeoutPreemptively(Duration.ofSeconds(1),
-                () -> assertThatThrownBy(() -> king(null, "30", "1e300000")).hasMessageContaining("whole number"));
+                () -> assertThatThrownBy(() -> king(null, "30", "1e300000")).hasMessageContaining("out of range"));
+        // Whole numbers from 1 to 999, the draft's rule.
+        assertThat(SportsDraftService.TARGET.allows(new BigDecimal("24.5"))).isFalse();
+        assertThat(SportsDraftService.TARGET.allows(BigDecimal.ZERO)).isFalse();
+        assertThat(SportsDraftService.TARGET.allows(new BigDecimal("999"))).isTrue();
         assertThatThrownBy(() -> new SportsProposalService.Proposal("player_props", "NBA-1", new BigDecimal("24.5"), true,
                 100, 60, "points", List.of("a"), List.of(BigDecimal.TEN), List.of()))
                 .hasMessageContaining("Targets mismatch");
@@ -79,7 +84,12 @@ class SportsProposalLineTest {
     @Test
     void ordinaryLinesStillWork() {
         assertThat(total("210.5").line()).isEqualByComparingTo("210.5");
-        assertThatThrownBy(() -> total("210")).hasMessageContaining(".5");
+        assertThat(total("210.50").line().toPlainString()).isEqualTo("210.5");
         assertThatThrownBy(() -> total("1000.5")).hasMessageContaining("out of range");
+        // Lines end in .5 within range, the draft's rule (a whole number could push).
+        assertThat(SportsDraftService.TOTAL.allows(new BigDecimal("210.5"))).isTrue();
+        assertThat(SportsDraftService.TOTAL.allows(new BigDecimal("210"))).isFalse();
+        assertThat(SportsDraftService.SPREAD.allows(new BigDecimal("-3.5"))).isTrue();
+        assertThat(SportsDraftService.SPREAD.allows(new BigDecimal("-3"))).isFalse();
     }
 }

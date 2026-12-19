@@ -29,8 +29,7 @@ const roster: GamePlayers = {
 };
 
 describe("player setup", () => {
-  it("never offers a line the player has already passed, and says where they are now", () => {
-    const onLine = vi.fn();
+  it("offers the line within the server's range, and says where the player is now", () => {
     render(
       <PlayerSetup
         mode="player_props"
@@ -39,14 +38,33 @@ describe("player setup", () => {
         onStat={() => {}}
         playerIds={["allen"]}
         onPlayers={() => {}}
-        line={200.5}
-        onLine={onLine}
+        line={260.5}
+        onLine={() => {}}
+        // The server's rule: above his 250, on a .5.
+        lineRule={{ min: 250.5, max: 999.5, step: 1, suggested: 260.5 }}
+        playerCount={1}
       />,
     );
-    // 200.5 would wash at lock, so it moves to just above his 250.
-    expect(onLine).toHaveBeenCalledWith(250.5);
     expect(screen.getByText(/Now: Josh Allen 250 passing yards/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /minimum, 250\.5/ })).toBeInTheDocument();
+  });
+
+  it("asks for a player before a line, and waits for the server's draft", () => {
+    const props = {
+      mode: "player_props" as const,
+      roster,
+      stat: "passing_yards",
+      onStat: () => {},
+      playerIds: [],
+      onPlayers: () => {},
+      line: 0,
+      onLine: () => {},
+      lineRule: null,
+    };
+    const { rerender } = render(<PlayerSetup {...props} playerCount={null} />);
+    expect(screen.getByLabelText("Loading players")).toBeInTheDocument();
+    rerender(<PlayerSetup {...props} playerCount={1} />);
+    expect(screen.getByText("Pick a player to set the line.")).toBeInTheDocument();
   });
 
   it("gives each King Of The Hill player their own stat, following player 1's until changed", () => {
@@ -61,6 +79,12 @@ describe("player setup", () => {
       line: 300,
       onLine: () => {},
       onSecondStat,
+      lineRule: null,
+      targetRules: [
+        { min: 251, max: 999, step: 1, suggested: 300 },
+        { min: 1, max: 999, step: 1, suggested: 300 },
+      ],
+      playerCount: 2,
     };
     const { rerender } = render(<PlayerSetup {...props} />);
     expect(screen.getByRole("tablist", { name: "Player 2 stat" })).toBeInTheDocument();

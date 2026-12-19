@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import {
   Select,
   SelectContent,
@@ -12,14 +11,15 @@ import {
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LoadingList } from "@/components/loading";
 import { forStat, type GamePlayer, type GamePlayers } from "@/features/sports";
-import { halfLine, playerCount, startingLine, type PlayerMode } from "@/features/bets/sports-model";
+import type { DraftNumber } from "@/features/bets/api";
+import { snapTo, type PlayerMode } from "@/features/bets/sports-model";
 import { Section, ValueSlider } from "@/features/bets/components/form-parts";
 
 /**
  * Setup for the player modes: the stat, one or two players from the game (with their current number), and the line
  * (Player Props) or each player's target (King Of The Hill). King Of The Hill gives each player their own stat and
- * target; player 2's follow player 1's until they're changed (`secondStatFollows`, `secondFollows`). The server
- * rechecks everything.
+ * target; player 2's follow player 1's until they're changed (`secondStatFollows`, `secondFollows`). The ranges and
+ * how many players to pick come from the server's draft (`lineRule`, `targetRules`, `playerCount`).
  */
 export function PlayerSetup({
   mode,
@@ -30,6 +30,9 @@ export function PlayerSetup({
   onPlayers,
   line,
   onLine,
+  lineRule,
+  targetRules = [],
+  playerCount,
   second = line,
   onSecond,
   secondFollows = true,
@@ -45,6 +48,12 @@ export function PlayerSetup({
   onPlayers: (ids: string[]) => void;
   line: number;
   onLine: (line: number) => void;
+  /** Player Props' line: its range and step (null until a player is picked). */
+  lineRule: DraftNumber | null;
+  /** King Of The Hill's targets, one per picked player. */
+  targetRules?: DraftNumber[];
+  /** How many players the mode takes (null while the server's draft loads). */
+  playerCount: number | null;
   second?: number;
   onSecond?: (target: number) => void;
   secondFollows?: boolean;
@@ -55,21 +64,9 @@ export function PlayerSetup({
   const king = mode === "king_of_the_hill";
   // Each slot's stat: King Of The Hill's second player has their own.
   const statOf = (slot: number) => (king && slot === 1 ? secondStat : stat);
-  // The lowest line or target that isn't already reached: just above the player's current number in their stat. It
-  // follows them as the game goes on (the roster refreshes), so a bet that would wash at lock can't be proposed.
   const chosen = playerIds.flatMap((id) => roster?.players.find((p) => p.id === id) ?? []);
-  const floorOf = (player: GamePlayer | undefined, key: string | null) =>
-    !key || !player ? null : startingLine(mode, [player.stats[key] ?? 0]);
-  const floor = floorOf(chosen[0], stat);
-  const secondFloor = king ? floorOf(chosen[1], secondStat) : null;
-  useEffect(() => {
-    if (floor !== null && line < floor) onLine(floor);
-  }, [floor, line, onLine]);
-  useEffect(() => {
-    // A target of their own that the player has since passed moves up with them (a following one does already).
-    if (!secondFollows && secondFloor !== null && second < secondFloor) onSecond?.(secondFloor);
-  }, [secondFollows, secondFloor, second, onSecond]);
-  if (!roster) return <LoadingList label="Loading players" rows={3} rowClassName="h-10" />;
+  if (!roster || playerCount === null)
+    return <LoadingList label="Loading players" rows={3} rowClassName="h-10" />;
   if (roster.players.length === 0)
     return (
       <p className="text-sm text-muted-foreground">
@@ -78,7 +75,7 @@ export function PlayerSetup({
     );
   const labelOf = (key: string | null) => roster.stats.find((s) => s.key === key)?.label ?? "";
   const statLabel = labelOf(stat);
-  const slots = Array.from({ length: playerCount(mode) }, (_, i) => i);
+  const slots = Array.from({ length: playerCount }, (_, i) => i);
   // A player chosen in another slot isn't offered again.
   const free = (slot: number) => (p: GamePlayer) =>
     !playerIds.includes(p.id) || playerIds[slot] === p.id;
@@ -137,7 +134,7 @@ export function PlayerSetup({
 
   /** King Of The Hill: a player's own stat, the player, and their target, together. */
   function kingSlot(slot: number) {
-    const own = slot === 0 ? floor : secondFloor;
+    const rule = targetRules[slot];
     const key = statOf(slot);
     const follows = [
       slot === 1 && secondStatFollows && "stat",
@@ -154,16 +151,19 @@ export function PlayerSetup({
         {playerSelect(slot)}
         <div className="mt-1.5 grid gap-1.5">
           {`${chosen[slot]?.name ?? `Player ${slot + 1}`} target (${labelOf(key).toLowerCase()})`}
-          <ValueSlider
-            value={slot === 0 ? line : second}
-            // Whole numbers, so a target is never a push.
-            step={1}
-            min={own ?? 1}
-            max={999}
-            label={`Player ${slot + 1} target`}
-            sliderMax={key?.includes("yards") ? 600 : 100}
-            onChange={(v) => (slot === 0 ? onLine : onSecond)?.(Math.max(own ?? 1, v))}
-          />
+          {rule ? (
+            <ValueSlider
+              value={slot === 0 ? line : second}
+              step={rule.step}
+              min={rule.min}
+              max={rule.max}
+              label={`Player ${slot + 1} target`}
+              sliderMax={Math.max(rule.min, key?.includes("yards") ? 600 : 100)}
+              onChange={(v) => (slot === 0 ? onLine : onSecond)?.(snapTo(rule, v))}
+            />
+          ) : (
+            <span className="font-normal">Pick the player to set their target.</span>
+          )}
         </div>
         {follows.length > 0 && (
           <span className="font-normal">
@@ -188,17 +188,20 @@ export function PlayerSetup({
       </div>
       <div className="mt-3 grid gap-1.5 text-xs font-medium text-muted-foreground">
         {statLabel} line
-        <ValueSlider
-          value={line}
-          // A Player Props line ends in .5 (never a push) and moves by 1.
-          step={1}
-          min={floor ?? 0.5}
-          max={999.5}
-          label="Stat line"
-          // Room for any game: yards run into the hundreds (passing record 554); counting stats stay under 100.
-          sliderMax={(stat?.includes("yards") ? 600 : 100) - 0.5}
-          onChange={(v) => onLine(Math.max(floor ?? 0, halfLine(v, 0.5, 999.5)))}
-        />
+        {lineRule ? (
+          <ValueSlider
+            value={line}
+            step={lineRule.step}
+            min={lineRule.min}
+            max={lineRule.max}
+            label="Stat line"
+            // Room for any game: yards run into the hundreds (passing record 554); counting stats stay under 100.
+            sliderMax={Math.max(lineRule.min, (stat?.includes("yards") ? 600 : 100) - 0.5)}
+            onChange={(v) => onLine(snapTo(lineRule, v))}
+          />
+        ) : (
+          <span className="font-normal">Pick a player to set the line.</span>
+        )}
         {chosen[0] && stat && (
           <span className="font-normal">
             Now: {chosen[0].name} {chosen[0].stats[stat] ?? 0} {statLabel.toLowerCase()}. The line

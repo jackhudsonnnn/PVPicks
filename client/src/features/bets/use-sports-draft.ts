@@ -1,20 +1,23 @@
 import { useLatest } from "@/lib/use-latest";
+import { useDebounced } from "@/lib/use-debounced";
+import { userKey } from "@/lib/query-keys";
 import { useEffect, useState } from "react";
-import type { Bet, BetLiveStats } from "@/features/bets/api";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  getSportsDraft,
+  type Bet,
+  type BetLiveStats,
+  type DraftNumber,
+  type SportsDraftTerms,
+} from "@/features/bets/api";
 import type { ModeDef } from "@/features/bets/modes";
 import { useUser } from "@/features/people";
 import { type TickerGame, useGamePlayers, useTicker } from "@/features/sports";
 import {
-  DEFAULT_LINE,
   isPlayerMode,
   isScoreMode,
   isSportsMode,
-  playerProblem,
-  playerTerms,
   proposableGames,
-  scoreTerms,
-  startingLine,
-  suggestedLine,
   type PlayerMode,
   type ScoreMode,
   type SportsMode,
@@ -22,11 +25,15 @@ import {
 
 const LEAGUES: TickerGame["league"][] = ["NBA", "NFL"];
 
+/** How long the setup must stay still before the server works it out again. */
+const DRAFT_DEBOUNCE_MS = 300;
+
 /**
- * A sports proposal being set up in the proposal sheet: the game (by league), the line or target, whether overtime
- * counts, and for the player modes the stat and players. It keeps the line legal as the game goes on (a live total
- * starts above the combined score; a player line above their number), fills in from a resent bet, and builds the
- * preview's terms and the proposal to send.
+ * A sports proposal being set up in the proposal sheet: the game (by league), the line or targets, whether overtime
+ * counts, and for the player modes the stat and players. The server works the terms out (`GET /modes/{mode}/draft`):
+ * the question and choices, what's wrong, each number's range and step, and a suggested line or target. A line or
+ * target the proposer hasn't set follows the suggestion; one they set is raised if the game passes it. It fills in
+ * from a resent bet, and builds the preview and the proposal to send.
  */
 export function useSportsDraft(
   mode: ModeDef | null,
@@ -39,9 +46,10 @@ export function useSportsDraft(
   const leagues = LEAGUES.filter((l) => !leaguesOff.includes(l));
   const [gameId, setGameId] = useState<string | null>(null);
   const [league, setLeague] = useState<TickerGame["league"]>("NBA");
-  const [line, setLine] = useState(0);
+  // The line (or King Of The Hill's first target) the proposer set; null follows the server's suggestion.
+  const [ownLine, setOwnLine] = useState<number | null>(null);
   // King Of The Hill's second player's target and stat, once the proposer sets them; until then each follows the
-  // first player's (`line`, `stat`).
+  // first player's.
   const [ownSecond, setOwnSecond] = useState<number | null>(null);
   const [ownSecondStat, setOwnSecondStat] = useState<string | null>(null);
   const [overtime, setOvertime] = useState(true);
@@ -64,15 +72,79 @@ export function useSportsDraft(
     roster.data?.stats.find((s) => s.key === key)?.label ?? "";
   const statLabel = labelOf(statKey);
   const secondStatKey = playerMode === "king_of_the_hill" ? (ownSecondStat ?? statKey) : null;
-  const secondStatLabel = labelOf(secondStatKey);
   const secondStatFollows = ownSecondStat === null;
-  // The second player's target: their own once set, else the first target, raised above their number if needed.
-  const secondFloor =
-    playerMode === "king_of_the_hill" && secondStatKey && picked[1]
-      ? startingLine("king_of_the_hill", [picked[1].stats[secondStatKey] ?? 0])
-      : 1;
-  const secondTarget = ownSecond ?? Math.max(line, secondFloor);
-  const secondFollows = ownSecond === null;
+
+  // King Of The Hill targets the proposer set (from the last draft's numbers); none asks for the suggested ones.
+  const [sentTargets, setSentTargets] = useState<number[]>([]);
+  // The server's draft of the terms as they stand: the last one asked for keeps showing while the next loads.
+  const terms: SportsDraftTerms | null = sportsMode
+    ? {
+        gameId: game?.id ?? null,
+        line: sportsMode === "king_of_the_hill" ? null : ownLine,
+        includesOvertime: overtime,
+        stat: playerMode === "player_props" ? statKey : null,
+        players: playerMode ? playerIds : [],
+        targets: playerMode === "king_of_the_hill" ? sentTargets : [],
+        stats:
+          playerMode === "king_of_the_hill" && statKey
+            ? secondStatKey && secondStatKey !== statKey
+              ? [statKey, secondStatKey]
+              : [statKey]
+            : [],
+      }
+    : null;
+  // Debounced by its text: the terms object is new on every render, which would restart the wait each time.
+  const termsKey = terms ? JSON.stringify(terms) : null;
+  const settledKey = useDebounced(termsKey, DRAFT_DEBOUNCE_MS);
+  const settled: SportsDraftTerms | null = settledKey ? JSON.parse(settledKey) : null;
+  const draftQuery = useQuery({
+    queryKey: userKey(user.id, "sports-draft", sportsMode ?? "none", settledKey ?? "none"),
+    queryFn: ({ signal }) => getSportsDraft(sportsMode!, settled!, signal),
+    enabled: open && sportsMode !== null && settled !== null,
+    placeholderData: keepPreviousData,
+    // A live game moves the floors (the combined score, a player's number) and the live stats.
+    refetchInterval: game?.status === "LIVE" ? 15_000 : false,
+  });
+  // Only a draft of this mode counts (a kept one can be the previous mode's while the new one loads).
+  const draft = draftQuery.data?.mode === sportsMode ? draftQuery.data : undefined;
+  const current = draft !== undefined && !draftQuery.isPlaceholderData && settledKey === termsKey;
+
+  const lineRule: DraftNumber | null = draft?.line ?? null;
+  const targetRules: DraftNumber[] = draft?.targets ?? [];
+  // The line or first target shown and sent: the proposer's, else the suggestion.
+  const line = ownLine ?? lineRule?.suggested ?? targetRules[0]?.suggested ?? 0;
+  // The second target: their own once set; else, with a stat of their own, the server's suggestion for them; else the
+  // first target, raised to their lowest allowed.
+  const secondRule = targetRules[1];
+  const secondTarget =
+    ownSecond ??
+    (secondRule
+      ? ownSecondStat !== null
+        ? secondRule.suggested
+        : Math.max(line, secondRule.min)
+      : line);
+  // It follows the first only while it shares the first player's stat; with a stat of its own it has its own suggestion.
+  const secondFollows = ownSecond === null && ownSecondStat === null;
+  // Once the proposer sets a target, both go to the server, which checks them and words the question with them.
+  const wantTargets =
+    playerMode === "king_of_the_hill" &&
+    playerIds.length === 2 &&
+    (ownLine !== null || ownSecond !== null)
+      ? [line, secondTarget]
+      : [];
+  const wantKey = wantTargets.join(",");
+  useEffect(() => {
+    setSentTargets(wantKey ? wantKey.split(",").map(Number) : []);
+  }, [wantKey]);
+
+  // A line or target the proposer set that the game has since passed moves up to the lowest allowed (the server
+  // refuses one at or below what's already happened).
+  useEffect(() => {
+    const [first, second] = draft?.targets ?? [];
+    const lowest = draft?.line ?? first;
+    if (ownLine !== null && lowest && ownLine < lowest.min) setOwnLine(lowest.min);
+    if (ownSecond !== null && second && ownSecond < second.min) setOwnSecond(second.min);
+  }, [ownLine, ownSecond, draft]);
 
   // Resend: a finished sports bet's game, players, stat, line and overtime, once the sheet opens with it (only when a
   // new bet is handed over, not as it changes).
@@ -90,10 +162,10 @@ export function useSportsDraft(
     setOwnSecondStat(stats.length === 2 && stats[0] !== stats[1] ? stats[1]! : null);
     const players = config["players"];
     setPlayerIds(Array.isArray(players) ? players.filter((p) => typeof p === "string") : []);
-    if (config["line"] !== undefined) setLine(Number(config["line"]));
+    if (config["line"] !== undefined) setOwnLine(Number(config["line"]));
     const targets = Array.isArray(config["targets"]) ? config["targets"].map(Number) : [];
     if (targets.length === 2) {
-      setLine(targets[0]!);
+      setOwnLine(targets[0]!);
       // Different targets come back as set; the same one keeps following.
       setOwnSecond(targets[0] === targets[1] ? null : targets[1]!);
     }
@@ -102,43 +174,29 @@ export function useSportsDraft(
     if (from?.gameId && game && game.id === from.gameId) setLeague(game.league);
   }, [from?.gameId, game]);
 
-  // A live game's total line starts above the combined score (the server refuses one it has already passed) and
-  // follows the score up while you set it.
-  const totalFloor =
-    scoreMode === "totals" && game?.status === "LIVE"
-      ? (game.away.score ?? 0) + (game.home.score ?? 0) + 0.5
-      : null;
-  useEffect(() => {
-    if (totalFloor !== null && line < totalFloor) setLine(totalFloor);
-  }, [totalFloor, line]);
-
-  /** Why the sports part can't be sent yet, or null. */
+  /**
+   * Why the sports part can't be sent yet, or null: the server's first problem, or that it's still working the
+   * terms out.
+   */
   const problem = !sportsMode
     ? null
-    : !game
-      ? "Pick a game."
-      : playerMode
-        ? playerProblem(
-            playerMode,
-            picked.map((p, i) => {
-              const key = i === 1 && secondStatKey ? secondStatKey : statKey;
-              return { stat: key ? (p.stats[key] ?? 0) : 0 };
-            }),
-            line,
-            [line, secondTarget],
-          )
-        : null;
+    : !current
+      ? draftQuery.isError
+        ? "The setup couldn't be checked. Try again in a moment."
+        : "Checking the setup…"
+      : (draft.problems[0]?.message ?? null);
 
   function pickGame(next: TickerGame) {
     setGameId(next.id);
-    // A new league gets that league's default line; the same league keeps yours.
-    if (scoreMode && (!game || game.league !== next.league))
-      setLine(DEFAULT_LINE[next.league][scoreMode]);
+    // A new league starts from that league's suggested line; the same league keeps yours.
+    if (scoreMode && (!game || game.league !== next.league)) setOwnLine(null);
     // Players and stats belong to a game, so a new game starts the player setup over.
     if (playerMode && next.id !== gameId) {
       setPlayerIds([]);
       setStat(null);
       setOwnSecondStat(null);
+      setOwnLine(null);
+      setOwnSecond(null);
     }
   }
 
@@ -153,6 +211,7 @@ export function useSportsDraft(
       setPlayerIds([]);
       setStat(null);
       setOwnSecondStat(null);
+      setOwnLine(null);
     }
   }
 
@@ -162,6 +221,7 @@ export function useSportsDraft(
    */
   function startMode(next: ModeDef, forGame?: string | null) {
     setPlayerIds([]);
+    setOwnLine(null);
     setOwnSecond(null);
     setStat(null);
     setOwnSecondStat(null);
@@ -171,41 +231,25 @@ export function useSportsDraft(
     const first = asked ?? games.find((g) => g.league === startLeague) ?? games[0];
     setGameId(forGame ?? first?.id ?? null);
     setLeague(first?.league ?? startLeague);
-    if (isScoreMode(next.id)) setLine(DEFAULT_LINE[first?.league ?? startLeague][next.id]);
   }
 
-  /**
-   * New players or a new stat: start the line or target at their season average (before kickoff, when everyone is on
-   * 0), and never at or below what they've already done. King Of The Hill's second player with a stat of their own
-   * gets a target of their own in it; otherwise their target follows the first again.
-   */
-  function choosePlayers(ids: string[], nextStat = statKey, nextSecondStat = ownSecondStat) {
+  /** New players start the line or targets over at the server's suggestion. */
+  function choosePlayers(ids: string[]) {
     setPlayerIds(ids);
+    setOwnLine(null);
     setOwnSecond(null);
-    if (!playerMode || !nextStat || ids.length === 0) return;
-    const chosen = ids.flatMap((id) => roster.data?.players.find((p) => p.id === id) ?? []);
-    const suggest = (players: typeof chosen, key: string) =>
-      suggestedLine(
-        playerMode,
-        players.map((p) => ({ current: p.stats[key] ?? 0, average: p.averages?.[key] })),
-      );
-    if (playerMode === "king_of_the_hill" && nextSecondStat !== null) {
-      setLine(suggest(chosen.slice(0, 1), nextStat));
-      if (chosen[1]) setOwnSecond(suggest(chosen.slice(1), nextSecondStat));
-      return;
-    }
-    setLine(suggest(chosen, nextStat));
   }
 
   function chooseStat(next: string) {
     setStat(next);
-    choosePlayers(playerIds, next);
+    setOwnLine(null);
+    setOwnSecond(null);
   }
 
-  /** King Of The Hill: the second player's own stat (it stops following the first's). */
+  /** King Of The Hill: the second player's own stat (it stops following the first's) and its suggested target. */
   function chooseSecondStat(next: string) {
-    setOwnSecondStat(next);
-    choosePlayers(playerIds, statKey, next);
+    setOwnSecondStat(next === statKey ? null : next);
+    setOwnSecond(null);
   }
 
   function reset() {
@@ -213,94 +257,27 @@ export function useSportsDraft(
     setOvertime(true);
     setStat(null);
     setPlayerIds([]);
+    setOwnLine(null);
     setOwnSecond(null);
     setOwnSecondStat(null);
   }
 
-  /** The preview ticket's sports terms (question, choices, config), or null when there's no game yet. */
+  /** The preview ticket's sports terms (question, choices, config), or null until the server has worded them. */
   function previewTerms() {
-    if (!sportsMode || !game) return null;
-    if (scoreMode)
-      return {
-        modeId: scoreMode,
-        config: { line },
-        gameId: game.id,
-        includesOvertime: overtime,
-        ...scoreTerms(scoreMode, line, game.home.abbreviation, game.away.abbreviation),
-      };
+    if (!sportsMode || !game || !current || !draft.question) return null;
     return {
       modeId: sportsMode,
-      config: {},
+      config: scoreMode ? { line } : {},
       gameId: game.id,
       ...(sportsMode === "next_score" ? {} : { includesOvertime: overtime }),
-      ...playerTerms(
-        sportsMode as PlayerMode | "next_score",
-        statLabel,
-        picked,
-        line,
-        game.home.abbreviation,
-        game.away.abbreviation,
-        game.league,
-        secondTarget,
-        secondStatLabel,
-      ),
+      question: draft.question,
+      choices: draft.choices,
     };
   }
 
-  /**
-   * Details' live stats as they'll read once the bet is sent (the server's rows: `BetLiveStats.java`), for the
-   * proposal preview: each number the bet follows as it is now, against its line or target. Null with no game or for
-   * Next Score, whose scoring totals only the server counts.
-   */
+  /** Details' live stats as they'll read once the bet is sent, from the server's draft. */
   function previewLiveStats(): BetLiveStats | null {
-    if (!sportsMode || !game || sportsMode === "next_score") return null;
-    const home = game.home.abbreviation;
-    const away = game.away.abbreviation;
-    const homeScore = game.home.score ?? 0;
-    const awayScore = game.away.score ?? 0;
-    const row = (
-      label: string,
-      detail: string | null,
-      value: number,
-      target: number,
-      targetLabel: string,
-    ) => ({ label, detail, proposed: value, locked: null, current: value, target, targetLabel });
-    const rows =
-      sportsMode === "totals"
-        ? [
-            row(
-              "Combined score",
-              `${away} + ${home}${overtime ? "" : ", regulation only"}`,
-              homeScore + awayScore,
-              line,
-              "Line",
-            ),
-          ]
-        : sportsMode === "spreads"
-          ? [row(`${home} margin`, `${home} minus ${away}`, homeScore - awayScore, line, "Spread")]
-          : picked.map((p, i) => {
-              const second = sportsMode === "king_of_the_hill" && i === 1;
-              const key = second ? secondStatKey : statKey;
-              const label = second ? secondStatLabel : statLabel;
-              return row(
-                `${p.name} ${label.toLowerCase()}`,
-                [p.team, p.position].filter(Boolean).join(" "),
-                key ? (p.stats[key] ?? 0) : 0,
-                sportsMode === "king_of_the_hill" ? Math.round(second ? secondTarget : line) : line,
-                sportsMode === "player_props" ? "Line" : "Target",
-              );
-            });
-    return {
-      gameId: game.id,
-      league: game.league,
-      status: game.status,
-      period: game.period ?? null,
-      clock: game.clock ?? null,
-      away: { abbreviation: away, score: game.away.score },
-      home: { abbreviation: home, score: game.home.score },
-      closed: false,
-      rows,
-    };
+    return draft?.liveStats ?? null;
   }
 
   /** The proposal to send (wager and window from the sheet), or null when there's no game. */
@@ -310,8 +287,7 @@ export function useSportsDraft(
       modeId: sportsMode,
       gameId: game.id,
       line: sportsMode === "next_score" || sportsMode === "king_of_the_hill" ? null : line,
-      targets:
-        sportsMode === "king_of_the_hill" ? [Math.round(line), Math.round(secondTarget)] : [],
+      targets: sportsMode === "king_of_the_hill" ? [line, secondTarget] : [],
       stat: playerMode === "player_props" ? statKey : null,
       stats:
         sportsMode === "king_of_the_hill" && statKey && secondStatKey
@@ -325,6 +301,8 @@ export function useSportsDraft(
   }
 
   return {
+    /** The server is still working out the terms as they stand (a resend waits for it before judging them). */
+    draftLoading: sportsMode !== null && !current && !draftQuery.isError,
     previewLiveStats,
     leagues,
     league,
@@ -337,12 +315,14 @@ export function useSportsDraft(
     sportsMode,
     scoreMode,
     playerMode,
+    draft,
+    lineRule,
+    targetRules,
     line,
-    setLine,
+    setLine: setOwnLine,
     secondTarget,
     secondFollows,
     setSecondTarget: setOwnSecond,
-    totalFloor,
     overtime,
     setOvertime,
     statKey,

@@ -33,9 +33,64 @@ class ModeController {
     record Quote(long fewestCents, long mostCents) {}
 
     private final CardGameModes cardGames;
+    private final SportsDraftService drafts;
 
-    ModeController(CardGameModes cardGames) {
+    ModeController(CardGameModes cardGames, SportsDraftService drafts) {
         this.cardGames = cardGames;
+        this.drafts = drafts;
+    }
+
+    /**
+     * A sports proposal's terms as far as they're filled in, worked out by the server: the question and choices, the
+     * problems (each with its field), each number's range, step and suggested value, and the live stats the bet would
+     * follow. The propose form renders it; the proposal is checked with the same code. A missing line or target is
+     * filled with the suggested one.
+     */
+    @GetMapping("/modes/{mode}/draft")
+    ResponseEntity<?> draft(@PathVariable String mode, @RequestParam(required = false) String gameId,
+            @RequestParam(required = false) String line,
+            @RequestParam(defaultValue = "true") boolean includesOvertime,
+            @RequestParam(required = false) String stat,
+            @RequestParam(required = false) List<String> players,
+            @RequestParam(required = false) List<String> targets,
+            @RequestParam(required = false) List<String> stats) {
+        if (!SportsProposalService.MODES.contains(mode)) {
+            return error(404, "not_found", "Only sports modes have a draft to work out.");
+        }
+        try {
+            if (gameId != null && !gameId.matches("^(NBA|NFL)-[A-Za-z0-9_-]{1,80}$")) throw new IllegalArgumentException();
+            if (orEmpty(players).size() > 2 || orEmpty(targets).size() > 2 || orEmpty(stats).size() > 2) {
+                throw new IllegalArgumentException();
+            }
+            for (String text : concat(stat, orEmpty(players), orEmpty(stats))) {
+                if (text.length() > 100) throw new IllegalArgumentException();
+            }
+            return ResponseEntity.ok().body(drafts.draft(new SportsDraftService.Terms(mode, gameId, number(line),
+                    includesOvertime, stat, orEmpty(players),
+                    orEmpty(targets).stream().map(ModeController::number).toList(), orEmpty(stats))));
+        } catch (IllegalArgumentException invalid) {
+            return error(400, "bad_request", "That bet setup can't be read. Refresh the page and try again.");
+        }
+    }
+
+    /** A line or target: a plain number under 1000 (larger ones are never valid, and cost time to work with). */
+    private static java.math.BigDecimal number(String text) {
+        if (text == null) return null;
+        if (text.length() > 12) throw new IllegalArgumentException();
+        java.math.BigDecimal value = new java.math.BigDecimal(text);
+        if (value.abs().compareTo(java.math.BigDecimal.valueOf(1000)) > 0) throw new IllegalArgumentException();
+        return value;
+    }
+
+    private static <T> List<T> orEmpty(List<T> values) {
+        return values == null ? List.of() : values;
+    }
+
+    private static List<String> concat(String one, List<String> more, List<String> rest) {
+        List<String> all = new java.util.ArrayList<>(more);
+        all.addAll(rest);
+        if (one != null) all.add(one);
+        return all;
     }
 
     /** The proposal limits and every mode, available or not. Later availability follows each league's data plan (ADR 0005). */

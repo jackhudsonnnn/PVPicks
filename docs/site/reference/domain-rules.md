@@ -1269,6 +1269,12 @@ Sports bet rules (decided 2026-11-14):
   give no one an edge.
 - **Lines:** Totals, Spreads and Player Props lines must end in .5
   (the server refuses anything else), so they can't push.
+- **One check for the form and the proposal.** `bets.SportsDraftService` works
+  out a sports proposal's terms: the question and choices, every problem (one
+  sentence each, with its field), each number's range and step, and the
+  suggested line or targets. The propose form reads it from
+  `GET /modes/{mode}/draft` and shows what it says; `POST /tables/{id}/bets`
+  runs the same code and refuses the first problem (409 `invalid_terms`).
 
 Host override:
 

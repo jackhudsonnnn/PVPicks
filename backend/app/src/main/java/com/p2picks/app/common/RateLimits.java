@@ -47,6 +47,8 @@ public class RateLimits implements WebMvcConfigurer {
             // A Jackblack hand can take many hits and splits, a Hold'em hand many raises; turn timers run out first.
             new Rule("bets.game.act", Set.of("POST"), "/bets/*/game/actions", 120, MINUTE),
             new Rule("bets.rematch", Set.of("POST"), "/bets/*/rematch", 10, MINUTE),
+            // The propose form asks again as its setup changes (debounced): a few a second at most while editing.
+            new Rule("bets.sports-draft", Set.of("GET"), "/modes/*/draft", 300, MINUTE),
             new Rule("users.search", Set.of("GET"), "/users", 30, MINUTE),
             // Each call resolves up to 50 people; a page of people is one or two calls.
             new Rule("users.profiles", Set.of("GET"), "/profiles", 120, MINUTE),
