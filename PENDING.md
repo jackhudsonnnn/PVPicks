@@ -12,26 +12,18 @@ favors portable parts, transferable accounts, usage metrics and runbooks.
 
 **Where things stand.** All work is on `prod-prep`; `main` is untouched.
 Phases 1 to 4 are built and documented; Phase 4 (the bet box) needs only the
-owner's smoke test and a call on three blind eval misses.
+owner's smoke test.
 
 **Pushing:** the owner pushes from VS Code (Sync, or `git push origin
 prod-prep`); a push from the agent's shell has no GitHub credentials.
 
 **Next steps, in order:**
-1. Owner: the smoke tests below. Their findings and the blind misses (step
-   2) decide whether Phase 4 needs another round before Phase 5.
-2. Blind eval misses (2026-12-19, real models; regression sets 150/151, the
-   miss one the prototype also had; blind 44/48 and 38/42). Three critical,
-   all in the frozen blind sets, so not tuned on: "Bills ML +150, 2 points"
-   read as a spread on the suggested line, "same as last time but double it"
-   as a custom question, "Thunder Wolves total 227.5" as a custom question.
-   Run them again with `BetBoxEvalTest` (README in
-   `backend/app/src/test/resources/betbox/evals/`).
-3. UI notes from the browser check, for the owner: the app-wide toasts
+1. Owner: the smoke tests below.
+2. UI notes from the browser check, for the owner: the app-wide toasts
    (bottom right, 7 s) can cover the Propose sheet's Send button on a phone
    while a reading's notes show (a newer reading clears them); "Bulls game,
    3 points, 5 minutes" read "Bulls game" as part of a custom question.
-4. Then Phase 5.
+3. Then Phase 5.
 
 **How to work** (the rest is in `CLAUDE.md`): work on `prod-prep` only and
 never push to `main`; commit each item on its own with its tests; no pull
@@ -97,14 +89,18 @@ Do these before the next feature work lands on top:
      games per slot.
 4. Tell the next session anything that looks off.
 
-## Phase 1 to 3 leftovers (need the owner's key or recordings)
+## Phase 1 to 3 leftovers (need the BallDontLie key or recordings)
+
+The BallDontLie API key (`PVPICKS_BALLDONTLIE_API_KEY`, GOAT plan) is only in
+the owner's local `infra/compose/.env`, so a cloud session can't fetch live
+games; these run on the owner's machine.
 
 These close the exit checks of the built phases:
 
 - **Phase 1 exit check:** with the prod config, a full NBA night and an NFL
   Sunday are stored (plays, lines, injuries, 5 s stats) within the budget,
   and the admin sports explorer shows them.
-- **With the key, on a live NBA night and NFL Sunday (dev backend recording;
+- **With the BallDontLie key, on a live NBA night and NFL Sunday (dev backend recording;
   the owner left the stack recording on the night of 2026-12-19):**
   - Run `scripts/check-feed-recordings.py`. Fix
     `GameLookup.Moment.endOfPeriod` if a label shows `?`, or the stats match
@@ -128,10 +124,11 @@ Built, tested and documented ([Bet box](docs/site/reference/domain-rules.md#bet-
 the admin's Bet log, `BetBoxEvalTest`).
 
 - [ ] **Owner's smoke test** (Human smoke tests, item 2).
-- [ ] **The three blind misses** (Handoff, step 2): fix them, or accept them
-  and leave the blind sets frozen.
-- [ ] After launch, once the log has real messages: export marked rows and
-  turn them into a new blind eval set that nobody tunes on.
+- [ ] No more reading changes until there's human data (owner, 2026-12-19):
+  once the Bet log has real messages, export the marked rows, turn them into
+  a new blind eval set nobody tunes on, and decide fixes from those. The
+  three known blind misses (2026-12-19: "Bills ML +150", "same as last time
+  but double it", "Thunder Wolves total 227.5") wait for that.
 
 Known limits are in the docs ([Bet box](docs/site/reference/domain-rules.md#bet-box),
 "Known limits").
@@ -200,7 +197,9 @@ designs. Git history stays.
 
 - [ ] Remove dead code and leftovers: unused classes, endpoints, flags,
   fixtures, config keys, the stray `prototype-ui` tag, and the `prototypes/`
-  folder once its feature is built or dropped.
+  folder (its `.env` has nothing the app needs: the OpenRouter key is the same
+  one as `infra/compose/.env`, Jev's model id is the app's default, and the
+  Gemini key isn't used; keep that one in a password manager or revoke it).
 - [ ] Rename every identifier that still uses old money words, internal ones
   included: error codes (`debt_cap_exceeded`), classes and methods
   (`DebtCalculator`, `DebtCapExceeded`), DB columns and API fields (`*_cents`,
