@@ -238,13 +238,15 @@ ADR 0005 already say GOAT is bought and these features are planned.
   tags; recorded chunks replay them. The feed recorder skips a response
   identical to the last one for the same request (plays and odds repeat a
   lot).
-- [ ] **1.6 Specs and contract tests:** (also confirm the NBA `time` and NFL
-  status label at the end of a period: `GameLookup.Moment.endOfPeriod`
-  expects "0:00", "0.0" or "End …") trimmed fixtures for the GOAT
-  endpoints are committed (see Start here); extend `ProviderContractTest` to
-  them. With the key: download fresh provider specs
-  (`backend/api/providers/balldontlie/`) and record the NFL player-props
-  fixture (ADR 0005 pattern).
+- [x] **1.6 Specs and contract tests:** `ProviderContractTest` checks every
+  GOAT fixture against the saved spec and through its parser.
+  `scripts/check-feed-recordings.py` checks end-of-period labels and player
+  totals against the scoreboard in recordings. **Still needs the key**
+  (on the first live NBA night and NFL Sunday with the dev backend recording):
+  run the script and fix `GameLookup.Moment.endOfPeriod` if a label shows
+  `?`, or the stats match if totals routinely disagree mid-game; download
+  fresh provider specs (`backend/api/providers/balldontlie/`) and record
+  the NFL player-props fixture (ADR 0005 pattern).
 - [ ] **1.7 Admin sports explorer:** read-only plays and line-history tabs
   per game, to check the data before any feature uses it.
 - [ ] **1.8 Docs:** `player-stats.md` (sources, polling, storage, budget),

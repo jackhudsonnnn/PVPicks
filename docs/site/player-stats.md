@@ -239,9 +239,23 @@ name. To fix a single alias, edit the JSON.
 ## Samples
 
 Saved responses live in `dev/sports/samples/` (git-ignored, so on your
-machine only). Trimmed fixtures are checked against the provider's OpenAPI
-specs in `backend/app/src/test/resources/fixtures/balldontlie/`
-(`nba-stats.json`, `nfl-stats.json`).
+machine only). Trimmed fixtures in
+`backend/app/src/test/resources/fixtures/balldontlie/`, one per dataset
+(games, stats, box scores, plays, odds, player props, injuries), are checked
+against the provider's OpenAPI specs and through our parsers by
+`ProviderContractTest`.
+
+Two behaviors the settlement rules rely on can't be seen in the trimmed
+fixtures, so `scripts/check-feed-recordings.py` checks them against the dev
+backend's recordings (written while it polls with a key):
+
+- **End-of-period labels:** for every period change in a live game, the last
+  clock label before it (NBA `time`, NFL `status`) and whether
+  `GameLookup.Moment.endOfPeriod` recognizes it. The overtime break and
+  "result already decided" rules depend on it.
+- **Player totals against the scoreboard:** each stats or box-score
+  response's per-team player points against the score in the same response.
+  Player-judged bets start counting only from a response that matches.
 
 An NBA row, trimmed:
 
