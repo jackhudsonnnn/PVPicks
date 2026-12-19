@@ -19,10 +19,9 @@ prod-prep`); a push from the agent's shell has no GitHub credentials.
 
 **Next steps, in order:**
 1. Owner: the smoke tests below.
-2. UI notes from the browser check, for the owner: the app-wide toasts
-   (bottom right, 7 s) can cover the Propose sheet's Send button on a phone
-   while a reading's notes show (a newer reading clears them); "Bulls game,
-   3 points, 5 minutes" read "Bulls game" as part of a custom question.
+2. UI note for the owner: the app-wide toasts (bottom right, 7 s) can cover
+   the Propose sheet's Send button on a phone while a bet box reading's notes
+   show (a newer reading clears them).
 3. Then Phase 5.
 
 **How to work** (the rest is in `CLAUDE.md`): work on `prod-prep` only and
@@ -105,12 +104,9 @@ These close the exit checks of the built phases:
   `scripts/check-feed-recordings.py --date <day>`. Fix
   `GameLookup.Moment.endOfPeriod` if a label shows `?`, and the stats mapping
   if player totals routinely disagree with the scoreboard mid-game (NBA must
-  match exactly; NFL may be short by 2s). Done on 2026-12-19's finished NFL
-  games: all explained after counting a fumbled-kick return touchdown once
-  (`StatLine.nfl`); period labels and live totals still need live games.
-- **Phase 2 exit check:** a proposal on a live game opens with a fresh
-  suggested line, whole lines push, and tickets move within seconds of the
-  feed (covered by the smoke tests above, then once on a real game).
+  match exactly; NFL may be short by 2s).
+- **Phase 2 exit check:** once on a real live game, a proposal opens with a
+  fresh suggested line and tickets move within seconds of the feed.
 - **Phase 3 exit check:** record a GOAT game night locally and cut chunks
   (`scripts/cut-sports-chunk.py`). Replayed, they should resolve every Next
   Score and King Of The Hill bet that washed under the old snapshot logic,
@@ -121,18 +117,13 @@ These close the exit checks of the built phases:
 
 ## Phase 4: Bet box (built; closing)
 
-Built, tested and documented ([Bet box](docs/site/reference/domain-rules.md#bet-box),
-the admin's Bet log, `BetBoxEvalTest`).
-
 - [ ] **Owner's smoke test** (Human smoke tests, item 2).
 - [ ] No more reading changes until there's human data (owner, 2026-12-19):
   once the Bet log has real messages, export the marked rows, turn them into
   a new blind eval set nobody tunes on, and decide fixes from those. The
-  three known blind misses (2026-12-19: "Bills ML +150", "same as last time
-  but double it", "Thunder Wolves total 227.5") wait for that.
-
-Known limits are in the docs ([Bet box](docs/site/reference/domain-rules.md#bet-box),
-"Known limits").
+  known misses wait for that: "Bills ML +150", "same as last time but
+  double it", "Thunder Wolves total 227.5", and "Bulls game, 3 points, 5
+  minutes" read as a custom question.
 
 ## Phase 5: MVP hardening and production (before launch)
 
