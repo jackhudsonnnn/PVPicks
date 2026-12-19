@@ -58,6 +58,41 @@ class AuthIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void signingOutOfOtherDevicesKeepsThisSessionAndEndsTheRest() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID otherUser = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'others_user', 1, 'PLAYER', 'ACTIVE'), (?, 'others_seen', 1, 'PLAYER', 'ACTIVE')
+                """, userId, otherUser);
+        Cookie here = loginAs("others_user");
+        Cookie phone = loginAs("others_user");
+        Cookie laptop = loginAs("others_user");
+        Cookie bystander = loginAs("others_seen");
+        Csrf csrf = csrf();
+        MvcResult result = mvc.perform(post("/auth/logout-others").header("Origin", "http://127.0.0.1:8080")
+                        .header("X-CSRF-TOKEN", csrf.token()).cookie(here, csrf.cookie()))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode body = json.readTree(result.getResponse().getContentAsString());
+        assertThat(body.path("ended").asInt()).isEqualTo(2);
+        assertThat(OpenApiSchemas.load("LogoutOthersResult").validate(body)).isEmpty();
+        // This session still works and keeps its cookie; the others and other people's are untouched or ended.
+        assertThat(result.getResponse().getHeaders("Set-Cookie")).noneMatch(h -> h.startsWith("session="));
+        mvc.perform(get("/me").cookie(here)).andExpect(status().isOk());
+        mvc.perform(get("/me").cookie(phone)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/me").cookie(laptop)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/me").cookie(bystander)).andExpect(status().isOk());
+        // A repeat ends none; a missing CSRF header is refused before the write.
+        mvc.perform(post("/auth/logout-others").header("Origin", "http://127.0.0.1:8080")
+                        .header("X-CSRF-TOKEN", csrf.token()).cookie(here, csrf.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.ended")
+                        .value(0));
+        mvc.perform(post("/auth/logout-others").header("Origin", "http://127.0.0.1:8080").cookie(here, csrf.cookie()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void authenticatedRequestsKeepTheCsrfTokenUntilSignInOrLogout() throws Exception {
         jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'csrfkeep', 1, 'PLAYER', 'ACTIVE')",
                 UUID.randomUUID());

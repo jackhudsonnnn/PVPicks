@@ -5,7 +5,13 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendError } from "@/lib/api-client";
 import { PreferencesPage } from "./preferences";
-import { getInvitePreferences, putInvitePreferences, updateProfile, deleteAccount } from "./api";
+import {
+  getInvitePreferences,
+  putInvitePreferences,
+  updateProfile,
+  deleteAccount,
+  signOutOtherDevices,
+} from "./api";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -13,6 +19,7 @@ vi.mock("./api", async (importOriginal) => ({
   putInvitePreferences: vi.fn(),
   updateProfile: vi.fn(),
   deleteAccount: vi.fn(),
+  signOutOtherDevices: vi.fn(),
 }));
 const onAccountDeleted = vi.fn();
 
@@ -79,6 +86,30 @@ describe("preferences page", () => {
     fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "pro" } });
     fireEvent.click(screen.getByRole("button", { name: "Save username" }));
     expect(await screen.findByText("Someone already has that username.")).toBeInTheDocument();
+  });
+
+  it("signs out of other devices, keeping this one, and says how many", async () => {
+    vi.mocked(signOutOtherDevices)
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(0)
+      .mockRejectedValueOnce(
+        new BackendError(
+          "Something went wrong.",
+          500,
+          "server_error",
+          "Something went wrong. Try again in a moment.",
+        ),
+      );
+    renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: "Account" }));
+    const button = await screen.findByRole("button", { name: "Sign out of other devices" });
+    fireEvent.click(button);
+    expect(await screen.findByText("Signed out of 2 other sessions.")).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByText("You weren't signed in anywhere else.")).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    expect(onAccountDeleted).not.toHaveBeenCalled();
   });
 
   it("deletes the account once you're square, after typing your username", async () => {

@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/logout-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End the account's other sessions
+         * @description Revoke every live session of the signed-in account except the current one ("Sign out of other devices"). Their open live connections close within about 15 seconds. A repeat ends none. The current session, its cookie and its CSRF token are unaffected.
+         */
+        post: operations["logoutOthers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -3324,6 +3344,10 @@ export interface components {
             /** @description Everyone in the bet, in joining order, in every status: pickers, No guess participants while it's open (who cleared a pick; they're out of the bet once it locks) and a card game's players. Which side each picked stays private until lock. */
             participantIds: components["schemas"]["UuidList"];
         } & (unknown & unknown & unknown);
+        LogoutOthersResult: {
+            /** @description How many other sessions were ended. */
+            ended: number;
+        };
         CurrentUser: {
             /** Format: uuid */
             id: string;
@@ -4025,6 +4049,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    logoutOthers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many other sessions were ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutOthersResult"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

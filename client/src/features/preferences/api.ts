@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { mutationRequest, read, request } from "@/lib/api-client";
+import { mutationRequest, read, request, write } from "@/lib/api-client";
 import { userSchema, type User } from "@/features/people";
+import type { AllParse, ParsesSpec, SpecResponse } from "@/lib/api-spec";
 
 const mode = z.enum(["open", "request", "closed"]);
 const invitePreferencesSchema = z.object({ friends: mode, following: mode });
@@ -34,3 +35,17 @@ export async function updateProfile(
 export async function deleteAccount(username: string): Promise<void> {
   await mutationRequest("/me/delete", "POST", crypto.randomUUID(), { username });
 }
+
+const loggedOutOthersSchema = z.object({ ended: z.number().int().nonnegative() });
+
+/**
+ * Signs you out everywhere but here (`POST /auth/logout-others`): how many other sessions ended. A repeat ends none,
+ * so it needs no retry key.
+ */
+export async function signOutOtherDevices(): Promise<number> {
+  return (await read(await write("/auth/logout-others", "POST"), loggedOutOthersSchema)).ended;
+}
+
+export type PreferencesChecks = AllParse<
+  [ParsesSpec<SpecResponse<"logoutOthers">, typeof loggedOutOthersSchema>]
+>;

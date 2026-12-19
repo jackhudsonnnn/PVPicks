@@ -142,7 +142,7 @@ class SessionSecurity {
                     authorize.requestMatchers(HttpMethod.GET, "/auth/csrf", "/actuator/health", "/config").permitAll()
                             .requestMatchers(HttpMethod.GET, "/me").authenticated()
                             .requestMatchers(HttpMethod.HEAD, "/me").authenticated()
-                            .requestMatchers(HttpMethod.POST, "/auth/logout").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/auth/logout", "/auth/logout-others").authenticated()
                             // Browser timings: players and admins both report them (admin.PerfController).
                             .requestMatchers(HttpMethod.POST, "/perf").authenticated()
                             .requestMatchers("/admin", "/admin/**").hasRole("ADMIN")

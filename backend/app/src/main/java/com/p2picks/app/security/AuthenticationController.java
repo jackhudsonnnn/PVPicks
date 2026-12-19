@@ -46,6 +46,16 @@ class AuthenticationController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Signs the account out everywhere but here ("Sign out of other devices"). Their open live connections close at
+     * the next session check (delivery.RealtimeSessions).
+     */
+    @PostMapping("/auth/logout-others")
+    ResponseEntity<Map<String, Integer>> logoutOthers(@AuthenticationPrincipal Jwt jwt) {
+        int ended = sessions.revokeOthers(UUID.fromString(jwt.getSubject()), UUID.fromString(jwt.getId()));
+        return ResponseEntity.ok(Map.of("ended", ended));
+    }
+
     @GetMapping("/me")
     ResponseEntity<?> me(@AuthenticationPrincipal Jwt jwt) {
         var users = jdbc.query("""

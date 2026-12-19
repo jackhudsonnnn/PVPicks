@@ -29,7 +29,7 @@ class RouteAccessIntegrationTest extends IntegrationTestSupport {
     private static final Set<String> PUBLIC = Set.of("GET /auth/csrf",
             "GET /actuator/health", "GET /config", "GET /auth/google/pending", "POST /auth/google/sign-up");
     /** Signed-in routes both an admin and a player use. */
-    private static final Set<String> EITHER_ROLE = Set.of("GET /me", "POST /auth/logout",
+    private static final Set<String> EITHER_ROLE = Set.of("GET /me", "POST /auth/logout", "POST /auth/logout-others",
             "POST /perf");
 
     @Autowired

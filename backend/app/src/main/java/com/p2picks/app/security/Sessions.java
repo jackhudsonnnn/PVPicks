@@ -136,6 +136,14 @@ class Sessions {
                 .getTokenValue();
     }
 
+    /** Ends the account's other live sessions, keeping {@code keep}; returns how many it ended. */
+    int revokeOthers(UUID accountId, UUID keep) {
+        return jdbc.update("""
+                UPDATE auth_sessions SET revoked_at = now()
+                WHERE user_id = ? AND id <> ? AND revoked_at IS NULL AND expires_at > now()
+                """, accountId, keep);
+    }
+
     public void revoke(UUID sessionId) {
         jdbc.update("UPDATE auth_sessions SET revoked_at = now() WHERE id = ? AND revoked_at IS NULL", sessionId);
     }

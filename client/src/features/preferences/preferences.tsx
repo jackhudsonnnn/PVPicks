@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { DeleteAccountSection } from "./delete-account";
+import { SignOutOthersSection } from "./sign-out-others";
 import { HUE_BG, useUser } from "@/features/people";
 import { DisplaySettings } from "./display-settings";
 import { INVITE_MODES } from "@/features/social";
@@ -72,6 +73,7 @@ export function PreferencesPage({
         // Keyed by username so the form resets to the saved name after a rename.
         <div className="space-y-6">
           <AccountSettings key={user.username} disabled={disabled} actions={actions} />
+          <SignOutOthersSection />
           <DeleteAccountSection username={user.username} onDeleted={onAccountDeleted} />
         </div>
       )}

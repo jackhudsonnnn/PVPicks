@@ -40,6 +40,10 @@ one and sends the write once more).
   sessions last 30 days, renewed daily while used, up to 90 days from
   sign-in; admin sessions 12 hours. In dev, `/dev/demo/sign-in` signs in as
   any demo account (the demo admin when no user is named) for eight hours.
+  `POST /auth/logout` ends this session; `POST /auth/logout-others` ("Sign
+  out of other devices" on Preferences, Account) ends the account's other
+  live sessions and returns `{ended}`, and their open live connections close
+  at the next session check (about 15 seconds).
   The ways in ignore a stale session cookie, and so does the public
   `GET /config`. Anywhere else a session the server won't accept (expired,
   revoked, or wiped by a reset) gets a 401 that also clears the cookie, so

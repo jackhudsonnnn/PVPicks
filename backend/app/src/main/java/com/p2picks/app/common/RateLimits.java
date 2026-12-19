@@ -86,6 +86,7 @@ public class RateLimits implements WebMvcConfigurer {
      */
     public static final Map<String, String> EXEMPT = Map.ofEntries(
             Map.entry("POST /auth/logout", "Ends your own session."),
+            Map.entry("POST /auth/logout-others", "Ends your own other sessions; a repeat ends none."),
             Map.entry("POST /me/delete", "Your own account, once; confirmed by typing your username."),
             Map.entry("PATCH /me/profile", "Your own profile; usernames are unique, nothing fans out."),
             Map.entry("PUT /me/invite-preferences", "Your own setting."),

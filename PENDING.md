@@ -546,8 +546,12 @@ Data and privacy:
   - Done: the Fontsource packages bundle the same faces and weights
     (`client/src/styles.css`); the Privacy Policy line and both CSP sources
     are gone.
-- [ ] Revoke a single session ("sign out of other devices"). Freezing and
+- [x] Revoke a single session ("sign out of other devices"). Freezing and
   deleting an account already end every session.
+  - Done (owner decisions, 2026-12-19): one button on Preferences, Account,
+    ends every session but this one (`POST /auth/logout-others`); no device
+    list, so sessions store nothing new. No admin action for it: freezing
+    covers a compromised account.
 - [ ] Security review of the production profile before launch: headers,
   cookies, origins, secrets and exposed routes.
   - Done on `prod-prep`: the Content-Security-Policy is enforced (the build

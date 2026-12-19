@@ -48,6 +48,10 @@ Owner decisions, 2026-11-14:
 - **Feedback inbox.** Admins mark player feedback Done or New with a private
   note; Done records who and when.
 - **Frozen accounts can't sign in.** Freezing ends every session at once.
+- **Sign out of other devices** (Preferences, Account): ends every session of
+  the account except the current one, and says how many it ended. There's no
+  list of devices: sessions store no device details (owner decision,
+  2026-12-19). Tests: `AuthIntegrationTest`, `preferences.test.tsx`.
 - **Google accounts** (production; owner decisions, 2026-12-17, ADR 0008).
   Anyone with a Google account can join. An account is linked to its Google
   subject id, never its email. The account is created only after the person

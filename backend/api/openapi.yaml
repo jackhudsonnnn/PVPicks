@@ -227,6 +227,28 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /auth/logout-others:
+    post:
+      operationId: logoutOthers
+      summary: End the account's other sessions
+      description: >-
+        Revoke every live session of the signed-in account except the current
+        one ("Sign out of other devices"). Their open live connections close
+        within about 15 seconds. A repeat ends none. The current session, its
+        cookie and its CSRF token are unaffected.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: How many other sessions were ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutOthersResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /me:
     get:
       operationId: getMe
@@ -6210,6 +6232,15 @@ components:
               deltasCents: false
               pointsSettled:
                 const: false
+    LogoutOthersResult:
+      type: object
+      additionalProperties: false
+      required: [ended]
+      properties:
+        ended:
+          type: integer
+          minimum: 0
+          description: How many other sessions were ended.
     CurrentUser:
       type: object
       additionalProperties: false
