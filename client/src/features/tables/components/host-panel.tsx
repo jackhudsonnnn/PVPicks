@@ -9,7 +9,7 @@ import { SettingRow, SettingsSection } from "@/components/settings";
 import { cn } from "@/lib/utils";
 import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
-import { PERMISSIONS, PanelProps, SWITCHES, busy } from "./host-shared";
+import { PERMISSIONS, PanelProps, SWITCHES } from "./host-shared";
 import { SettleSection, SettlementPreview } from "./host-settle";
 import {
   DeleteTableSection,
@@ -18,11 +18,12 @@ import {
   TableDetailsSection,
 } from "./host-table-settings";
 import { AddPlayersSection, MemberButton, MemberSettingsDialog } from "./host-members";
-import { MyPointsLimitSection, PointsLimitControl } from "./points-limit";
+import { MyPointsLimitSection } from "./points-limit";
 
 /**
- * The host's tools: settle points, table details, the table's points limit, members (each member's limit and making
- * them the host are in their popup), adding players, your own limit, Quick Picks, leave, delete.
+ * The host's tools: settle points, table details, the points limits (the table's and your own, in one section),
+ * members (each member's limit and making them the host are in their popup), adding players, Quick Picks, leave,
+ * delete.
  */
 export function HostPanel(props: PanelProps) {
   const { table, tableActions, className } = props;
@@ -41,29 +42,7 @@ export function HostPanel(props: PanelProps) {
       />
       <SettleSection {...props} />
       <TableDetailsSection {...props} />
-      <SettingsSection
-        title="Points limit"
-        info={
-          <p>
-            For everyone here, you included. It can't go below what anyone has riding here. To set
-            one for a single person, open them in Members.
-          </p>
-        }
-      >
-        <PointsLimitControl
-          label="This table's"
-          valueCents={table.pointsLimitCents}
-          disabled={busy(tableActions)}
-          onSave={(limitCents) =>
-            tableActions.start({
-              kind: "points-limit",
-              tableId: table.id,
-              scope: "table",
-              limitCents,
-            })
-          }
-        />
-      </SettingsSection>
+      <MyPointsLimitSection host {...props} />
       <SettingsSection title="Members" description={plural(table.memberIds.length, "member")}>
         <ScrollContainer isVisible={false} className="max-h-80">
           <ul className="divide-y">
@@ -86,7 +65,6 @@ export function HostPanel(props: PanelProps) {
         onOpenChange={(o) => !o && setOpenId(null)}
       />
       <AddPlayersSection {...props} />
-      <MyPointsLimitSection {...props} />
       <QuickPicksSection {...props} />
       <LeaveTableSection {...props} />
       <DeleteTableSection {...props} />

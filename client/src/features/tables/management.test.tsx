@@ -652,6 +652,10 @@ describe("points limits", () => {
       />,
     );
     expect(screen.getByText(/^50\.00 points\./)).toBeInTheDocument();
+    // One section holds the table's limit and the host's own.
+    expect(screen.getByText("Points limits")).toBeInTheDocument();
+    expect(screen.queryByText("Your points limit")).not.toBeInTheDocument();
+    expect(await screen.findByLabelText("Yours")).toBeInTheDocument();
     const tableLimit = limitField("This table's");
     fireEvent.change(tableLimit.input, { target: { value: "80" } });
     fireEvent.click(tableLimit.form.getByRole("button", { name: "Change" }));

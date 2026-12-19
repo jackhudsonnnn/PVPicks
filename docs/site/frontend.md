@@ -310,11 +310,12 @@ earlier prototype (git tag `prototype-ui`).
   while bets are open or awaiting points; the host's confirm names who takes
   over from the server's `nextHostId`, and a host nobody could replace is
   told to delete the table instead. Points limits
-  (`tables/components/points-limit.tsx`): the Host panel sets the table's
-  limit, each member's popup the host-set limit for them, and "Your points
-  limit" (in About, and in the Host panel for the host) shows your three limits,
-  which applies and the room left (`GET /tables/{id}/my-points-limit`, under
-  the bets key so bet changes refresh it) and sets your own. A table can
+  (`tables/components/points-limit.tsx`): "Your points limit" in About shows
+  your three limits, which applies and the room left
+  (`GET /tables/{id}/my-points-limit`, under the bets key so bet changes
+  refresh it) and sets your own; in the Host panel the same section, "Points
+  limits", has the table's limit as a control instead of a line. Each member's
+  popup sets the host's limit for them. A table can
   have up to 500 people, so Peers, the members list and the followers to add
   mount 20 rows at a time as you scroll. A Peers search asks the server for
   members whose username matches (`GET /tables/{id}/members?q=`), 50 at a

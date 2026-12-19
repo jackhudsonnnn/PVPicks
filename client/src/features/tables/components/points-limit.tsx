@@ -86,8 +86,11 @@ const APPLIED_BY: Record<NonNullable<MyPointsLimit["appliedBy"]>, string> = {
   own: "yours",
 };
 
-/** Your three limits at this table, which applies and the room it leaves, with your own one to set. */
-export function MyPointsLimitSection(props: PanelProps) {
+/**
+ * Your three limits at this table, which applies and the room it leaves, with your own one to set. In the host's panel
+ * (`host`) it's the one points limits section: the table's limit is a control there, not a line.
+ */
+export function MyPointsLimitSection({ host = false, ...props }: PanelProps & { host?: boolean }) {
   const { table, tableActions } = props;
   const user = useUser();
   const query = useQuery({
@@ -96,35 +99,64 @@ export function MyPointsLimitSection(props: PanelProps) {
   });
   return (
     <SettingsSection
-      title="Your points limit"
+      title={host ? "Points limits" : "Your points limit"}
       info={
-        <p>
-          The lowest of the table's limit, the host's limit for you and your own applies. Only you
-          see your own, and you can change it any time, down to what you have riding here.
-        </p>
+        <>
+          <p>
+            The lowest of the table's limit, the host's limit for you and your own applies. Only you
+            see your own, and you can change it any time, down to what you have riding here.
+          </p>
+          {host && (
+            <p>
+              The table's limit is for everyone here, you included, and can't go below what anyone
+              has riding here. To set one for a single person, open them in Members.
+            </p>
+          )}
+        </>
       }
     >
+      {/* The summary, then each limit; the table's control keeps its place while the rest loads. */}
       {query.isPending ? (
-        <LoadingList label="Loading your points limit" rows={1} rowClassName="h-24" />
+        <LoadingList label="Loading your points limit" rows={1} rowClassName="h-14" />
       ) : query.isError ? (
         <p role="alert" className="px-4 py-3.5 sm:px-5">
           {backendErrorMessage(query.error)}
         </p>
       ) : (
-        <>
-          <div className="space-y-1 px-4 py-3.5 text-sm sm:px-5">
-            <p className="font-semibold">
-              {query.data.appliedBy === null
-                ? "No limit applies"
-                : `${formatPoints(BigInt(query.data.roomCents ?? 0))} points of room left`}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {query.data.appliedBy === null
-                ? `You're ${formatPoints(BigInt(query.data.downCents))} points down here, counting open bets.`
-                : `${formatPoints(BigInt(query.data.downCents))} down here, counting open bets, under ${APPLIED_BY[query.data.appliedBy]} limit of ${formatPoints(BigInt(query.data.effectiveCents ?? 0))}.`}
-            </p>
-          </div>
+        <div className="space-y-1 px-4 py-3.5 text-sm sm:px-5">
+          <p className="font-semibold">
+            {query.data.appliedBy === null
+              ? "No limit applies"
+              : `${formatPoints(BigInt(query.data.roomCents ?? 0))} points of room left`}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {query.data.appliedBy === null
+              ? `You're ${formatPoints(BigInt(query.data.downCents))} points down here, counting open bets.`
+              : `${formatPoints(BigInt(query.data.downCents))} down here, counting open bets, under ${APPLIED_BY[query.data.appliedBy]} limit of ${formatPoints(BigInt(query.data.effectiveCents ?? 0))}.`}
+          </p>
+        </div>
+      )}
+      {host ? (
+        <PointsLimitControl
+          label="This table's"
+          valueCents={table.pointsLimitCents}
+          disabled={busy(tableActions)}
+          onSave={(limitCents) =>
+            tableActions.start({
+              kind: "points-limit",
+              tableId: table.id,
+              scope: "table",
+              limitCents,
+            })
+          }
+        />
+      ) : (
+        query.data && (
           <SettingRow label="This table's" description={limitLabel(query.data.tableCents)} />
+        )
+      )}
+      {query.data && (
+        <>
           <SettingRow
             label="Set for you by the host"
             description={limitLabel(query.data.hostCents)}
