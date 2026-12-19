@@ -1,0 +1,696 @@
+{
+  "_note": "Nicknames, initials and short names fans type. Made by a chatbot with nicknames-prompt.md from this roster; edit freely. Keys are player ids and LEAGUE:ABBR team keys in games.json.",
+  "players": {
+    "p-lal-1": [
+      "Bron",
+      "King James",
+      "LBJ"
+    ],
+    "p-lal-2": [
+      "Luka",
+      "Luka Magic"
+    ],
+    "p-bos-1": [
+      "JT",
+      "Tatum"
+    ],
+    "p-bos-2": [
+      "JB"
+    ],
+    "p-bos-3": [
+      "Buffalo"
+    ],
+    "p-gsw-1": [
+      "Steph",
+      "Chef Curry",
+      "Baby-Faced Assassin"
+    ],
+    "p-gsw-2": [
+      "Dray"
+    ],
+    "p-den-1": [
+      "Joker",
+      "Big Honey"
+    ],
+    "p-den-2": [
+      "Blue Arrow"
+    ],
+    "p-gsw-3": [
+      "Jimmy Buckets"
+    ],
+    "p-gsw-4": [
+      "Kuminga"
+    ],
+    "p-gsw-5": [
+      "Podz"
+    ],
+    "p-gsw-6": [
+      "Moody"
+    ],
+    "p-gsw-7": [
+      "Buddy"
+    ],
+    "p-gsw-8": [
+      "Big Al"
+    ],
+    "p-gsw-9": [
+      "Melton"
+    ],
+    "p-gsw-10": [
+      "GP2"
+    ],
+    "p-den-3": [
+      "AG"
+    ],
+    "p-den-4": [
+      "Cam Johnson"
+    ],
+    "p-den-5": [
+      "CB"
+    ],
+    "p-den-6": [
+      "Bruce Brown"
+    ],
+    "p-den-7": [
+      "JV"
+    ],
+    "p-den-8": [
+      "THJ"
+    ],
+    "p-den-9": [
+      "Peyton Watson"
+    ],
+    "p-den-10": [
+      "Strawther"
+    ],
+    "p-kc-1": [
+      "Pat",
+      "Mahomes"
+    ],
+    "p-kc-2": [
+      "Kelce",
+      "Travis"
+    ],
+    "p-buf-1": [
+      "Josh Allen"
+    ],
+    "p-buf-2": [
+      "James Cook"
+    ],
+    "p-kc-3": [
+      "Pacheco"
+    ],
+    "p-kc-4": [
+      "Xavier Worthy"
+    ],
+    "p-kc-5": [
+      "Rashee Rice"
+    ],
+    "p-kc-6": [
+      "Hollywood"
+    ],
+    "p-kc-7": [
+      "Kareem Hunt"
+    ],
+    "p-kc-8": [
+      "Noah Gray"
+    ],
+    "p-kc-9": [
+      "JuJu"
+    ],
+    "p-buf-3": [
+      "Khalil Shakir"
+    ],
+    "p-buf-4": [
+      "Keon Coleman"
+    ],
+    "p-buf-5": [
+      "Dalton Kincaid"
+    ],
+    "p-buf-6": [
+      "Dawson Knox"
+    ],
+    "p-buf-7": [
+      "Ray Davis"
+    ],
+    "p-buf-8": [
+      "Joshua Palmer"
+    ],
+    "p-phi-1": [
+      "Jalen Hurts"
+    ],
+    "p-phi-2": [
+      "Saquon"
+    ],
+    "p-dal-1": [
+      "Dak"
+    ],
+    "p-dal-2": [
+      "CeeDee",
+      "Lamb"
+    ],
+    "p-phi-3": [
+      "AJ Brown"
+    ],
+    "p-phi-4": [
+      "Smitty"
+    ],
+    "p-phi-5": [
+      "Dallas Goedert"
+    ],
+    "p-phi-6": [
+      "Tank"
+    ],
+    "p-phi-7": [
+      "Jahan Dotson"
+    ],
+    "p-phi-8": [
+      "Will Shipley"
+    ],
+    "p-dal-3": [
+      "George Pickens"
+    ],
+    "p-dal-4": [
+      "Javonte"
+    ],
+    "p-dal-5": [
+      "Fergy"
+    ],
+    "p-dal-6": [
+      "Jaydon Blue"
+    ],
+    "p-dal-7": [
+      "Turpin"
+    ],
+    "p-dal-8": [
+      "Miles Sanders"
+    ],
+    "p-okc-1": [
+      "SGA"
+    ],
+    "p-okc-2": [
+      "J-Dub"
+    ],
+    "p-okc-3": [
+      "Chet"
+    ],
+    "p-okc-4": [
+      "J-Will"
+    ],
+    "p-okc-5": [
+      "Dort"
+    ],
+    "p-okc-6": [
+      "iHart"
+    ],
+    "p-okc-7": [
+      "Cason Wallace"
+    ],
+    "p-okc-8": [
+      "Caruso"
+    ],
+    "p-okc-9": [
+      "Wiggins"
+    ],
+    "p-okc-10": [
+      "Isaiah Joe"
+    ],
+    "p-min-1": [
+      "Ant",
+      "Ant-Man"
+    ],
+    "p-min-2": [
+      "Randle"
+    ],
+    "p-min-3": [
+      "Gobert",
+      "Stifle Tower"
+    ],
+    "p-min-4": [
+      "Jaden McDaniels"
+    ],
+    "p-min-5": [
+      "Mike Conley"
+    ],
+    "p-min-6": [
+      "Naz Reid"
+    ],
+    "p-min-7": [
+      "Donte DiVincenzo"
+    ],
+    "p-min-8": [
+      "Rob Dillingham"
+    ],
+    "p-min-9": [
+      "Terrence Shannon Jr."
+    ],
+    "p-min-10": [
+      "Josh Minott"
+    ],
+    "p-mil-1": [
+      "Greek Freak",
+      "Giannis"
+    ],
+    "p-mil-2": [
+      "Kuz"
+    ],
+    "p-mil-3": [
+      "Bobby Portis"
+    ],
+    "p-mil-4": [
+      "Myles Turner"
+    ],
+    "p-mil-5": [
+      "KPJ"
+    ],
+    "p-mil-6": [
+      "GTJ"
+    ],
+    "p-mil-7": [
+      "AJ Green"
+    ],
+    "p-mil-8": [
+      "Ryan Rollins"
+    ],
+    "p-mil-9": [
+      "Taurean Prince"
+    ],
+    "p-mil-10": [
+      "Andre Jackson Jr."
+    ],
+    "p-nyk-1": [
+      "Brunson"
+    ],
+    "p-nyk-2": [
+      "KAT"
+    ],
+    "p-nyk-3": [
+      "Mikal Bridges"
+    ],
+    "p-nyk-4": [
+      "OG"
+    ],
+    "p-nyk-5": [
+      "Josh Hart"
+    ],
+    "p-nyk-6": [
+      "Mitch"
+    ],
+    "p-nyk-7": [
+      "Deuce"
+    ],
+    "p-nyk-8": [
+      "JC"
+    ],
+    "p-nyk-9": [
+      "Guerschon Yabusele"
+    ],
+    "p-nyk-10": [
+      "Landry Shamet"
+    ],
+    "p-phx-1": [
+      "Book",
+      "D-Book"
+    ],
+    "p-phx-2": [
+      "Jalen Green"
+    ],
+    "p-phx-3": [
+      "Dillon Brooks"
+    ],
+    "p-phx-4": [
+      "Mark Williams"
+    ],
+    "p-phx-5": [
+      "Grayson Allen"
+    ],
+    "p-phx-6": [
+      "Royce O'Neale"
+    ],
+    "p-phx-7": [
+      "Ryan Dunn"
+    ],
+    "p-phx-8": [
+      "Collin Gillespie"
+    ],
+    "p-phx-9": [
+      "Nick Richards"
+    ],
+    "p-phx-10": [
+      "Oso"
+    ],
+    "p-lac-1": [
+      "Kawhi",
+      "Klaw"
+    ],
+    "p-lac-2": [
+      "Harden",
+      "The Beard"
+    ],
+    "p-lac-3": [
+      "Zubac"
+    ],
+    "p-lac-4": [
+      "Beal"
+    ],
+    "p-lac-5": [
+      "John Collins"
+    ],
+    "p-lac-6": [
+      "Derrick Jones Jr."
+    ],
+    "p-lac-7": [
+      "Kris Dunn"
+    ],
+    "p-lac-8": [
+      "Batum"
+    ],
+    "p-lac-9": [
+      "Brook Lopez"
+    ],
+    "p-lac-10": [
+      "CP3"
+    ],
+    "p-mia-1": [
+      "Bam"
+    ],
+    "p-mia-2": [
+      "Herro"
+    ],
+    "p-mia-3": [
+      "Norm"
+    ],
+    "p-mia-4": [
+      "Wiggs"
+    ],
+    "p-mia-5": [
+      "Davion Mitchell"
+    ],
+    "p-mia-6": [
+      "JJJ"
+    ],
+    "p-mia-7": [
+      "Kel'el Ware"
+    ],
+    "p-mia-8": [
+      "Jovic"
+    ],
+    "p-mia-9": [
+      "Pelle Larsson"
+    ],
+    "p-mia-10": [
+      "Simone Fontecchio"
+    ],
+    "p-orl-1": [
+      "Paolo"
+    ],
+    "p-orl-2": [
+      "Franz Wagner"
+    ],
+    "p-orl-3": [
+      "Desmond Bane"
+    ],
+    "p-orl-4": [
+      "Suggs"
+    ],
+    "p-orl-5": [
+      "WCJ"
+    ],
+    "p-orl-6": [
+      "Anthony Black"
+    ],
+    "p-orl-7": [
+      "Goga"
+    ],
+    "p-orl-8": [
+      "Jonathan Isaac"
+    ],
+    "p-orl-9": [
+      "Tyus Jones"
+    ],
+    "p-orl-10": [
+      "Mo Wagner"
+    ],
+    "p-jax-1": [
+      "T-Law"
+    ],
+    "p-jax-2": [
+      "ETN"
+    ],
+    "p-jax-3": [
+      "Brian Thomas Jr."
+    ],
+    "p-jax-4": [
+      "Travis Hunter"
+    ],
+    "p-jax-5": [
+      "Brenton Strange"
+    ],
+    "p-jax-6": [
+      "Josh Hines-Allen"
+    ],
+    "p-jax-7": [
+      "Dyami Brown"
+    ],
+    "p-jax-8": [
+      "Parker Washington"
+    ],
+    "p-bal-1": [
+      "Lamar"
+    ],
+    "p-bal-2": [
+      "King Henry"
+    ],
+    "p-bal-3": [
+      "Zay"
+    ],
+    "p-bal-4": [
+      "Mandrews"
+    ],
+    "p-bal-5": [
+      "Likely"
+    ],
+    "p-bal-6": [
+      "Rashod Bateman"
+    ],
+    "p-bal-7": [
+      "Nuk"
+    ],
+    "p-bal-8": [
+      "Justice Hill"
+    ],
+    "p-lach-1": [
+      "Herbert"
+    ],
+    "p-lach-2": [
+      "Keenan Allen"
+    ],
+    "p-lach-3": [
+      "Ladd McConkey"
+    ],
+    "p-lach-4": [
+      "Quentin Johnston"
+    ],
+    "p-lach-5": [
+      "Omarion Hampton"
+    ],
+    "p-lach-6": [
+      "Najee"
+    ],
+    "p-lach-7": [
+      "Tyler Conklin"
+    ],
+    "p-lach-8": [
+      "Will Dissly"
+    ],
+    "p-denb-1": [
+      "Bo Nix"
+    ],
+    "p-denb-2": [
+      "Courtland Sutton"
+    ],
+    "p-denb-3": [
+      "JK Dobbins"
+    ],
+    "p-denb-4": [
+      "RJ Harvey"
+    ],
+    "p-denb-5": [
+      "Evan Engram"
+    ],
+    "p-denb-6": [
+      "Marvin Mims"
+    ],
+    "p-denb-7": [
+      "Troy Franklin"
+    ],
+    "p-denb-8": [
+      "Pat Bryant"
+    ],
+    "p-det-1": [
+      "Goff"
+    ],
+    "p-det-2": [
+      "Gibbs"
+    ],
+    "p-det-3": [
+      "Sun God"
+    ],
+    "p-det-4": [
+      "LaPorta"
+    ],
+    "p-det-5": [
+      "Jamo"
+    ],
+    "p-det-6": [
+      "Monty"
+    ],
+    "p-det-7": [
+      "Kalif Raymond"
+    ],
+    "p-gb-1": [
+      "Love"
+    ],
+    "p-gb-2": [
+      "Josh Jacobs"
+    ],
+    "p-gb-3": [
+      "Jayden Reed"
+    ],
+    "p-gb-4": [
+      "Romeo Doubs"
+    ],
+    "p-gb-5": [
+      "Tucker Kraft"
+    ],
+    "p-gb-6": [
+      "Christian Watson"
+    ],
+    "p-gb-7": [
+      "Matthew Golden"
+    ],
+    "p-gb-8": [
+      "Wicks"
+    ],
+    "p-sf-1": [
+      "Brock Purdy"
+    ],
+    "p-sf-2": [
+      "CMC"
+    ],
+    "p-sf-3": [
+      "Kittle"
+    ],
+    "p-sf-4": [
+      "Aiyuk"
+    ],
+    "p-sf-5": [
+      "Jauan Jennings"
+    ],
+    "p-sf-6": [
+      "Ricky Pearsall"
+    ],
+    "p-sf-7": [
+      "Juice"
+    ],
+    "p-sea-1": [
+      "Darnold"
+    ],
+    "p-sea-2": [
+      "KW3"
+    ],
+    "p-sea-3": [
+      "JSN"
+    ],
+    "p-sea-4": [
+      "Kupp"
+    ],
+    "p-sea-5": [
+      "Charbonnet"
+    ],
+    "p-sea-6": [
+      "AJ Barner"
+    ],
+    "p-sea-7": [
+      "Tory Horton"
+    ]
+  },
+  "teams": {
+    "NBA:BOS": [
+      "Celtics"
+    ],
+    "NBA:DEN": [
+      "Nugs"
+    ],
+    "NBA:GSW": [
+      "Warriors",
+      "Dubs"
+    ],
+    "NBA:LAC": [
+      "Clips"
+    ],
+    "NBA:LAL": [
+      "Lakers"
+    ],
+    "NBA:MIA": [
+      "Heat"
+    ],
+    "NBA:MIL": [
+      "Bucks"
+    ],
+    "NBA:MIN": [
+      "Wolves",
+      "Timberwolves"
+    ],
+    "NBA:NYK": [
+      "Knicks"
+    ],
+    "NBA:OKC": [
+      "Thunder"
+    ],
+    "NBA:ORL": [
+      "Magic"
+    ],
+    "NBA:PHX": [
+      "Suns"
+    ],
+    "NFL:BAL": [
+      "Ravens"
+    ],
+    "NFL:BUF": [
+      "Bills"
+    ],
+    "NFL:DAL": [
+      "Cowboys"
+    ],
+    "NFL:DEN": [
+      "Broncos"
+    ],
+    "NFL:DET": [
+      "Lions"
+    ],
+    "NFL:GB": [
+      "Packers"
+    ],
+    "NFL:JAX": [
+      "Jaguars",
+      "Jags"
+    ],
+    "NFL:KC": [
+      "Chiefs"
+    ],
+    "NFL:LAC": [
+      "Bolts"
+    ],
+    "NFL:PHI": [
+      "Eagles"
+    ],
+    "NFL:SEA": [
+      "Seahawks"
+    ],
+    "NFL:SF": [
+      "49ers",
+      "Niners"
+    ]
+  }
+}

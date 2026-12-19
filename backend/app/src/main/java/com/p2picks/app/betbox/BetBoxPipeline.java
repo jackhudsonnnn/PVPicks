@@ -547,6 +547,12 @@ final class BetBoxPipeline {
                     choices = worded.get().choices();
                 }
                 trace.add("question (wording model): " + question + " " + choices);
+                // Only what the player said: a question about nothing in the message is left for them to write.
+                if (question != null && !BetBoxText.groundedIn(question, message)) {
+                    trace.add("question check: not about anything in the message, left to write");
+                    question = null;
+                    choices = null;
+                }
             }
             if (question == null) needs.add("question");
             if (choices == null) needs.add("choices");

@@ -71,9 +71,13 @@ served by `GET /bet-box`, worded from the real defaults.
    reading, custom questions about 3 s). The dev database was wiped for the
    new schema (dump: `recordings/dev/2026-12-19-dev-before-bet-box.sql`).
 2. Admin tab "Bet log": built and browser-checked (2026-12-19).
-3. Port the prototype's evals to run against the real pipeline (a test
-   reading `prototypes/nl-mode-config/evals/*.json` with the fixture slate;
-   update cases that expected half-up lines), docs (domain rules "Bet box",
+3. Evals: ported and run (`BetBoxEvalTest`, opt-in; README in
+   `backend/app/src/test/resources/betbox/evals/`). 2026-12-19: regression
+   sets 150/151 (the miss is one the prototype also had), blind 44/48 and
+   38/42. Three critical misses, all in the frozen blind sets, for the
+   owner: "Bills ML +150" read as a spread on the suggested line, "same as
+   last time but double it" as a custom question, "Thunder Wolves total
+   227.5" as a custom question. Still to do: docs (domain rules "Bet box",
    limits-and-events, admin, player-stats Nicknames as built, status,
    frontend), privacy policy lines, then the owner's smoke test.
 4. `scripts/nickname-roster.sh` (dump `id, name, team` lines for the

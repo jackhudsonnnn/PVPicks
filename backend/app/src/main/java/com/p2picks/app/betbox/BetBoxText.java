@@ -200,6 +200,28 @@ final class BetBoxText {
         return choices.stream().allMatch(choice -> said.containsAll(words(choice)));
     }
 
+    /** Words that say nothing about what a question is about (a question about "the bet" is about nothing). */
+    private static final Set<String> FUNCTION = Set.of("be", "are", "was", "were", "been", "do", "does", "did", "who",
+            "what", "which", "when", "how", "why", "we", "you", "they", "them", "their", "this", "that", "there", "than",
+            "more", "less", "any", "in", "on", "at", "for", "by", "with", "from", "bet", "bets", "betting", "let's",
+            "lets", "let", "something", "anything", "someone", "anyone", "yes", "no", "happen", "happens");
+
+    /**
+     * Whether a question the wording model wrote is about something the player said: it shares a word with the
+     * message beyond words that say nothing on their own ("will", "the", "bet"). Guards against a question made up for
+     * a message with none in it ("let's bet" is not "Will it rain tomorrow?").
+     */
+    static boolean groundedIn(String question, String message) {
+        Set<String> said = new HashSet<>();
+        for (String word : words(message)) said.add(trimDots(word));
+        return words(question).stream().map(BetBoxText::trimDots)
+                .anyMatch(word -> !word.isEmpty() && !FUNCTION.contains(word) && said.contains(word));
+    }
+
+    private static String trimDots(String word) {
+        return word.replaceAll("^\\.+|\\.+$", "");
+    }
+
     private static List<String> words(String text) {
         List<String> out = new ArrayList<>();
         Matcher m = WORD.matcher(text.toLowerCase(Locale.ROOT));

@@ -25,6 +25,15 @@ class BetBoxTextTest {
     }
 
     @Test
+    void aWrittenQuestionMustBeAboutSomethingInTheMessage() {
+        assertThat(BetBoxText.groundedIn("Will it rain tomorrow?", "let's bet")).isFalse();
+        assertThat(BetBoxText.groundedIn("Will we bet on something?", "let's bet on something")).isFalse();
+        assertThat(BetBoxText.groundedIn("Will Sam be late tonight?", "sam late again? 2 pts")).isTrue();
+        assertThat(BetBoxText.groundedIn("Who wins the office chili cook-off?", "chili cookoff winner, Priya or Max"))
+                .isTrue();
+    }
+
+    @Test
     void durationsTellAWindowFromATurnTimerAndFromThrees() {
         assertThat(BetBoxText.durations("over 220.5, 5 minute window")).isEqualTo(new BetBoxText.Durations(300, null));
         assertThat(BetBoxText.durations("jackblack, 20 second turns")).isEqualTo(new BetBoxText.Durations(null, 20));
