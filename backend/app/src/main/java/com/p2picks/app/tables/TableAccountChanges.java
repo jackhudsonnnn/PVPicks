@@ -25,15 +25,12 @@ public class TableAccountChanges {
     private final JdbcTemplate jdbc;
     private final ChatMessageWriter chatMessages;
     private final Outbox outbox;
-    private final QuickPickSubscriptions subscriptions;
     private final HostSuccession succession;
 
-    TableAccountChanges(JdbcTemplate jdbc, ChatMessageWriter chatMessages, Outbox outbox,
-            QuickPickSubscriptions subscriptions, HostSuccession succession) {
+    TableAccountChanges(JdbcTemplate jdbc, ChatMessageWriter chatMessages, Outbox outbox, HostSuccession succession) {
         this.jdbc = jdbc;
         this.chatMessages = chatMessages;
         this.outbox = outbox;
-        this.subscriptions = subscriptions;
         this.succession = succession;
     }
 
@@ -98,11 +95,7 @@ public class TableAccountChanges {
                 ON CONFLICT DO NOTHING
                 """, tableId);
         jdbc.update("UPDATE table_invites SET status = 'CANCELLED' WHERE table_id = ? AND status = 'PENDING'", tableId);
-        subscriptions.disconnect(tableId, true);
-        jdbc.update("""
-                UPDATE tables SET archived_at = clock_timestamp(), quickpicks_enabled = false, quickpick_sharing = false
-                WHERE id = ?
-                """, tableId);
+        jdbc.update("UPDATE tables SET archived_at = clock_timestamp() WHERE id = ?", tableId);
         outbox.append(OutboxEvent.TABLE_ARCHIVED, tableId, Map.of("tableId", tableId));
     }
 }

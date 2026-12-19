@@ -47,7 +47,7 @@ cover.
     every path that adds someone (create, add, accept) and request expiry.
   - `tables.TableMembershipIntegrationTest` and
     `tables.TableSettingsIntegrationTest`: creation, members, hosts, archives,
-    reads, profile, settings, permissions and Quick Pick controls.
+    reads, profile, settings and permissions.
   - `bets`: `BetLifecycleIntegrationTest` (reads, end-to-end U2Pick flow and
     HTTP adapters), `BetProposalIntegrationTest`, `BetPickIntegrationTest`,
     `BetLockIntegrationTest` and `BetResolutionIntegrationTest`.
@@ -140,8 +140,6 @@ invariants when integrating each workflow. In particular:
 
 - Exercise sports-feed validation, freshness, chronology, overtime and result
   handling independently from shared pot and settlement rules.
-- Test Quick Pick subscription authorization, non-chaining, source result
-  propagation and host wash when those flows are implemented.
 - Cover account deletion, host handoff, tombstoned identities and cleanup when
   account deletion is implemented.
 - Extend the realtime tests whenever a new event gains a destination, including

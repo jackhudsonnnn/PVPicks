@@ -11,10 +11,7 @@ import {
   createTable,
   deleteTable,
   removeMember,
-  rotateQuickPickCode,
   handOverHost,
-  setQuickPickSharing,
-  setQuickPicksEnabled,
   setPermission,
   setPointsLimit,
   updateTableProfile,
@@ -69,9 +66,6 @@ const intentSchema = z.discriminatedUnion("kind", [
     userId: uuid.optional(),
     limitCents: z.number().int().min(0).max(2147483600).multipleOf(100).nullable(),
   }),
-  z.object({ kind: z.literal("quickpicks"), tableId: uuid, enabled: z.boolean() }),
-  z.object({ kind: z.literal("sharing"), tableId: uuid, sharing: z.boolean() }),
-  z.object({ kind: z.literal("rotate"), tableId: uuid }),
 ]);
 
 /** "2 added, 1 invited, 1 couldn't be added" for the people a host asked to add. */
@@ -158,16 +152,6 @@ export function useTableActions(onGone?: () => void) {
             key,
           );
           return intent.limitCents === null ? "Points limit removed." : "Points limit saved.";
-        case "quickpicks":
-          await setQuickPicksEnabled(intent.tableId, intent.enabled, key);
-          return intent.enabled ? "Quick Picks on." : "Quick Picks off.";
-        case "sharing":
-          await setQuickPickSharing(intent.tableId, intent.sharing, key);
-          return intent.sharing ? "Sharing your code." : "Sharing stopped.";
-        case "rotate": {
-          const code = await rotateQuickPickCode(intent.tableId, key);
-          return `New code: ${code}. Old subscribers were disconnected.`;
-        }
       }
     },
   });

@@ -22,9 +22,8 @@ BEGIN
            1 + i % 5, 'PLAYER', 'ACTIVE'
     FROM generate_series(1, 499) i;
 
-    INSERT INTO tables (id, name, emoji, quickpick_code)
-    SELECT ('00000000-0000-4000-9000-' || lpad(to_hex(t), 12, '0'))::uuid, 'Cap ' || lpad(t::text, 3, '0'), 'T',
-           translate(upper(substr(md5('cap-table-' || t), 1, 6)), '01', 'GH')
+    INSERT INTO tables (id, name, emoji)
+    SELECT ('00000000-0000-4000-9000-' || lpad(to_hex(t), 12, '0'))::uuid, 'Cap ' || lpad(t::text, 3, '0'), 'T'
     FROM generate_series(1, 100) t;
 
     -- The viewer hosts every table; Cap 001 seats everyone, the rest 19 others each.

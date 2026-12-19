@@ -64,10 +64,10 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID archived = UUID.randomUUID();
         UUID source = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, quickpicks_enabled, quickpick_sharing)
-                VALUES (?, 'Visible', 'T', 'H2R5QA', true, true),
-                       (?, 'Archived', 'T', 'J2R5QA', false, false),
-                       (?, 'Other', 'T', 'K2R5QA', true, true)
+                INSERT INTO tables (id, name, emoji)
+                VALUES (?, 'Visible', 'T'),
+                       (?, 'Archived', 'T'),
+                       (?, 'Other', 'T')
                 """, table, archived, source);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, can_bet, can_text, can_react)
@@ -79,8 +79,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 """, table, host, table, member, table, limited, archived, host, source, admin);
         jdbc.update("UPDATE tables SET archived_at = now() WHERE id = ?", archived);
         jdbc.update("INSERT INTO table_archive_members (table_id, user_id) VALUES (?, ?)", archived, host);
-        jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                table, source);
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
                 VALUES (?, ?, ?, ?, 'PENDING')
@@ -111,7 +109,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 "SELECT count(*) FROM table_members WHERE table_id = ?", Integer.class, table));
         assertThat(summary.path("memberPreview").size()).isBetween(1, 4);
         assertThat(summary.has("memberIds")).as("lists never carry whole member lists").isFalse();
-        assertThat(summary.has("quickPickCode")).isFalse();
         assertThat(summary.has("disabledPermissions")).as("other members' permissions stay on the table").isFalse();
         assertThat(summary.path("myDisabledPermissions").isEmpty()).isTrue();
         assertThat(summary.path("hostsOnlyBets").asBoolean()).as("the game page greys hosts-only tables").isEqualTo(
@@ -133,12 +130,10 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         JsonNode hostTable = json.readTree(mvc.perform(get("/tables/" + table).cookie(hostSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Table").validate(hostTable)).isEmpty();
-        assertThat(hostTable.path("quickPickCode").asText()).isEqualTo("H2R5QA");
         assertThat(hostTable.path("disabledPermissions").path(member.toString()).toString())
                 .isEqualTo("[\"text\",\"react\"]");
         assertThat(hostTable.path("disabledPermissions").path(limited.toString()).toString())
                 .isEqualTo("[\"bets\"]");
-        assertThat(hostTable.path("subscribedTo").get(0).asText()).isEqualTo(source.toString());
         assertThat(hostTable.path("hostId").asText()).isEqualTo(host.toString());
         assertThat(hostTable.has("participants")).isFalse();
         assertThat(hostTable.has("picks")).isFalse();
@@ -149,10 +144,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(memberGet.getResponse().getHeader("Cache-Control")).contains("no-store");
         JsonNode memberTable = json.readTree(memberGet.getResponse().getContentAsString());
         assertThat(OpenApiSchemas.load("Table").validate(memberTable)).isEmpty();
-        // Other tables' ids and the Quick Pick code are for hosts only.
-        assertThat(memberTable.has("subscribedTo")).isFalse();
-        assertThat(memberTable.has("quickPickCode")).isFalse();
-        assertThat(memberTable.has("quickPickCode")).isFalse();
         assertThat(memberTable.path("disabledPermissions").path(member.toString()).toString())
                 .isEqualTo("[\"text\",\"react\"]");
         assertThat(memberTable.path("disabledPermissions").has(limited.toString())).isFalse();
@@ -168,7 +159,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 """, table, member);
         JsonNode promoted = json.readTree(mvc.perform(get("/tables/" + table).cookie(memberSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(promoted.path("quickPickCode").asText()).isEqualTo("H2R5QA");
         assertThat(promoted.path("disabledPermissions").has(limited.toString())).isTrue();
         jdbc.update("""
                 UPDATE table_members SET role = 'MEMBER', can_text = false
@@ -177,7 +167,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", table, host);
         JsonNode demoted = json.readTree(mvc.perform(get("/tables/" + table).cookie(memberSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(demoted.has("quickPickCode")).isFalse();
         assertThat(demoted.path("disabledPermissions").has(limited.toString())).isFalse();
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, member);
         mvc.perform(get("/tables/" + table).cookie(memberSession)).andExpect(status().isNotFound());
@@ -197,7 +186,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'msviewer', 1, 'PLAYER', 'ACTIVE'), (?, 'msoutsider', 1, 'PLAYER', 'ACTIVE')
                 """, viewer, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Search', 'T', 'M5S8QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Search', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, viewer);
         List<UUID> pickers = new java.util.ArrayList<>();
         for (int i = 0; i < 55; i++) {
@@ -249,8 +238,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'archformer', 1, 'PLAYER', 'ACTIVE')
                 """, host, member, former);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, quickpicks_enabled, quickpick_sharing)
-                VALUES (?, 'Archived', 'T', 'A8R7QA', true, true), (?, 'Other', 'T', 'A8R7QB', true, true)
+                INSERT INTO tables (id, name, emoji)
+                VALUES (?, 'Archived', 'T'), (?, 'Other', 'T')
                 """, table, other);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
@@ -262,8 +251,6 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
                 VALUES (?, ?, ?, ?, 'PENDING')
                 """, invite, table, host, former);
-        jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?), (?, ?)",
-                table, other, other, table);
         UUID bet = insertDebtBet(table, member, host, "ACTIVE", false, false, false, 100, 0);
         UUID receipt = insertDebtReceipt(table, host, member, host, 100, "unpaid");
         Cookie hostSession = loginAs("archhost");
@@ -271,26 +258,26 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         Cookie formerSession = loginAs("archformer");
         Csrf csrf = csrf();
         String path = "/tables/" + table;
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, memberSession, csrf, "member", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, memberSession, csrf, "member", null))
                 .andExpect(status().isForbidden());
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, formerSession, csrf, "former", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, formerSession, csrf, "former", null))
                 .andExpect(status().isNotFound());
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
                 .andExpect(status().isConflict());
         jdbc.update("UPDATE bets SET status = 'PENDING', locked_at = now() WHERE id = ?", bet);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
                 .andExpect(status().isConflict());
         jdbc.update("UPDATE bets SET status = 'SETTLED' WHERE id = ?", bet);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
                 .andExpect(status().isConflict());
         jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", bet);
-        MvcResult success = mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
+        MvcResult success = mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
                 .andExpect(status().isNoContent()).andReturn();
         assertThat(success.getResponse().getHeader("Cache-Control")).contains("no-store");
         mvc.perform(get(path).cookie(hostSession)).andExpect(status().isNotFound());
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
                 .andExpect(status().isNoContent());
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "new", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "new", null))
                 .andExpect(status().isNotFound());
         JsonNode archiveList = json.readTree(mvc.perform(get("/tables/archives").cookie(memberSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -306,15 +293,11 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(chatWindow(table, memberSession, null, null).path("items").size()).isEqualTo(1);
         mvc.perform(chatSendPost(table, memberSession, csrf, "archive-chat", "{\"kind\":\"text\",\"text\":\"No\"}"))
                 .andExpect(status().isNotFound());
-        mvc.perform(quickPickRequest(HttpMethod.PUT, "/messages/" + message + "/reaction", memberSession, csrf,
+        mvc.perform(keyedRequest(HttpMethod.PUT, "/messages/" + message + "/reaction", memberSession, csrf,
                 "archive-reaction", "{\"emoji\":\"👍\"}")).andExpect(status().isNotFound());
         mvc.perform(get("/chat/" + table + "/messages").cookie(formerSession)).andExpect(status().isNotFound());
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", member, host);
         assertThat(chatWindow(table, memberSession, null, null).path("items").isEmpty()).isTrue();
-        mvc.perform(quickPickRequest(HttpMethod.PUT, path + "/quick-picks", hostSession, csrf, "enable",
-                "{\"enabled\":true}")).andExpect(status().isNotFound());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM quickpick_subscriptions WHERE source_table_id = ? OR subscriber_table_id = ?",
-                Integer.class, table, table)).isZero();
         assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, invite))
                 .isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM settlement_lines WHERE id = ? AND status = 'unpaid'",
@@ -340,7 +323,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'archracehost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'archracemember', 1, 'PLAYER', 'ACTIVE')
                 """, host, added);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'A8R8QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Jwt validated = decoder.decode(loginAs("archracehost").getValue());
         var locked = new java.util.concurrent.CountDownLatch(1);
@@ -403,7 +386,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'rmtarget', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'rmoutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, target, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Removal', 'T', 'M8R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Removal', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, target);
         Cookie hostSession = loginAs("rmhost");
@@ -411,12 +394,12 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         Cookie outsideSession = loginAs("rmoutside");
         Csrf csrf = csrf();
         String path = "/tables/" + table + "/members/" + target;
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, outsideSession, csrf, "outside", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, outsideSession, csrf, "outside", null))
                 .andExpect(status().isNotFound());
         mvc.perform(request(HttpMethod.DELETE, path).cookie(hostSession, csrf.cookie())
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token()))
                 .andExpect(status().isBadRequest());
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, "/tables/" + table + "/members/" + host, targetSession, csrf,
+        mvc.perform(keyedRequest(HttpMethod.DELETE, "/tables/" + table + "/members/" + host, targetSession, csrf,
                 "non-host", null)).andExpect(status().isForbidden());
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
@@ -428,15 +411,15 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 """, bet, table, target);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", bet, target);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", bet, target);
-        MvcResult blocked = mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
+        MvcResult blocked = mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
                 .andExpect(status().isConflict()).andReturn();
         assertThat(json.readTree(blocked.getResponse().getContentAsString()).path("code").asText())
                 .isEqualTo("member_removal_unsettled");
         jdbc.update("UPDATE bets SET status = 'PENDING', locked_at = now() WHERE id = ?", bet);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
                 .andExpect(status().isConflict());
         jdbc.update("UPDATE bets SET status = 'SETTLED' WHERE id = ?", bet);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
                 .andExpect(status().isConflict());
         jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", bet);
         jdbc.update("""
@@ -448,7 +431,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                         now(), 'WASHED', now())
                 """, UUID.randomUUID(), table, host, UUID.randomUUID(), table, host);
         jdbc.update("INSERT INTO chat_read_positions (table_id, user_id, last_read_order) VALUES (?, ?, 1)", table, target);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, table, target)).isZero();
@@ -460,10 +443,10 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 Long.class, table, target)).isEqualTo(1L);
         mvc.perform(get("/tables/" + table).cookie(targetSession)).andExpect(status().isNotFound());
         mvc.perform(get("/chat/" + table + "/messages").cookie(targetSession)).andExpect(status().isNotFound());
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
                 .andExpect(status().isNoContent());
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, target);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, table, target)).isEqualTo(1);
@@ -472,7 +455,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(events("table.member.removed.v1", table).stream().filter(event ->
                 event.path("payload").path("removedUserId").asText().equals(target.toString()))).hasSize(1);
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", target);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove-frozen", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove-frozen", null))
                 .andExpect(status().isNoContent());
     }
 
@@ -492,7 +475,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'lvjunior', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'lvfrozen', 1, 'PLAYER', 'FROZEN')
                 """, host, senior, junior, frozen);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Leaving', 'T', 'W8R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Leaving', 'T')", table);
         // The frozen member joined first, so seniority skips them for the most senior active player.
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, joined_at, can_text) VALUES
@@ -521,26 +504,26 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, locks_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, now())
                 """, bet, table, senior);
-        MvcResult blocked = mvc.perform(quickPickRequest(HttpMethod.DELETE, juniorLeave, juniorSession, csrf, "leave",
+        MvcResult blocked = mvc.perform(keyedRequest(HttpMethod.DELETE, juniorLeave, juniorSession, csrf, "leave",
                 null)).andExpect(status().isConflict()).andReturn();
         assertThat(json.readTree(blocked.getResponse().getContentAsString()).path("code").asText())
                 .isEqualTo("member_leave_unsettled");
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, hostLeave, hostSession, csrf, "leave", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, hostLeave, hostSession, csrf, "leave", null))
                 .andExpect(status().isConflict());
         jdbc.update("UPDATE bets SET status = 'SETTLED', locked_at = now(), points_settled_at = now() WHERE id = ?", bet);
 
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')
                 """, invite, table, host, frozen);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, juniorLeave, juniorSession, csrf, "leave", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, juniorLeave, juniorSession, csrf, "leave", null))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, table, junior)).isZero();
         // A retry replays though they're gone.
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, juniorLeave, juniorSession, csrf, "leave", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, juniorLeave, juniorSession, csrf, "leave", null))
                 .andExpect(status().isNoContent());
 
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, hostLeave, hostSession, csrf, "leave", null))
+        mvc.perform(keyedRequest(HttpMethod.DELETE, hostLeave, hostSession, csrf, "leave", null))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("""
                 SELECT role = 'HOST' AND can_text FROM table_members WHERE table_id = ? AND user_id = ?
@@ -557,7 +540,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         JsonNode seniorView = json.readTree(mvc.perform(get("/tables/" + table).cookie(seniorSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(seniorView.has("nextHostId")).as("only a frozen member is left").isFalse();
-        MvcResult last = mvc.perform(quickPickRequest(HttpMethod.DELETE, "/tables/" + table + "/members/" + senior,
+        MvcResult last = mvc.perform(keyedRequest(HttpMethod.DELETE, "/tables/" + table + "/members/" + senior,
                 seniorSession, csrf, "leave", null)).andExpect(status().isConflict()).andReturn();
         assertThat(json.readTree(last.getResponse().getContentAsString()).path("code").asText())
                 .isEqualTo("member_leave_last");
@@ -582,7 +565,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostoutsider', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostinvitee', 1, 'PLAYER', 'ACTIVE')
                 """, actor, target, frozen, outsider, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Hosts', 'T', 'H4R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Hosts', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, can_text, can_react)
                 VALUES (?, ?, 'HOST', true, true), (?, ?, 'MEMBER', false, false), (?, ?, 'MEMBER', true, true)
@@ -686,7 +669,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostracea', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostraceb', 1, 'PLAYER', 'ACTIVE')
                 """, host, first, second);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'H4R8QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, table, host, table, first, table, second);
@@ -731,7 +714,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostinviteb', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostinvitec', 1, 'PLAYER', 'ACTIVE')
                 """, sender, other, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'H4R9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, sender, table, other);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, sender);
@@ -783,7 +766,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostfreezea', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostfreezeb', 1, 'PLAYER', 'ACTIVE')
                 """, actor, other);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Freeze', 'T', 'H4F9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Freeze', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, actor, table, other);
         Jwt actorJwt = decoder.decode(loginAs("hostfreezea").getValue());
@@ -841,7 +824,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostexpireb', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostexpirec', 1, 'PLAYER', 'ACTIVE')
                 """, actor, target, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', 'H4X9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, actor, table, target);
         jdbc.update("INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')",
@@ -1045,7 +1028,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'create_racehost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'create_racepeer', 1, 'PLAYER', 'ACTIVE')
                 """, host, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'T9S7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
         Jwt hostJwt = decoder.decode(loginAs("create_racehost").getValue());
@@ -1084,7 +1067,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'create_expire', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'create_expeer', 1, 'PLAYER', 'ACTIVE')
                 """, host, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Wait', 'T', 'T9S8QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Wait', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
         Jwt validated = decoder.decode(loginAs("create_expire").getValue());

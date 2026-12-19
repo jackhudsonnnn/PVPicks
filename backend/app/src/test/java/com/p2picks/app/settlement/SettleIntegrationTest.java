@@ -45,7 +45,7 @@ class SettleIntegrationTest extends IntegrationTestSupport {
                 """, host, prefix + "h", player, prefix + "p");
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < 6; i++) code.append(CODES.charAt(RANDOM.nextInt(CODES.length())));
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Settle', 'T', ?)", table, code);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Settle', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         return new Pair(host, player, table, loginAs(prefix + "h"), loginAs(prefix + "p"), csrf());

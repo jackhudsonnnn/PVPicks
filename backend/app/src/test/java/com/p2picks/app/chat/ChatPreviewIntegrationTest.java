@@ -12,7 +12,6 @@ import jakarta.servlet.http.Cookie;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -34,19 +33,12 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
 
     private UUID table(String name, UUID... members) {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, 'T', ?)", id, name, code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, 'T')", id, name);
         for (int i = 0; i < members.length; i++) {
             jdbc.update("INSERT INTO table_members (table_id, user_id, role, joined_at) "
                     + "VALUES (?, ?, ?, now() + make_interval(secs => ?))", id, members[i], i == 0 ? "HOST" : "MEMBER", i);
         }
         return id;
-    }
-
-    private static String code() {
-        String alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 6; i++) code.append(alphabet.charAt(ThreadLocalRandom.current().nextInt(alphabet.length())));
-        return code.toString();
     }
 
     private void text(UUID table, UUID author, String text) {
@@ -141,8 +133,8 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
     @Test
     void theDatabaseKeepsTableNamesToFourteenCharacters() {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, 'T', ?)",
-                id, "🙂".repeat(14), code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, 'T')",
+                id, "🙂".repeat(14));
         assertThatThrownBy(() -> jdbc.update("UPDATE tables SET name = ? WHERE id = ?", "🙂".repeat(15), id))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }

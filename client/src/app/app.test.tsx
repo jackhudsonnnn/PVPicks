@@ -139,8 +139,6 @@ const table = {
     "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
-  quickPicksEnabled: false,
-  quickPickSharing: false,
   disabledPermissions: {},
   pointsLimitCents: null,
   betting: betting(),

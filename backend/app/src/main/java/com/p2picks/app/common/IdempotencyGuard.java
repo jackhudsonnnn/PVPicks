@@ -71,7 +71,7 @@ public class IdempotencyGuard {
 
     /**
      * Claims {@code key} for this user. {@code operation} names the action (versioned, e.g. {@code
-     * "table.quickpicks.change.v1"}) and {@code canonicalRequest} is everything that makes two requests the same one;
+     * "table.settings.change.v1"}) and {@code canonicalRequest} is everything that makes two requests the same one;
      * both must match for a REPLAY; the same key with a different request throws a 409 {@link Refusal}.
      * {@code responseStatus} is the success status a replay answers with.
      */

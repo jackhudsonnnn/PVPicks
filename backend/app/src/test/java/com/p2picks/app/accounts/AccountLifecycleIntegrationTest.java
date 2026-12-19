@@ -12,7 +12,6 @@ import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -32,20 +31,12 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
                 (?, ?, 2, 'PLAYER', 'ACTIVE'), (?, ?, 3, 'PLAYER', 'ACTIVE')
                 """, admin, prefix + "adm", host, prefix + "host", early, prefix + "early",
                 late, prefix + "late");
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Lifecycle', 'T', ?)", table,
-                code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Lifecycle', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, joined_at) VALUES
                 (?, ?, 'HOST', now() - interval '3 days'), (?, ?, 'MEMBER', now() - interval '2 days'),
                 (?, ?, 'MEMBER', now() - interval '1 day')
                 """, table, host, table, early, table, late);
-    }
-
-    private static String code() {
-        String alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 6; i++) code.append(alphabet.charAt(ThreadLocalRandom.current().nextInt(alphabet.length())));
-        return code.toString();
     }
 
     private UUID report(UUID reporter, UUID target) {

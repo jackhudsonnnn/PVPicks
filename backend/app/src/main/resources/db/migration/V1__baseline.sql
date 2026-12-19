@@ -196,9 +196,6 @@ CREATE TABLE tables (
     emoji text NOT NULL,
     hosts_only_bets boolean DEFAULT false NOT NULL,
     u2pick_enabled boolean DEFAULT true NOT NULL,
-    quickpick_code text NOT NULL,
-    quickpicks_enabled boolean DEFAULT false NOT NULL,
-    quickpick_sharing boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     archived_at timestamp with time zone,
     polls_enabled boolean DEFAULT true NOT NULL,
@@ -207,16 +204,13 @@ CREATE TABLE tables (
     sports_modes_off text[] DEFAULT '{}'::text[] NOT NULL,
     leagues_off text[] DEFAULT '{}'::text[] NOT NULL,
     points_limit_cents integer,
-    CONSTRAINT sharing_requires_quickpicks CHECK (((NOT quickpick_sharing) OR quickpicks_enabled)),
     CONSTRAINT tables_emoji_check CHECK ((btrim(emoji) <> ''::text)),
     CONSTRAINT tables_sports_modes_off_check CHECK ((sports_modes_off <@ ARRAY['spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text, 'predict_drive'::text])),
     CONSTRAINT tables_leagues_off_check CHECK ((leagues_off <@ ARRAY['NBA'::text, 'NFL'::text])),
     CONSTRAINT tables_name_check CHECK ((btrim(name) <> ''::text)),
     CONSTRAINT tables_name_length CHECK ((char_length(name) <= 14)),
     CONSTRAINT tables_points_limit_check CHECK (((points_limit_cents IS NULL) OR (points_limit_cents >= 0))),
-    CONSTRAINT tables_quickpick_code_check CHECK ((quickpick_code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$'::text)),
-    CONSTRAINT tables_pkey PRIMARY KEY (id),
-    CONSTRAINT tables_quickpick_code_key UNIQUE (quickpick_code)
+    CONSTRAINT tables_pkey PRIMARY KEY (id)
 );
 
 -- table_invites
@@ -262,17 +256,6 @@ CREATE INDEX table_members_user_id_idx ON table_members USING btree (user_id);
 -- One host per table (owner decision, 2026-12-13): a handover demotes the old host before promoting the new one.
 CREATE UNIQUE INDEX table_members_one_host_idx ON table_members USING btree (table_id) WHERE (role = 'HOST'::text);
 
--- quickpick_subscriptions
-CREATE TABLE quickpick_subscriptions (
-    subscriber_table_id uuid NOT NULL,
-    source_table_id uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT quickpick_subscriptions_not_self CHECK ((subscriber_table_id <> source_table_id)),
-    CONSTRAINT quickpick_subscriptions_pkey PRIMARY KEY (subscriber_table_id, source_table_id),
-    CONSTRAINT quickpick_subscriptions_source_table_id_fkey FOREIGN KEY (source_table_id) REFERENCES tables(id),
-    CONSTRAINT quickpick_subscriptions_subscriber_table_id_fkey FOREIGN KEY (subscriber_table_id) REFERENCES tables(id)
-);
-CREATE INDEX quickpick_subscriptions_source_idx ON quickpick_subscriptions USING btree (source_table_id);
 
 -- counters: fixed-window counts for rate limits (common.Counters). Disposable, so UNLOGGED:
 -- no WAL, emptied after a crash, which only resets open windows. Expired rows are deleted daily.

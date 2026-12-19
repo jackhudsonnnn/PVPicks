@@ -52,8 +52,7 @@ class AdminDeletionIntegrationTest extends IntegrationTestSupport {
         for (int i = 0; i < 6; i++) {
             code.append(CODE_ALPHABET.charAt(ThreadLocalRandom.current().nextInt(CODE_ALPHABET.length())));
         }
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Party', '🏈', ?)", table,
-                code.toString());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Party', '🏈')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         for (UUID member : members) {
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, member);

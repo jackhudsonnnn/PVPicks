@@ -4,10 +4,7 @@ info:
   version: 0.1.0-draft
   description: >-
     Phase 0 draft. Every endpoint the backend serves is described here
-    (EndpointCoverageTest fails otherwise). Three operations are planned and
-    not served yet: subscribing a table to a Quick Pick source (POST and
-    DELETE /tables/{tableId}/quick-picks/subscribe) and washing a Quick Pick
-    copy (POST /bets/{betId}/wash).
+    (EndpointCoverageTest fails otherwise).
     This contract is not ready for client generation until the complete
     Phase 0 review.
     Browser requests are same-origin (the Vite proxy in dev, Caddy in production). All POST, PUT, PATCH and DELETE
@@ -1005,29 +1002,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /bets/{betId}/wash:
-    parameters:
-      - $ref: '#/components/parameters/BetId'
-    post:
-      operationId: washQuickPick
-      summary: Wash an eligible Quick Pick copy
-      description: >-
-        A subscriber-table host may wash their copy before table points
-        settlement, including after resolution. Reversal of posted deltas must
-        use atomic zero-sum compensating ledger entries.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '204':
-          description: Copy washed.
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /tables:
     get:
       operationId: listMyTables
@@ -1129,8 +1103,7 @@ paths:
       summary: Get a table visible to the current user
       description: >-
         Requires current membership. Missing, archived and non-member tables
-        return 404. Quick Pick codes are visible only to current hosts; disabled
-        permissions are visible to hosts for all members and otherwise only
+        return 404. Disabled permissions are visible to hosts for all members and otherwise only
         for the caller.
       responses:
         '200':
@@ -1198,8 +1171,7 @@ paths:
         read-only for members at deletion, subject to block filtering and
         account-deletion rules, for 90 days after deletion. Open receipts remain
         open; personal settlement-history actions are not implemented.
-        Existing Quick Pick copies survive. Pending invitations are cancelled
-        and subscriptions disconnected. An authorized matching retry succeeds
+        Pending invitations are cancelled. An authorized matching retry succeeds
         without reapplying; a fresh key for an archived table returns 404.
         Concurrent membership changes can return a retryable 409.
       parameters:
@@ -1226,13 +1198,12 @@ paths:
       summary: Change table-wide betting settings
       description: >-
         Only a current host may change these switches. Changes affect future
-        proposals and Quick Pick fan-out, not existing bets. Actual changes
+        proposals, not existing bets. Actual changes
         create neutral system chat notices and realtime events. An
         unchanged value is a no-op. A change that turns every bet type (U2Pick,
         Jackblack and Hold'em for everyone, every sports mode and league) on or
         off at once posts one notice instead of one per type. A matching retry rechecks host access and
-        returns the current table without reapplying earlier values. Quick Pick
-        fan-out (subscriptions) is not implemented yet.
+        returns the current table without reapplying earlier values.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1630,148 +1601,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /tables/{tableId}/quick-picks/share:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-    post:
-      operationId: enableQuickPickSharing
-      summary: Enable sharing using the table's existing code
-      description: >-
-        Requires a current host and Quick Picks enabled.
-        Matching retries recheck access and do not reapply. Changes write
-        neutral chat and realtime events.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '204':
-          description: Sharing enabled.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-    delete:
-      operationId: disableQuickPickSharing
-      summary: Disable sharing without deleting the table's code
-      description: >-
-        Current hosts can disable sharing. Existing
-        subscribers are disconnected; existing copies and the code remain.
-        Authorized matching retries do not reapply.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '204':
-          description: Sharing disabled.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /tables/{tableId}/quick-picks/rotate:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-    post:
-      operationId: rotateQuickPickCode
-      summary: Rotate a table's code and disconnect old subscribers
-      description: >-
-        Current hosts can rotate whether or not sharing
-        is enabled. Incoming subscriptions are disconnected and copies remain.
-        A matching retry rechecks host access and returns the current code,
-        without rotating again. Historical codes are not permanently reserved;
-        subscription authorization and safe code reuse require further design.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          description: New code.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [code]
-                properties:
-                  code:
-                    $ref: '#/components/schemas/QuickPickCode'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /tables/{tableId}/quick-picks/subscribe:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-    post:
-      operationId: subscribeQuickPicks
-      summary: Subscribe the table to a sharing source by code
-      description: >-
-        Only a host of a table with Quick Picks enabled may subscribe it to a
-        different table that is currently sharing. Reject duplicate
-        subscriptions. Backfill eligible Active original bets already open at
-        the source, then copy new originals. Copies never fan out. A target
-        with U2Pick disabled does not receive U2Pick copies.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [code]
-              properties:
-                code:
-                  type: string
-                  description: Spaces and hyphens are ignored; matching ignores case.
-      responses:
-        '204':
-          description: Subscribed.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-    delete:
-      operationId: unsubscribeQuickPicks
-      summary: Unsubscribe from one source without deleting existing copies
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-        - name: sourceTableId
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '204':
-          description: Unsubscribed.
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /chat/{tableId}/messages:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -2360,46 +2189,6 @@ paths:
       responses:
         '204':
           description: Warning acknowledged or the original acknowledgment replayed.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /tables/{tableId}/quick-picks:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-    put:
-      operationId: setQuickPicksEnabled
-      summary: Enable or disable Quick Picks at a table
-      description: >-
-        A current host can enable or disable Quick Picks.
-        Enabling also enables sharing with the existing code. Disabling stops
-        sharing, disconnects subscribers to this table, and
-        removes this table's subscriptions to other sources. It does not
-        remove existing copies or the table's persistent code. A matching
-        retry rechecks host access without reapplying; actual changes write
-        neutral system chat and realtime events.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [enabled]
-              properties:
-                enabled:
-                  type: boolean
-      responses:
-        '204':
-          description: Quick Picks setting updated.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -5389,9 +5178,6 @@ components:
         expiresAt:
           type: string
           format: date-time
-    QuickPickCode:
-      type: string
-      pattern: '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$'
     MemberRequestOutcome:
       type: object
       additionalProperties: false
@@ -5627,7 +5413,7 @@ components:
     Table:
       type: object
       additionalProperties: false
-      required: [id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, quickPicksEnabled, quickPickSharing, disabledPermissions, pointsLimitCents, betting]
+      required: [id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, disabledPermissions, pointsLimitCents, betting]
       properties:
         id:
           type: string
@@ -5671,19 +5457,6 @@ components:
           $ref: '#/components/schemas/SportsModesOff'
         leaguesOff:
           $ref: '#/components/schemas/LeaguesOff'
-        quickPickCode:
-          description: Present only for current table hosts.
-          $ref: '#/components/schemas/QuickPickCode'
-        quickPicksEnabled:
-          type: boolean
-        quickPickSharing:
-          type: boolean
-        subscribedTo:
-          description: Source tables this table copies Quick Picks from. Present only for current table hosts.
-          type: array
-          items:
-            type: string
-            format: uuid
         disabledPermissions:
           type: object
           description: Per-member permissions disabled by a host; non-hosts see only their own.

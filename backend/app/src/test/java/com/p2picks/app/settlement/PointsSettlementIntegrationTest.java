@@ -47,8 +47,8 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 (?, 'pointsapiother', 1, 'PLAYER', 'ACTIVE')
                 """, host, player, outsider);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'Points API', 'T', 'P3H4QA'), (?, 'Points zero', 'T', 'P3H5QA')
+                INSERT INTO tables (id, name, emoji) VALUES
+                (?, 'Points API', 'T'), (?, 'Points zero', 'T')
                 """, table, zeroTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -140,8 +140,8 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 (?, 'pointswinner', 1, 'PLAYER', 'ACTIVE')
                 """, host, loser, winner);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'Points', 'T', 'P2S3QA'), (?, 'Previous', 'T', 'P2S4QA')
+                INSERT INTO tables (id, name, emoji) VALUES
+                (?, 'Points', 'T'), (?, 'Previous', 'T')
                 """, table, oldTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -217,7 +217,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'pointszero', 1, 'PLAYER', 'ACTIVE'), (?, 'pointszeropeer', 1, 'PLAYER', 'ACTIVE')
                 """, host, peer);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Zero', 'T', 'P2Z3QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Zero', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         UUID one = insertDebtBet(table, peer, host, "SETTLED", false, false, false, 100, -100);
         UUID two = insertDebtBet(table, peer, host, "SETTLED", false, false, false, 100, 100);
@@ -263,7 +263,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 (?, 'pointsrollback', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pointsrollpeer', 1, 'PLAYER', 'ACTIVE')
                 """, host, peer);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Rollback', 'T', 'P2R3QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Rollback', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         UUID bet = insertDebtBet(table, peer, host, "SETTLED", false, false, false, 100, -100);
         UUID receipt = insertDebtReceipt(table, host, peer, host, 50, "unpaid");
@@ -311,7 +311,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 (?, 'pointsracelose', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pointsracewin', 1, 'PLAYER', 'ACTIVE')
                 """, host, loser, winner);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'P2R4QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         UUID bet = insertDebtBet(table, loser, winner, "PENDING", false, false, false, 100, 0);
         Cookie cookie = loginAs("pointsracehost");
@@ -380,7 +380,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 (?, 'pointsstable', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pointstablepeer', 1, 'PLAYER', 'ACTIVE')
                 """, host, peer);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Stable', 'T', 'P2S5QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Stable', 'T')", table);
         UUID sent = insertDebtReceipt(table, host, peer, host, 100, "unpaid");
         new TransactionTemplate(transactions).executeWithoutResult(ignored -> {
             jdbc.query("SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE",
@@ -414,7 +414,7 @@ class PointsSettlementIntegrationTest extends IntegrationTestSupport {
                 (?, 'pointsduel', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pointsduelpeer', 1, 'PLAYER', 'ACTIVE')
                 """, host, peer);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Concurrent', 'T', 'P2D3QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Concurrent', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         insertDebtBet(table, peer, host, "SETTLED", false, false, false, 100, -100);
         Jwt jwt = decoder.decode(loginAs("pointsduel").getValue());

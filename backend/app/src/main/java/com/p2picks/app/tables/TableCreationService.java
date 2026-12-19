@@ -184,15 +184,7 @@ class TableCreationService {
         return new Result(outcome, null, List.of());
     }
 
-    /** Inserts the table row with a fresh, unique Quick Pick code. */
     private static void insertTable(JdbcTemplate jdbc, UUID tableId, String name, String emoji) {
-        for (int attempt = 0; attempt < 8; attempt++) {
-            int inserted = jdbc.update("""
-                    INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, ?, ?)
-                    ON CONFLICT (quickpick_code) DO NOTHING
-                    """, tableId, name, emoji, QuickPickCodes.generate());
-            if (inserted == 1) return;
-        }
-        throw new IllegalStateException("Could not allocate a unique Quick Pick code");
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, ?)", tableId, name, emoji);
     }
 }

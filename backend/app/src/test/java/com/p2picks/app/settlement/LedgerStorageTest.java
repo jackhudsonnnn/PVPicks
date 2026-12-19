@@ -83,7 +83,7 @@ class LedgerStorageTest {
     void rejectsFourFunAndWrongTableEntries() {
         Fixture fixture = fixture("56BCDE");
         UUID otherTable = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Other', 'T', '67BCDE')",
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Other', 'T')",
                 otherTable);
         assertThatThrownBy(() -> entry(
                         UUID.randomUUID(), fixture.funBet(), fixture.table(), fixture.first(), 100))
@@ -181,8 +181,8 @@ class LedgerStorageTest {
                        (?, ?, 2, 'PLAYER', 'ACTIVE')
                 """, first, "u" + first.toString().substring(0, 12).replace("-", ""),
                 second, "u" + second.toString().substring(0, 12).replace("-", ""));
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Ledger', 'T', ?)",
-                table, code);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Ledger', 'T')",
+                table);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
                                   wager_cents, status, locks_at, locked_at)

@@ -11,7 +11,6 @@ are server-only, so the backend tests are authoritative).
 | Bets | Wagers are 0.10–10.00 points, or 0 for a 4fun bet (no separate flag: the server derives 4fun from the wager); validate each mode and overtime behavior; 4fun creates no tracked pot. | `bets/wager.test.ts`, `bets/sports-model.test.ts`, `bets/betting.test.tsx` | `BetProposalIntegrationTest`, `SportsBetIntegrationTest`, `SportsOutcomeTest`, `PlayerModeTest`, `NextScoreOutcomeTest`, `SportsModesTest`, `U2PickDefinitionTest` |
 | Balances and points limits | One balance per table: unsettled results minus points in play ([Balances](#balances)). Host settle moves only unsettled results. Points limits are per table ([Points limits](#points-limits)): the table's, the host's for each member and each member's own, the lowest applying, measured against what you're down at that table counting open bets and open settle-ups from it; any can change at any time but never below what's already riding; enforced on propose, pick, join and deal (not again at lock); 4fun is exempt. | `tables/api.test.ts` (balances), `tables/table-page.test.tsx` (what-if), `tables/management.test.tsx` (points limits) | `MyBetsAndBalancesIntegrationTest`, `DebtCalculatorTest`, `TablePointsLimitIntegrationTest` |
 | Settle-ups | Host creates separate receipts per settlement; a settle closes chosen open receipts with one person at once, netted; the person down settles (`sent`: settled at once, rejectable by the other for 48 hours, still counted toward the table's points limits until then, unless the other accepts it early, which makes it final); the person up, or either side when even, marks as settled (`received`, final); no forgive; a settle, a mark as settled and a rejection each carry an optional note (up to 300 characters, only the two people see it, never edited after); at most 3 sent settles per pair per rolling 24 hours; a changed balance must be reviewed before settling; cards are yellow, red, green, neutral. | `settlements/api.test.ts`, `settlements/settlements.test.tsx`, `settlements/ledger-model.test.ts`, `settlements/settlement-integration.test.tsx` | `SettleRulesTest`, `SettleIntegrationTest`, `PointsSettlementIntegrationTest`, `TableSettlementCalculatorTest`, `SchemaIntegrationTest` |
-| Quick Picks | Every table retains a six-character code; the host may disable sharing. Copying bets between tables is not implemented yet (planned: exact copies do not chain, source results propagate, a subscriber table's host may wash or set a result on their copy, which then stops following the source). | `tables/table-page.test.tsx` (sharing and codes) | `TableSettingsIntegrationTest`, `SchemaIntegrationTest` |
 | Identity and deletion | Case-insensitive unique username, 3–15 lowercase alphanumeric/underscore characters; deletion removes personal data, preserves ledger identity as Deleted user and hands off hosted tables. | `preferences/profile-rules.test.ts`, `auth/api.test.ts` | `UserIntegrationTest`, `AccountLifecycleIntegrationTest`, `AdminDeletionIntegrationTest` |
 | Social and safety | Mutual follows are friends (account-wide; table members are peers, see [Terms](/domain#terms)); enforce invite preferences and blocks; reports reach admin; three strikes freeze the account. | `tables/management.test.tsx`, `tables/table-page.test.tsx` (reports) | `SocialIntegrationTest`, `ReportsIntegrationTest`, `AccountLifecycleIntegrationTest` |
 | Membership limits | 100 open tables per account (deleted tables don't count), 500 members per table, 100 waiting requests per account; requests expire after 30 days. Enforced on create, on every add (open or request) and on accept. List reads carry summaries and member previews, never whole member lists. | `tables/api.test.ts`, `tables/management.test.tsx`, `tables/table-order.test.ts`, `tables/can-bet.test.ts` | `MembershipLimitsIntegrationTest`, `TableMembershipIntegrationTest` |
@@ -407,11 +406,8 @@ settler authorization, zero-sum ledger writes, duplicate requests, stale
 receipt revisions and concurrent net changes. The worker has log-based error
 visibility but no operational dashboard or alerting.
 
-For table reads, the user chose to expose the Quick Pick code only to the
-host. The same goes for `subscribedTo` (the source tables' ids), and once Quick
-Pick copies exist (not implemented yet), bet reads must never send a copy's
-source bet or table id (owner decision, 2026-11-22: no other table's ids, and no
-raw ids on screen, Details included). The host can see all disabled member permissions; other members can see
+Table and bet reads never send another table's ids (owner decision,
+2026-11-22: no other table's ids, and no raw ids on screen, Details included). The host can see all disabled member permissions; other members can see
 only their own. Current, non-archived table membership is required even for an
 administrator or invitee. The dev read endpoints trust `JwtCookieFilter`'s
 per-request session check and use one PostgreSQL statement to check membership
@@ -495,7 +491,7 @@ each actual change posts a neutral system chat notice ("Player Props turned off"
 type on or off from a mix posts one ("All bet types turned on/off"), with table and chat outbox
 events in the same transaction. Existing bets are unchanged, including Active
 and Pending bets. Internal U2Pick proposal locks the table and rechecks these
-switches. Future Quick Pick fan-out/backfill transactions must do the same.
+switches.
 
 For table profile changes, a current host may update name and/or emoji using
 the same validation as creation. Lock the actor and session, active table, and
@@ -534,8 +530,7 @@ Future bet and settlement writers must cooperate with the user/table locking
 protocol so the gate cannot race those changes.
 
 Ledger deltas for a bet must be inserted in one database transaction whose
-entries balance to zero. Corrections, including a resolved Quick Pick wash,
-append compensating entries instead of changing or deleting old entries.
+entries balance to zero. Corrections append compensating entries instead of changing or deleting old entries.
 The schema serializes ledger writers by bet (`ledger_entries_lock_bet`) and checks the sum at commit; transactions
 touching multiple bets must lock them in a consistent order and retry deadlocks.
 This storage check does not implement settlement authorization, idempotency
@@ -606,8 +601,7 @@ receipts continue to count toward points down; receipt-history and action APIs a
 implemented. Retained points history is not a promise of indefinite
 personal-data retention.
 
-Deletion disconnects Quick Pick subscriptions involving the table and
-preserves existing copies and financial records. It cancels pending invitations
+Deletion preserves financial records. It cancels pending invitations
 and snapshots membership atomically. The service locks member users in UUID
 order before locking the table, and rejects a concurrent membership change.
 Future bet, settlement, subscription and event writers must use compatible
@@ -761,20 +755,6 @@ A participant keeps their position when changing or clearing a guess and
 choosing again. Future pick transactions must serialize per bet so concurrent first picks
 have a well-defined order; database sequence values alone do not establish
 commit order.
-
-Quick Pick subscription rows are directed; reciprocal subscriptions are allowed,
-but a table cannot subscribe to itself and copies never fan out. Disabling
-Quick Picks disconnects both subscriptions to this table and this table's
-subscriptions to others. Disabling sharing or rotating a code disconnects
-subscribers to the source. Existing copies survive these changes. Future
-domain transactions must coordinate subscription, rotation, feature toggles,
-backfill and new proposals so races do not create missed or duplicate copies.
-The dev feature switch enables sharing with the existing code when turned on.
-The host can separately stop sharing or rotate the code; a rotation retry
-returns the current code, without rotating again. Changes write neutral chat
-and internal invalidations, not delivered events. Historical codes are not
-permanently reserved; subscription authorization and safe code reuse require
-design before subscription endpoints are implemented.
 
 The lock worker locks U2Pick and sports bets at
 their deadline; Jackblack has its own worker that deals and times out
@@ -1422,9 +1402,6 @@ Host override:
   zero-sum ledger entries; they never edit or delete earlier entries.
 - Overrides apply immediately, are recorded with the acting host and time, and
   post an attributed system chat message naming the bet and the new outcome.
-- Planned, not implemented: on a Quick Pick copy, the subscriber table's host
-  will have the same powers. Once they override, the copy stops following the source table's result. The
-  source table's later results never change it again.
 - Overrides are part of the shared transactional lifecycle: they recheck that
   the actor is a current host, lock affected users before bets, and are
   idempotent like other mutations.

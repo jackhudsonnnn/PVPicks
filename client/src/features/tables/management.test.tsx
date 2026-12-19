@@ -100,8 +100,6 @@ const table: Table = {
     "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
-  quickPicksEnabled: false,
-  quickPickSharing: false,
   disabledPermissions: { [friend]: ["gifs"] },
   pointsLimitCents: null,
   betting: betting(),

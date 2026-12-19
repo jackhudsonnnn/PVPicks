@@ -1,6 +1,6 @@
-/** The Host panel's table name and icon, switches, Quick Picks and deletion. */
+/** The Host panel's table name and icon, switches, leaving and deletion. */
 import { useEffect, useState } from "react";
-import { Check, Copy, LogOut, Radio, RefreshCw, Trash2, Zap } from "lucide-react";
+import { LogOut, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -109,115 +109,6 @@ export function TableDetailsSection(props: PanelProps) {
           Save changes
         </Button>
       </form>
-    </SettingsSection>
-  );
-}
-
-/** Quick Picks sharing. Subscribing to another table's code isn't available yet. */
-export function QuickPicksSection({ table, tableActions }: PanelProps) {
-  const [copied, setCopied] = useState(false);
-  const disabled = busy(tableActions);
-  const on = table.quickPicksEnabled;
-  return (
-    <SettingsSection
-      title="Quick Picks"
-      info={
-        <>
-          <p>
-            Advanced. Share this table's bets with other tables. Every table still only bets among
-            itself; points never move between tables.
-          </p>
-          <p>
-            Other hosts with your code get copies of bets started here. Turning Quick Picks off
-            stops sharing and disconnects subscribers.
-          </p>
-        </>
-      }
-    >
-      <SettingRow
-        icon={Zap}
-        htmlFor="switch-quick-picks"
-        label="Turn on Quick Picks"
-        control={
-          <Switch
-            id="switch-quick-picks"
-            checked={on}
-            disabled={disabled}
-            onCheckedChange={(enabled) =>
-              tableActions.start({ kind: "quickpicks", tableId: table.id, enabled })
-            }
-          />
-        }
-      />
-      {on && (
-        <>
-          <SettingRow
-            icon={Radio}
-            htmlFor="switch-sharing"
-            label="Share this table's bets"
-            control={
-              <Switch
-                id="switch-sharing"
-                checked={table.quickPickSharing}
-                disabled={disabled}
-                onCheckedChange={(sharing) =>
-                  tableActions.start({ kind: "sharing", tableId: table.id, sharing })
-                }
-              />
-            }
-          />
-          {table.quickPickSharing && table.quickPickCode && (
-            <div className="space-y-2 px-4 py-3.5 sm:px-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="scoreboard rounded-lg border bg-sidebar px-3 py-1.5 text-xl tracking-[0.3em]">
-                  {table.quickPickCode}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(table.quickPickCode!);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  }}
-                >
-                  {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
-                </Button>
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button size="sm" variant="ghost" disabled={disabled}>
-                      <RefreshCw /> New code
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Make a new code?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        Every table using the old code is cut off. Tickets they already got stay
-                        with them. Hosts you still want will need the new code.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={() => tableActions.start({ kind: "rotate", tableId: table.id })}
-                      >
-                        New code
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </div>
-            </div>
-          )}
-          <div className="space-y-1 px-4 py-3.5 sm:px-5">
-            <p className="text-sm font-semibold">Subscribe to a table</p>
-            <p className="text-xs text-muted-foreground">
-              Coming soon: enter another host's code to get their bets posted here.
-            </p>
-          </div>
-        </>
-      )}
     </SettingsSection>
   );
 }

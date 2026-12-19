@@ -4,24 +4,15 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getProfile } from "@/features/people/api";
-import {
-  type Table,
-  getMemberBalance,
-  rotateQuickPickCode,
-  searchTableMembers,
-  setQuickPicksEnabled,
-} from "./api";
+import { type Table, getMemberBalance, searchTableMembers } from "./api";
 import { TableChat } from "@/features/chat/chat";
-import { HostPanel } from "@/features/tables/components/host-panel";
 import { PeersPanel } from "@/features/tables/components/peers";
 import { BalanceDialog } from "@/features/tables/components/balance-dialog";
 import { ProfileDialog } from "@/features/social/profile";
-import { useBetActions } from "@/features/bets/actions";
 import { getChatUnread, getChatWindow, markRead } from "@/features/chat/api";
 import { listSettlementGroups } from "@/features/settlements/api";
 import { useSocialActions } from "@/features/social/actions";
 import { getRelationships, submitReport } from "@/features/social/api";
-import { useTableActions } from "./actions";
 import { Felt } from "./components/felt";
 import { bet as baseBet, betting } from "@/test/api-fixtures";
 import type { Bet } from "@/features/bets/api";
@@ -48,8 +39,6 @@ vi.mock("@/features/settlements/api", async (importOriginal) => ({
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   searchTableMembers: vi.fn(),
-  setQuickPicksEnabled: vi.fn(),
-  rotateQuickPickCode: vi.fn(),
   getMemberBalance: vi.fn(),
 }));
 vi.mock("@/features/bets/api", async (importOriginal) => ({
@@ -80,9 +69,6 @@ const table: Table = {
     "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score"
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
-  quickPicksEnabled: true,
-  quickPickSharing: true,
-  quickPickCode: "K4R7QX",
   disabledPermissions: {},
   pointsLimitCents: null,
   betting: betting(),
@@ -106,20 +92,6 @@ function Profile({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
       social={social}
       onOpenBet={() => {}}
       onOpenChange={onOpenChange}
-    />
-  );
-}
-
-function Host() {
-  const tableActions = useTableActions();
-  const betActions = useBetActions();
-  return (
-    <HostPanel
-      table={table}
-      bets={[]}
-      balances={[]}
-      tableActions={tableActions}
-      betActions={betActions}
     />
   );
 }
@@ -190,25 +162,7 @@ describe("reports", () => {
   });
 });
 
-describe("quick picks", () => {
-  it("shows the share code and lets a host turn Quick Picks off or rotate the code", async () => {
-    vi.mocked(setQuickPicksEnabled).mockResolvedValue();
-    vi.mocked(rotateQuickPickCode).mockResolvedValue("ABCDEF");
-    wrap(<Host />);
-    expect(screen.getByText("K4R7QX")).toBeInTheDocument();
-    expect(screen.getByText(/Coming soon/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /New code/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "New code" }));
-    await waitFor(() =>
-      expect(rotateQuickPickCode).toHaveBeenCalledWith(table.id, expect.any(String)),
-    );
-    expect(await screen.findByText(/New code: ABCDEF/)).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText(/^Turn on Quick Picks/));
-    await waitFor(() =>
-      expect(setQuickPicksEnabled).toHaveBeenCalledWith(table.id, false, expect.any(String)),
-    );
-  });
-
+describe("peers", () => {
   it("searches a big table's members on the server and shows only the matches", async () => {
     const crowd = Array.from(
       { length: 30 },

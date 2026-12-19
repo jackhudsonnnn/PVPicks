@@ -39,16 +39,13 @@ class TableArchiveService {
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final QuickPickSubscriptions subscriptions;
     private final TableSettlementGuard settlementGuard;
     private final Outbox outbox;
 
-    TableArchiveService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            QuickPickSubscriptions subscriptions, TableSettlementGuard settlementGuard, Outbox outbox) {
+    TableArchiveService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency, TableSettlementGuard settlementGuard, Outbox outbox) {
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.subscriptions = subscriptions;
         this.settlementGuard = settlementGuard;
         this.outbox = outbox;
     }
@@ -103,11 +100,7 @@ class TableArchiveService {
                 SELECT table_id, user_id FROM table_members WHERE table_id = ?
                 """, tableId);
         jdbc.update("UPDATE table_invites SET status = 'CANCELLED' WHERE table_id = ? AND status = 'PENDING'", tableId);
-        subscriptions.disconnect(tableId, true);
-        jdbc.update("""
-                UPDATE tables SET archived_at = clock_timestamp(), quickpicks_enabled = false, quickpick_sharing = false
-                WHERE id = ?
-                """, tableId);
+        jdbc.update("UPDATE tables SET archived_at = clock_timestamp() WHERE id = ?", tableId);
         outbox.append(OutboxEvent.TABLE_ARCHIVED, tableId, Map.of("tableId", tableId));
         return WriteOutcome.DONE;
     }

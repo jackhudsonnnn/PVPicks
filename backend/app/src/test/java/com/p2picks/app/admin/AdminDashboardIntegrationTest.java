@@ -37,8 +37,7 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         UUID id = UUID.randomUUID();
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < 6; i++) code.append(CODE_ALPHABET.charAt(ThreadLocalRandom.current().nextInt(31)));
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, '🎲', ?)", id, name,
-                code.toString());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, '🎲')", id, name);
         for (int i = 0; i < members.length; i++) {
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, ?)", id, members[i],
                     i == 0 ? "HOST" : "MEMBER");

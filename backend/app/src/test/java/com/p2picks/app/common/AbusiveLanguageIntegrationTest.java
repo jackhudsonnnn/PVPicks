@@ -43,8 +43,7 @@ class AbusiveLanguageIntegrationTest extends IntegrationTestSupport {
         String alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < 6; i++) code.append(alphabet.charAt(ThreadLocalRandom.current().nextInt(alphabet.length())));
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Clean', '🏈', ?)", table,
-                code.toString());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Clean', '🏈')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, id);
 
         assertRefused(send(post("/tables/{id}/messages", table), session, Map.of("kind", "text", "text", "f a g")));

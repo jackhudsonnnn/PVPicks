@@ -42,7 +42,7 @@ subscribing connection only.
 
 | Subscribe to | Audience | Payload | Source events |
 |---|---|---|---|
-| `/user/queue/tables/{id}` | Current table members; hosts and the affected member only for permission changes and member points-limit changes (the member alone for their own limit) | `table.changed`: refetch the table | `table.profile.changed`, `table.settings.changed`, `table.host.changed`, `table.quickpicks.changed`, `table.member.joined`, `table.member.removed`, `table.member.permission.changed`, `table.member.points_limit.changed` |
+| `/user/queue/tables/{id}` | Current table members; hosts and the affected member only for permission changes and member points-limit changes (the member alone for their own limit) | `table.changed`: refetch the table | `table.profile.changed`, `table.settings.changed`, `table.host.changed`, `table.member.joined`, `table.member.removed`, `table.member.permission.changed`, `table.member.points_limit.changed` |
 | `/user/queue/tables/{id}/bets` | Current table members | `bet.changed` with the bet ID, or `bets.changed` for the whole list | `bet.created`, `bet.pick_count.changed`, `bet.locked`, `bet.resolved`, `bet.jackblack.changed` (someone joined, chose, dealt or timed out); `settlement.created` (list) |
 | `/user/queue/tables/{id}/chat` | Current table members | `chat.changed`, without a message identity; fetch the filtered HTTP window | `chat.message.created`, `chat.reaction.changed`, `chat.poll.voted` |
 | `/user/queue/settlements` | The two parties to a receipt or net | `settlements.changed`, with no IDs or amounts; refetch reviews, groups and history | `settlement.created` (each party), `settlement.group.changed` (a settle or a rejection), `settlement.net.changed`; `settlement.line.changed` is no longer written |
@@ -72,9 +72,7 @@ now", never count them. The same event can arrive on a table feed and on the
 personal feed with the same `eventId`, so de-duplicate per destination.
 
 Permission changes reveal only that the table changed; the HTTP table view
-already limits which permissions each viewer can see. Quick Pick invalidations
-contain only the affected table ID, never the source's code or cross-table
-relationships. A removed member stops receiving table feeds at once because
+already limits which permissions each viewer can see. A removed member stops receiving table feeds at once because
 every delivery rechecks membership.
 
 ## Invalidation envelope

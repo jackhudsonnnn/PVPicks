@@ -43,9 +43,6 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
     private TableProfileService tableProfile;
 
     @Autowired
-    private TableQuickPickService tableQuickPicks;
-
-    @Autowired
     private TableSettingsService tableSettings;
 
     @Test
@@ -65,7 +62,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'permobserver', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'permoutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, otherHost, member, observer, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Permission', 'T', 'P4R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Permission', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
                 (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
@@ -182,7 +179,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'permracehost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'permracemember', 1, 'PLAYER', 'ACTIVE')
                 """, host, member);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'P4R8QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')
                 """, table, host, table, member);
@@ -233,7 +230,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'permexpiryhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'permexpirymem', 1, 'PLAYER', 'ACTIVE')
                 """, host, member);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', 'P4X9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         Jwt validated = decoder.decode(loginAs("permexpiryhost").getValue());
@@ -297,7 +294,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'profile_invitee', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'profile_outside', 1, 'PLAYER', 'ACTIVE')
                 """, host, member, invitee, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Before', '🏈', 'Y6R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Before', '🏈')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", invitee, host);
@@ -374,7 +371,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'profileracea', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'profileraceb', 1, 'PLAYER', 'ACTIVE')
                 """, first, second);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', '🏈', 'Y6R7QB')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', '🏈')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, first, table, second);
         // The one host, from two devices.
@@ -413,7 +410,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'profile_expire', 1, 'PLAYER', 'ACTIVE')
                 """, host);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Before', '🏈', 'Y6R7QC')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Before', '🏈')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Jwt validated = decoder.decode(loginAs("profile_expire").getValue());
         var locked = new java.util.concurrent.CountDownLatch(1);
@@ -464,191 +461,24 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void quickPickControlsRespectAccessAndRetries() throws Exception {
-        UUID host = UUID.randomUUID();
-        UUID member = UUID.randomUUID();
-        UUID outsider = UUID.randomUUID();
-        UUID table = UUID.randomUUID();
-        UUID other = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO users (id, username, hue, role, status) VALUES
-                (?, 'qphost', 1, 'PLAYER', 'ACTIVE'),
-                (?, 'qpmember', 1, 'PLAYER', 'ACTIVE'),
-                (?, 'qpoutsider', 1, 'PLAYER', 'ACTIVE')
-                """, host, member, outsider);
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, quickpicks_enabled, quickpick_sharing)
-                VALUES (?, 'QP', 'T', 'Q8R7QA', false, false), (?, 'Other', 'T', 'Q8R7QB', true, true)
-                """, table, other);
-        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
-                table, host, table, member);
-        Cookie hostSession = loginAs("qphost");
-        Cookie memberSession = loginAs("qpmember");
-        Cookie outsiderSession = loginAs("qpoutsider");
-        Csrf csrf = csrf();
-        String path = "/tables/" + table + "/quick-picks";
-        for (String invalid : List.of("{}", "{\"enabled\":null}", "{\"enabled\":1}", "{\"enabled\":true,\"x\":1}")) {
-            mvc.perform(quickPickRequest(HttpMethod.PUT, path, hostSession, csrf, "bad", invalid))
-                    .andExpect(status().isBadRequest());
-        }
-        mvc.perform(quickPickRequest(HttpMethod.PUT, path, memberSession, csrf, "member", "{\"enabled\":true}"))
-                .andExpect(status().isForbidden());
-        mvc.perform(quickPickRequest(HttpMethod.PUT, path, outsiderSession, csrf, "outside", "{\"enabled\":true}"))
-                .andExpect(status().isNotFound());
-        mvc.perform(quickPickRequest(HttpMethod.POST, path + "/share", hostSession, csrf, "share", null))
-                .andExpect(status().isConflict());
-        mvc.perform(quickPickRequest(HttpMethod.PUT, path, hostSession, csrf, "enable", "{\"enabled\":true}"))
-                .andExpect(status().isNoContent());
-        assertThat(jdbc.queryForObject("SELECT quickpicks_enabled AND quickpick_sharing FROM tables WHERE id = ?",
-                Boolean.class, table)).isTrue();
-        assertThat(jdbc.queryForObject("SELECT quickpick_code FROM tables WHERE id = ?", String.class, table))
-                .isEqualTo("Q8R7QA");
-        jdbc.update("""
-                INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?), (?, ?)
-                """, table, other, other, table);
-        mvc.perform(quickPickRequest(HttpMethod.DELETE, path + "/share", hostSession, csrf, "stop", null))
-                .andExpect(status().isNoContent());
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM quickpick_subscriptions WHERE subscriber_table_id = ? AND source_table_id = ?
-                """, Integer.class, table, other)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM quickpick_subscriptions WHERE subscriber_table_id = ? AND source_table_id = ?
-                """, Integer.class, other, table)).isZero();
-        assertThat(eventCount("table.quickpicks.changed.v1", other, Map.of("tableId", other.toString()))).isEqualTo(1);
-        mvc.perform(quickPickRequest(HttpMethod.POST, path + "/share", hostSession, csrf, "share", null))
-                .andExpect(status().isNoContent());
-        jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                other, table);
-        MvcResult first = mvc.perform(quickPickRequest(HttpMethod.POST, path + "/rotate", hostSession, csrf, "rotate1", null))
-                .andExpect(status().isOk()).andReturn();
-        String code1 = json.readTree(first.getResponse().getContentAsString()).path("code").asText();
-        assertThat(code1).matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}").isNotEqualTo("Q8R7QA");
-        assertThat(first.getResponse().getHeader("Cache-Control")).contains("no-store");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM quickpick_subscriptions WHERE source_table_id = ?",
-                Integer.class, table)).isZero();
-        MvcResult second = mvc.perform(quickPickRequest(HttpMethod.POST, path + "/rotate", hostSession, csrf, "rotate2", null))
-                .andExpect(status().isOk()).andReturn();
-        String code2 = json.readTree(second.getResponse().getContentAsString()).path("code").asText();
-        assertThat(code2).isNotEqualTo(code1);
-        MvcResult replay = mvc.perform(quickPickRequest(HttpMethod.POST, path + "/rotate", hostSession, csrf, "rotate1", null))
-                .andExpect(status().isOk()).andReturn();
-        assertThat(json.readTree(replay.getResponse().getContentAsString()).path("code").asText()).isEqualTo(code2);
-        mvc.perform(quickPickRequest(HttpMethod.PUT, path, hostSession, csrf, "rotate1", "{\"enabled\":false}"))
-                .andExpect(status().isConflict());
-        mvc.perform(quickPickRequest(HttpMethod.PUT, path, hostSession, csrf, "disable", "{\"enabled\":false}"))
-                .andExpect(status().isNoContent());
-        assertThat(jdbc.queryForObject("SELECT NOT quickpicks_enabled AND NOT quickpick_sharing FROM tables WHERE id = ?",
-                Boolean.class, table)).isTrue();
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM quickpick_subscriptions WHERE subscriber_table_id = ? OR source_table_id = ?
-                """, Integer.class, table, table)).isZero();
-        int notices = jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table);
-        mvc.perform(quickPickRequest(HttpMethod.PUT, path, hostSession, csrf, "noop", "{\"enabled\":false}"))
-                .andExpect(status().isNoContent());
-        mvc.perform(quickPickRequest(HttpMethod.PUT, path, hostSession, csrf, "enable", "{\"enabled\":true}"))
-                .andExpect(status().isNoContent());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
-                .isEqualTo(notices);
-        assertThat(jdbc.queryForObject("SELECT quickpicks_enabled FROM tables WHERE id = ?", Boolean.class, table))
-                .isFalse();
-        jdbc.update("UPDATE table_members SET role = 'MEMBER' WHERE table_id = ? AND user_id = ?", table, host);
-        jdbc.update("UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", table, member);
-        mvc.perform(quickPickRequest(HttpMethod.POST, path + "/rotate", hostSession, csrf, "rotate1", null))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void concurrentQuickPickDisableDisconnectsReciprocalSubscriptions() throws Exception {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
-        UUID firstTable = UUID.randomUUID();
-        UUID secondTable = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO users (id, username, hue, role, status) VALUES
-                (?, 'qpraceone', 1, 'PLAYER', 'ACTIVE'), (?, 'qpracetwo', 1, 'PLAYER', 'ACTIVE')
-                """, first, second);
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, quickpicks_enabled, quickpick_sharing)
-                VALUES (?, 'First', 'T', 'Q8R8QA', true, true), (?, 'Second', 'T', 'Q8R8QB', true, true)
-                """, firstTable, secondTable);
-        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'HOST')",
-                firstTable, first, secondTable, second);
-        jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?), (?, ?)",
-                firstTable, secondTable, secondTable, firstTable);
-        Jwt firstJwt = decoder.decode(loginAs("qpraceone").getValue());
-        Jwt secondJwt = decoder.decode(loginAs("qpracetwo").getValue());
-        var start = new java.util.concurrent.CountDownLatch(1);
-        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
-        try {
-            var one = executor.submit(() -> {
-                if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return tableQuickPicks.change(firstJwt, firstTable, TableQuickPickService.Action.DISABLE, "one");
-            });
-            var two = executor.submit(() -> {
-                if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return tableQuickPicks.change(secondJwt, secondTable, TableQuickPickService.Action.DISABLE, "two");
-            });
-            start.countDown();
-            assertThat(one.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
-            assertThat(two.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(WriteOutcome.DONE);
-            assertThat(jdbc.queryForObject("""
-                    SELECT count(*) FROM quickpick_subscriptions WHERE subscriber_table_id IN (?, ?)
-                        OR source_table_id IN (?, ?)
-                    """, Integer.class, firstTable, secondTable, firstTable, secondTable)).isZero();
-        } finally {
-            start.countDown();
-            executor.shutdownNow();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-        }
-    }
-
-    @Test
-    void quickPickCodeCollisionDoesNotAbortTheTransaction() {
-        UUID table = UUID.randomUUID();
-        UUID other = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code)
-                VALUES (?, 'QP', 'T', 'Q8R6QA'), (?, 'Other', 'T', 'Q8R6QB')
-                """, table, other);
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(tableQuickPicks.tryRotate(table, "Q8R6QB")).isFalse();
-            assertThat(tableQuickPicks.tryRotate(table, "Q8R6QC")).isTrue();
-        });
-        assertThat(jdbc.queryForObject("SELECT quickpick_code FROM tables WHERE id = ?", String.class, table))
-                .isEqualTo("Q8R6QC");
-    }
-
-    @Test
-    void quickPickAndMemberRemovalRollbackIfSessionExpiresWhileBlocked() throws Exception {
+    void memberRemovalRollsBackIfSessionExpiresWhileBlocked() throws Exception {
         UUID host = UUID.randomUUID();
         UUID target = UUID.randomUUID();
         UUID table = UUID.randomUUID();
-        UUID subscriber = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'qpexpiry', 1, 'PLAYER', 'ACTIVE'), (?, 'rmexpiry', 1, 'PLAYER', 'ACTIVE')
                 """, host, target);
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, quickpicks_enabled, quickpick_sharing)
-                VALUES (?, 'QP', 'T', 'Q8R9QA', true, true), (?, 'Subscriber', 'T', 'Q8R9QB', true, true)
-                """, table, subscriber);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'RM', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, target);
-        jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                subscriber, table);
         Jwt validated = decoder.decode(loginAs("qpexpiry").getValue());
-        verifyMutationExpiry(validated, "quickpick_subscriptions",
-                jwt -> tableQuickPicks.change(jwt, table, TableQuickPickService.Action.DISABLE, "qp-expiry"));
-        assertThat(jdbc.queryForObject("SELECT quickpicks_enabled AND quickpick_sharing FROM tables WHERE id = ?",
-                Boolean.class, table)).isTrue();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM quickpick_subscriptions WHERE source_table_id = ?",
-                Integer.class, table)).isEqualTo(1);
         verifyMutationExpiry(validated, "table_members", jwt -> tableMemberRemovals.remove(jwt, table, target, "rm-expiry"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, table, target)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class, table))
                 .isZero();
-        assertThat(eventCount(null, table) + eventCount(null, subscriber)).isZero();
+        assertThat(eventCount(null, table)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, host))
                 .isZero();
     }
@@ -666,7 +496,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'settingsmember', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'settingsoutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, member, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Settings', 'T', 'Y5R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Settings', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         jdbc.update("""
@@ -724,7 +554,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'typeshost', 1, 'PLAYER', 'ACTIVE')", host);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Types', 'T', 'T7PE5Q')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Types', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Cookie session = loginAs("typeshost");
         Csrf csrf = csrf();
@@ -773,7 +603,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'setraceone', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'setracetwo', 1, 'PLAYER', 'ACTIVE')
                 """, first, second);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'Y5R7QB')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, first, table, second);
         // The one host, from two devices.
@@ -812,7 +642,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'setexpiryhost', 1, 'PLAYER', 'ACTIVE')
                 """, host);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', 'Y5R7QC')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Jwt validated = decoder.decode(loginAs("setexpiryhost").getValue());
         var locked = new java.util.concurrent.CountDownLatch(1);

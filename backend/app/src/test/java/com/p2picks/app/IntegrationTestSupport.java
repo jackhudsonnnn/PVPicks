@@ -282,7 +282,8 @@ public abstract class IntegrationTestSupport {
         return new Cookie("session", com.p2picks.app.security.TestSessions.token(context, id));
     }
 
-    protected org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder quickPickRequest(
+    /** A signed-in write with CSRF and a retry key ({@code Idempotency-Key}), and a JSON body when given. */
+    protected org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder keyedRequest(
             HttpMethod method, String path, Cookie session, Csrf csrf, String key, String body) {
         var builder = request(method, path).cookie(session, csrf.cookie())
                 .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())

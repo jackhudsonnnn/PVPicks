@@ -43,8 +43,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
             code.append("ABCDEFGHJKMNPQRSTUVWXYZ23456789".charAt(
                     java.util.concurrent.ThreadLocalRandom.current().nextInt(31)));
         }
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', ?)", table,
-                code.toString());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, other);
         UUID bet = insertDebtBet(table, other, host, "PENDING", false, true, false, 100, 0);
@@ -78,7 +77,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resolveloser', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resolveoutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, winner1, winner2, loser, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Resolution', 'T', 'Y8R5QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Resolution', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
                 (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
@@ -137,7 +136,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resultfunuser', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resultfrozen', 1, 'PLAYER', 'FROZEN')
                 """, host, player, frozen);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Fun result', 'T', 'Y8R6QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Fun result', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
                 (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
@@ -184,7 +183,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resbadhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resbadplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Bad ledger', 'T', 'Y8S4QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Bad ledger', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         UUID bet = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, -100);
@@ -212,7 +211,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resraceuser', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resracejoin', 1, 'PLAYER', 'ACTIVE')
                 """, host, player, joining);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Result race', 'T', 'Y8R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Result race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         UUID bet = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, 0);
@@ -270,7 +269,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resduelhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resdueluser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Result duel', 'T', 'Y8R8QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Result duel', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         UUID bet = insertDebtBet(table, host, host, "PENDING", false, true, false, 100, 0);

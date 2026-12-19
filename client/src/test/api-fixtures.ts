@@ -63,8 +63,6 @@ export const table = {
   holdemEnabled: true,
   sportsModesOff: [] as Table["sportsModesOff"],
   leaguesOff: [] as Table["leaguesOff"],
-  quickPicksEnabled: false,
-  quickPickSharing: false,
   disabledPermissions: {},
   pointsLimitCents: null,
   betting: betting(),

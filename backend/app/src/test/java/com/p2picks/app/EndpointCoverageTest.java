@@ -27,11 +27,8 @@ class EndpointCoverageTest extends IntegrationTestSupport {
     private static final AntPathMatcher PATHS = new AntPathMatcher();
     private static final Set<String> WRITES = Set.of("POST", "PUT", "PATCH", "DELETE");
 
-    /** Contract operations on the roadmap but not built yet (Quick Pick subscriptions and copies). */
-    private static final Set<String> PLANNED = Set.of(
-            "POST /tables/*/quick-picks/subscribe",
-            "DELETE /tables/*/quick-picks/subscribe",
-            "POST /bets/*/wash");
+    /** Contract operations on the roadmap but not built yet. */
+    private static final Set<String> PLANNED = Set.of();
 
     /**
      * Dev-only endpoints are off in the test context (their features are disabled), so they may be missing.

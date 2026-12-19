@@ -113,7 +113,7 @@ class BetBoxIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, host, prefix + "h", member, prefix + "m", outsider, prefix + "o");
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Box', 'T', ?)", table, code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Box', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         // Starts in a minute, so it's on today's slate.
@@ -122,13 +122,6 @@ class BetBoxIntegrationTest extends IntegrationTestSupport {
                                    away_abbreviation, away_name, away_city, observed_at)
                 VALUES (?, 'NBA', ?, 'SCHEDULED', ?, 'BOS', 'Celtics', 'Boston', 'NYK', 'Knicks', 'New York', now())
                 """, gameId, gameId.substring(4), java.sql.Timestamp.from(Instant.now().plusSeconds(60)));
-    }
-
-    private static String code() {
-        String alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 6; i++) code.append(alphabet.charAt(ThreadLocalRandom.current().nextInt(alphabet.length())));
-        return code.toString();
     }
 
     private BetBoxService service(BetBoxModels models) {

@@ -36,7 +36,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'pickhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pickplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Pick', 'T', 'T8R5QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Pick', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);
@@ -93,7 +93,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'latehost', 1, 'PLAYER', 'ACTIVE'), (?, 'lateearly', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'latelate', 1, 'PLAYER', 'ACTIVE')
                 """, host, early, late);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Late', 'T', 'T9R4QB')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Late', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'),
                 (?, ?, 'MEMBER')
@@ -121,7 +121,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'pickcaphost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pickcapuser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Pick cap', 'T', 'T8R6QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Pick cap', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         jdbc.update("UPDATE table_members SET own_points_limit_cents = 99 WHERE user_id = ?", player);
@@ -151,7 +151,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'pickwaithost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pickwaituser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Pick wait', 'T', 'T8R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Pick wait', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);

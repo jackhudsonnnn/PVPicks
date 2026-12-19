@@ -11,7 +11,6 @@ import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 
 /** The table page's reads: the live bet set, what the viewer may do, a member's bets and record, and the modes. */
@@ -26,17 +25,10 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, host, prefix + "h", alice, prefix + "a", bob, prefix + "b");
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Reads', 'T', ?)", table, code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Reads', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, table, host, table, alice, table, bob);
-    }
-
-    private static String code() {
-        String alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 6; i++) code.append(alphabet.charAt(ThreadLocalRandom.current().nextInt(alphabet.length())));
-        return code.toString();
     }
 
     /** A U2Pick by the host that Alice picked "Yes" in and Bob picked "No" in, minutes ago, in the given state. */

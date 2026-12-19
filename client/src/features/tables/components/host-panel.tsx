@@ -11,19 +11,13 @@ import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { PERMISSIONS, PanelProps, SWITCHES } from "./host-shared";
 import { SettleSection, SettlementPreview } from "./host-settle";
-import {
-  DeleteTableSection,
-  LeaveTableSection,
-  QuickPicksSection,
-  TableDetailsSection,
-} from "./host-table-settings";
+import { DeleteTableSection, LeaveTableSection, TableDetailsSection } from "./host-table-settings";
 import { AddPlayersSection, MemberButton, MemberSettingsDialog } from "./host-members";
 import { MyPointsLimitSection } from "./points-limit";
 
 /**
  * The host's tools: settle points, table details, the points limits (the table's and your own, in one section),
- * members (each member's limit and making them the host are in their popup), adding players, Quick Picks, leave,
- * delete.
+ * members (each member's limit and making them the host are in their popup), adding players, leave, delete.
  */
 export function HostPanel(props: PanelProps) {
   const { table, tableActions, className } = props;
@@ -65,7 +59,6 @@ export function HostPanel(props: PanelProps) {
         onOpenChange={(o) => !o && setOpenId(null)}
       />
       <AddPlayersSection {...props} />
-      <QuickPicksSection {...props} />
       <LeaveTableSection {...props} />
       <DeleteTableSection {...props} />
     </ScrollContainer>
@@ -113,11 +106,6 @@ export function AboutPanel(props: PanelProps) {
             control={<OnOff on={sw.isOn(table)} />}
           />
         ))}
-        <SettingRow
-          label="Quick Picks"
-          description="Bets shared between tables. Each table only bets among itself."
-          control={<OnOff on={table.quickPicksEnabled} />}
-        />
       </SettingsSection>
       <SettingsSection title="Your permissions">
         {PERMISSIONS.map((p) => (

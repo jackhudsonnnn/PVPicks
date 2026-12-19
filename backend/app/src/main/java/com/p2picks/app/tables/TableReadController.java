@@ -145,12 +145,10 @@ class TableReadController {
         return jdbc.query("""
                 SELECT t.id, t.name, t.emoji, t.hosts_only_bets,
                        t.u2pick_enabled, t.polls_enabled, t.jackblack_enabled, t.holdem_enabled,
-                       t.sports_modes_off, t.leagues_off, t.quickpick_code, t.quickpicks_enabled, t.quickpick_sharing,
+                       t.sports_modes_off, t.leagues_off,
                        t.points_limit_cents, member.host_points_limit_cents,
                        me.role AS viewer_role, member.user_id AS member_id, member.role AS member_role,
-                       member.can_bet, member.can_text, member.can_react, member.can_send_gifs, member.can_poll,
-                       ARRAY(SELECT q.source_table_id::text FROM quickpick_subscriptions q
-                             WHERE q.subscriber_table_id = t.id ORDER BY q.source_table_id) AS subscriptions
+                       member.can_bet, member.can_text, member.can_react, member.can_send_gifs, member.can_poll
                 FROM table_members me
                 JOIN tables t ON t.id = me.table_id AND t.archived_at IS NULL
                 JOIN table_members member ON member.table_id = t.id
@@ -181,10 +179,6 @@ class TableReadController {
             boolean jackblackEnabled, boolean holdemEnabled,
             // Sports modes and leagues a host turned off (the Bet types setting).
             List<String> sportsModesOff, List<String> leaguesOff,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String quickPickCode,
-            boolean quickPicksEnabled, boolean quickPickSharing,
-            // Other tables' ids: hosts only, like the Quick Pick code.
-            @JsonInclude(JsonInclude.Include.NON_NULL) List<UUID> subscribedTo,
             Map<String, List<String>> disabledPermissions,
             // The table's points limit; null: none (domain rules, "Points limits").
             @JsonInclude(JsonInclude.Include.ALWAYS) Integer pointsLimitCents,
@@ -195,8 +189,7 @@ class TableReadController {
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID nextHostId) {
         TableView withNextHost(UUID next) {
             return new TableView(id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled,
-                    jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, quickPickCode, quickPicksEnabled,
-                    quickPickSharing, subscribedTo, disabledPermissions, pointsLimitCents, memberPointsLimits, betting,
+                    jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, disabledPermissions, pointsLimitCents, memberPointsLimits, betting,
                     next);
         }
     }
@@ -212,13 +205,9 @@ class TableReadController {
         private final boolean holdemEnabled;
         private final List<String> sportsModesOff;
         private final List<String> leaguesOff;
-        private final String quickPickCode;
-        private final boolean quickPicksEnabled;
-        private final boolean quickPickSharing;
         private final boolean viewerIsHost;
         private final ProposeRules.Settings settings;
         private boolean viewerCanBet = true;
-        private final List<UUID> subscribedTo;
         private final List<UUID> memberIds = new ArrayList<>();
         private UUID hostId;
         private final Map<String, List<String>> disabledPermissions = new LinkedHashMap<>();
@@ -238,13 +227,7 @@ class TableReadController {
             leaguesOff = strings(rs, "leagues_off");
             viewerIsHost = rs.getString("viewer_role").equals("HOST");
             settings = settings(rs);
-            quickPickCode = viewerIsHost ? rs.getString("quickpick_code") : null;
-            quickPicksEnabled = rs.getBoolean("quickpicks_enabled");
-            quickPickSharing = rs.getBoolean("quickpick_sharing");
             pointsLimitCents = rs.getObject("points_limit_cents", Integer.class);
-            subscribedTo = viewerIsHost
-                    ? Arrays.stream((String[]) rs.getArray("subscriptions").getArray()).map(UUID::fromString).toList()
-                    : null;
         }
 
         private void addMember(ResultSet rs, UUID viewerId) throws SQLException {
@@ -271,9 +254,7 @@ class TableReadController {
             }
             return new TableView(id, name, emoji, List.copyOf(memberIds), hostId,
                     hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff,
-                    leaguesOff, quickPickCode,
-                    quickPicksEnabled,
-                    quickPickSharing, subscribedTo, Map.copyOf(disabledPermissions), pointsLimitCents,
+                    leaguesOff, Map.copyOf(disabledPermissions), pointsLimitCents,
                     viewerIsHost ? Map.copyOf(memberPointsLimits) : null,
                     ProposeRules.betting(settings, new ProposeRules.Viewer(viewerIsHost, viewerCanBet)), null);
         }

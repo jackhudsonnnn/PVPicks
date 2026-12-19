@@ -108,7 +108,7 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void tablesSupportMultipleHostsAndRetainUniqueQuickPickCodes() {
+    void tablesHaveOneHostWithEveryPermission() {
         UUID tableId = UUID.randomUUID();
         UUID firstHost = UUID.randomUUID();
         UUID secondHost = UUID.randomUUID();
@@ -119,8 +119,8 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                        (?, 'table_host2', 2, 'PLAYER', 'ACTIVE'),
                        (?, 'table_member', 3, 'PLAYER', 'ACTIVE')
                 """, firstHost, secondHost, member);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, ?, ?)",
-                tableId, "Test table", "T", "K4R7QX");
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, ?)",
+                tableId, "Test table", "T");
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role)
                 VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
@@ -129,18 +129,6 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
         assertThatThrownBy(() -> jdbc.update(
                         "UPDATE table_members SET role = 'HOST' WHERE table_id = ? AND user_id = ?", tableId, secondHost))
                 .as("one host per table").isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(jdbc.queryForObject("SELECT quickpick_code FROM tables WHERE id = ?", String.class, tableId))
-                .isEqualTo("K4R7QX");
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, ?, ?)",
-                        UUID.randomUUID(), "Duplicate", "T", "K4R7QX"))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE tables SET quickpick_code = 'INVALID' WHERE id = ?", tableId))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE tables SET quickpick_sharing = true WHERE id = ?", tableId))
-                .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(
                         "UPDATE table_members SET can_bet = false WHERE table_id = ? AND user_id = ?",
                         tableId, firstHost))
@@ -162,8 +150,8 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 VALUES (?, 'invite_host', 1, 'PLAYER', 'ACTIVE'),
                        (?, 'invite_target', 2, 'PLAYER', 'ACTIVE')
                 """, inviter, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, ?, ?)",
-                tableId, "Invite table", "T", "N4R7QX");
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, ?)",
+                tableId, "Invite table", "T");
         jdbc.update("INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')",
                 inviteId, tableId, inviter, recipient);
         assertThatThrownBy(() -> jdbc.update(
@@ -182,67 +170,29 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void quickPickSubscriptionsAreDirectedUniqueAndReferenceDifferentTables() {
-        UUID source = UUID.randomUUID();
-        UUID subscriber = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code)
-                VALUES (?, 'Source', 'T', 'Q4R7QX'), (?, 'Subscriber', 'T', 'R4R7QX')
-                """, source, subscriber);
-        jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                subscriber, source);
-        jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                source, subscriber);
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                        subscriber, source))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                        source, source))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                        subscriber, UUID.randomUUID()))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
     void eventsAndDomainChangesCommitOrRollBackTogether() {
-        UUID source = UUID.randomUUID();
-        UUID subscriber = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code)
-                VALUES (?, 'Event source', 'T', 'S4R7QX'), (?, 'Event sub', 'T', 'T4R7QX')
-                """, source, subscriber);
+        UUID table = UUID.randomUUID();
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Event table', 'T')", table);
         TransactionTemplate transaction = new TransactionTemplate(transactions);
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                    subscriber, source);
-            outbox.append(OutboxEvent.TABLE_QUICKPICKS_CHANGED, subscriber,
-                    Map.of("tableId", subscriber.toString(), "version", 0));
+            jdbc.update("UPDATE tables SET polls_enabled = false WHERE id = ?", table);
+            outbox.append(OutboxEvent.TABLE_SETTINGS_CHANGED, table,
+                    Map.of("tableId", table.toString(), "version", 0));
             throw new IllegalStateException("rollback test");
         })).isInstanceOf(IllegalStateException.class);
-        assertThat(eventCount(null, subscriber)).isZero();
-        assertThat(jdbc.queryForObject("""
-                        SELECT count(*) FROM quickpick_subscriptions
-                        WHERE subscriber_table_id = ? AND source_table_id = ?
-                        """, Integer.class, subscriber, source))
-                .isZero();
+        assertThat(eventCount(null, table)).isZero();
+        assertThat(jdbc.queryForObject("SELECT polls_enabled FROM tables WHERE id = ?", Boolean.class, table))
+                .isTrue();
 
         transaction.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO quickpick_subscriptions (subscriber_table_id, source_table_id) VALUES (?, ?)",
-                    subscriber, source);
-            outbox.append(OutboxEvent.TABLE_QUICKPICKS_CHANGED, subscriber,
-                    Map.of("tableId", subscriber.toString(), "version", 1));
+            jdbc.update("UPDATE tables SET polls_enabled = false WHERE id = ?", table);
+            outbox.append(OutboxEvent.TABLE_SETTINGS_CHANGED, table,
+                    Map.of("tableId", table.toString(), "version", 1));
         });
-        assertThat(events(null, subscriber)).singleElement()
+        assertThat(events(null, table)).singleElement()
                 .satisfies(event -> assertThat(event.path("payload").path("version").asInt()).isEqualTo(1));
-        assertThat(jdbc.queryForObject("""
-                        SELECT count(*) FROM quickpick_subscriptions
-                        WHERE subscriber_table_id = ? AND source_table_id = ?
-                        """, Integer.class, subscriber, source))
-                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT polls_enabled FROM tables WHERE id = ?", Boolean.class, table))
+                .isFalse();
     }
 
     @Test
@@ -254,8 +204,8 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'bet_host', 1, 'PLAYER', 'ACTIVE')
                 """, userId);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, ?, ?)",
-                tableId, "Bets", "T", "X4R7QX");
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, ?)",
+                tableId, "Bets", "T");
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
                                   wager_cents, locks_at)
@@ -320,8 +270,8 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                        (?, 'settle_other', 3, 'PLAYER', 'ACTIVE')
                 """, host, member, other);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code)
-                VALUES (?, 'Settle', 'T', '345678'), (?, 'Other settle', 'T', '456789')
+                INSERT INTO tables (id, name, emoji)
+                VALUES (?, 'Settle', 'T'), (?, 'Other settle', 'T')
                 """, table, otherTable);
         jdbc.update("""
                 INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?), (?, ?, ?)

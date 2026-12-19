@@ -59,8 +59,6 @@ in the domain rules ("Wash triggers").
   they joined. Overrides apply immediately, are announced in chat and can
   overrule an automatic wash or correct an earlier result. After points
   settlement every result is final.
-- Planned, not implemented: a subscriber table's host will have the same powers
-  over a Quick Pick copy; the copy then stops following the source table.
 
 ## Privacy
 
@@ -90,12 +88,7 @@ ids in the paths are discarded and nothing is tied to the account.
   their read-only chat archive for 90 days; afterward it is hidden but its
   data remains pending a separate deletion policy. Open receipts continue
   counting toward points down and can still be settled.
-- Betting switches affect future proposals and Quick Pick fan-out, not existing
-  bets. U2Pick proposal enforces them; fan-out remains planned.
-- Enabling Quick Picks enables sharing. Disabling it disconnects incoming and
-  outgoing subscriptions; stopping sharing or rotating the code disconnects
-  incoming subscriptions. Existing copies remain. Subscription APIs and fan-out
-  are not implemented.
+- Betting switches affect future proposals, not existing bets.
 - Text/GIF messages from authors blocked by the caller are hidden; bet cards
   and system messages follow their own visibility rules.
 - Host-change system messages use subject IDs and resolve the current username

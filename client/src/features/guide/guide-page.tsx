@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Megaphone, Flag, ArrowRight, Heart, HeartHandshake } from "lucide-react";
+import { Flag, ArrowRight, Heart, HeartHandshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,14 +13,7 @@ import { MODES, ModeInfoButton, STATUS_ORDER, STATUSES, StatusBadge } from "@/fe
 import { ScrollContainer } from "@/components/scroll-container";
 import { cn } from "@/lib/utils";
 
-import {
-  SECTIONS,
-  POINTS_FACTS,
-  SOCIAL_POINTS,
-  SETTLE_POINTS,
-  QUICK_PICK_POINTS,
-  SAFETY_POINTS,
-} from "./constants";
+import { SECTIONS, POINTS_FACTS, SOCIAL_POINTS, SETTLE_POINTS, SAFETY_POINTS } from "./constants";
 
 function ModesSection() {
   return (
@@ -143,7 +136,6 @@ export function HowToPlay({ feedback }: { feedback: React.ReactNode }) {
       <SocialSection />
 
       <SettlingUpSection />
-      <QuickPicksGuide />
 
       <SafetySection />
 
@@ -201,43 +193,6 @@ function SettlingUpSection() {
         </p>
       </div>
       <IconCards items={SETTLE_POINTS} label="Settling up" />
-    </section>
-  );
-}
-
-function QuickPicksGuide() {
-  return (
-    <section id="quick-picks" className="scroll-mt-20 space-y-5">
-      <div>
-        <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-primary">
-          Advanced, for hosts
-        </p>
-        <h2 className="mt-1 text-4xl font-black uppercase leading-none">Quick Picks</h2>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Some groups just want to bet without dreaming up good bets. With Quick Picks, a table can
-          get another table's bets automatically. Every table still only bets among itself: your pot
-          is your table, and points never move between tables.
-        </p>
-      </div>
-      <IconCards items={QUICK_PICK_POINTS} label="Quick Picks" />
-      <div className="flex gap-4 rounded-xl border bg-surface p-5">
-        <Megaphone className="size-5 shrink-0 text-primary" />
-        <div className="space-y-1">
-          <h3 className="text-xl font-extrabold uppercase leading-none">
-            Stadiums and live events
-          </h3>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            A stadium crew, a bar or a stream host can share U2Picks for things no sports feed
-            tracks, like "T-shirt cannon reaches the upper deck?". They call the result on their
-            end, and friend groups compete just among themselves.
-          </p>
-        </div>
-      </div>
-      <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-        Hosts can unsubscribe anytime, and tickets already posted stay. A sharing host can make a
-        new code to cut off everyone using the old one. Copies can't be shared again, and a table
-        with U2Pick turned off doesn't get U2Pick copies. Subscribing is free.
-      </p>
     </section>
   );
 }

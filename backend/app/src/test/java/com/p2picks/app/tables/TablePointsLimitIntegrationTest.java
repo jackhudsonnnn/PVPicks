@@ -47,16 +47,10 @@ class TablePointsLimitIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, host, prefix + "h", member, prefix + "m");
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Limits', 'T', ?)", table, code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Limits', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         return new Setup(host, member, table, loginAs(prefix + "h"), loginAs(prefix + "m"), csrf(), prefix + "m");
-    }
-
-    private static String code() {
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 6; i++) code.append(CODES.charAt(RANDOM.nextInt(CODES.length())));
-        return code.toString();
     }
 
     private JsonNode mine(Cookie cookie, UUID table) throws Exception {
@@ -92,7 +86,7 @@ class TablePointsLimitIntegrationTest extends IntegrationTestSupport {
     void whatYoureDownCountsOnlyThisTableAndEverythingStillRidingOnIt() throws Exception {
         Setup s = setup();
         UUID other = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Other', 'T', ?)", other, code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Other', 'T')", other);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 other, s.host(), other, s.member());
         UUID corrected = insertDebtBet(s.table(), s.member(), s.host(), "SETTLED", false, false, false, 100, -300);
@@ -121,8 +115,7 @@ class TablePointsLimitIntegrationTest extends IntegrationTestSupport {
         assertThat(mine(s.hostCookie(), s.table()).path("downCents").asLong()).as("up, so not down").isZero();
 
         UUID outsider = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Theirs', 'T', ?)", outsider,
-                code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Theirs', 'T')", outsider);
         mvc.perform(get("/tables/" + outsider + "/my-points-limit").cookie(s.memberCookie()))
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE tables SET archived_at = now() WHERE id = ?", other);
@@ -204,8 +197,7 @@ class TablePointsLimitIntegrationTest extends IntegrationTestSupport {
         assertThat(mine(s.memberCookie(), s.table()).path("roomCents").asLong()).isEqualTo(50);
 
         UUID outsider = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Theirs', 'T', ?)", outsider,
-                code());
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Theirs', 'T')", outsider);
         assertThat(putLimit(s.memberCookie(), s.csrf(), "/tables/" + outsider + "/my-points-limit", "outsider",
                 cents(100)).getResponse().getStatus()).isEqualTo(404);
         assertThat(putLimit(s.hostCookie(), s.csrf(), "/tables/" + s.table() + "/members/" + UUID.randomUUID()

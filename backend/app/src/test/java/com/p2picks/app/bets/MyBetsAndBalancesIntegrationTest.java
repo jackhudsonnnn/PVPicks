@@ -32,23 +32,15 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
                 """, host, prefix + "host", member, prefix + "member",
                 outsider, prefix + "out", admin, prefix + "admin");
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, archived_at) VALUES
-                (?, 'A', 'T', ?, NULL), (?, 'B', 'T', ?, NULL), (?, 'F', 'T', ?, NULL), (?, 'X', 'T', ?, now())
-                """, tableA, code(), tableB, code(), foreign, code(), archived, code());
+                INSERT INTO tables (id, name, emoji, archived_at) VALUES
+                (?, 'A', 'T', NULL), (?, 'B', 'T', NULL), (?, 'F', 'T', NULL), (?, 'X', 'T', now())
+                """, tableA, tableB, foreign, archived);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
                 (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'HOST'), (?, ?, 'HOST'), (?, ?, 'HOST')
                 """, tableA, host, tableA, member, tableB, member, foreign, outsider, archived, member);
     }
 
-    private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
-    private static String code() {
-        StringBuilder code = new StringBuilder();
-        java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
-        for (int i = 0; i < 6; i++) code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
-        return code.toString();
-    }
 
     private UUID bet(UUID table, String question, String status, int minutesAgo, boolean forFun) {
         UUID id = UUID.randomUUID();

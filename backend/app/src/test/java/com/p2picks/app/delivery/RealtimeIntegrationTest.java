@@ -54,8 +54,7 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, host, "rh" + suffix, member, "rm" + suffix, outsider, "ro" + suffix);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Live', 'T', ?)", table,
-                randomFrom("ABCDEFGHJKMNPQRSTUVWXYZ23456789", 6));
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Live', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
     }

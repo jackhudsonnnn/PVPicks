@@ -90,7 +90,7 @@ class RealtimeConsumer {
                 routes.personal(audiences.tableMembers(table), Invalidation.TABLES_CHANGED, null);
                 routes.personal(audiences.pendingInvitees(table), Invalidation.INVITATIONS_CHANGED, null);
             }
-            case TABLE_SETTINGS_CHANGED, TABLE_QUICKPICKS_CHANGED ->
+            case TABLE_SETTINGS_CHANGED ->
                     routes.tableView(uuid(payload, "tableId"), null);
             case TABLE_HOST_CHANGED -> {
                 UUID table = uuid(payload, "tableId");

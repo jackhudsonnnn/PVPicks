@@ -45,7 +45,7 @@ class ChatStorageTest {
         UUID otherTable = UUID.randomUUID();
         UUID bet = UUID.randomUUID();
         UUID settlement = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Other', 'T', '24BCDE')",
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Other', 'T')",
                 otherTable);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
@@ -167,7 +167,7 @@ class ChatStorageTest {
                        (?, ?, 2, 'PLAYER', 'ACTIVE')
                 """, first, "u" + first.toString().substring(0, 12).replace("-", ""),
                 second, "u" + second.toString().substring(0, 12).replace("-", ""));
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Chat', 'T', ?)", table, code);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Chat', 'T')", table);
         return new Fixture(table, first, second);
     }
 

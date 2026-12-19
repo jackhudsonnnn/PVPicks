@@ -28,8 +28,8 @@ class ReportsIntegrationTest extends IntegrationTestSupport {
                 """, alice, prefix + "a", bob, prefix + "b", carol, prefix + "c",
                 outsider, prefix + "o");
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'T', 'T', ?), (?, 'O', 'T', ?)
-                """, table, code(), other, code());
+                INSERT INTO tables (id, name, emoji) VALUES (?, 'T', 'T'), (?, 'O', 'T')
+                """, table, other);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
                 (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER'), (?, ?, 'HOST')
@@ -38,14 +38,6 @@ class ReportsIntegrationTest extends IntegrationTestSupport {
                 message, table, bob);
     }
 
-    private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
-    private static String code() {
-        StringBuilder code = new StringBuilder();
-        var random = java.util.concurrent.ThreadLocalRandom.current();
-        for (int i = 0; i < 6; i++) code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
-        return code.toString();
-    }
 
     private MockHttpServletRequestBuilder postJson(String path, Cookie session, Csrf csrf, String key, String body) {
         return post(path).cookie(session, csrf.cookie()).header("Origin", "http://127.0.0.1:8080")

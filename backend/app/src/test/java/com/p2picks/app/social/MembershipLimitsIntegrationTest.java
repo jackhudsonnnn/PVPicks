@@ -26,7 +26,6 @@ import org.springframework.test.web.servlet.MvcResult;
  * creating a table, a host adding members (open or request), and accepting a request.
  */
 class MembershipLimitsIntegrationTest extends IntegrationTestSupport {
-    private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     @Autowired
@@ -66,8 +65,8 @@ class MembershipLimitsIntegrationTest extends IntegrationTestSupport {
     private UUID table(UUID host, boolean archived) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, archived_at) VALUES (?, 'Limit', 'T', ?, ?)
-                """, id, code(), archived ? Timestamp.from(Instant.now()) : null);
+                INSERT INTO tables (id, name, emoji, archived_at) VALUES (?, 'Limit', 'T', ?)
+                """, id, archived ? Timestamp.from(Instant.now()) : null);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", id, host);
         return id;
     }
@@ -111,12 +110,6 @@ class MembershipLimitsIntegrationTest extends IntegrationTestSupport {
     private JsonNode outcomes(MvcResult result) throws Exception {
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
         return json.readTree(result.getResponse().getContentAsString());
-    }
-
-    private static String code() {
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 6; i++) code.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
-        return code.toString();
     }
 
     @Test

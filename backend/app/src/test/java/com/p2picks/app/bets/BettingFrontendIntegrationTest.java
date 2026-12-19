@@ -28,7 +28,7 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
                 (?, 'betuihost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'betuiplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Bet UI', 'T', 'BP8X3A')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Bet UI', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         String file = "src/features/bets/betting-integration.test.tsx";

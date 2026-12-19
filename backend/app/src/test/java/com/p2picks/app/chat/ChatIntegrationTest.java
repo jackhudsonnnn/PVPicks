@@ -55,7 +55,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'reactauthor', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'reactoutside', 1, 'PLAYER', 'ACTIVE')
                 """, actor, author, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Reactions', 'T', 'R2X4QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Reactions', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, actor, table, author);
@@ -141,7 +141,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'reactexpiry', 1, 'PLAYER', 'ACTIVE')
                 """, user);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', 'R2X5QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Hi')",
                 message, table, user);
@@ -213,7 +213,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'readchatauthor', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'readchatoutside', 1, 'PLAYER', 'ACTIVE')
                 """, user, author, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Unread', 'T', 'C4R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Unread', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, user, table, author);
@@ -311,7 +311,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'readexpire', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'readexpirepeer', 1, 'PLAYER', 'ACTIVE')
                 """, user, author);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Expiry', 'T', 'C4R9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Previous')",
                 previous, table, author);
@@ -382,8 +382,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'windowoutside', 1, 'PLAYER', 'ACTIVE')
                 """, user, author, outsider);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'Window', 'T', 'W2R7QA'), (?, 'Other', 'T', 'W2R8QA')
+                INSERT INTO tables (id, name, emoji) VALUES
+                (?, 'Window', 'T'), (?, 'Other', 'T')
                 """, table, otherTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -482,7 +482,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'projectionpeer', 1, 'PLAYER', 'ACTIVE')
                 """, user, author);
         jdbc.update("INSERT INTO users (id, role, status, deleted_at) VALUES (?, 'PLAYER', 'DELETED', now())", deleted);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Projection', 'T', 'W2R9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Projection', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, user, table, author);
@@ -537,8 +537,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'sendchatother', 1, 'PLAYER', 'ACTIVE')
                 """, user, other);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'Chat', 'T', 'S4R7QA'), (?, 'Other', 'T', 'S4R8QA')
+                INSERT INTO tables (id, name, emoji) VALUES
+                (?, 'Chat', 'T'), (?, 'Other', 'T')
                 """, table, otherTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -640,7 +640,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'sendchatrace', 1, 'PLAYER', 'ACTIVE')
                 """, user);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'S4R9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         Jwt validated = decoder.decode(loginAs("sendchatrace").getValue());
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);

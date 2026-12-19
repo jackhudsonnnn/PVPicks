@@ -39,7 +39,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 (?, 'prophost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'propplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Proposal', 'T', 'T8R8QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Proposal', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         Cookie cookie = loginAs("propplayer");
@@ -103,8 +103,8 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 (?, 'propcapuser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, hosts_only_bets)
-                VALUES (?, 'Proposal cap', 'T', 'T8R9QA', true)
+                INSERT INTO tables (id, name, emoji, hosts_only_bets)
+                VALUES (?, 'Proposal cap', 'T', true)
                 """, table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
@@ -152,7 +152,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 (?, 'propwaithost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'propwaituser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Proposal wait', 'T', 'T8S2QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Proposal wait', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         Jwt jwt = decoder.decode(loginAs("propwaituser").getValue());

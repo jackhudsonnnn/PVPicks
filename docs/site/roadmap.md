@@ -76,8 +76,13 @@ hand over.
 
 **Betting**
 
-- Quick Pick subscriptions and copying results between tables, with
-  end-to-end points-limit enforcement across copies.
+- **Quick Picks** (removed from the app 2026-12-19 until it's built whole):
+  a host shares their table's bets with a code, and other tables that enter
+  it get exact copies of each new bet. Every table still bets only among
+  itself. Copies don't chain, the source table's results carry over, and a
+  copy's host can wash it or set its result, which stops it following the
+  source. Points limits apply to each copy at its own table. Open design:
+  who may subscribe, safe code reuse, and backfill of bets already open.
 - More mode-specific wash triggers (owner's list; see the domain rules,
   "Wash triggers").
 - Host-override options: a table setting for whether the host may override

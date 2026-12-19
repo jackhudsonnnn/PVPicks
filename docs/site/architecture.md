@@ -53,7 +53,7 @@ flowchart LR
 | `security` | `auth_sessions`, `users.google_sub` and `users.email` (Google sign-in links accounts; emails in `PVPICKS_GOOGLE_ADMINS` sign up as admins) |
 | `users` | `users` (profile fields) |
 | `social` | `follows`, `blocks`, `invite_preferences`, `table_invites` (responses) |
-| `tables` | `tables`, `table_members`, `table_archive_members`, `quickpick_subscriptions`, `table_invites` (creation) |
+| `tables` | `tables`, `table_members`, `table_archive_members`, `table_invites` (creation) |
 | `chat` | `chat_messages` (other modules use `ChatMessageWriter`), `reactions`, `chat_read_positions`; the GIF library (`chat/gifs.json`, served at `GET /gifs`). Chat windows read each bet card's question, mode and status from `bets` in the same query. |
 | `bets` | `bets`, `bet_participants`, `picks`, `ledger_entries`, `card_games`, `card_players` (reads games through `sports.GameLookup`; posts override notices through `chat.ChatMessageWriter`) |
 | `settlement` | `settlements`, `settlement_lines`, `settlement_bets`, `settlement_pair_reviews` (points limits live on `tables` and `table_members`) |

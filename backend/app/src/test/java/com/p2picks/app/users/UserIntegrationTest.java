@@ -133,10 +133,10 @@ class UserIntegrationTest extends IntegrationTestSupport {
         UUID archive = UUID.randomUUID();
         UUID expired = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, archived_at)
-                VALUES (?, 'Lookup active', 'T', 'WK2AA2', NULL),
-                       (?, 'Lookup archive', 'T', 'WK2AA3', now() - interval '1 day'),
-                       (?, 'Lookup expired', 'T', 'WK2AA4', now() - interval '91 days')
+                INSERT INTO tables (id, name, emoji, archived_at)
+                VALUES (?, 'Lookup active', 'T', NULL),
+                       (?, 'Lookup archive', 'T', now() - interval '1 day'),
+                       (?, 'Lookup expired', 'T', now() - interval '91 days')
                 """, active, archive, expired);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -262,7 +262,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 (?, 'profileuser', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'profiletaken', 2, 'PLAYER', 'ACTIVE')
                 """, user, other);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Profiles', 'T', 'U8R7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Profiles', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, user);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)

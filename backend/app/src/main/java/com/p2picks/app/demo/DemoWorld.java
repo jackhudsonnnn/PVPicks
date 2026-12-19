@@ -34,7 +34,6 @@ final class DemoWorld {
     static final int PRO_FRIENDS = 60;
     static final int INTERMEDIATE_FRIENDS = 9;
 
-    private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final String[] TABLE_NAMES = {
         "Game Night", "Sunday Sweats", "Hoop Dreams", "Couch Coaches", "Bad Beats", "Office Pool", "The Lock Room",
         "Parlay Palace", "Fantasy Flops", "Overtime", "Buzzer Beaters", "Chalk Talk", "Red Zone", "Dog House",
@@ -45,7 +44,6 @@ final class DemoWorld {
     private final Clock clock;
 
     private final Random random = new Random(DemoRoster.SEED + 1);
-    private final Set<String> codes = new HashSet<>();
     private final Set<List<UUID>> follows = new LinkedHashSet<>();
     private int tableIndex;
 
@@ -168,8 +166,8 @@ final class DemoWorld {
         }
         Instant created = now.minus(Duration.ofDays(4));
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, created_at) VALUES (?, ?, '🔥', ?, ?)
-                """, CROWD_TABLE, CROWD_TABLE_NAME, code(crowdRandom), Timestamp.from(created));
+                INSERT INTO tables (id, name, emoji, created_at) VALUES (?, ?, '🔥', ?)
+                """, CROWD_TABLE, CROWD_TABLE_NAME, Timestamp.from(created));
         jdbc.update("INSERT INTO table_members (table_id, user_id, role, joined_at) VALUES (?, ?, 'HOST', ?)",
                 CROWD_TABLE, PRO, Timestamp.from(created));
         jdbc.batchUpdate("INSERT INTO table_members (table_id, user_id, role, joined_at) VALUES (?, ?, 'MEMBER', ?)",
@@ -221,8 +219,8 @@ final class DemoWorld {
         UUID id = UUID.randomUUID();
         String tableName = name != null ? name : TABLE_NAMES[1 + (tableIndex++ % (TABLE_NAMES.length - 1))];
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code, created_at) VALUES (?, ?, ?, ?, ?)
-                """, id, tableName, EMOJIS[random.nextInt(EMOJIS.length)], code(), Timestamp.from(created));
+                INSERT INTO tables (id, name, emoji, created_at) VALUES (?, ?, ?, ?)
+                """, id, tableName, EMOJIS[random.nextInt(EMOJIS.length)], Timestamp.from(created));
         jdbc.update("INSERT INTO table_members (table_id, user_id, role, joined_at) VALUES (?, ?, 'HOST', ?)",
                 id, host, Timestamp.from(created));
         List<Object[]> rows = new ArrayList<>();
@@ -235,18 +233,6 @@ final class DemoWorld {
         jdbc.batchUpdate("INSERT INTO table_members (table_id, user_id, role, joined_at) VALUES (?, ?, 'MEMBER', ?)",
                 rows);
         return id;
-    }
-
-    private String code() {
-        return code(random);
-    }
-
-    private String code(Random random) {
-        while (true) {
-            StringBuilder code = new StringBuilder();
-            for (int i = 0; i < 6; i++) code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
-            if (codes.add(code.toString())) return code.toString();
-        }
     }
 
     private List<UUID> sample(List<UUID> from, int count) {

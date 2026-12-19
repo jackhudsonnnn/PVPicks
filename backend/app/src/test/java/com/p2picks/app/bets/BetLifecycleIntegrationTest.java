@@ -60,8 +60,8 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 (?, 'betreadadmin', 1, 'ADMIN', 'ACTIVE')
                 """, host, member, watcher, outsider, admin);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'Bet reads', 'T', 'Z9R6QA'), (?, 'Empty bets', 'T', 'Z9R5QA')
+                INSERT INTO tables (id, name, emoji) VALUES
+                (?, 'Bet reads', 'T'), (?, 'Empty bets', 'T')
                 """, table, emptyTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -177,7 +177,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 (?, 'flowhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'flowplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'U2Pick flow', 'T', 'Y8S3QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'U2Pick flow', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         Cookie hostCookie = loginAs("flowhost");
@@ -241,7 +241,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 (?, 'betapiplayer', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'betapioutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, player, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Bet HTTP', 'T', 'H4B3QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Bet HTTP', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         Cookie hostCookie = loginAs("betapihost");

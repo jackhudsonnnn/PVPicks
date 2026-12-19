@@ -30,7 +30,7 @@ class FormRulesIntegrationTest extends IntegrationTestSupport {
         UUID user = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'formrules', 1, 'PLAYER', 'ACTIVE')", user);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Forms', 'T', 'FRM7QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Forms', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, user);
         Cookie session = loginAs("formrules");
         Csrf csrf = csrf();

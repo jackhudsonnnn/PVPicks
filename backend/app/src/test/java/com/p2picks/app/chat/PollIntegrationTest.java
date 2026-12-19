@@ -33,7 +33,7 @@ class PollIntegrationTest extends IntegrationTestSupport {
                 (?, 'pollmember', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'polloutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, member, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Polls', 'T', 'P9X3QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Polls', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')
                 """, table, host, table, member);

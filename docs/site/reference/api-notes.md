@@ -19,7 +19,7 @@ only a stale or broken client sends one. A write takes no body it doesn't use: o
 sent anyway is ignored. Codes with their own handling include
 `bad_idempotency_key` (a missing, empty or over-255-character `Idempotency-Key`), `bad_cursor`, `conflict` (a retry key reused with
 different details), `invalid_settings` (a card game setting out of range),
-`last_host`, `quick_picks_off`, `host_permissions`, `points_down`,
+`last_host`, `host_permissions`, `points_down`,
 `invite_unavailable`, `account_not_square`, `wrong_username`, `bad_csrf` (403:
 the CSRF token was rotated by a sign-in or sign-out; the client fetches a new
 one and sends the write once more).
@@ -63,8 +63,7 @@ one and sends the write once more).
   the server's sentence for why not: `pickReason`, `proposeReason`, and each
   mode and league as `{id, available, reason}`), most recent activity first.
   `GET /tables/{id}` returns the full table, with the same `betting` and its
-  one `hostId`: the host sees the Quick Pick code, Quick Pick subscriptions
-  (`subscribedTo`), all disabled permissions and `nextHostId`, other members see only
+  one `hostId`: the host sees all disabled permissions and `nextHostId`, other members see only
   their own, and missing, archived and non-member tables all return 404. `GET /me/relationships` returns the caller's private
   relationship view (following, followers, friends and blocks, each newest
   first), suppressing follows across blocks and to deleted users, and
@@ -111,13 +110,7 @@ one and sends the write once more).
 - Dev betting-settings PATCH lets a current host change either switch, adds
   neutral system messages for actual changes, and returns the current table.
   Retries recheck host access and do not reapply; existing bets are unchanged.
-  Future proposals and Quick Pick fan-out must enforce the switches.
-- Dev Quick Pick controls enable sharing with the existing code when the
-  feature is enabled. Disabling the feature removes both directions of
-  subscription; stopping sharing or rotating removes incoming subscriptions.
-  Existing copies remain. Authorized matching retries do not reapply; rotation
-  retries return the current code. Subscriptions, backfill and fan-out are
-  unimplemented, and historical code reuse needs a safe design.
+  Future proposals enforce the switches.
 - Dev member removal requires a current host and a non-host target; self-removal
   is not provided. It rejects removal while any bet is Active or Pending or a
   resolved non-4fun bet awaits points settlement. It preserves records, open
@@ -234,11 +227,11 @@ one and sends the write once more).
   reconcile from reads.
 - Bet outcome resolution (`SETTLED`) is distinct from the host's later
   settlement of table points (`pointsSettled`); clients need both for balances
-  and Quick Pick wash eligibility.
-- Dev table deletion snapshots members, disconnects subscriptions, cancels
+  and archiving.
+- Dev table deletion snapshots members, cancels
   pending invitations and retains a read-only chat archive for those members
   for 90 days; afterwards the archive is hidden but its data remains. It
-  preserves receipts and Quick Pick copies. It requires
+  preserves receipts. It requires
   settlement of all resolved non-4fun bet points. Zero-net points
   settlement exists internally; retained-data cleanup remains unimplemented.
 - Settle-ups: `GET /people/settle-groups` (open receipts, net, pending review
@@ -303,8 +296,7 @@ one and sends the write once more).
   need them all to settle); closed ones (settled) page 20 at a time,
   and a cursor's page has no open ones.
 - `EndpointCoverageTest` keeps the contract honest: every served endpoint is
-  in `openapi.yaml`, and every operation there is served except the planned
-  Quick Pick subscribe and wash operations. Dev-only `/dev/**` endpoints may
+  in `openapi.yaml`, and every operation there is served. Dev-only `/dev/**` endpoints may
   be absent in tests, and the developer docs (`/docs`) are outside the
   contract.
 - `GET /tables/{id}/members?q=&cursor=`: members of one of your tables whose

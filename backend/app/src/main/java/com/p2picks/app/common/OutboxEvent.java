@@ -10,7 +10,6 @@ public enum OutboxEvent {
     TABLE_CREATED("table", "table.created.v1"),
     TABLE_PROFILE_CHANGED("table", "table.profile.changed.v1"),
     TABLE_SETTINGS_CHANGED("table", "table.settings.changed.v1"),
-    TABLE_QUICKPICKS_CHANGED("table", "table.quickpicks.changed.v1"),
     TABLE_HOST_CHANGED("table", "table.host.changed.v1"),
     TABLE_MEMBER_JOINED("table", "table.member.joined.v1"),
     TABLE_MEMBER_REMOVED("table", "table.member.removed.v1"),

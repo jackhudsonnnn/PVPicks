@@ -26,7 +26,7 @@ class SettlementFrontendIntegrationTest extends IntegrationTestSupport {
                 (?, 'previewhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'previewpayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, payer);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Preview', 'T', 'P4E8WA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Preview', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, payer);
         UUID line = insertDebtReceipt(table, host, payer, host, 100, "unpaid");

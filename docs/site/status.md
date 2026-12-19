@@ -55,8 +55,6 @@ Everything here runs in dev, and in the production stack locally; the production
   polls switch.
 - Membership limits: 100 tables per account, 500 members per table, 100
   waiting requests, and requests that expire after 30 days.
-- Quick Pick switches and code rotation; subscriptions and copying aren't
-  built.
 - Chat: paged history, text and GIFs, polls (the host can turn them off per
   table or per member), reactions, unread position, bet and settlement cards.
 
@@ -159,7 +157,8 @@ Everything here runs in dev, and in the production stack locally; the production
 
 ## Not yet available
 
-- Quick Pick subscriptions and copying results between tables.
+- Quick Picks: one table's bets copied to other tables (on the
+  [roadmap](/roadmap)).
 - More mode-specific wash triggers (planned by the owner; see the domain
   rules, "Wash triggers").
 - Production: the server itself (Lightsail, DNS, the Google client, the backup

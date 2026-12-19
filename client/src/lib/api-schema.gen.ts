@@ -536,28 +536,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bets/{betId}/wash": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                betId: components["parameters"]["BetId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Wash an eligible Quick Pick copy
-         * @description A subscriber-table host may wash their copy before table points settlement, including after resolution. Reversal of posted deltas must use atomic zero-sum compensating ledger entries.
-         */
-        post: operations["washQuickPick"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tables": {
         parameters: {
             query?: never;
@@ -613,14 +591,14 @@ export interface paths {
         };
         /**
          * Get a table visible to the current user
-         * @description Requires current membership. Missing, archived and non-member tables return 404. Quick Pick codes are visible only to current hosts; disabled permissions are visible to hosts for all members and otherwise only for the caller.
+         * @description Requires current membership. Missing, archived and non-member tables return 404. Disabled permissions are visible to hosts for all members and otherwise only for the caller.
          */
         get: operations["getTable"];
         put?: never;
         post?: never;
         /**
          * Delete an eligible table
-         * @description Only a host may delete a table. Active or Pending bets and resolved non-4fun bets whose points have not been settled prevent deletion. The table is removed from normal active-table views; its chat remains read-only for members at deletion, subject to block filtering and account-deletion rules, for 90 days after deletion. Open receipts remain open; personal settlement-history actions are not implemented. Existing Quick Pick copies survive. Pending invitations are cancelled and subscriptions disconnected. An authorized matching retry succeeds without reapplying; a fresh key for an archived table returns 404. Concurrent membership changes can return a retryable 409.
+         * @description Only a host may delete a table. Active or Pending bets and resolved non-4fun bets whose points have not been settled prevent deletion. The table is removed from normal active-table views; its chat remains read-only for members at deletion, subject to block filtering and account-deletion rules, for 90 days after deletion. Open receipts remain open; personal settlement-history actions are not implemented. Pending invitations are cancelled. An authorized matching retry succeeds without reapplying; a fresh key for an archived table returns 404. Concurrent membership changes can return a retryable 409.
          */
         delete: operations["deleteTable"];
         options?: never;
@@ -649,7 +627,7 @@ export interface paths {
         head?: never;
         /**
          * Change table-wide betting settings
-         * @description Only a current host may change these switches. Changes affect future proposals and Quick Pick fan-out, not existing bets. Actual changes create neutral system chat notices and realtime events. An unchanged value is a no-op. A change that turns every bet type (U2Pick, Jackblack and Hold'em for everyone, every sports mode and league) on or off at once posts one notice instead of one per type. A matching retry rechecks host access and returns the current table without reapplying earlier values. Quick Pick fan-out (subscriptions) is not implemented yet.
+         * @description Only a current host may change these switches. Changes affect future proposals, not existing bets. Actual changes create neutral system chat notices and realtime events. An unchanged value is a no-op. A change that turns every bet type (U2Pick, Jackblack and Hold'em for everyone, every sports mode and league) on or off at once posts one notice instead of one per type. A matching retry rechecks host access and returns the current table without reapplying earlier values.
          */
         patch: operations["updateTableSettings"];
         trace?: never;
@@ -831,77 +809,6 @@ export interface paths {
         put: operations["updateMemberPointsLimit"];
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tables/{tableId}/quick-picks/share": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Enable sharing using the table's existing code
-         * @description Requires a current host and Quick Picks enabled. Matching retries recheck access and do not reapply. Changes write neutral chat and realtime events.
-         */
-        post: operations["enableQuickPickSharing"];
-        /**
-         * Disable sharing without deleting the table's code
-         * @description Current hosts can disable sharing. Existing subscribers are disconnected; existing copies and the code remain. Authorized matching retries do not reapply.
-         */
-        delete: operations["disableQuickPickSharing"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tables/{tableId}/quick-picks/rotate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Rotate a table's code and disconnect old subscribers
-         * @description Current hosts can rotate whether or not sharing is enabled. Incoming subscriptions are disconnected and copies remain. A matching retry rechecks host access and returns the current code, without rotating again. Historical codes are not permanently reserved; subscription authorization and safe code reuse require further design.
-         */
-        post: operations["rotateQuickPickCode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tables/{tableId}/quick-picks/subscribe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Subscribe the table to a sharing source by code
-         * @description Only a host of a table with Quick Picks enabled may subscribe it to a different table that is currently sharing. Reject duplicate subscriptions. Backfill eligible Active original bets already open at the source, then copy new originals. Copies never fan out. A target with U2Pick disabled does not receive U2Pick copies.
-         */
-        post: operations["subscribeQuickPicks"];
-        /** Unsubscribe from one source without deleting existing copies */
-        delete: operations["unsubscribeQuickPicks"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1175,28 +1082,6 @@ export interface paths {
          * @description Acknowledges only the caller's warning at the supplied revision. A changed warning returns 409 with code stale_review; a matching retry never acknowledges a newer warning.
          */
         post: operations["acknowledgeSettlementReview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tables/{tableId}/quick-picks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Enable or disable Quick Picks at a table
-         * @description A current host can enable or disable Quick Picks. Enabling also enables sharing with the existing code. Disabling stops sharing, disconnects subscribers to this table, and removes this table's subscriptions to other sources. It does not remove existing copies or the table's persistent code. A matching retry rechecks host access without reapplying; actual changes write neutral system chat and realtime events.
-         */
-        put: operations["setQuickPicksEnabled"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2890,7 +2775,6 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
-        QuickPickCode: string;
         MemberRequestOutcome: {
             /** Format: uuid */
             userId: string;
@@ -3037,12 +2921,6 @@ export interface components {
             holdemEnabled: boolean;
             sportsModesOff: components["schemas"]["SportsModesOff"];
             leaguesOff: components["schemas"]["LeaguesOff"];
-            /** @description Present only for current table hosts. */
-            quickPickCode?: components["schemas"]["QuickPickCode"];
-            quickPicksEnabled: boolean;
-            quickPickSharing: boolean;
-            /** @description Source tables this table copies Quick Picks from. Present only for current table hosts. */
-            subscribedTo?: string[];
             /** @description Per-member permissions disabled by a host; non-hosts see only their own. */
             disabledPermissions: {
                 [key: string]: ("bets" | "text" | "react" | "gifs" | "polls")[];
@@ -4930,33 +4808,6 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    washQuickPick: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                betId: components["parameters"]["BetId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Copy washed. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
     listMyTables: {
         parameters: {
             query?: never;
@@ -5466,157 +5317,6 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    enableQuickPickSharing: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Sharing enabled. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    disableQuickPickSharing: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Sharing disabled. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    rotateQuickPickCode: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description New code. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        code: components["schemas"]["QuickPickCode"];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    subscribeQuickPicks: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Spaces and hyphens are ignored; matching ignores case. */
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Subscribed. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    unsubscribeQuickPicks: {
-        parameters: {
-            query: {
-                sourceTableId: string;
-            };
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Unsubscribed. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     listChatMessages: {
         parameters: {
             query?: {
@@ -6090,40 +5790,6 @@ export interface operations {
         };
         responses: {
             /** @description Warning acknowledged or the original acknowledgment replayed. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    setQuickPicksEnabled: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    enabled: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description Quick Picks setting updated. */
             204: {
                 headers: {
                     [name: string]: unknown;

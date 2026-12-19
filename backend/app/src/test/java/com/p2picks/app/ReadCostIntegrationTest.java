@@ -32,7 +32,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * </ul>
  */
 class ReadCostIntegrationTest extends IntegrationTestSupport {
-    private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     /** Tables whose size grows with history; a scan of one would grow with it. */
     private static final Set<String> HISTORY_TABLES = Set.of("bets");
 
@@ -132,8 +131,8 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
         for (int t = 0; t < tables; t++) {
             UUID table = UUID.randomUUID();
             tableIds.add(table);
-            jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, ?, 'T', ?)",
-                    table, "Cost " + t, code());
+            jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, 'T')",
+                    table, "Cost " + t);
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, viewer);
             for (int m = 0; m < others; m++) {
                 UUID member = UUID.randomUUID();
@@ -180,9 +179,8 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
     private void seedCapHistory(UUID proposer) {
         jdbc.update("""
                 WITH cap AS (
-                    INSERT INTO tables (id, name, emoji, quickpick_code)
-                    SELECT gen_random_uuid(), 'Cap ' || t, 'T',
-                           translate(upper(substr(md5(random()::text), 1, 6)), '01', 'GH')
+                    INSERT INTO tables (id, name, emoji)
+                    SELECT gen_random_uuid(), 'Cap ' || t, 'T'
                     FROM generate_series(1, 100) t
                     RETURNING id)
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
@@ -275,10 +273,4 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
                 .collect(Collectors.joining("\n"));
     }
 
-    private static String code() {
-        StringBuilder code = new StringBuilder();
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        for (int i = 0; i < 6; i++) code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
-        return code.toString();
-    }
 }

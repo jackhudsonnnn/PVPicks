@@ -25,7 +25,7 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'lockwashhost', 1, 'PLAYER', 'ACTIVE'), (?, 'lockwashuser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Washes', 'T', 'KW2WQA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Washes', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         UUID nobody = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);
@@ -68,7 +68,7 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 (?, 'lockfrozen', 1, 'PLAYER', 'FROZEN'),
                 (?, 'locklimited', 1, 'PLAYER', 'ACTIVE')
                 """, host, exact, over, frozen, limited);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Lock', 'T', 'V8R5QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Lock', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, can_bet) VALUES
                 (?, ?, 'HOST', true), (?, ?, 'MEMBER', true), (?, ?, 'MEMBER', true),
@@ -114,7 +114,7 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 (?, 'locknewhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'locknewuser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'V8R9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);

@@ -666,8 +666,7 @@ earlier prototype (git tag `prototype-ui`).
   bets, unsettled table points or open receipts). A frozen account sees
   "This account is frozen" at sign-in.
 
-Quick Pick subscriptions, the player-stat bet modes and registration are not
-connected.
+Registration is not connected.
 
 Bets and receipts update live. While signed in, the app keeps one STOMP
 connection to the backend's `/ws` (through `/api/ws`), sends the CSRF token on

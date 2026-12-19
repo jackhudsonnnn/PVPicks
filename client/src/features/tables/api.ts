@@ -62,9 +62,6 @@ const tableSchema = z.object({
   sportsModesOff,
   /** Leagues whose games a host turned off for sports bets here (Bet types). */
   leaguesOff,
-  quickPicksEnabled: z.boolean(),
-  quickPickSharing: z.boolean(),
-  quickPickCode: z.string().optional(),
   disabledPermissions: z.record(
     z.string(),
     z.array(z.enum(["bets", "text", "react", "gifs", "polls"])),
@@ -346,28 +343,6 @@ export async function getMemberBalance(
   );
   if (balance.userId !== memberId) throw unexpectedResponse();
   return balance;
-}
-
-export async function setQuickPicksEnabled(tableId: string, enabled: boolean, key: string) {
-  await mutationRequest(`${tablePath(tableId)}/quick-picks`, "PUT", key, { enabled });
-}
-
-export async function setQuickPickSharing(tableId: string, sharing: boolean, key: string) {
-  await mutationRequest(
-    `${tablePath(tableId)}/quick-picks/share`,
-    sharing ? "POST" : "DELETE",
-    key,
-  );
-}
-
-/** A new code; old subscribers are disconnected. */
-export async function rotateQuickPickCode(tableId: string, key: string): Promise<string> {
-  return (
-    await read(
-      await mutationRequest(`${tablePath(tableId)}/quick-picks/rotate`, "POST", key),
-      z.object({ code: z.string().regex(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/) }),
-    )
-  ).code;
 }
 
 /** Members of the table whose username contains `query`, by username, 50 at a time. */

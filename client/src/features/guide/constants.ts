@@ -4,8 +4,6 @@ import {
   ShieldCheck,
   Users,
   Handshake,
-  Radio,
-  Zap,
   Ban,
   Flag,
   Trash2,
@@ -20,7 +18,6 @@ export const SECTIONS = [
   { id: "strategy", label: "Strategy" },
   { id: "home-game", label: "Like a home game" },
   { id: "settling-up", label: "Settling up" },
-  { id: "quick-picks", label: "Quick Picks" },
   { id: "safety", label: "Safety and reports" },
   { id: "feedback", label: "Feedback" },
   { id: "support", label: "How P2Picks keeps running" },
@@ -87,24 +84,6 @@ export const SETTLE_POINTS = [
     icon: Hourglass,
     title: "Built-in brakes",
     text: "A settle keeps counting toward your points limit until its 48 hours pass, so settling can't free up room to keep playing right away. If you're playing more than you meant to, set a points limit in Preferences and talk to someone you trust.",
-  },
-];
-
-export const QUICK_PICK_POINTS = [
-  {
-    icon: Radio,
-    title: "Share",
-    text: "The host turns on Quick Picks in the Host tab and shares the table's bets. That makes a 6-character code to give other hosts. They don't send anything back.",
-  },
-  {
-    icon: Zap,
-    title: "Subscribe",
-    text: "Another host types the code in. From then on, every new bet started there posts at their table right away, as an exact copy: same question, wager, timer and options.",
-  },
-  {
-    icon: Scale,
-    title: "Results",
-    text: "The table that started the bet calls the result, and every copy follows. If a call looks wrong, your table's host can wash your copy. That only changes your table.",
   },
 ];
 

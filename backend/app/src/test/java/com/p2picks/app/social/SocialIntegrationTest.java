@@ -157,11 +157,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID deletedTable = UUID.randomUUID();
         UUID accepted = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'Older', 'T', 'P3R5QA'), (?, 'Newer', 'T', 'Q3R5QA'),
-                (?, 'Blocked', 'T', 'R3R5QA'), (?, 'Blocker', 'T', 'S3R5QA'),
-                (?, 'Archived', 'T', 'T3R5QA'), (?, 'Member', 'T', 'U3R5QA'),
-                (?, 'Deleted', 'T', 'V3R5QA'), (?, 'Accepted', 'T', 'W3R5QA')
+                INSERT INTO tables (id, name, emoji) VALUES
+                (?, 'Older', 'T'), (?, 'Newer', 'T'),
+                (?, 'Blocked', 'T'), (?, 'Blocker', 'T'),
+                (?, 'Archived', 'T'), (?, 'Member', 'T'),
+                (?, 'Deleted', 'T'), (?, 'Accepted', 'T')
                 """, older, newer, blockedTable, blockerTable, archived, alreadyMember, deletedTable, accepted);
         jdbc.update("UPDATE tables SET archived_at = now() WHERE id = ?", archived);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')",
@@ -206,8 +206,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         assertThat(invitations.get(0).path("userId").asText()).isEqualTo(viewer.toString());
         for (JsonNode invitation : invitations) {
             assertThat(OpenApiSchemas.load("TableInvite").validate(invitation)).isEmpty();
-            assertThat(invitation.has("quickPickCode")).isFalse();
-            // A few members for the card's avatars and the count; the code, chat and bets stay private.
+            // A few members for the card's avatars and the count; chat and bets stay private.
             assertThat(invitation.path("memberPreview").isArray()).isTrue();
             assertThat(invitation.has("memberIds")).isFalse();
         }
@@ -282,7 +281,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 (?, 'inviteprefs', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'prefspeer', 1, 'PLAYER', 'ACTIVE')
                 """, user, other);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Invite', 'T', 'T7R6QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Invite', 'T')", table);
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
                 VALUES (?, ?, ?, ?, 'PENDING')
@@ -407,8 +406,8 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 (?, 'socialthird', 1, 'PLAYER', 'ACTIVE')
                 """, user, other, third);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'Social', 'T', 'T8S4QA'), (?, 'Other', 'T', 'T8S5QA')
+                INSERT INTO tables (id, name, emoji) VALUES
+                (?, 'Social', 'T'), (?, 'Other', 'T')
                 """, table, otherTable);
         jdbc.update("""
                 INSERT INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)
@@ -559,7 +558,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 (?, 'socialexpire', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'socialexppeer', 1, 'PLAYER', 'ACTIVE')
                 """, user, other);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Social', 'T', 'T8S6QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Social', 'T')", table);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)", user, other, other, user);
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
@@ -637,9 +636,9 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 (?, 'respondhost', 1, 'PLAYER', 'ACTIVE')
                 """, recipient, host);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, quickpick_code) VALUES
-                (?, 'Response', 'T', 'Y4R6QA'), (?, 'Decline', 'T', 'Y4R7QA'),
-                (?, 'Stale', 'T', 'Y4R8QA')
+                INSERT INTO tables (id, name, emoji) VALUES
+                (?, 'Response', 'T'), (?, 'Decline', 'T'),
+                (?, 'Stale', 'T')
                 """, table, declineTable, staleTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -704,7 +703,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'followinvitee', 1, 'PLAYER', 'ACTIVE'), (?, 'followinviter', 1, 'PLAYER', 'ACTIVE')
                 """, recipient, host);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Follow', 'T', 'Y4R9QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Follow', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
         jdbc.update("INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')",
@@ -741,7 +740,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'inviteracea', 1, 'PLAYER', 'ACTIVE'), (?, 'inviteraceb', 1, 'PLAYER', 'ACTIVE')
                 """, recipient, host);
-        jdbc.update("INSERT INTO tables (id, name, emoji, quickpick_code) VALUES (?, 'Race', 'T', 'Y5R6QA')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
         jdbc.update("INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')",
