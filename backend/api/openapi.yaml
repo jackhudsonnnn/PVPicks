@@ -725,6 +725,10 @@ paths:
     delete:
       operationId: clearMyPick
       summary: Clear the current user's guess
+      description: >-
+        Clears your pick. Allowed until the pick window closes (locksAt) and,
+        for a pick bet, through its exit window (leaveUntil): then it is how a
+        player leaves the bet.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -6092,6 +6096,16 @@ components:
         locksAt:
           type: string
           format: date-time
+          description: >-
+            When the pick window closes: nobody can join or change sides after
+            it. Picks stay hidden until the bet locks.
+        leaveUntil:
+          type: string
+          format: date-time
+          description: >-
+            An Active pick bet (not a card game): when its exit window ends,
+            10 seconds after locksAt. Until then anyone in can still leave
+            (clear their pick); then the bet locks and picks show.
         createdAt:
           type: string
           format: date-time

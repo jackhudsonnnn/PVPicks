@@ -2,11 +2,14 @@ import { Lock, Trophy, Undo2 } from "lucide-react";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
+import { useNow } from "@/lib/use-now";
 import { usePerson, useUser } from "@/features/people";
 import {
   type ChoiceTally,
   choiceTallies,
+  exitSecondsLeft,
   myResultCents,
+  secondsLeft,
   ticketStatus,
 } from "@/features/bets/ticket-model";
 import type { StageProps } from "@/features/bets/components/mode-views";
@@ -34,9 +37,7 @@ export function PickStage({ bet, onPick }: StageProps) {
       <>
         {/* No room at the tight look beside the sides: the ticket still has them, and the felt once it locks. */}
         {bet.gameId && <Live bet={bet} className="tight:hidden" />}
-        <BetWindow bet={bet} label="Time left to pick" className="max-w-sm">
-          <ChoiceRow choices={bet.choices} mine={bet.myPick} onPick={onPick} />
-        </BetWindow>
+        <OpenSides bet={bet} onPick={onPick} />
       </>
     );
   if (status === "pending")
@@ -72,6 +73,31 @@ export function PickStage({ bet, onPick }: StageProps) {
         <Undo2 className="size-4" /> {bet.washReason ?? "Washed"}
       </p>
     </>
+  );
+}
+
+/**
+ * An open bet's sides in its draining window. Once picks close, for the exit window only your own side stays a button:
+ * tapping it takes you out, as it clears your pick while picks are open.
+ */
+function OpenSides({ bet, onPick }: Pick<StageProps, "bet" | "onPick">) {
+  const now = useNow(true);
+  const closed = secondsLeft(bet, now) === 0;
+  const leaving = closed && !!bet.myPick && exitSecondsLeft(bet, now) > 0;
+  return (
+    <BetWindow
+      bet={bet}
+      label="Time left to pick"
+      note={leaving && onPick ? "Tap your pick to leave" : undefined}
+      className="max-w-sm"
+    >
+      <ChoiceRow
+        choices={bet.choices}
+        mine={bet.myPick}
+        onPick={!closed || leaving ? onPick : undefined}
+        onlyMine={closed}
+      />
+    </BetWindow>
   );
 }
 
@@ -127,6 +153,7 @@ function ChoiceRow({
   choices,
   mine,
   onPick,
+  onlyMine = false,
   tallies,
   winner,
 }: {
@@ -134,6 +161,8 @@ function ChoiceRow({
   mine: string | null | undefined;
   /** Absent when you can't pick (watching, or a host turned betting off for you): the sides show read-only. */
   onPick?: ((choice: string) => void) | undefined;
+  /** Picks have closed: only your side can still be tapped (to leave). */
+  onlyMine?: boolean;
   /** Once locked: how many picked each side. */
   tallies?: ChoiceTally[] | null;
   /** Once called: the side that won; the others dim. */
@@ -172,9 +201,14 @@ function ChoiceRow({
             key={choice}
             type="button"
             aria-pressed={selected}
-            title={selected ? `${choice} (tap again to clear)` : choice}
+            disabled={onlyMine && !selected}
+            title={selected ? `${choice} (tap again to ${onlyMine ? "leave" : "clear"})` : choice}
             onClick={() => onPick(choice)}
-            className={cn(look, !selected && "hover:border-foreground/60")}
+            className={cn(
+              look,
+              !selected && !onlyMine && "hover:border-foreground/60",
+              onlyMine && !selected && "opacity-60",
+            )}
           >
             <span className="truncate">{choice}</span>
           </button>

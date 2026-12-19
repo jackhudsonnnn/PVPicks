@@ -110,7 +110,11 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(bet.path("question").asText()).isEqualTo("NYK + BOS combined: over or under 224.5?");
         assertThat(bet.path("choices").toString()).isEqualTo("[\"Over\",\"Under\"]");
         assertThat(bet.path("gameId").asText()).isEqualTo(gameId);
-        assertThat(Instant.parse(bet.path("locksAt").asText())).as("locks at the start, before the window ends")
+        // Picks close the exit window before the start, so the bet locks by the start, before the window ends.
+        assertThat(Instant.parse(bet.path("locksAt").asText())).as("closes the exit window before the start")
+                .isCloseTo(start.minusSeconds(BetLockService.EXIT_SECONDS),
+                        org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+        assertThat(Instant.parse(bet.path("leaveUntil").asText())).as("locks at the start")
                 .isBeforeOrEqualTo(start.plusMillis(1));
         UUID betId = UUID.fromString(bet.path("id").asText());
         assertThat(json.readTree(mvc.perform(get("/bets/" + betId).cookie(hostSession)).andReturn().getResponse()
@@ -122,7 +126,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNoContent());
         mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Under\"}"))
                 .andExpect(status().isNoContent());
-        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", betId);
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", betId);
         assertThat(locks.lock(betId)).isEqualTo(BetLockService.Outcome.LOCKED);
 
         // Live, then Final but within the grace period: nothing happens.
@@ -208,7 +212,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         jdbc.update("""
                 INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Over'), (?, ?, 'Under')
                 """, canceled, alice, canceled, bob);
-        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", canceled);
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", canceled);
         locks.lock(canceled);
         jdbc.update("UPDATE games SET status = 'POSTPONED', provider_state = 'canceled' WHERE id = ?", gameId);
         // The game's change resolves its Pending bets (what the change event runs), not other games' bets.
@@ -388,7 +392,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?)", bet, alice, bet, bob);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, ?), (?, ?, ?)",
                 bet, alice, aliceChoice, bet, bob, bobChoice);
-        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", bet);
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", bet);
     }
 
     private String state(UUID bet) {
@@ -862,7 +866,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
 
         // The score passes the line while picks are still open.
         jdbc.update("UPDATE games SET home_score = 70, away_score = 62 WHERE id = ?", gameId);
-        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", betId);
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", betId);
         assertThat(locks.lock(betId)).isEqualTo(BetLockService.Outcome.LOCKED);
         assertThat(jdbc.queryForObject("SELECT status || ':' || wash_reason FROM bets WHERE id = ?", String.class,
                 betId)).isEqualTo("WASHED:Line reached before picks locked");
@@ -883,7 +887,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNoContent());
         mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Under\"}"))
                 .andExpect(status().isNoContent());
-        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", betId);
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", betId);
         assertThat(locks.lock(betId)).isEqualTo(BetLockService.Outcome.LOCKED);
 
         // The game goes live and the feed never reports anything again.

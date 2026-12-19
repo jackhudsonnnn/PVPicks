@@ -65,6 +65,8 @@ class BetLockWorkerTest {
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", broken, frozen);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", broken, frozen);
         for (int i = 0; i < 101; i++) bet(table, host, "u2pick", "1 minute");
+        // Closed a second ago: still in its exit window, so it waits (BetLockService.EXIT_SECONDS).
+        UUID leaving = bet(table, host, "u2pick", "1 second");
         UUID future = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
@@ -80,6 +82,8 @@ class BetLockWorkerTest {
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, broken)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, broken)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, future)).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, leaving))
+                .isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM bets WHERE table_id = ? AND status = 'WASHED'
                 """, Integer.class, table)).isEqualTo(101);

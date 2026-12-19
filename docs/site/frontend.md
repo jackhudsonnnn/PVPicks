@@ -273,7 +273,12 @@ earlier prototype (git tag `prototype-ui`).
   or clear shows the moment it's sent (`useRetryableMutation`'s `sending`,
   applied by `withSentPick`); if the server refuses it, its message shows and
   the old pick comes back. Spectators and players whose betting is off see the
-  sides read-only inside the same border.
+  sides read-only inside the same border. Once picks close, the border and
+  the ticket's clock and fuse count down the [exit
+  window](/reference/domain-rules#exit-window) (`leaveUntil`,
+  `exitSecondsLeft`): only your own side stays a button, and tapping it
+  leaves the bet ("Tap your pick to leave" on the felt, "Picks are closed. Tap
+  your pick to leave the bet." on the ticket).
   The felt has three looks, picked from its own height (Sizes, below). At
   the compact look the mode and wager share
   a row, progress bars take one row each ("label, bar, 5 / 6"), Spreads'

@@ -91,7 +91,10 @@ public class BetPickService {
             throw new InvalidChoice();
         }
         if (!bet.status().equals("ACTIVE")) throw new Closed();
-        requireBeforeDeadline(betId);
+        requireOpen(betId, choice == null);
+        // Past the deadline only a clear gets here: a leave in the exit window.
+        boolean exiting = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT locks_at <= clock_timestamp() FROM bets WHERE id = ?", Boolean.class, betId));
         if (choice != null) {
             Boolean valid = jdbc.queryForObject("SELECT jsonb_exists(choices, ?) FROM bets WHERE id = ?",
                     Boolean.class, choice, betId);
@@ -106,6 +109,11 @@ public class BetPickService {
         int changed;
         if (choice == null) {
             changed = jdbc.update("DELETE FROM picks WHERE bet_id = ? AND user_id = ?", betId, userId);
+            // Leaves in the exit window stay in the public count, with no count event, and show together at lock.
+            if (exiting && changed != 0) {
+                jdbc.update("UPDATE bet_participants SET left_in_exit = true WHERE bet_id = ? AND user_id = ?",
+                        betId, userId);
+            }
         } else {
             jdbc.update("""
                     INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)
@@ -117,10 +125,10 @@ public class BetPickService {
                     WHERE picks.choice IS DISTINCT FROM EXCLUDED.choice
                     """, betId, userId, choice);
         }
-        requireBeforeDeadline(betId);
+        requireOpen(betId, choice == null);
         if (changed != 0) {
             jdbc.update("UPDATE bets SET version = version + 1 WHERE id = ?", betId);
-            if ((previous.isEmpty() && choice != null) || (!previous.isEmpty() && choice == null)) {
+            if (!exiting && ((previous.isEmpty() && choice != null) || (!previous.isEmpty() && choice == null))) {
                 outbox.append(OutboxEvent.BET_PICK_COUNT_CHANGED, betId,
                         Map.of("tableId", tableId, "betId", betId));
             }
@@ -128,9 +136,10 @@ public class BetPickService {
         return WriteOutcome.DONE;
     }
 
-    private void requireBeforeDeadline(UUID betId) {
-        Boolean open = jdbc.queryForObject("SELECT locks_at > clock_timestamp() FROM bets WHERE id = ?",
-                Boolean.class, betId);
+    /** Picks go in before the deadline; leaving (a clear) also works through the exit window after it. */
+    private void requireOpen(UUID betId, boolean leaving) {
+        Boolean open = jdbc.queryForObject("SELECT locks_at + " + (leaving ? BetLockService.EXIT_INTERVAL
+                : "interval '0 seconds'") + " > clock_timestamp() FROM bets WHERE id = ?", Boolean.class, betId);
         if (!Boolean.TRUE.equals(open)) throw new Closed();
     }
 

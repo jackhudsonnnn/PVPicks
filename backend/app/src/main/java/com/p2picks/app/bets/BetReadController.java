@@ -241,7 +241,10 @@ class BetReadController {
                         'choices', b.choices, 'wagerCents', b.wager_cents, 'forFun', b.is_4fun,
                         'status', b.status, 'locksAt', b.locks_at, 'createdAt', b.created_at,
                         'pointsSettled', b.points_settled_at IS NOT NULL,
-                        'pickCount', (SELECT count(*) FROM picks p WHERE p.bet_id = b.id),
+                        -- Leaves in the exit window stay counted until lock, so nobody sees them one by one.
+                        'pickCount', (SELECT count(*) FROM picks p WHERE p.bet_id = b.id)
+                            + (SELECT count(*) FROM bet_participants bp
+                               WHERE bp.bet_id = b.id AND bp.left_in_exit),
                         'myPick', own.choice,
                         'myParticipation', CASE WHEN own.choice IS NOT NULL THEN 'picked'
                             WHEN EXISTS (SELECT 1 FROM bet_participants bp
@@ -258,6 +261,9 @@ class BetReadController {
                                         'joined', EXISTS (SELECT 1 FROM card_players cp
                                                           WHERE cp.bet_id = r.id AND cp.user_id = viewer.id))
                             FROM bets r WHERE r.rematch_of = b.id),
+                        -- An open pick bet: when its exit window ends (BetLockService.EXIT_SECONDS).
+                        'leaveUntil', CASE WHEN b.status = 'ACTIVE' AND b.mode NOT IN ('jackblack', 'holdem')
+                            THEN b.locks_at + %6$s END,
                         'gameId', b.game_id, 'baseline', b.baseline,
                         'includesOvertime', b.includes_overtime, 'settledBy', b.settler_rule,
                         'overriddenBy', b.overridden_by, 'overriddenAt', b.overridden_at
@@ -322,7 +328,8 @@ class BetReadController {
                 LEFT JOIN picks own ON own.bet_id = b.id AND own.user_id = viewer.id
                 -- Stated again: the joins above may return rows in any order.
                 ORDER BY %4$s
-                """.formatted(order, status, LIVE_RESOLVED, order.replace("bet.", "b."), search), rs -> {
+                """.formatted(order, status, LIVE_RESOLVED, order.replace("bet.", "b."), search,
+                        BetLockService.EXIT_INTERVAL), rs -> {
                     if (!rs.next()) return new ReadResult(false, List.of());
                     boolean accessible = rs.getBoolean("table_accessible");
                     List<JsonNode> bets = new ArrayList<>();

@@ -7,7 +7,7 @@ are server-only, so the backend tests are authoritative).
 | Area | Invariants to preserve | Client tests | Backend tests |
 |---|---|---|---|
 | Splitting the pot | Integer cents; losers fund winners; zero sum; No guess excluded; wash for insufficient pot, same side, unpicked winner or invalid outcome. Leftover cents go one each to winners at random ([Splitting the pot](#splitting-the-pot)). | None (server only) | `PayoutCalculatorTest`, `BetResolutionIntegrationTest`, `LedgerStorageTest` |
-| Lifecycle | ACTIVE accepts picks (and card-game joins and leaves) right up to lock, with no late-entry cutoff (owner decision, 2026-11-24); a resolved or washed bet can be resent: a new proposal with the same terms, validated like any other (owner decision, 2026-11-24); who's in is public from the start (owner decision, 2026-11-24), but until lock only the caller's own pick and aggregate counts are visible, never anyone else's pick. Lock moves to PENDING. Game outcomes come from the feed unless the host overrides them; authorized people settle U2Pick. | `bets/ticket-model.test.ts`, `bets/u2pick.test.ts` | `BetLifecycleIntegrationTest`, `BetPickIntegrationTest`, `BetLockIntegrationTest`, `BetReadModelIntegrationTest` |
+| Lifecycle | ACTIVE accepts picks (and card-game joins and leaves) right up to the pick deadline, with no late-entry cutoff (owner decision, 2026-11-24); a pick bet then has a 10-second [exit window](#exit-window) in which anyone in can only leave, before it locks; a resolved or washed bet can be resent: a new proposal with the same terms, validated like any other (owner decision, 2026-11-24); who's in is public from the start (owner decision, 2026-11-24), but until lock only the caller's own pick and aggregate counts are visible, never anyone else's pick. Lock moves to PENDING. Game outcomes come from the feed unless the host overrides them; authorized people settle U2Pick. | `bets/ticket-model.test.ts`, `bets/u2pick.test.ts` | `BetLifecycleIntegrationTest`, `BetPickIntegrationTest`, `BetLockIntegrationTest`, `BetReadModelIntegrationTest` |
 | Bets | Wagers are 0.10–10.00 points, or 0 for a 4fun bet (no separate flag: the server derives 4fun from the wager); validate each mode and overtime behavior; 4fun creates no tracked pot. | `bets/wager.test.ts`, `bets/sports-model.test.ts`, `bets/betting.test.tsx` | `BetProposalIntegrationTest`, `SportsBetIntegrationTest`, `SportsOutcomeTest`, `PlayerModeTest`, `NextScoreOutcomeTest`, `SportsModesTest`, `U2PickDefinitionTest` |
 | Balances and points limits | One balance per table: unsettled results minus points in play ([Balances](#balances)). Host settle moves only unsettled results. Points limits are per table ([Points limits](#points-limits)): the table's, the host's for each member and each member's own, the lowest applying, measured against what you're down at that table counting open bets and open settle-ups from it; any can change at any time but never below what's already riding; enforced on propose, pick, join and deal (not again at lock); 4fun is exempt. | `tables/api.test.ts` (balances), `tables/table-page.test.tsx` (what-if), `tables/management.test.tsx` (points limits) | `MyBetsAndBalancesIntegrationTest`, `DebtCalculatorTest`, `TablePointsLimitIntegrationTest` |
 | Settle-ups | Host creates separate receipts per settlement; a settle closes chosen open receipts with one person at once, netted; the person down settles (`sent`: settled at once, rejectable by the other for 48 hours, still counted toward the table's points limits until then, unless the other accepts it early, which makes it final); the person up, or either side when even, marks as settled (`received`, final); no forgive; a settle, a mark as settled and a rejection each carry an optional note (up to 300 characters, only the two people see it, never edited after); at most 3 sent settles per pair per rolling 24 hours; a changed balance must be reviewed before settling; cards are yellow, red, green, neutral. | `settlements/api.test.ts`, `settlements/settlements.test.tsx`, `settlements/ledger-model.test.ts`, `settlements/settlement-integration.test.tsx` | `SettleRulesTest`, `SettleIntegrationTest`, `PointsSettlementIntegrationTest`, `TableSettlementCalculatorTest`, `SchemaIntegrationTest` |
@@ -309,6 +309,41 @@ In code: `bets/LiveBetWindow` (the delay and the line and target check),
 
 ## Proposal, pick and lock
 
+### Exit window
+
+A pick bet (U2Pick and every sports mode) gives everyone a way out after
+picks close (owner decision, 2026-12-19). At the pick deadline (`locksAt`)
+nobody can join or change sides, but for the next 10 seconds
+(`BetLockService.EXIT_SECONDS`, until the bet read's `leaveUntil`) anyone in
+can still leave by clearing their pick. Then the bet locks and picks show.
+
+- Picks stay hidden through the exit window: the bet is still Active, so
+  only who's in and the count are public, as while picks are open. Nobody
+  can leave because of what others picked.
+- Leaves show together at lock, not one by one: a leave in the window stays
+  in the public count (`bet_participants.left_in_exit`) and sends no count
+  event, so waiting tells nobody who already left (fairness audit,
+  2026-12-19).
+- Leaving is the same clear as while picks are open (`DELETE
+  /bets/{id}/pick`): it clears the pick, so the player is out of the bet
+  at lock. The ticket and the felt count the exit window down, and only
+  your own side stays tappable.
+- A pregame sports bet's picks close 10 seconds before the game's scheduled
+  start, so its exit window ends by the start and no live play happens
+  during it. The lock itself follows within one lock worker poll (5
+  seconds), when nobody can act. A bet proposed less than 10 seconds before
+  the start is a live bet: its full pick window runs into the game.
+- On a live game, play during the exit window counts as it does while picks
+  are open (sports bets start counting after lock, [Live bets start after
+  lock](#live-bets-start-after-lock)). Leaving is the only move left, and
+  everyone in has it.
+- Host overrides and account washes lock at once, without the exit window.
+  Card games join and lock on their own clock and have none.
+
+Tests: `BetPickIntegrationTest.theExitWindowLetsPlayersLeaveWithPicksHidden`,
+`BetLockWorkerTest`, `SportsBetIntegrationTest` (the pregame close),
+`bets/ticket-model.test.ts`, `bets/betting.test.tsx`.
+
 U2Pick, the first bet mode, is available end to end over HTTP and in the
 frontend: proposal, pick/clear, deadline locking by the dev lock worker,
 member-called resolution, host points settlement and individual/group receipt
@@ -342,14 +377,15 @@ The owner chose points limits as the only limit on wagers: the prototype's separ
   permission, but changing host-only or U2Pick settings after creation does not
   prevent replay of a previously accepted proposal.
 - **Pick or clear:** authorize the current member and betting permission;
-  accept valid choices only while Active and before the server-side deadline.
+  accept valid choices only while Active and before the server-side deadline,
+  and a clear until the [exit window](#exit-window) ends.
   Serialize updates per bet, enforce the points limit and preserve first
   participation order. Clearing after joining keeps a No guess participant
   while the bet is open; clearing before joining does not create one. Retry claims and changes must
   commit together. The internal transaction emits an aggregate-count
   invalidation only when the count changes; it does not emit another player's
   identity or selection, or signal a selection-only change.
-- **Lock:** serialize with picks, membership and table-setting changes. Points
+- **Lock:** due once the deadline and the exit window have passed. Serialize with picks, membership and table-setting changes. Points
   limits aren't checked again ([Points limits](#points-limits)). If a participant is frozen
   or lacks betting permission at lock, remove their pick. Everyone without a
   pick at lock (No guess, or a removed pick) is then out of the bet: not in
@@ -1309,8 +1345,10 @@ Implementation notes:
   target reads "First to N stat: A or B?"; different targets read "First to
   their stat target: A (30) or B (25)?". Either way the choices are the two
   names and Neither.
-- A pregame bet's picks lock at its window's end or the game's scheduled start,
-  whichever is first. A delayed start never reopens picks.
+- A pregame bet's picks close at its window's end or 10 seconds before the
+  game's scheduled start, whichever is first, so its [exit
+  window](#exit-window) ends by the start. Proposed less than 10 seconds
+  before the start, it's a live bet. A delayed start never reopens picks.
 - The resolution worker checks a game's Pending sports bets as soon as the
   feed changes that game, and every Pending sports bet every 2 minutes for
   results that come due with time, without locking anything until a result is due, then settles them in their own

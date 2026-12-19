@@ -353,6 +353,9 @@ CREATE TABLE bet_participants (
     user_id uuid NOT NULL,
     participation_order bigint GENERATED ALWAYS AS IDENTITY,
     joined_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- Left in the exit window after picks closed: still counted until lock, so leaves show together at lock
+    -- (fairness audit, 2026-12-19).
+    left_in_exit boolean DEFAULT false NOT NULL,
     CONSTRAINT bet_participants_participation_order_key UNIQUE (participation_order),
     CONSTRAINT bet_participants_pkey PRIMARY KEY (bet_id, user_id),
     CONSTRAINT bet_participants_bet_id_fkey FOREIGN KEY (bet_id) REFERENCES bets(id),

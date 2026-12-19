@@ -60,8 +60,8 @@ Everything here runs in dev, and in the production stack locally; the production
 
 **Betting and settle-ups**
 
-- U2Pick: propose, pick, lock at the deadline (the lock worker), call the
-  result or wash.
+- U2Pick: propose, pick, lock after the deadline and its 10-second exit
+  window (the lock worker), call the result or wash.
 - The bet box: type a bet at the top of the Propose sheet and it lands on the
   Preview or the mode's setup, filled in, read by Jev and DeepSeek through
   OpenRouter with the server checking every result ([Bet box](/reference/domain-rules#bet-box)).

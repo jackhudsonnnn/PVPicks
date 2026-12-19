@@ -3,6 +3,8 @@ import type { Bet } from "./api";
 import {
   activeHint,
   choiceTallies,
+  exitLeft,
+  exitSecondsLeft,
   formatClock,
   myResultCents,
   secondsLeft,
@@ -106,5 +108,28 @@ describe("ticket model", () => {
       "Tap a choice to get in the pot.",
     );
     expect(activeHint(active, null, "1.50")).toBe("Tap again to clear your guess.");
+    expect(activeHint(active, null, "1.50", { leaving: true })).toBe(
+      "Picks are closed. Tap your pick to leave the bet.",
+    );
+    expect(activeHint(active, null, "1.50", { leaving: false })).toBe(
+      "Picks are closed. Locking soon.",
+    );
+    expect(
+      activeHint({ ...active, myPick: null, myParticipation: "no_guess" }, null, "1.50", {
+        leaving: true,
+      }),
+    ).toBe("Picks are closed. Locking soon.");
+  });
+
+  it("counts the exit window from the server's leaveUntil once picks close", () => {
+    const closing = { ...active, leaveUntil: "2026-11-13T12:02:10Z" };
+    const at = (time: string) => Date.parse(`2026-11-13T${time}Z`);
+    expect(exitSecondsLeft(closing, at("12:01:59"))).toBe(0);
+    expect(exitSecondsLeft(closing, at("12:02:00"))).toBe(10);
+    expect(exitSecondsLeft(closing, at("12:02:07.5"))).toBe(3);
+    expect(exitSecondsLeft(closing, at("12:02:11"))).toBe(0);
+    expect(exitLeft(closing, at("12:02:05"))).toBe(0.5);
+    // Card games have no exit window.
+    expect(exitSecondsLeft(active, at("12:02:05"))).toBe(0);
   });
 });

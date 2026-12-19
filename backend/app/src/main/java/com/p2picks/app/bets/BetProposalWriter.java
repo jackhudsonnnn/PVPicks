@@ -60,7 +60,8 @@ public class BetProposalWriter {
 
     /**
      * A validated bet to insert. {@code lockBy} is the latest moment picks may lock (a game's start); the deadline
-     * is the pick window's end or {@code lockBy}, whichever is first, ignoring a {@code lockBy} already past.
+     * is the pick window's end or {@code lockBy} less the exit window, whichever is first, so a bet on a game that
+     * hasn't started locks before it does. A {@code lockBy} that close or already past is ignored.
      */
     record NewBet(String mode, String gameId, String configJson, String question, String choicesJson,
                   long wagerCents, int durationSec, String settlerRule, Boolean includesOvertime,
@@ -162,6 +163,8 @@ public class BetProposalWriter {
             throw new DebtCapExceeded(gate.debtCapMessage(source));
         });
         UUID betId = UUID.randomUUID();
+        Timestamp closeBy = row.lockBy() == null ? null
+                : Timestamp.from(row.lockBy().minusSeconds(BetLockService.EXIT_SECONDS));
         jdbc.update("""
                 WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS at)
                 INSERT INTO bets (id, table_id, proposer_id, mode, game_id, config, question, choices,
@@ -173,8 +176,7 @@ public class BetProposalWriter {
                        stamp.at, ?, ? FROM stamp
                 """, betId, tableId, actor, row.mode(), row.gameId(), row.configJson(), row.question(),
                 row.choicesJson(), row.wagerCents(),
-                row.lockBy() == null ? null : Timestamp.from(row.lockBy()), row.durationSec(),
-                row.lockBy() == null ? null : Timestamp.from(row.lockBy()), row.durationSec(),
+                closeBy, row.durationSec(), closeBy, row.durationSec(),
                 row.settlerRule(), row.includesOvertime());
         // The numbers a sports bet follows, as they were when it was proposed (ticket Details, "Live stats").
         if (row.gameId() != null) liveStats.capture(betId, "proposed");

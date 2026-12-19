@@ -22,7 +22,7 @@ export { ModeInfoButton } from "./components/mode-info";
 export {
   formatClock,
   rematchToFollow,
-  secondsLeft,
+  clockSeconds,
   ticketStatus,
   withSentPick,
 } from "./ticket-model";

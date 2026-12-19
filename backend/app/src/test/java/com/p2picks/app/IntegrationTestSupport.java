@@ -211,7 +211,7 @@ public abstract class IntegrationTestSupport {
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
                                   status, locks_at, locked_at, points_settled_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Debt?', '["Yes","No"]'::jsonb, ?, ?,
-                        now(), CASE WHEN ? = 'ACTIVE' THEN NULL ELSE now() END,
+                        now() - interval '1 minute', CASE WHEN ? = 'ACTIVE' THEN NULL ELSE now() END,
                         CASE WHEN ? THEN now() ELSE NULL END)
                 """, bet, table, other, forFun ? 0 : wager, status, status, pointsSettled);
         if (picked) {

@@ -4,7 +4,14 @@ import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
 import type { TableSummary } from "@/features/tables";
 import { MODES } from "@/features/bets/modes";
-import { secondsLeft, ticketStatus, windowLeft } from "@/features/bets/ticket-model";
+import {
+  EXIT_LABEL,
+  exitLeft,
+  exitSecondsLeft,
+  secondsLeft,
+  ticketStatus,
+  windowLeft,
+} from "@/features/bets/ticket-model";
 import { StatusBadge } from "./status-badge";
 import { Countdown, PickFuse } from "./countdown";
 import { TicketFooter } from "./ticket-footer";
@@ -44,18 +51,28 @@ export function TicketFrame({
 }) {
   const mode = MODES.find((m) => m.id === bet.modeId)!;
   const status = ticketStatus(bet);
-  const left = secondsLeft(bet, now);
+  // Once picks close, the clock and fuse count down the exit window instead (pick bets only).
+  const exit = status === "active" ? exitSecondsLeft(bet, now) : 0;
+  const left = exit || secondsLeft(bet, now);
   return (
     <article className={cn("ticket on-paper w-full max-w-md overflow-hidden", className)}>
       <TicketHeader
         icon={mode.icon}
         name={mode.name}
         status={status}
-        clock={status === "active" ? { seconds: left, label: clockLabel } : null}
+        clock={
+          status === "active" ? { seconds: left, label: exit ? EXIT_LABEL : clockLabel } : null
+        }
         subtitle={subtitle}
       />
       <PickFuse
-        left={status === "active" && !preview ? windowLeft(bet, now) : null}
+        left={
+          status === "active" && !preview
+            ? exit
+              ? exitLeft(bet, now)
+              : windowLeft(bet, now)
+            : null
+        }
         seconds={left}
       />
       <div className="flex flex-col gap-4 p-4">

@@ -113,8 +113,8 @@ hand over.
 
 - Rename the stake unit. "Points" collides with game scores ("over 225.5
   points for 2 points"). No name chosen yet. Any new name must follow the
-  points-language rule: no currency or casino words ("mock dollars", coins,
-  chips, bucks). Until then, keep "points"; most people already say "for 2.5
+  points-language rule: no currency or casino words (no coin, chip or
+  bucks names). Until then, keep "points"; most people already say "for 2.5
   points" and context makes it clear.
 
 **Documentation**

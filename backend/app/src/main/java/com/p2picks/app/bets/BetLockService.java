@@ -37,6 +37,16 @@ public class BetLockService {
         this.modeRules = modeRules;
     }
 
+    /**
+     * The exit window (owner decision, 2026-12-19): when a pick bet's window closes ({@code locks_at}), picks stay
+     * hidden and nobody can join or change sides, but for this long anyone in can still leave. Then the bet locks and
+     * picks show. It gives everyone a last look at who's in before their points are committed. Card games lock on
+     * their own clock.
+     */
+    static final int EXIT_SECONDS = 10;
+    /** {@link #EXIT_SECONDS} as SQL. */
+    static final String EXIT_INTERVAL = "interval '" + EXIT_SECONDS + " seconds'";
+
     /** General lock washes, for every mode. */
     static final String NOBODY_PICKED = "Nobody picked";
     static final String ONE_OPTION = "Everyone picked the same option";
@@ -46,7 +56,7 @@ public class BetLockService {
         return lockInternal(betId, false);
     }
 
-    /** Locks before the deadline, for a host override on a bet still taking picks. */
+    /** Locks before the deadline and the exit window, for a host override or a wash on a bet still open. */
     @Transactional
     public Outcome lockNow(UUID betId) {
         return lockInternal(betId, true);
@@ -71,9 +81,9 @@ public class BetLockService {
             throw new IllegalStateException("Bet table is missing or archived");
         }
         List<Bet> bets = jdbc.query("""
-                SELECT status, mode, locks_at <= clock_timestamp() AS due, wager_cents, is_4fun
+                SELECT status, mode, locks_at + %s <= clock_timestamp() AS due, wager_cents, is_4fun
                 FROM bets WHERE id = ? AND table_id = ? FOR UPDATE
-                """, (rs, row) -> new Bet(rs.getString("status"), rs.getString("mode"), rs.getBoolean("due"),
+                """.formatted(EXIT_INTERVAL), (rs, row) -> new Bet(rs.getString("status"), rs.getString("mode"), rs.getBoolean("due"),
                         rs.getLong("wager_cents"), rs.getBoolean("is_4fun")), betId, tableId);
         if (bets.isEmpty()) throw new IllegalStateException("Bet disappeared during locking");
         Bet bet = bets.getFirst();

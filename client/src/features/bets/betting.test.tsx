@@ -1189,6 +1189,37 @@ describe("U2Pick betting", () => {
     );
   });
 
+  it("lets you leave by tapping your pick in the exit window, and nothing else", async () => {
+    vi.mocked(mutationRequest).mockResolvedValue(new Response(null, { status: 204 }));
+    const now = Date.now();
+    vi.mocked(listTableBets).mockResolvedValue([
+      {
+        ...bet,
+        myPick: "No",
+        myParticipation: "picked",
+        locksAt: new Date(now - 2000).toISOString(),
+        leaveUntil: new Date(now + 8000).toISOString(),
+      },
+    ]);
+    const ticket = await openTicket();
+    expect(
+      ticket.getByText("Picks are closed. Tap your pick to leave the bet."),
+    ).toBeInTheDocument();
+    expect(ticket.getByRole("timer", { name: "Time left to leave the bet" })).toBeInTheDocument();
+    for (const other of bet.choices.filter((choice) => choice !== "No")) {
+      expect(ticket.getByRole("button", { name: other })).toBeDisabled();
+    }
+    fireEvent.click(ticket.getByRole("button", { name: "No", pressed: true }));
+    await waitFor(() =>
+      expect(mutationRequest).toHaveBeenCalledWith(
+        `/bets/${bet.id}/pick`,
+        "DELETE",
+        expect.any(String),
+        undefined,
+      ),
+    );
+  });
+
   it("preserves an uncertain proposal and retries the same key after remount", async () => {
     vi.mocked(mutationRequest)
       .mockRejectedValueOnce(new TypeError("disconnected"))

@@ -19,7 +19,7 @@ import {
   type FeltTier,
   feltTier,
   formatClock,
-  secondsLeft,
+  clockSeconds,
   ticketStatus,
 } from "@/features/bets";
 import { cn } from "@/lib/utils";
@@ -661,7 +661,7 @@ function RailSearch({
                             <ProposerName id={bet.proposerId} />
                             <span className="min-w-0 truncate">{chipTitle(bet)}</span>
                             <span className="text-right font-mono text-[11px] uppercase text-muted-foreground">
-                              {status === "active" ? formatClock(secondsLeft(bet, now)) : "Live"}
+                              {status === "active" ? formatClock(clockSeconds(bet, now)) : "Live"}
                             </span>
                           </button>
                         </li>
@@ -735,7 +735,7 @@ function RailChip({
       {status === "active" ? (
         // A plain clock: dozens of rolling ones in a row would be noise.
         <span className="font-mono text-[11px] tabular-nums opacity-90">
-          {formatClock(secondsLeft(bet, now))}
+          {formatClock(clockSeconds(bet, now))}
         </span>
       ) : (
         <span

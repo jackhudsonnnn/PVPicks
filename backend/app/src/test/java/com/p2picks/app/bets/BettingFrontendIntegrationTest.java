@@ -47,7 +47,7 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
         assertThat(hostView.has("picks")).isFalse();
         assertThat(playerView.has("picks")).isFalse();
 
-        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", bet);
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", bet);
         assertThat(locks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
         runFrontendTest(file, Map.of("PVPICKS_TEST_TABLE_ID", table.toString(), "PVPICKS_TEST_PHASE", "result",
                 "PVPICKS_TEST_SESSIONS", sessions(host, player)));

@@ -197,7 +197,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(active.path("myPick").asText()).isEqualTo("Yes");
         assertThat(active.path("pickCount").asInt()).isEqualTo(2);
         assertThat(active.has("picks")).isFalse();
-        jdbc.update("UPDATE bets SET locks_at = clock_timestamp() - interval '1 second' WHERE id = ?", bet);
+        jdbc.update("UPDATE bets SET locks_at = clock_timestamp() - interval '1 minute' WHERE id = ?", bet);
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
         JsonNode pending = json.readTree(mvc.perform(get("/bets/" + bet).cookie(hostCookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -331,7 +331,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                         .header("Idempotency-Key", "http-early-result").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"winningChoice\":\"Yes\"}")).andExpect(status().isConflict());
-        jdbc.update("UPDATE bets SET locks_at = clock_timestamp() - interval '1 second' WHERE id = ?", bet);
+        jdbc.update("UPDATE bets SET locks_at = clock_timestamp() - interval '1 minute' WHERE id = ?", bet);
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
         mvc.perform(put("/bets/" + bet + "/pick").cookie(playerCookie, csrf.cookie())
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())

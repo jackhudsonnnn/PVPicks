@@ -21,6 +21,32 @@ export function secondsLeft(bet: Bet, nowMs: number) {
   return Math.max(0, Math.ceil((Date.parse(bet.locksAt) - nowMs) / 1000));
 }
 
+/**
+ * Whole seconds left in a pick bet's exit window (domain rules, "Exit window"): after picks close, anyone in can still
+ * leave until the server's `leaveUntil`. 0 while picks are open, once it's over, and for card games.
+ */
+export function exitSecondsLeft(bet: Bet, nowMs: number) {
+  if (!bet.leaveUntil || nowMs < Date.parse(bet.locksAt)) return 0;
+  return Math.max(0, Math.ceil((Date.parse(bet.leaveUntil) - nowMs) / 1000));
+}
+
+/** The share of the exit window still to run, from 1 when picks close to 0 at lock. */
+export function exitLeft(bet: Bet, nowMs: number) {
+  if (!bet.leaveUntil) return 0;
+  const closes = Date.parse(bet.locksAt);
+  const locks = Date.parse(bet.leaveUntil);
+  if (!(locks > closes)) return 0;
+  return Math.min(1, Math.max(0, (locks - nowMs) / (locks - closes)));
+}
+
+/** An open bet's clock: the time left to pick, then a pick bet's exit window once picks close. */
+export function clockSeconds(bet: Bet, nowMs: number) {
+  return exitSecondsLeft(bet, nowMs) || secondsLeft(bet, nowMs);
+}
+
+/** What the exit window's countdown is for, for screen readers. */
+export const EXIT_LABEL = "Time left to leave the bet";
+
 /** The last stretch of a countdown, shown in red. */
 export const URGENT_SECONDS = 15;
 
@@ -69,8 +95,19 @@ export function myResultCents(bet: Bet, userId: string): number | null {
 }
 
 /** The line under an active ticket's choices, from the viewer's point of view; `pickReason` is the server's. */
-export function activeHint(bet: Bet, pickReason: string | null, wager: string) {
+export function activeHint(
+  bet: Bet,
+  pickReason: string | null,
+  wager: string,
+  /** Picks have closed; `leaving` while the exit window still runs. */
+  closed: { leaving: boolean } | null = null,
+) {
   if (pickReason) return pickReason;
+  if (closed) {
+    return closed.leaving && bet.myPick
+      ? "Picks are closed. Tap your pick to leave the bet."
+      : "Picks are closed. Locking soon.";
+  }
   const stake = bet.forFun
     ? "4fun: no points at stake."
     : `${wager} pts goes in the pot when picks lock.`;

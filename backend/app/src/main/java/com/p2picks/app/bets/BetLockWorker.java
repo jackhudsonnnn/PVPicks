@@ -27,7 +27,9 @@ class BetLockWorker {
     }
 
     void poll() {
-        OffsetDateTime horizon = jdbc.queryForObject("SELECT clock_timestamp()", OffsetDateTime.class);
+        // A pick bet locks once its exit window is over too (BetLockService.EXIT_SECONDS).
+        OffsetDateTime horizon = jdbc.queryForObject("SELECT clock_timestamp() - " + BetLockService.EXIT_INTERVAL,
+                OffsetDateTime.class);
         if (horizon == null) throw new IllegalStateException("Database clock is unavailable");
         Due cursor = null;
         List<Due> page;

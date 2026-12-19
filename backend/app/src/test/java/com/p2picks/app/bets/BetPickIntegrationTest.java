@@ -69,7 +69,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
             assertThat(event.path("betId").asText()).isEqualTo(bet.toString());
             assertThat(event.path("tableId").asText()).isEqualTo(table.toString());
         }
-        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", bet);
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", bet);
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
         assertThat(betPicks.change(jwt, bet, "No", "pick-change")).isEqualTo(WriteOutcome.REPLAYED);
         assertThatThrownBy(() -> betPicks.change(jwt, bet, "No", "pick-after-lock"))
@@ -109,6 +109,66 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
         assertThat(betPicks.change(lateJwt, bet, "Yes", "late-2")).isEqualTo(WriteOutcome.DONE);
         assertThat(betPicks.change(earlyJwt, bet, "No", "late-3")).isEqualTo(WriteOutcome.DONE);
         assertThat(betPicks.change(earlyJwt, bet, null, "late-4")).isEqualTo(WriteOutcome.DONE);
+    }
+
+    @Test
+    void theExitWindowLetsPlayersLeaveWithPicksHidden() throws Exception {
+        UUID host = UUID.randomUUID();
+        UUID stayer = UUID.randomUUID();
+        UUID leaver = UUID.randomUUID();
+        UUID table = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'exithost', 1, 'PLAYER', 'ACTIVE'), (?, 'exitstayer', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'exitleaver', 1, 'PLAYER', 'ACTIVE')
+                """, host, stayer, leaver);
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Exit', 'T')", table);
+        jdbc.update("""
+                INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'),
+                (?, ?, 'MEMBER')
+                """, table, host, table, stayer, table, leaver);
+        UUID bet = insertDebtBet(table, stayer, host, "ACTIVE", false, false, false, 100, 0);
+        jdbc.update("UPDATE bets SET locks_at = now() + interval '10 minutes' WHERE id = ?", bet);
+        Jwt hostJwt = decoder.decode(loginAs("exithost").getValue());
+        Jwt stayerJwt = decoder.decode(loginAs("exitstayer").getValue());
+        Jwt leaverJwt = decoder.decode(loginAs("exitleaver").getValue());
+        assertThat(betPicks.change(stayerJwt, bet, "Yes", "exit-1")).isEqualTo(WriteOutcome.DONE);
+        assertThat(betPicks.change(leaverJwt, bet, "No", "exit-2")).isEqualTo(WriteOutcome.DONE);
+
+        // Picks closed a second ago: nobody joins or changes sides, the bet doesn't lock yet, picks stay hidden.
+        jdbc.update("UPDATE bets SET locks_at = clock_timestamp() - interval '1 second' WHERE id = ?", bet);
+        assertThatThrownBy(() -> betPicks.change(hostJwt, bet, "Yes", "exit-3"))
+                .isInstanceOf(BetPickService.Closed.class);
+        assertThatThrownBy(() -> betPicks.change(stayerJwt, bet, "No", "exit-4"))
+                .isInstanceOf(BetPickService.Closed.class);
+        assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.NOT_DUE);
+        JsonNode open = json.readTree(mvc.perform(get("/bets/" + bet).cookie(loginAs("exitstayer")))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(open.path("status").asText()).isEqualTo("ACTIVE");
+        assertThat(open.has("picks")).isFalse();
+        assertThat(java.time.Duration.between(java.time.OffsetDateTime.parse(open.path("locksAt").asText()),
+                java.time.OffsetDateTime.parse(open.path("leaveUntil").asText())))
+                .isEqualTo(java.time.Duration.ofSeconds(BetLockService.EXIT_SECONDS));
+
+        // Leaving still works, and takes the player out of the bet at lock. Until then it stays in the public count,
+        // with no count event, so leaves show together at lock.
+        int countEvents = events("bet.pick_count.changed.v1", bet).size();
+        assertThat(betPicks.change(leaverJwt, bet, null, "exit-5")).isEqualTo(WriteOutcome.DONE);
+        assertThat(events("bet.pick_count.changed.v1", bet)).hasSize(countEvents);
+        JsonNode left = json.readTree(mvc.perform(get("/bets/" + bet).cookie(loginAs("exitstayer")))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(left.path("pickCount").asInt()).isEqualTo(2);
+        jdbc.update("UPDATE bets SET locks_at = clock_timestamp() - interval '11 seconds' WHERE id = ?", bet);
+        assertThatThrownBy(() -> betPicks.change(stayerJwt, bet, null, "exit-6"))
+                .isInstanceOf(BetPickService.Closed.class);
+        assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
+        assertThat(jdbc.queryForList("SELECT user_id FROM bet_participants WHERE bet_id = ?", UUID.class, bet))
+                .containsExactly(stayer);
+        JsonNode locked = json.readTree(mvc.perform(get("/bets/" + bet).cookie(loginAs("exitstayer")))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(locked.has("leaveUntil")).isFalse();
+        assertThat(locked.path("picks")).hasSize(1);
+        assertThat(locked.path("pickCount").asInt()).isEqualTo(1);
     }
 
     @Test

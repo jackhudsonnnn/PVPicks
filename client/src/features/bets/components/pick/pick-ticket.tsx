@@ -8,6 +8,7 @@ import { usePerson, useUser } from "@/features/people";
 import {
   activeHint,
   choiceTallies,
+  exitSecondsLeft,
   myResultCents,
   secondsLeft,
   ticketStatus,
@@ -40,8 +41,11 @@ export function PickTicket({ bet: served, table, className, actions }: TicketPro
   const result = myResultCents(bet, user.id);
   const canBet = canBetAt(table);
   const blocked = !actions || actions.busy || !!actions.pending || !!actions.storageError;
-  // In the last seconds only someone already in can change their pick (the server enforces it too).
   const canPick = status === "active" && canBet && left > 0 && !blocked;
+  // Picks closed: for the exit window, your own pick still clears, which takes you out (the server enforces it).
+  const closed = status === "active" && left === 0;
+  const leaving = closed && exitSecondsLeft(bet, now) > 0;
+  const canLeave = leaving && !!bet.myPick && !blocked;
   const proposer = usePerson(bet.proposerId);
   const score = useBetScoreLine(bet);
   // Every sports bet settles from the feed (U2Pick is called by its settlers).
@@ -97,11 +101,12 @@ export function PickTicket({ bet: served, table, className, actions }: TicketPro
           const tally = tallies?.find((t) => t.choice === choice);
           const selected = bet.myPick === choice;
           const winner = status === "resolved" && bet.winningChoice === choice;
+          const enabled = canPick || (canLeave && selected);
           return (
             <li key={choice}>
               <button
                 type="button"
-                disabled={!canPick}
+                disabled={!enabled}
                 aria-pressed={selected}
                 onClick={() =>
                   selected
@@ -111,7 +116,7 @@ export function PickTicket({ bet: served, table, className, actions }: TicketPro
                 className={cn(
                   "relative flex w-full items-center gap-3 overflow-hidden rounded-lg border px-3 py-2.5 text-left text-sm font-semibold transition-all",
                   "border-ticket-foreground/15 disabled:cursor-default",
-                  canPick && "hover:border-ticket-foreground/60 active:scale-[0.99]",
+                  enabled && "hover:border-ticket-foreground/60 active:scale-[0.99]",
                   selected && "border-ticket-foreground bg-ticket-foreground text-ticket",
                   winner && "border-status-resolved bg-status-resolved text-primary-foreground",
                 )}
@@ -152,7 +157,7 @@ export function PickTicket({ bet: served, table, className, actions }: TicketPro
         <div className="flex items-center justify-between gap-3">
           <p className="flex min-w-0 items-center gap-2 text-xs text-ticket-muted">
             <EyeOff className="size-3.5 shrink-0" />
-            {activeHint(bet, table.betting.pickReason, wager)}
+            {activeHint(bet, table.betting.pickReason, wager, closed ? { leaving } : null)}
           </p>
           {canOverride && (
             <OutcomeMenu

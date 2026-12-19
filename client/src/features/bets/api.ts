@@ -29,6 +29,8 @@ const betSchema = z
     forFun: z.boolean(),
     status: z.enum(["ACTIVE", "PENDING", "SETTLED", "WASHED"]),
     locksAt: z.string().datetime({ offset: true }),
+    /** An open pick bet: when its exit window after `locksAt` ends (anyone in can still leave until then). */
+    leaveUntil: z.string().datetime({ offset: true }).optional(),
     createdAt: z.string().datetime({ offset: true }),
     lockedAt: z.string().datetime({ offset: true }).optional(),
     closedAt: z.string().datetime({ offset: true }).optional(),

@@ -393,7 +393,10 @@ export interface paths {
         /** Add or change the current user's pick */
         put: operations["putMyPick"];
         post?: never;
-        /** Clear the current user's guess */
+        /**
+         * Clear the current user's guess
+         * @description Clears your pick. Allowed until the pick window closes (locksAt) and, for a pick bet, through its exit window (leaveUntil): then it is how a player leaves the bet.
+         */
         delete: operations["clearMyPick"];
         options?: never;
         head?: never;
@@ -3290,8 +3293,16 @@ export interface components {
             forFun: boolean;
             /** @enum {string} */
             status: "ACTIVE" | "PENDING" | "SETTLED" | "WASHED";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the pick window closes: nobody can join or change sides after it. Picks stay hidden until the bet locks.
+             */
             locksAt: string;
+            /**
+             * Format: date-time
+             * @description An Active pick bet (not a card game): when its exit window ends, 10 seconds after locksAt. Until then anyone in can still leave (clear their pick); then the bet locks and picks show.
+             */
+            leaveUntil?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
