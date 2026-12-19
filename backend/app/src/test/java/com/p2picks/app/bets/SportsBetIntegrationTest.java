@@ -412,6 +412,64 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.message").value("That game's result is already decided, so it can't take new bets."));
     }
 
+    /** A stats fetch at {@code at} crediting {@code playerId} (on {@code team}) with {@code twos} two-pointers. */
+    private void twos(String playerId, String team, int twos, Instant at) {
+        String stats = "{\"twos\": " + twos + ", \"points\": " + 2 * twos + "}";
+        jdbc.update("""
+                INSERT INTO player_game_stats (game_id, player_id, team_abbreviation, played, stats, observed_at)
+                VALUES (?, ?, ?, true, ?::jsonb, ?)
+                ON CONFLICT (game_id, player_id) DO UPDATE SET stats = EXCLUDED.stats, observed_at = EXCLUDED.observed_at
+                """, gameId, playerId, team, stats, java.sql.Timestamp.from(at));
+        jdbc.update("""
+                INSERT INTO player_stat_snapshots (game_id, player_id, observed_at, played, stats)
+                VALUES (?, ?, ?, true, ?::jsonb)
+                """, gameId, playerId, java.sql.Timestamp.from(at), stats);
+        fetched(at);
+    }
+
+    @Test
+    void aBoxScoreBehindTheScoreboardIsNotWhereABetStartsCounting() throws Exception {
+        seed("bx", Instant.now().minusSeconds(1800));
+        player("NBA-bx1", "Eli", "Eaton", "LAL");
+        showLive(2, "Q2 5:00", 8, 0, Instant.now().minusSeconds(600));
+        twos("NBA-bx1", "BOS", 4, Instant.now().minusSeconds(600));
+        Cookie aliceSession = loginAs("bxa");
+        SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+        var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        java.util.function.BiFunction<UUID, Instant, SportsResolutionService.Outcome> resolve =
+                (bet, now) -> inTransaction.execute(status -> service.resolve(bet, now));
+        UUID lagging = propose(aliceSession, csrf(), "player_props",
+                "{\"line\":9.5,\"stat\":\"points\",\"players\":[\"NBA-bx1\"]}", 201);
+        picks(lagging, "Over", "Under");
+        locks.lock(lagging);
+        // Eli scores just before lock. The first fetches after the window show it on the scoreboard (10-0) but not
+        // yet in the box score (still 8): that box score can't be the picture at lock.
+        showLive(2, "Q2 4:40", 10, 0, lockedAt(lagging).plusSeconds(16));
+        assertThat(resolve.apply(lagging, lockedAt(lagging).plusSeconds(17)))
+                .isEqualTo(SportsResolutionService.Outcome.WAITING);
+        // The next stats fetch credits the basket and adds up to the score: it's the starting point, and the line
+        // was already passed there.
+        twos("NBA-bx1", "BOS", 5, lockedAt(lagging).plusSeconds(21));
+        assertThat(resolve.apply(lagging, lockedAt(lagging).plusSeconds(22)))
+                .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        assertThat(state(lagging)).isEqualTo("WASHED:" + LiveBetWindow.LINE_AROUND_LOCK);
+
+        // Stats that never add up to the score within two minutes of the start wash: the picture at lock is unknown.
+        UUID unmatched = propose(aliceSession, csrf(), "player_props",
+                "{\"line\":14.5,\"stat\":\"points\",\"players\":[\"NBA-bx1\"]}", 201);
+        picks(unmatched, "Over", "Under");
+        locks.lock(unmatched);
+        showLive(2, "Q2 3:10", 13, 0, lockedAt(unmatched).plusSeconds(16));
+        fetched(lockedAt(unmatched).plusSeconds(30));
+        assertThat(resolve.apply(unmatched, lockedAt(unmatched).plusSeconds(31)))
+                .isEqualTo(SportsResolutionService.Outcome.WAITING);
+        fetched(lockedAt(unmatched).plusSeconds(15 + 121));
+        assertThat(resolve.apply(unmatched, lockedAt(unmatched).plusSeconds(15 + 122)))
+                .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        assertThat(state(unmatched)).isEqualTo("WASHED:" + SportsResolutionService.STATS_OFF_AROUND_LOCK);
+    }
+
     @Test
     void aGameTheFeedShowsOverByTheStartWashesWhateverTheSide() throws Exception {
         seed("ge", Instant.now().minusSeconds(1800));

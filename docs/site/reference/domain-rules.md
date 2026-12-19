@@ -176,6 +176,7 @@ points limit at the table) are dropped first. "No guess" isn't a pick.
 | The combined score already passed the line before lock (proposals at or below the live combined score are rejected) | Totals | "Line reached before picks locked" | Implemented |
 | The feed shows the line already reached by the bet's start, a moment after lock (it may have been reached just before lock; see [Live bets start after lock](#live-bets-start-after-lock)) | Totals, Player Props | "Line reached around lock" | Implemented |
 | The feed shows either player's target already reached by the bet's start | King Of The Hill | "Target reached around lock" | Implemented |
+| No stats fetch within two minutes of the bet's start adds up to the scoreboard's score, so the stats can't show the picture at lock | Player Props, King Of The Hill | "Stats didn't match the score around lock" | Implemented |
 | The feed shows the game over by the bet's start (with Overtime counts off, regulation over), whether it ended while picks were open or in the moment after lock: the result may have been known before lock. "Over" includes a clock run out before the feed says Final: the fourth quarter or an overtime ended with one side ahead, or, with Overtime counts off, regulation ended at all (tied included) | Sports | "Game ended around lock" | Implemented |
 
 **At resolution** (when the result is known).
@@ -230,7 +231,13 @@ GOAT, 45 on All-Star; dev 1: 24 seconds at its 5 requests a minute).
 - The bet counts from the **first feed fetch at or after the start**, not the
   start itself: the first scoreboard fetch, and for modes judged on player
   stats (Player Props, King Of The Hill, Next Score) the first stats fetch too,
-  whichever comes later. What that fetch shows counts as before lock. A feed
+  whichever comes later. For Player Props and King Of The Hill, that stats
+  fetch must add up to the scoreboard's score at the time (each team's
+  players' baskets, or NFL scoring plays, explain its score): a box score
+  behind the scoreboard would let a play made just before lock count after
+  it. A later fetch that adds up is used instead, and with none within two
+  minutes of the start the bet washes. Next Score lets lagging stats catch up
+  in its own way (below). What that fetch shows counts as before lock. A feed
   that stalled across lock (rate limited, backing off, a provider outage)
   would otherwise show a play made before lock as if it came after the start.
   A scoreboard fetch showing the game not yet started, or already over, needs

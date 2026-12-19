@@ -90,6 +90,16 @@ public class GameLookup {
                 (Integer) rs.getObject("away_score")), gameId, Timestamp.from(at)).stream().findFirst();
     }
 
+    /** The times of the fetches of {@code kind} that saw the game from {@code from} to {@code to}, oldest first. */
+    public List<Instant> observations(String gameId, Observed kind, Instant from, Instant to) {
+        return jdbc.query("""
+                SELECT observed_at FROM game_observations
+                WHERE game_id = ? AND kind = ? AND observed_at >= ? AND observed_at <= ?
+                ORDER BY observed_at LIMIT 500
+                """, (rs, row) -> rs.getTimestamp("observed_at").toInstant(), gameId,
+                kind.name().toLowerCase(java.util.Locale.ROOT), Timestamp.from(from), Timestamp.from(to));
+    }
+
     public Optional<Game> find(String gameId) {
         List<Game> games = jdbc.query("""
                 SELECT id, league, status, provider_state, starts_at, final_at, home_abbreviation, home_score,

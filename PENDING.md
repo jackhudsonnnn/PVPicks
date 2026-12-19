@@ -191,9 +191,12 @@ ADR 0005 already say GOAT is bought and these features are planned.
     move (kept 7 days); a bet counts from the first scoreboard fetch after its
     start, plus the first stats fetch for stat-judged modes. 1.4's box-score
     job must note `stats` fetches too when NBA live stats move there.
-  - Fairness review, open (owner): (a) a stats fetch after the start is
-    trusted even if its box score lags the scoreboard; fix: accept it only
-    when team totals explain the score, else wait or wash. (b) Older gap:
+  - Fairness review (owner chose fixes): (a) a stats fetch after the start
+    was trusted even if its box score lagged the scoreboard. Done: Player
+    Props and King Of The Hill count from the first stats fetch whose team
+    totals explain the score, within 2 minutes of the start, else wash
+    ("Stats didn't match the score around lock"). Check in 1.6 with the key
+    that live box-score team totals do match the scoreboard. (b) Older gap:
     with Overtime counts off, a bet can lock in the break after a tied
     regulation, when the result is already sure. Done: a clock run out on
     the fourth quarter (or an overtime, one side ahead) counts as over;

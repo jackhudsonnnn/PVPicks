@@ -52,7 +52,9 @@ public class SportsResolutionService {
             SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);
             return interrupted != null ? interrupted : new SportsOutcome.Result.Wait();
         }
-        Instant from = start == null || game == null ? start : countedFrom(terms, game, start);
+        Counted count = start == null || game == null ? null : countedFrom(terms, game, start);
+        if (count != null && count.wash() != null) return new SportsOutcome.Result.Wash(count.wash());
+        Instant from = start == null || game == null ? start : count == null ? null : count.from();
         if (start != null && game != null && from == null) {
             // A canceled or suspended game needs no fresh fetch: nobody gains from when it was seen.
             SportsOutcome.Result interrupted = SportsOutcome.interruption(game, games.suspendedSince(game.id()), now);
@@ -96,7 +98,14 @@ public class SportsResolutionService {
      * made before lock as if made after it (security review, 2026-12-18). A scoreboard showing the game not started
      * needs no stats fetch (there are no stats yet), nor one showing it over (the game-ended wash decides).
      */
-    private Instant countedFrom(SportsOutcome.Terms terms, GameLookup.Game game, Instant start) {
+    /** Where a bet starts counting, or the wash when that can't be told. */
+    private record Counted(Instant from, String wash) {}
+
+    static final String STATS_OFF_AROUND_LOCK = "Stats didn't match the score around lock";
+    /** How long after a bet's start its stats may take to match the score before it washes. */
+    static final java.time.Duration STATS_MATCH_LIMIT = java.time.Duration.ofMinutes(2);
+
+    private Counted countedFrom(SportsOutcome.Terms terms, GameLookup.Game game, Instant start) {
         String gameId = game.id();
         var board = games.firstObservation(gameId, GameLookup.Observed.GAME, start).orElse(null);
         if (board == null) return null;
@@ -105,11 +114,55 @@ public class SportsResolutionService {
                 || terms.mode().equals(SportsProposalService.NEXT_SCORE))
                 && plans.offers(game.league(), FeedDataset.STATS);
         if (!judgedOnStats || board.status() == GameStatus.SCHEDULED || board.status() == GameStatus.FINAL) {
-            return board.observedAt();
+            return new Counted(board.observedAt(), null);
         }
-        var lines = games.firstObservation(gameId, GameLookup.Observed.STATS, start).orElse(null);
-        if (lines == null) return null;
-        return lines.observedAt().isAfter(board.observedAt()) ? lines.observedAt() : board.observedAt();
+        if (terms.mode().equals(SportsProposalService.NEXT_SCORE)) {
+            // Next Score lets lagging stats catch up with the score itself (NextScoreOutcome).
+            var lines = games.firstObservation(gameId, GameLookup.Observed.STATS, start).orElse(null);
+            if (lines == null) return null;
+            return new Counted(later(lines.observedAt(), board.observedAt()), null);
+        }
+        Instant matched = matchingStats(game, start);
+        if (matched != null) return new Counted(later(matched, board.observedAt()), null);
+        // Fetches kept coming past the limit and none added up: the stats can't vouch for the picture at lock.
+        boolean pastLimit = games.firstObservation(gameId, GameLookup.Observed.STATS, start.plus(STATS_MATCH_LIMIT))
+                .isPresent();
+        return pastLimit ? new Counted(null, STATS_OFF_AROUND_LOCK) : null;
+    }
+
+    /**
+     * The first stats fetch from {@code start} to the match limit whose team totals add up to the scoreboard's score
+     * then, or null. A fetch can come back with a box score behind the scoreboard (a basket just before lock not yet
+     * credited); counting from it would let that basket count after lock (fairness review, 2026-12-18).
+     */
+    private Instant matchingStats(GameLookup.Game game, Instant start) {
+        List<Instant> fetches = games.observations(game.id(), GameLookup.Observed.STATS, start,
+                start.plus(STATS_MATCH_LIMIT));
+        if (fetches.isEmpty()) return null;
+        List<PlayerStatsLookup.ScoreUpdate> scores = stats.scores(game.id());
+        List<PlayerStatsLookup.ScoringTotals> totals = stats.scoringTotals(game.id(), game.league(),
+                game.home().abbreviation(), game.away().abbreviation());
+        for (Instant fetch : fetches) {
+            int home = 0;
+            int away = 0;
+            for (PlayerStatsLookup.ScoreUpdate score : scores) {
+                if (score.observedAt().isAfter(fetch)) break;
+                home = score.home();
+                away = score.away();
+            }
+            PlayerStatsLookup.ScoringTotals then = new PlayerStatsLookup.ScoringTotals(fetch,
+                    PlayerStatsLookup.TeamScoring.NONE, PlayerStatsLookup.TeamScoring.NONE);
+            for (PlayerStatsLookup.ScoringTotals total : totals) {
+                if (total.observedAt().isAfter(fetch)) break;
+                then = total;
+            }
+            if (NextScoreOutcome.explains(game.league(), then, home, away)) return fetch;
+        }
+        return null;
+    }
+
+    private static Instant later(Instant a, Instant b) {
+        return a.isAfter(b) ? a : b;
     }
 
     /**
