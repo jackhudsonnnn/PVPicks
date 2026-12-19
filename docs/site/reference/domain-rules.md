@@ -403,8 +403,9 @@ The owner chose points limits as the only limit on wagers: the prototype's separ
   logged, while a scan-level failure is logged by the scheduler and retried.
   The dev profile enables the worker by default
   (`PVPICKS_BET_LOCK_WORKER_ENABLED=false` disables it), so starting the
-  backend changes existing overdue bets in the connected database. Sports modes are logged and left Active
-  until their feed-specific lifecycle is implemented. A scan is not a
+  backend changes existing overdue bets in the connected database. It locks
+  U2Pick and sports bets alike, once the deadline and the [exit
+  window](#exit-window) have passed; card games lock on their own clock. A scan is not a
   deadline guarantee; the pick transaction still rejects late changes.
 - **Reads and recovery:** who's in (`participantIds`) is public in every
   status (owner decision, 2026-11-24); Active views expose only the caller's
@@ -945,6 +946,16 @@ Send, so the Preview or the setup is the check.
   the account. Admins read and mark it on the [Bet log](/admin#bet-log) tab.
 - **Without a model key** (`PVPICKS_OPENROUTER_API_KEY`), `GET /bet-box` says
   typing isn't available and the box is hidden.
+- **Known limits** (accepted, not bugs to chase): readings aren't
+  deterministic (about 1 case in 10 changed over 3 tries), so a misread costs
+  a tap, never a bet. It leans toward making a bet, so players must read the
+  Preview, and toward real modes over U2Pick for near fits (revisit the
+  routing prompt when modes are added). Bets on games off the slate become
+  custom questions the hosts settle. Custom questions take 3 to 5 seconds,
+  sports bets about half a second. The guard can over-refuse a message that
+  quotes an instruction. Nicknames go stale between refreshes of the
+  nickname table. Jev is early access (rate limits, SLA and data retention
+  undocumented); it sits behind `BetBoxModels`, so the model can be swapped.
 
 ## Settle-ups
 

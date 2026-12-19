@@ -75,7 +75,8 @@ to sign in as the demo admin, whose Sign in as switches to any player.
   checks against `PVPICKS_DEV_ORIGIN` (default the app's address; `127.0.0.1` and
   `localhost` on that port both work). See
   [Frontend](/frontend) for running it outside Docker.
-- The lock worker locks bets at their deadline (and deals Jackblack games);
+- The lock worker locks pick bets once their deadline and 10-second exit
+  window have passed (and deals Jackblack games);
   `PVPICKS_BET_LOCK_WORKER_ENABLED=false` turns it off. Live updates go out on
   every commit with no worker.
 - Live scores need `PVPICKS_BALLDONTLIE_API_KEY`; without it the ticker says

@@ -78,12 +78,22 @@ cover.
   `DemoBotsIntegrationTest` (bots against a freshly seeded database of their
   own). The last checks the seeded history first (`@Order`), because its other
   test lets the bots act on the shared database at a clock-dependent moment.
+  `DemoGamesTest` covers the demo games: every club once a round, no club in
+  two games at once, real NFL rosters filling the demo roles, and who's
+  listed before and after tip-off.
 - `bets.BetLockWorkerTest` and `bets.BetLockSchedulingTest` cover the lock
   worker and its recovery; integration tests turn the worker off and lock
   bets explicitly. `bets.MyBetsAndBalancesIntegrationTest` covers balances,
   the cross-table bet pages and a table's live list (capped at the newest 30
   results awaiting points, with `GET /tables/{id}/points-settlement` counting
   all of them).
+- `betbox`: `BetBoxPipelineTest` (landings, notes such as "no game today",
+  the dropdown hints, with scripted model answers), `BetBoxTextTest` (numbers,
+  wagers and windows read from text), `NicknamesTest`, and
+  `BetBoxIntegrationTest` (the endpoint, limits, the log and leagues; tests
+  never reach the real models). `BetBoxEvalTest` runs the eval sets against
+  the real models and skips without a key (README in
+  `backend/app/src/test/resources/betbox/evals/`).
 - `common.JobLeasesIntegrationTest`: one run per interval across instances;
   the holder renews its lease, and another instance takes over only after a
   missed interval. `common.FormRuleTest` and `config.FormRulesIntegrationTest`:

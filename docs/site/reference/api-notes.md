@@ -205,7 +205,10 @@ one and sends the write once more).
   relationships; chat window reads filter blocked text and GIF authors.
 - Dev bet list and detail reads require a current player session and membership
   in the non-archived table. Active reads expose only the caller's participation
-  and selection plus the aggregate pick count; locked reads reveal picks. Current
+  and selection plus the aggregate pick count (leaves in the exit window stay
+  counted until lock); locked reads reveal picks. An Active pick bet's read
+  carries `leaveUntil` (10 s after `locksAt`), and `DELETE /bets/{id}/pick`
+  works until then. Current
   pick storage is plaintext and accessible to an operator with infrastructure access.
 - HTTP idempotency has a draft minimum 24-hour per-user guarantee, independent
   of event-consumer markers. The dev invite-preference PUT, points-limit PUTs,

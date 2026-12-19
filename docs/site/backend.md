@@ -293,9 +293,10 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   with no migrations or compatibility code. From the MVP on, changes are new
   migrations (`V2__…`) and applied ones are never edited.
 - The database role needs permission to install the `citext` extension.
-- The U2Pick lock worker is on by default in the dev profile: it scans at
-  startup and then five seconds after each scan, locking overdue U2Pick bets
-  in the connected database. Sports bets are not auto-locked.
+- The bet lock worker is on by default in the dev profile: it scans at
+  startup and then five seconds after each scan, locking every pick bet
+  (U2Pick and the sports modes) in the connected database whose deadline and
+  10-second exit window have passed. Card games lock on their own clock.
   `PVPICKS_BET_LOCK_WORKER_ENABLED=false` turns it off.
 - Realtime events need no worker: each instance's listener holds one extra
   database connection (outside the pool) that `LISTEN`s for them. Expired

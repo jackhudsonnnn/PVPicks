@@ -11,24 +11,15 @@ favors portable parts, transferable accounts, usage metrics and runbooks.
 ## Handoff (2026-12-19 evening, for the next session)
 
 **Where things stand.** All work is on `prod-prep`; `main` is untouched.
-Phases 1 to 4 are built and documented (the bet box: `reference/domain-rules.md`,
-"Bet box"). Phase 4 still needs the owner's smoke test and a decision on
-three blind eval misses. Also built and documented since (2026-12-19), each
-in its own commit: four leagues (NBA, NFL, Custom, Card games) from
-`GET /modes`; one Points limits section in the host panel; Quick Picks
-removed and moved to the roadmap; the 10-second exit window on pick bets
-(domain rules, "Exit window"); demo games on real rosters, rotating every
-team, with upcoming games, and the bet box's "no game today" note.
+Phases 1 to 4 are built and documented; Phase 4 (the bet box) needs only the
+owner's smoke test and a call on three blind eval misses.
 
-**Pushing:** earlier commits (from `ec23712` on) may still be local only. The
-owner pushes from VS Code (Sync, or `git push origin prod-prep`); a push from
-the agent's shell hangs on the credential prompt.
+**Pushing:** the owner pushes from VS Code (Sync, or `git push origin
+prod-prep`); a push from the agent's shell has no GitHub credentials.
 
 **Next steps, in order:**
-1. Owner: the smoke tests below (the bet box is item 2, this session's
-   changes item 3). Their findings
-   and the three blind misses (step 2) decide whether Phase 4 needs another
-   round before Phase 5.
+1. Owner: the smoke tests below. Their findings and the blind misses (step
+   2) decide whether Phase 4 needs another round before Phase 5.
 2. Blind eval misses (2026-12-19, real models; regression sets 150/151, the
    miss one the prototype also had; blind 44/48 and 38/42). Three critical,
    all in the frozen blind sets, so not tuned on: "Bills ML +150, 2 points"
@@ -88,7 +79,7 @@ Do these before the next feature work lands on top:
    - Admin workspace, **Bet log** tab: each message is there with what you
      did next (sent, edited, backed out); mark a few Good or Wrong, filter,
      and Export.
-3. **This session's changes** (dev stack):
+3. **Leagues, host panel, exit window, real prompts** (dev stack):
    - **Leagues:** the bet box League dropdown lists NBA, NFL, Custom and
      Card games, and Custom leaves only U2Pick; U2Pick's tags read NBA, NFL
      and Custom.
@@ -142,21 +133,8 @@ the admin's Bet log, `BetBoxEvalTest`).
 - [ ] After launch, once the log has real messages: export marked rows and
   turn them into a new blind eval set that nobody tunes on.
 
-**Accepted drawbacks** (not bugs to chase): readings aren't deterministic
-(about 1 case in 10 changed over 3 tries), so a misread costs a tap, never a
-bet; it leans toward making a bet, so players must read the Preview; off-slate
-bets become custom questions the hosts settle; custom questions take 3 to 5
-seconds (sports bets about half a second); the guard can over-refuse a
-message that quotes an instruction; nicknames go stale between refreshes.
-
-**Still open:**
-- Jev is early access: rate limits, SLA and data retention are undocumented.
-  It sits behind `BetBoxModels`, so the model can be swapped.
-- Routing leans toward real modes over U2Pick for near fits; revisit the
-  routing prompt when modes are added.
-- **Premium:** if the bet box is ever paid, it may only be the faster way to
-  create a bet, from the same suggested lines as the free form. Charging money
-  in a points app is a legal and positioning question to settle first.
+Known limits are in the docs ([Bet box](docs/site/reference/domain-rules.md#bet-box),
+"Known limits").
 
 ## Phase 5: MVP hardening and production (before launch)
 
@@ -164,9 +142,8 @@ message that quotes an instruction; nicknames go stale between refreshes.
 
 - [ ] The owner's security list (to come: ask for it).
 - [ ] Finish the security review of the production profile: headers,
-  cookies, origins, secrets and exposed routes (the CSP, forwarded addresses
-  and backups are done; re-check the forwarded-address test if Caddy ever
-  gets `trusted_proxies`).
+  cookies, origins, secrets and exposed routes (re-check the forwarded-address
+  test if Caddy ever gets `trusted_proxies`).
 - [ ] Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
   Caddy's IPv6 address trusted as well).
 
@@ -307,8 +284,10 @@ keep their tombstone and history.
 Hosting, sign-in, Cloudflare, backups, deploys (GitHub Actions) and the
 BallDontLie plans are in `docs/site/production.md` and ADR 0008.
 
-- **Premium:** if it ever exists, it's only easier bet creation. Market lines
-  are for every player.
+- **Premium:** if it ever exists, it's only easier bet creation (the bet box
+  included), from the same suggested lines as the free form; market lines are
+  for every player. Charging money in a points app is a legal and positioning
+  question to settle first.
 - **Points language:** never book names, odds, prices, links or "Vegas" in
   the UI, API or stored tables.
 - **Not planned:** a live play feed on tickets, past seasons of sports data.
