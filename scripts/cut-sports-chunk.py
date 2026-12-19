@@ -3,7 +3,8 @@
 
 Recordings (git-ignored, written by the dev backend) live in recordings/sports/<league>/<date>/ as
 <UTC timestamp>_<endpoint>.json, each {receivedAt, league, endpoint, query, status, body}. A chunk is a short
-stretch of them (games and player stats) that the Dev page replays as DEV- games. See docs/site/dev-sports-data.md.
+stretch of them (games, player stats or live box scores, plays, odds and player props) that the Dev page replays
+as DEV- games. See docs/site/dev-sports-data.md.
 
   # What's recorded on a day: each game's first/last live update and how many score changes it had.
   scripts/cut-sports-chunk.py --list --league nba --date 2026-11-14
@@ -52,7 +53,19 @@ def recordings(league, start=None, end=None):
 
 
 def game_ids(query):
-    return re.findall(r"game_ids(?:%5B%5D|\[\])=(\d+)", query or "")
+    return re.findall(r"game_ids(?:%5B%5D|\[\])?=(\d+)", query or "")
+
+
+def game_id(query):
+    m = re.search(r"(?:^|&)game_id=(\d+)", query or "")
+    return m.group(1) if m else None
+
+
+def by_game(rows, key="game_id"):
+    games = {}
+    for row in rows:
+        games.setdefault(str(row.get(key)), []).append(row)
+    return games
 
 
 def list_day(league, date):
@@ -100,23 +113,57 @@ def cut(args):
     responses.mkdir(parents=True, exist_ok=True)
     for old in responses.glob("*.json"):
         old.unlink()
-    written = {"games": 0, "stats": 0}
+    written = {"games": 0, "stats": 0, "box_scores": 0, "plays": 0, "odds": 0, "player_props": 0}
+    # A paged request is several recordings (each later page has cursor= in its query): its pages are merged
+    # into the first page's file, so replay sees the whole response.
+    last_file = {}
+
+    def write(kind, gid, offset, record, rows, page):
+        key = (kind, gid)
+        if page and key in last_file:
+            path = last_file[key]
+            merged = json.loads(path.read_text())
+            merged["body"]["data"].extend(rows)
+            path.write_text(json.dumps(merged, indent=1))
+            return
+        path = responses / f"{offset:09d}_{kind}_{gid}.json"
+        path.write_text(json.dumps({**record, "body": {**record.get("body", {}), "data": rows}}, indent=1))
+        last_file[key] = path
+        written[kind] += 1
+
     for at, endpoint, path in recordings(args.league, start, end):
         record = json.loads(path.read_text())
         offset = int((at - start).total_seconds() * 1000)
         body = record.get("body", {})
+        rows = body.get("data", [])
+        query = record.get("query") or ""
+        page = "cursor=" in query
         if endpoint == "games":
-            kept = [game for game in body.get("data", []) if str(game.get("id")) in wanted]
+            kept = [game for game in rows if str(game.get("id")) in wanted]
             if not kept:
                 continue
             record["body"] = {**body, "data": kept}
             (responses / f"{offset:09d}_games.json").write_text(json.dumps(record, indent=1))
             written["games"] += 1
         elif endpoint == "stats":
-            for gid in game_ids(record.get("query")):
+            # Kept whole: replay picks each file's own game's rows.
+            for gid in game_ids(query):
                 if gid in wanted:
                     (responses / f"{offset:09d}_stats_{gid}.json").write_text(json.dumps(record, indent=1))
                     written["stats"] += 1
+        elif endpoint == "box_scores_live":
+            for game in rows:
+                if str(game.get("id")) in wanted:
+                    write("box_scores", str(game.get("id")), offset, record, [game], False)
+        elif endpoint in ("plays", "player_props"):
+            gid = game_id(query)
+            if gid in wanted:
+                write(endpoint, gid, offset, record, rows, page)
+        elif endpoint == "odds":
+            grouped = by_game(rows)
+            for gid in game_ids(query):
+                if gid in wanted:
+                    write("odds", gid, offset, record, grouped.get(gid, []), page)
     if written["games"] == 0:
         shutil.rmtree(target)
         sys.exit("No games responses for those games in that window; check --from (UTC; folders are New York "
@@ -129,7 +176,7 @@ def cut(args):
         "durationSeconds": args.minutes * 60,
         "sourceGames": sorted(wanted),
     }, indent=2) + "\n")
-    print(f"Wrote {target}: {written['games']} games and {written['stats']} stats responses.")
+    print(f"Wrote {target}: " + ", ".join(f"{count} {kind}" for kind, count in written.items()) + " responses.")
 
 
 def main():

@@ -2,7 +2,12 @@ package com.p2picks.app.devdata;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.sports.FeedGame;
+import com.p2picks.app.sports.FeedPlay;
+import com.p2picks.app.sports.FeedPropLine;
 import com.p2picks.app.sports.GameSync;
+import com.p2picks.app.sports.InjurySync;
+import com.p2picks.app.sports.LineSync;
+import com.p2picks.app.sports.PlaySync;
 import com.p2picks.app.sports.StatLine;
 import com.p2picks.app.sports.StatsSync;
 import java.nio.file.Path;
@@ -54,15 +59,21 @@ class DevSportsRunner {
     private final ObjectMapper json;
     private final GameSync games;
     private final StatsSync stats;
+    private final PlaySync plays;
+    private final LineSync lines;
+    private final InjurySync injuries;
     private final Clock clock;
     private final Map<String, Run> runs = new ConcurrentHashMap<>();
 
     DevSportsRunner(@Value("${pvpicks.dev-sports.dir}") String dir, ObjectMapper json, GameSync games,
-            StatsSync stats, Clock clock) {
+            StatsSync stats, PlaySync plays, LineSync lines, InjurySync injuries, Clock clock) {
         this.root = Path.of(dir);
         this.json = json;
         this.games = games;
         this.stats = stats;
+        this.plays = plays;
+        this.lines = lines;
+        this.injuries = injuries;
         this.clock = clock;
     }
 
@@ -135,9 +146,17 @@ class DevSportsRunner {
             if (!state.games().isEmpty()) games.recordDev(state.league(), state.games(), now);
             int players = 0;
             for (FeedGame game : state.games()) {
-                List<StatLine> lines = state.lines().getOrDefault(game.providerId(), List.of());
-                if (!lines.isEmpty()) stats.recordGame(game.id(), new ArrayList<>(lines), now);
-                players += lines.size();
+                List<StatLine> gameLines = state.lines().getOrDefault(game.providerId(), List.of());
+                if (!gameLines.isEmpty()) stats.recordGame(game.id(), new ArrayList<>(gameLines), now);
+                players += gameLines.size();
+                List<FeedPlay> gamePlays = state.plays().getOrDefault(game.providerId(), List.of());
+                if (!gamePlays.isEmpty()) plays.record(game.id(), gamePlays, now);
+                List<FeedPropLine> props = state.propLines().getOrDefault(game.providerId(), List.of());
+                if (!props.isEmpty()) lines.recordPropLines(state.league(), game.id(), props, now);
+            }
+            if (!state.gameLines().isEmpty()) lines.recordGameLines(state.league(), state.gameLines(), now);
+            if (!state.injuryScope().isEmpty()) {
+                injuries.recordScoped(state.league(), state.injuryScope(), state.injuries(), now);
             }
             run.games = state.games().size();
             run.players = players;

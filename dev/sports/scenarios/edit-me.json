@@ -1,6 +1,6 @@
 {
   "title": "Edit me: one NFL game",
-  "description": "A live NFL game with a few players and no script. Change any score, status or stat in this file and save; the next tick (every 2 s) picks it up. Set \"status\": \"FINAL\" to end it (score bets settle 20 minutes after Final). For Next Score, keep each team's touchdowns, the kicker's field_goals and extra_points in step with its score (6 per touchdown, 3 per field goal, 1 per extra point; anything left over is 2-point plays).",
+  "description": "A live NFL game with a few players and no script. Change any score, status or stat in this file and save; the next tick (every 2 s) picks it up. Set \"status\": \"FINAL\" to end it (score bets settle 20 minutes after Final). For Next Score, keep each team's touchdowns, the kicker's field_goals and extra_points in step with its score (6 per touchdown, 3 per field goal, 1 per extra point; anything left over is 2-point plays). Lines, injury tags and plays are optional too: edit them the same way.",
   "league": "NFL",
   "games": [
     {
@@ -9,8 +9,32 @@
       "status": "LIVE",
       "period": 3,
       "clock": "8:42",
-      "home": { "abbreviation": "DET", "name": "Lions", "city": "Detroit", "score": 17, "periods": [7, 3, 7] },
-      "away": { "abbreviation": "GB", "name": "Packers", "city": "Green Bay", "score": 14, "periods": [0, 14, 0] }
+      "home": {
+        "abbreviation": "DET",
+        "name": "Lions",
+        "city": "Detroit",
+        "score": 17,
+        "periods": [
+          7,
+          3,
+          7
+        ]
+      },
+      "away": {
+        "abbreviation": "GB",
+        "name": "Packers",
+        "city": "Green Bay",
+        "score": 14,
+        "periods": [
+          0,
+          14,
+          0
+        ]
+      },
+      "lines": {
+        "spread": -2.5,
+        "total": 44.5
+      }
     }
   ],
   "players": [
@@ -21,7 +45,15 @@
       "firstName": "Dev",
       "lastName": "Receiver",
       "position": "WR",
-      "stats": { "receiving_yards": 64, "receptions": 5, "touchdowns": 0 }
+      "stats": {
+        "receiving_yards": 64,
+        "receptions": 5,
+        "touchdowns": 0
+      },
+      "lines": {
+        "receiving_yards": 69.5,
+        "receptions": 5.5
+      }
     },
     {
       "id": "rb1",
@@ -30,7 +62,12 @@
       "firstName": "Dev",
       "lastName": "Runner",
       "position": "RB",
-      "stats": { "rushing_yards": 48, "receptions": 1, "receiving_yards": 9, "touchdowns": 1 }
+      "stats": {
+        "rushing_yards": 48,
+        "receptions": 1,
+        "receiving_yards": 9,
+        "touchdowns": 1
+      }
     },
     {
       "id": "rb2",
@@ -39,7 +76,10 @@
       "firstName": "Dev",
       "lastName": "Back",
       "position": "RB",
-      "stats": { "rushing_yards": 55, "touchdowns": 2 }
+      "stats": {
+        "rushing_yards": 55,
+        "touchdowns": 2
+      }
     },
     {
       "id": "k1",
@@ -48,7 +88,10 @@
       "firstName": "Dev",
       "lastName": "Kicker",
       "position": "K",
-      "stats": { "field_goals": 1, "extra_points": 2 }
+      "stats": {
+        "field_goals": 1,
+        "extra_points": 2
+      }
     },
     {
       "id": "wr2",
@@ -57,7 +100,15 @@
       "firstName": "Dev",
       "lastName": "Wideout",
       "position": "WR",
-      "stats": { "receiving_yards": 70, "receptions": 4, "touchdowns": 1 }
+      "stats": {
+        "receiving_yards": 70,
+        "receptions": 4,
+        "touchdowns": 1
+      },
+      "injury": {
+        "status": "QUESTIONABLE",
+        "note": "Hamstring; returned in the second quarter"
+      }
     },
     {
       "id": "k2",
@@ -66,7 +117,42 @@
       "firstName": "Dev",
       "lastName": "Boot",
       "position": "K",
-      "stats": { "field_goals": 0, "extra_points": 2 }
+      "stats": {
+        "field_goals": 0,
+        "extra_points": 2
+      }
+    }
+  ],
+  "plays": [
+    {
+      "id": "p1",
+      "game": "g1",
+      "order": 1,
+      "period": 3,
+      "clock": "10:05",
+      "type": "Rush",
+      "text": "Dev Back runs left for 4 yards",
+      "home": 17,
+      "away": 14,
+      "team": "DET",
+      "players": [
+        "rb2"
+      ]
+    },
+    {
+      "id": "p2",
+      "game": "g1",
+      "order": 2,
+      "period": 3,
+      "clock": "9:21",
+      "type": "Pass Reception",
+      "text": "Dev Receiver catches it for 12 yards",
+      "home": 17,
+      "away": 14,
+      "team": "DET",
+      "players": [
+        "wr1"
+      ]
     }
   ]
 }

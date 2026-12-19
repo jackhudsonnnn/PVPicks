@@ -5,12 +5,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.p2picks.app.sports.FeedGame;
+import com.p2picks.app.sports.FeedGameLine;
+import com.p2picks.app.sports.FeedInjury;
+import com.p2picks.app.sports.FeedPlay;
 import com.p2picks.app.sports.FeedPlayer;
+import com.p2picks.app.sports.FeedPropLine;
 import com.p2picks.app.sports.GameStatus;
 import com.p2picks.app.sports.League;
 import com.p2picks.app.sports.ProviderParsing;
 import com.p2picks.app.sports.StatLine;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -33,12 +38,23 @@ import java.util.stream.Stream;
 final class DevSources {
     /** Names become part of game ids, so they're limited to what provider ids allow. */
     static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9_-]{0,40}");
-    private static final Pattern RESPONSE = Pattern.compile("(\\d+)_(games|stats)(?:_(\\w+))?\\.json");
+    private static final Pattern RESPONSE =
+            Pattern.compile("(\\d+)_(games|stats|box_scores|plays|odds|player_props)(?:_(\\w+))?\\.json");
 
     record Info(String name, String title, String description, League league) {}
 
-    /** What a source contributes at a moment: games, and each game's player lines. */
-    record State(League league, List<FeedGame> games, Map<String, List<StatLine>> lines) {}
+    /**
+     * What a source contributes at a moment: games, and by game provider id each game's player lines, plays and
+     * prop lines; the games' lines; and injury reports for {@code injuryScope}, the source's own players (provider
+     * ids; empty: the source sets no reports).
+     */
+    record State(League league, List<FeedGame> games, Map<String, List<StatLine>> lines,
+                 Map<String, List<FeedPlay>> plays, List<FeedGameLine> gameLines,
+                 Map<String, List<FeedPropLine>> propLines, List<String> injuryScope, List<FeedInjury> injuries) {
+        State(League league, List<FeedGame> games, Map<String, List<StatLine>> lines) {
+            this(league, games, lines, Map.of(), List.of(), Map.of(), List.of(), List.of());
+        }
+    }
 
     private DevSources() {}
 
@@ -73,6 +89,7 @@ final class DevSources {
         League league = league(file);
         Map<String, ObjectNode> games = byId(file.path("games"), "games");
         Map<String, ObjectNode> players = byId(file.path("players"), "players");
+        Map<String, ObjectNode> plays = byId(file.path("plays"), "plays");
         List<JsonNode> steps = new ArrayList<>();
         file.path("steps").forEach(steps::add);
         steps.sort(Comparator.comparingDouble(step -> step.path("afterSeconds").asDouble()));
@@ -80,17 +97,28 @@ final class DevSources {
             if (step.path("afterSeconds").asDouble() > elapsed.toMillis() / 1000.0) break;
             merge(games, step.path("games"), "step games");
             merge(players, step.path("players"), "step players");
+            merge(plays, step.path("plays"), "step plays");
         }
         String prefix = "DEV-" + name + "-";
+        Instant now = startedAt.plus(elapsed);
         List<FeedGame> feedGames = new ArrayList<>();
         Map<String, String> gameIds = new LinkedHashMap<>();
+        List<FeedGameLine> gameLines = new ArrayList<>();
         for (ObjectNode game : games.values()) {
             String key = game.path("id").asText();
             FeedGame feed = game(league, prefix + key, game, startedAt);
             feedGames.add(feed);
             gameIds.put(key, feed.providerId());
+            JsonNode line = game.path("lines");
+            if (line.isObject()) {
+                gameLines.add(new FeedGameLine(league, feed.providerId(), decimal(line, "spread"),
+                        decimal(line, "total"), now));
+            }
         }
         Map<String, List<StatLine>> lines = new LinkedHashMap<>();
+        Map<String, List<FeedPropLine>> propLines = new LinkedHashMap<>();
+        List<String> scope = new ArrayList<>();
+        List<FeedInjury> injuries = new ArrayList<>();
         Set<String> known = new java.util.LinkedHashSet<>(
                 StatLine.STATS.get(league).stream().map(StatLine.Stat::key).toList());
         // The scoring keys Next Score needs to explain the score (NFL kicks, NBA twos and free throws).
@@ -112,8 +140,57 @@ final class DevSources {
                     text(player, "lastName", key), text(player, "position", null), text(player, "team", null));
             lines.computeIfAbsent(game, ignored -> new ArrayList<>()).add(new StatLine(league, game, feedPlayer,
                     player.path("played").asBoolean(true), stats));
+            player.path("lines").properties().forEach(entry -> {
+                if (!known.contains(entry.getKey())) {
+                    throw new IllegalArgumentException("Unknown " + league + " stat \"" + entry.getKey()
+                            + "\" in " + key + "'s lines");
+                }
+                propLines.computeIfAbsent(game, ignored -> new ArrayList<>()).add(new FeedPropLine(league, game,
+                        prefix + key, entry.getKey(), entry.getValue().decimalValue(), now));
+            });
+            scope.add(prefix + key);
+            JsonNode injury = player.path("injury");
+            if (injury.isObject()) {
+                String status = text(injury, "status", "");
+                FeedInjury.Status parsed;
+                try {
+                    parsed = FeedInjury.Status.valueOf(status);
+                } catch (IllegalArgumentException unknown) {
+                    throw new IllegalArgumentException(key + "'s injury status must be OUT, DOUBTFUL, QUESTIONABLE"
+                            + " or PROBABLE");
+                }
+                injuries.add(new FeedInjury(league, prefix + key, parsed, text(injury, "note", null), null, now));
+            }
         }
-        return new State(league, List.copyOf(feedGames), lines);
+        Map<String, List<FeedPlay>> playsByGame = new LinkedHashMap<>();
+        Map<String, String> playerIds = new LinkedHashMap<>();
+        for (String key : players.keySet()) playerIds.put(key, prefix + key);
+        for (ObjectNode play : plays.values()) {
+            String key = play.path("id").asText();
+            String game = gameIds.get(play.path("game").asText());
+            if (game == null) throw new IllegalArgumentException("Play " + key + " names an unknown game");
+            if (!play.path("order").canConvertToLong()) {
+                throw new IllegalArgumentException("Play " + key + " needs a whole-number \"order\"");
+            }
+            List<String> participants = new ArrayList<>();
+            play.path("players").forEach(who -> {
+                String id = playerIds.get(who.asText());
+                if (id == null) throw new IllegalArgumentException("Play " + key + " names an unknown player");
+                participants.add(id);
+            });
+            Integer value = play.hasNonNull("scoreValue") ? play.path("scoreValue").asInt() : null;
+            playsByGame.computeIfAbsent(game, ignored -> new ArrayList<>()).add(new FeedPlay(league, game,
+                    prefix + key, play.path("order").asLong(),
+                    play.hasNonNull("period") ? play.path("period").asInt() : null, text(play, "clock", null),
+                    text(play, "type", null), text(play, "text", null),
+                    play.path("scoring").asBoolean(value != null && value > 0), value,
+                    play.hasNonNull("home") ? play.path("home").asInt() : null,
+                    play.hasNonNull("away") ? play.path("away").asInt() : null, text(play, "team", null),
+                    participants, null));
+        }
+        playsByGame.values().forEach(list -> list.sort(Comparator.comparingLong(FeedPlay::order)));
+        return new State(league, List.copyOf(feedGames), lines, playsByGame, gameLines, propLines,
+                List.copyOf(scope), injuries);
     }
 
     private static FeedGame game(League league, String providerId, JsonNode game, Instant startedAt) {
@@ -160,9 +237,10 @@ final class DevSources {
     }
 
     /**
-     * A chunk's state at `position` into it: the latest recorded games response, and the latest stats response per
-     * game, at or before that point, parsed by the live feed's mapping. Games keep their recorded clock and scores;
-     * start times shift so the chunk's first moment is when the run started.
+     * A chunk's state at `position` into it: the latest recorded games response, and the latest stats (or box
+     * score), plays, odds and props response per game, at or before that point, parsed by the live feed's mapping.
+     * Games keep their recorded clock and scores; start times shift so the chunk's first moment is when the run
+     * started.
      */
     static State chunk(ObjectMapper json, Path root, String name, Instant startedAt, Duration position)
             throws IOException {
@@ -173,23 +251,29 @@ final class DevSources {
         Duration shift = Duration.between(recordedFrom, startedAt);
         Path latestGames = null;
         Path firstGames = null;
-        Map<String, Path> latestStats = new LinkedHashMap<>();
         long latestGamesAt = -1;
-        Map<String, Long> latestStatsAt = new LinkedHashMap<>();
+        // By kind (stats, plays, odds, player_props), each game's latest response at or before the position.
+        Map<String, Map<String, Path>> latest = new LinkedHashMap<>();
+        Map<String, Long> latestAt = new LinkedHashMap<>();
         try (Stream<Path> files = Files.list(dir.resolve("responses"))) {
             for (Path response : files.sorted().toList()) {
                 Matcher match = RESPONSE.matcher(response.getFileName().toString());
                 if (!match.matches()) continue;
                 long at = Long.parseLong(match.group(1));
-                if (firstGames == null && match.group(2).equals("games")) firstGames = response;
+                String kind = match.group(2);
+                if (firstGames == null && kind.equals("games")) firstGames = response;
                 if (at > position.toMillis()) continue;
-                if (match.group(2).equals("games") && at >= latestGamesAt) {
-                    latestGames = response;
-                    latestGamesAt = at;
-                } else if (match.group(2).equals("stats") && match.group(3) != null
-                        && at >= latestStatsAt.getOrDefault(match.group(3), -1L)) {
-                    latestStats.put(match.group(3), response);
-                    latestStatsAt.put(match.group(3), at);
+                if (kind.equals("games")) {
+                    if (at >= latestGamesAt) {
+                        latestGames = response;
+                        latestGamesAt = at;
+                    }
+                } else if (match.group(3) != null) {
+                    String key = kind + "/" + match.group(3);
+                    if (at >= latestAt.getOrDefault(key, -1L)) {
+                        latest.computeIfAbsent(kind, ignored -> new LinkedHashMap<>()).put(match.group(3), response);
+                        latestAt.put(key, at);
+                    }
                 }
             }
         }
@@ -203,19 +287,60 @@ final class DevSources {
                         game.period(), game.clock(), game.home(), game.away(), game.providerState()));
             }
         }
+        java.util.function.Predicate<String> shown = game -> games.stream()
+                .anyMatch(feed -> feed.providerId().equals(prefix + game));
+        // One recorded request can cover several games: each file keeps its own game's rows only.
+        // Live NBA player lines come from box scores (one per game, cut from the all-games response) or stats
+        // responses: the newer of the two counts.
+        Map<String, Path> statFiles = new LinkedHashMap<>(latest.getOrDefault("stats", Map.of()));
+        latest.getOrDefault("box_scores", Map.of()).forEach((game, box) -> {
+            if (latestAt.get("box_scores/" + game) > latestAt.getOrDefault("stats/" + game, -1L)) {
+                statFiles.put(game, box);
+            }
+        });
         Map<String, List<StatLine>> lines = new LinkedHashMap<>();
-        for (Map.Entry<String, Path> stats : latestStats.entrySet()) {
-            String game = prefix + stats.getKey();
-            if (games.stream().noneMatch(feed -> feed.providerId().equals(game))) continue;
+        for (Map.Entry<String, Path> saved : statFiles.entrySet()) {
+            if (!shown.test(saved.getKey())) continue;
+            String game = prefix + saved.getKey();
             List<StatLine> gameLines = new ArrayList<>();
-            for (StatLine line : ProviderParsing.stats(league, body(json, stats.getValue()))) {
-                // One recorded request can cover several games; keep this file's game only.
-                if (!line.gameProviderId().equals(stats.getKey())) continue;
+            JsonNode recorded = body(json, saved.getValue());
+            boolean box = saved.getValue().getFileName().toString().contains("_box_scores_");
+            List<StatLine> parsed = box ? ProviderParsing.boxScoreStats(recorded)
+                    : ProviderParsing.stats(league, recorded);
+            for (StatLine line : parsed) {
+                if (!line.gameProviderId().equals(saved.getKey())) continue;
                 gameLines.add(new StatLine(league, game, line.player(), line.played(), line.stats()));
             }
             lines.put(game, gameLines);
         }
-        return new State(league, List.copyOf(games), lines);
+        Map<String, List<FeedPlay>> plays = new LinkedHashMap<>();
+        for (Map.Entry<String, Path> saved : latest.getOrDefault("plays", Map.of()).entrySet()) {
+            if (!shown.test(saved.getKey())) continue;
+            plays.put(prefix + saved.getKey(), ProviderParsing.plays(league, body(json, saved.getValue())).stream()
+                    .filter(play -> play.gameProviderId().equals(saved.getKey())).toList());
+        }
+        List<FeedGameLine> gameLines = new ArrayList<>();
+        for (Map.Entry<String, Path> saved : latest.getOrDefault("odds", Map.of()).entrySet()) {
+            if (!shown.test(saved.getKey())) continue;
+            for (FeedGameLine line : ProviderParsing.lines(league, body(json, saved.getValue()))) {
+                if (!line.gameProviderId().equals(saved.getKey())) continue;
+                gameLines.add(new FeedGameLine(league, prefix + saved.getKey(), line.homeSpread(), line.total(),
+                        line.updatedAt() == null ? null : line.updatedAt().plus(shift)));
+            }
+        }
+        Map<String, List<FeedPropLine>> propLines = new LinkedHashMap<>();
+        for (Map.Entry<String, Path> saved : latest.getOrDefault("player_props", Map.of()).entrySet()) {
+            if (!shown.test(saved.getKey())) continue;
+            List<FeedPropLine> gameProps = new ArrayList<>();
+            for (FeedPropLine line : ProviderParsing.propLines(league, body(json, saved.getValue()))) {
+                if (!line.gameProviderId().equals(saved.getKey())) continue;
+                gameProps.add(new FeedPropLine(league, prefix + saved.getKey(), line.playerProviderId(), line.stat(),
+                        line.line(), line.updatedAt() == null ? null : line.updatedAt().plus(shift)));
+            }
+            propLines.put(prefix + saved.getKey(), gameProps);
+        }
+        // Recorded injury reports are for real players at another time: chunks leave reports alone.
+        return new State(league, List.copyOf(games), lines, plays, gameLines, propLines, List.of(), List.of());
     }
 
     /** A saved response's body: recordings wrap it as `{receivedAt, league, endpoint, query, status, body}`. */
@@ -263,6 +388,10 @@ final class DevSources {
             }
         });
         return base;
+    }
+
+    private static BigDecimal decimal(JsonNode node, String field) {
+        return node.path(field).isNumber() ? node.path(field).decimalValue() : null;
     }
 
     private static String text(JsonNode node, String field, String fallback) {

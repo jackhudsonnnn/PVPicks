@@ -8,8 +8,9 @@ ones. Dev profile only.
 There are two kinds of source:
 
 - **Scenario files:** small hand-written JSON files you edit while they run.
-  Change a score, a stat or the status, save, and the next tick (every 2 s)
-  picks it up. Steps can also script changes over time.
+  Change a score, a stat, a line, an injury tag, a play or the status, save,
+  and the next tick (every 2 s) picks it up. Steps can also script changes
+  over time.
 - **Recorded chunks:** short stretches (about 20 minutes) cut from real
   recordings, replayed at 0.5× to 8× with pause and restart. Each has a title
   and a description saying what happens in it.
@@ -68,18 +69,30 @@ letters, digits, `-` and `_`, because they become part of game ids.
       "clock": "2:10",
       "home": { "abbreviation": "DET", "name": "Lions", "city": "Detroit",
                 "score": 17, "periods": [7, 3, 7, 0] },
-      "away": { "abbreviation": "GB", "score": 20, "periods": [0, 14, 3, 3] }
+      "away": { "abbreviation": "GB", "score": 20, "periods": [0, 14, 3, 3] },
+      "lines": { "spread": -2.5, "total": 44.5 }
     }
   ],
   "players": [
     { "id": "wr1", "game": "g1", "team": "DET", "firstName": "Dev",
       "lastName": "Receiver", "position": "WR",
-      "stats": { "receiving_yards": 71, "receptions": 6, "touchdowns": 0 } }
+      "stats": { "receiving_yards": 71, "receptions": 6, "touchdowns": 0 },
+      "lines": { "receiving_yards": 69.5 },
+      "injury": { "status": "QUESTIONABLE", "note": "Ankle" } }
+  ],
+  "plays": [
+    { "id": "p1", "game": "g1", "order": 1, "period": 4, "clock": "2:10",
+      "type": "Pass Reception", "text": "Dev Receiver catches it for 12 yards",
+      "home": 17, "away": 20, "team": "DET", "players": ["wr1"] }
   ],
   "steps": [
     { "afterSeconds": 60,
       "games": [{ "id": "g1", "home": { "score": 24 } }],
-      "players": [{ "id": "wr1", "stats": { "touchdowns": 1 } }] },
+      "players": [{ "id": "wr1", "stats": { "touchdowns": 1 } }],
+      "plays": [{ "id": "p2", "game": "g1", "order": 2, "period": 4,
+                  "clock": "1:32", "text": "Dev Receiver 14 yard touchdown",
+                  "scoreValue": 6, "home": 23, "away": 20, "team": "DET",
+                  "players": ["wr1"] }] },
     { "afterSeconds": 120, "games": [{ "id": "g1", "status": "FINAL" }] }
   ]
 }
@@ -96,6 +109,18 @@ letters, digits, `-` and `_`, because they become part of game ids.
     plus `field_goals` and `extra_points` for NFL kickers;
     missing keys are 0, and unknown keys are an error.
   - `played: false` is a player who didn't play.
+  - `lines` are prop lines by the same stat keys (one consensus line each).
+  - `injury` is `{status, note}` with status `OUT`, `DOUBTFUL`,
+    `QUESTIONABLE` or `PROBABLE`; remove it (or set `null`) to clear the tag.
+    A scenario sets only its own players' tags.
+- **Game lines:** `lines` on a game is `{spread, total}`: the home spread and
+  the combined total. A changed value is a new row in the line history.
+- **Plays** are a top-level list merged by `id`, each on a `game` with an
+  `order` (required; the feed's play number). Optional: `period`, `clock`,
+  `type`, `text`, `scoreValue` (points scored; `scoring` defaults to
+  `scoreValue > 0`), `home` and `away` (the score after it), `team` and
+  `players` (player ids). Editing a play counts as a revision, as when the
+  feed corrects one.
 - **Steps** merge into games and players by `id` once `afterSeconds` have
   passed since Start. Nested objects merge; other values replace them, and
   `null` clears a value.
@@ -123,11 +148,21 @@ scripts/cut-sports-chunk.py --league nba --from 2026-11-14T03:23:00Z --minutes 2
 ```
 
 A chunk keeps the recorded responses. Replay parses them with the live
-mapping and uses the latest games and stats response at each point. A stats
-response can cover two games; replay keeps each file's own game.
+mapping and uses, at each point, the latest games response and each game's
+latest player lines (a stats response or, for live NBA games, the game's
+part of the live box scores, whichever is newer), plays, odds and player
+props. The cutter splits responses that cover several games into one file
+per game, and merges the pages of one paged request into one file. Chunks
+leave injury reports alone: recorded reports belong to real players at
+another time.
+
+The backend skips writing a recording when the response is identical to the
+last one for the same request, so quiet stretches (an unchanged injury list,
+a game between plays) don't fill the disk.
 
 Every finished game recorded since stats recording started is cut twice, with
-live player stats: a **full game** chunk (tip-off to 25 minutes after Final, so
+live player stats (these were cut before play-by-play and lines were
+recorded, so they have neither): a **full game** chunk (tip-off to 25 minutes after Final, so
 bets settle inside the replay; play it at 8×) and a **fourth-quarter** chunk.
 Names are `<league>-<New York date MMDD>-<away>-<home>-full` or `-q4`:
 

@@ -2,6 +2,9 @@ package com.p2picks.app.devdata;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.sports.GameSync;
+import com.p2picks.app.sports.InjurySync;
+import com.p2picks.app.sports.LineSync;
+import com.p2picks.app.sports.PlaySync;
 import com.p2picks.app.sports.StatsSync;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,8 +21,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 class DevSportsConfiguration {
     @Bean
     DevSportsRunner devSportsRunner(@Value("${pvpicks.dev-sports.dir}") String dir, ObjectMapper json, GameSync games,
-            StatsSync stats, Clock clock) {
-        return new DevSportsRunner(dir, json, games, stats, clock);
+            StatsSync stats, PlaySync plays, LineSync lines, InjurySync injuries, Clock clock) {
+        return new DevSportsRunner(dir, json, games, stats, plays, lines, injuries, clock);
     }
 
     @Bean

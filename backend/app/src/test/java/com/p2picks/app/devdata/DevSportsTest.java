@@ -12,7 +12,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.p2picks.app.sports.FeedGame;
 import com.p2picks.app.sports.GameStatus;
 import com.p2picks.app.sports.GameSync;
+import com.p2picks.app.sports.InjurySync;
+import com.p2picks.app.sports.LineSync;
 import com.p2picks.app.sports.League;
+import com.p2picks.app.sports.PlaySync;
 import com.p2picks.app.sports.StatsSync;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -81,6 +84,98 @@ class DevSportsTest {
     }
 
     @Test
+    void scenariosScriptPlaysLinesAndInjuryTags() throws IOException {
+        scenario("pl", """
+                {"title": "Plays", "league": "NBA",
+                 "games": [{"id": "g1", "startsInMinutes": -30, "status": "LIVE", "period": 1, "clock": "Q1 9:00",
+                            "home": {"abbreviation": "BOS", "score": 2}, "away": {"abbreviation": "NYK", "score": 0},
+                            "lines": {"spread": -3.5, "total": 224.5}}],
+                 "players": [{"id": "p1", "game": "g1", "team": "BOS", "lastName": "Shooter",
+                              "stats": {"points": 2, "twos": 1}, "lines": {"points": 24.5},
+                              "injury": {"status": "QUESTIONABLE", "note": "Ankle"}},
+                             {"id": "p2", "game": "g1", "team": "NYK", "lastName": "Guard"}],
+                 "plays": [{"id": "a", "game": "g1", "order": 2, "period": 1, "clock": "Q1 9:00",
+                            "text": "Shooter makes a jumper", "scoreValue": 2, "home": 2, "away": 0,
+                            "team": "BOS", "players": ["p1"]},
+                           {"id": "b", "game": "g1", "order": 1, "text": "Jump ball", "home": 0, "away": 0}],
+                 "steps": [{"afterSeconds": 30, "plays": [{"id": "a", "scoreValue": 3, "home": 3}],
+                            "players": [{"id": "p1", "injury": null}]}]}
+                """);
+        DevSources.State before = DevSources.scenario(JSON, root, "pl", START, Duration.ofSeconds(10));
+        var plays = before.plays().get("DEV-pl-g1");
+        assertThat(plays).extracting(play -> play.order()).containsExactly(1L, 2L);
+        assertThat(plays.get(1).scoring()).isTrue();
+        assertThat(plays.get(1).participants()).containsExactly("DEV-pl-p1");
+        assertThat(plays.get(0).scoring()).isFalse();
+        assertThat(before.gameLines()).singleElement().satisfies(line -> {
+            assertThat(line.homeSpread()).isEqualByComparingTo("-3.5");
+            assertThat(line.total()).isEqualByComparingTo("224.5");
+        });
+        assertThat(before.propLines().get("DEV-pl-g1")).singleElement()
+                .satisfies(line -> assertThat(line.stat()).isEqualTo("points"));
+        assertThat(before.injuryScope()).containsExactly("DEV-pl-p1", "DEV-pl-p2");
+        assertThat(before.injuries()).singleElement()
+                .satisfies(injury -> assertThat(injury.status().name()).isEqualTo("QUESTIONABLE"));
+
+        DevSources.State after = DevSources.scenario(JSON, root, "pl", START, Duration.ofSeconds(31));
+        assertThat(after.plays().get("DEV-pl-g1").get(1).scoreValue()).as("a revised play").isEqualTo(3);
+        assertThat(after.injuries()).as("the tag cleared").isEmpty();
+
+        scenario("badplay", """
+                {"title": "x", "league": "NBA", "games": [{"id": "g1", "home": {"abbreviation": "BOS"}, "away": {"abbreviation": "NYK"}}],
+                 "plays": [{"id": "a", "game": "g1", "text": "no order"}]}
+                """);
+        assertThatThrownBy(() -> DevSources.scenario(JSON, root, "badplay", START, Duration.ZERO))
+                .hasMessageContaining("order");
+    }
+
+    @Test
+    void chunksReplayRecordedPlaysAndOddsForTheirGames() throws IOException {
+        Path chunk = root.resolve("chunks").resolve("pbp");
+        Files.createDirectories(chunk.resolve("responses"));
+        Files.writeString(chunk.resolve("chunk.json"), """
+                {"title": "P", "description": "", "league": "NBA", "recordedFrom": "2026-11-13T00:30:00Z",
+                 "durationSeconds": 600}
+                """);
+        ObjectNode games = (ObjectNode) JSON.readTree(
+                getClass().getResourceAsStream("/fixtures/balldontlie/nba-games.json"));
+        String game = games.path("data").get(0).path("id").asText();
+        ObjectNode plays = (ObjectNode) JSON.readTree(
+                getClass().getResourceAsStream("/fixtures/balldontlie/nba-plays.json"));
+        ObjectNode odds = (ObjectNode) JSON.readTree(
+                getClass().getResourceAsStream("/fixtures/balldontlie/nba-odds.json"));
+        // Point the recorded plays and odds at the chunk's game.
+        plays.withArray("data").forEach(row -> ((ObjectNode) row).put("game_id", Long.parseLong(game)));
+        odds.withArray("data").forEach(row -> ((ObjectNode) row).put("game_id", Long.parseLong(game)));
+        Path responses = chunk.resolve("responses");
+        Files.writeString(responses.resolve("000000000_games.json"), JSON.createObjectNode().set("body", games)
+                .toString());
+        Files.writeString(responses.resolve("000001000_plays_" + game + ".json"),
+                JSON.createObjectNode().set("body", plays).toString());
+        Files.writeString(responses.resolve("000002000_odds_" + game + ".json"),
+                JSON.createObjectNode().set("body", odds).toString());
+
+        assertThat(DevSources.chunk(JSON, root, "pbp", START, Duration.ofMillis(500)).plays()).isEmpty();
+        DevSources.State state = DevSources.chunk(JSON, root, "pbp", START, Duration.ofSeconds(3));
+        assertThat(state.plays().get("DEV-pbp-" + game)).isNotEmpty();
+        assertThat(state.gameLines()).isNotEmpty()
+                .allSatisfy(line -> assertThat(line.gameProviderId()).isEqualTo("DEV-pbp-" + game));
+        assertThat(state.injuryScope()).as("chunks leave injury reports alone").isEmpty();
+
+        // A later box score for the game wins over its stats response.
+        ObjectNode box = (ObjectNode) JSON.readTree(
+                getClass().getResourceAsStream("/fixtures/balldontlie/nba-box-scores.json"));
+        ObjectNode row = (ObjectNode) box.withArray("data").get(0);
+        row.put("id", Long.parseLong(game));
+        box.set("data", JSON.createArrayNode().add(row));
+        Files.writeString(responses.resolve("000004000_box_scores_" + game + ".json"),
+                JSON.createObjectNode().set("body", box).toString());
+        DevSources.State boxed = DevSources.chunk(JSON, root, "pbp", START, Duration.ofSeconds(5));
+        assertThat(boxed.lines().get("DEV-pbp-" + game)).isNotEmpty()
+                .allSatisfy(line -> assertThat(line.gameProviderId()).isEqualTo("DEV-pbp-" + game));
+    }
+
+    @Test
     void chunksReplayRecordedResponsesThroughTheLiveParser() throws IOException {
         Path chunk = root.resolve("chunks").resolve("late");
         Files.createDirectories(chunk.resolve("responses"));
@@ -113,11 +208,13 @@ class DevSportsTest {
         scenario("td", TOUCHDOWN);
         GameSync games = mock(GameSync.class);
         StatsSync stats = mock(StatsSync.class);
-        DevSportsRunner runner = new DevSportsRunner(root.toString(), JSON, games, stats,
-                Clock.fixed(START, ZoneOffset.UTC));
+        InjurySync injuries = mock(InjurySync.class);
+        DevSportsRunner runner = new DevSportsRunner(root.toString(), JSON, games, stats, mock(PlaySync.class),
+                mock(LineSync.class), injuries, Clock.fixed(START, ZoneOffset.UTC));
         DevSportsRunner.Run run = runner.start(DevSportsRunner.Kind.SCENARIO, "td");
         verify(games).recordDev(eq(League.NFL), any(), eq(START));
         verify(stats).recordGame(eq("NFL-DEV-td-g1"), any(), eq(START));
+        verify(injuries).recordScoped(eq(League.NFL), eq(List.of("DEV-td-wr1")), eq(List.of()), eq(START));
         assertThat(run.games).isEqualTo(1);
         assertThat(run.players).isEqualTo(1);
 

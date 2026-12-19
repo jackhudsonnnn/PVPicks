@@ -233,7 +233,7 @@ ADR 0005 already say GOAT is bought and these features are planned.
     game.
   - Current-season backfill of games, stats and plays, resumable, in the
     scheduler's spare budget (this replaces the old historic-backfill item).
-- [ ] **1.5 Dev data:** ingest classes for plays, lines and injuries that
+- [x] **1.5 Dev data:** ingest classes for plays, lines and injuries that
   dev sources use too; scenario files can script plays, lines and injury
   tags; recorded chunks replay them. The feed recorder skips a response
   identical to the last one for the same request (plays and odds repeat a

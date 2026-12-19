@@ -46,6 +46,23 @@ class BallDontLieClientTest {
     }
 
     @Test
+    void anIdenticalRepeatResponseIsRecordedOnce() throws Exception {
+        server.createContext("/v1/games", exchange -> respond(exchange, 200, """
+                {"data": [], "meta": {"next_cursor": null}}
+                """));
+        Path recordings = Files.createTempDirectory("feed-recordings");
+        BallDontLieGames games = new BallDontLieGames(client("test-key", recordings.toString()));
+        List<LocalDate> dates = List.of(LocalDate.parse("2026-11-12"));
+
+        games.games(League.NBA, dates);
+        games.games(League.NBA, dates);
+
+        try (var files = Files.walk(recordings)) {
+            assertThat(files.filter(Files::isRegularFile)).hasSize(1);
+        }
+    }
+
+    @Test
     void asksForEveryDateInOneRequestRecordsResponsesWithoutTheKeyAndReportsRateLimits() throws Exception {
         AtomicReference<String> authorization = new AtomicReference<>();
         AtomicReference<String> query = new AtomicReference<>();
