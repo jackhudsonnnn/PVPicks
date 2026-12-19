@@ -37,7 +37,7 @@ record, carries committed events (ADR 0002) and keeps the limit counters
 |---|---|---|---|---|
 | 1 | Limit Google sign-in round trips | `counters` table | **Built** | Each return from Google costs a call to Google; sign-up creates accounts |
 | 2 | Cache the ticker | Server memory | **Built** | Every client refetches the same query on each feed change |
-| 3 | One runner per costly scheduled job | PostgreSQL lease | **Built** | Two instances would double BallDontLie calls against a 5-a-minute plan |
+| 3 | One runner per costly scheduled job | PostgreSQL lease | **Built** | Two instances would double BallDontLie calls against the per-league budget |
 | 4 | Rate limits on public and chatty endpoints | `counters` table | **Built** | Chat, search, feedback and proposals need a limit |
 | 5 | More caches | Server memory | Later, when measured | Not yet a bottleneck |
 | 6 | Raw sports ingest, analytics sink | A table, or a broker if needed | Later | Needs stored history, which `NOTIFY` doesn't keep |

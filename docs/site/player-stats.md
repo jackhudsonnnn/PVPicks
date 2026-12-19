@@ -20,10 +20,12 @@ NFL's drop to a lower plan off-season is a config change. A plan profile
 | `ALL_STAR` | 60 a minute | Games, player stats, active players, season averages, injuries | Every 15 s |
 | `GOAT` | 600 a minute | All of them, plus live box scores, play-by-play, lines and props | Every 5 s |
 
-Today the scheduler polls games, player stats, active players and season
-averages. Live box scores, play-by-play, suggested lines from odds and player
-props, and injury tags are parsed (`BallDontLie*` classes) but not yet stored
-or polled (not yet implemented). Modes that will need a GOAT dataset ask
+The scheduler polls games, player stats (live NBA stats from box scores),
+active players, season averages, play-by-play, game lines and player props
+(the consensus of the sources), injury reports, and a current-season backfill
+in spare budget (see Polling). Nothing reads plays, lines or injuries yet:
+suggested lines and injury tags in the form, and play-driven live tickets,
+are Phase 2 work (not yet implemented). Modes that will need a GOAT dataset ask
 `SportsPlans.offers` and hide on a lower plan. Predict Drive (how a drive ends)
 is NFL only and has an All-Star design (below), but it stays "Coming soon"
 until turnovers on downs can be detected. Next Score works for both leagues

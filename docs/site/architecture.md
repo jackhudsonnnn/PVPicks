@@ -65,7 +65,7 @@ flowchart LR
 | `sports` | `games`, `game_snapshots`, `game_observations`, `players`, `player_game_stats`, `player_stat_snapshots`, `plays`, `game_lines`, `player_prop_lines`, `player_injuries`, `sports_feed_status`; the admin sports explorer |
 | `config` | Nothing: `GET /config` (the app mode), the mode check before Flyway, and the dev docs endpoint |
 | `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless dev sign-in (the demo admin, or any account from the admin portal) through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, settlement and moderation services |
-| `devdata` | Nothing of its own: dev profile only, it writes `DEV-` games and stats through `sports.GameSync` and `StatsSync` from scenario files and recorded chunks |
+| `devdata` | Nothing of its own: dev profile only, it writes `DEV-` games, stats, plays, lines and injury tags through `sports.GameSync`, `StatsSync`, `PlaySync`, `LineSync` and `InjurySync` from scenario files and recorded chunks |
 | `delivery` | Nothing of its own: listens for events and reads sessions, memberships, invitations, blocks and receipt parties to choose realtime audiences |
 
 Every event type is listed in `common.OutboxEvent`; `common.Outbox` is the only
@@ -133,8 +133,11 @@ U2Pick result, and a member-called result must never authorize a sports bet.
 The only manual path for a sports bet is the host override, which records
 the host and announces the change (see the domain rules).
 U2Pick transactions and shared points settlement are exposed over HTTP. The
-`sports` module polls the feed into game snapshots with change history, keeps players and per-game player stats (also with history), and serves the ticker;
-sports bets do not read it yet.
+`sports` module polls the feed (`FeedScheduler` running one `FeedJob` per dataset: games, stats, box scores,
+plays, lines, props, injuries, players, season averages, backfill) into game snapshots with change history and a
+fetch log, players and per-game player stats (also with history), play-by-play, line history and injury reports,
+and serves the ticker. Sports bets read it through `sports.GameLookup` (the score at a moment, the first fetch
+after lock, player stats).
 
 ## Transaction pattern
 

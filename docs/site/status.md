@@ -99,12 +99,17 @@ Everything here runs in dev, and in the production stack locally; the production
 
 **Sports data**
 
-- The BallDontLie NBA and NFL feed: games, game history, players and
-  per-game player stats with history, the live ticker (cached in memory), and raw-response
-  recordings for replay (see [Player stats](/player-stats)).
-- Dev sports data: live-edited scenario files and recorded chunks (full NBA
-  and NFL games with live player stats), played as DEV games from the Dev
-  page (see [Dev sports data](/dev-sports-data)).
+- The BallDontLie NBA and NFL feed on GOAT, polled by one budgeted scheduler:
+  games, game history and a fetch log, players and per-game player stats with
+  history (live NBA stats from box scores every 5 s), play-by-play with
+  revisions, consensus spread, total and prop line history, injury reports, a
+  current-season backfill, the live ticker (cached in memory), and
+  raw-response recordings for replay (see [Player stats](/player-stats)).
+  Nothing user-facing reads plays, lines or injuries yet (Phase 2).
+- Dev sports data: live-edited scenario files (scores, stats, plays, lines,
+  injury tags) and recorded chunks (full NBA and NFL games with live player
+  stats), played as DEV games from the Dev page (see
+  [Dev sports data](/dev-sports-data)).
 
 **Delivery**
 
