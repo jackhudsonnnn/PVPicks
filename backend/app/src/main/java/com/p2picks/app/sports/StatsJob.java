@@ -13,14 +13,15 @@ import org.springframework.stereotype.Component;
 /**
  * Per-player game stats (ADR 0005): each live game at the plan's live stats cadence (NBA: only without live box
  * scores in the plan, {@link BoxScoresJob}), and finished games every
- * {@link #FINAL_REFRESH} for {@link #FINAL_WINDOW} after their start, so late corrections land. When each game was
+ * {@link #FINAL_REFRESH} for {@link #FINAL_WINDOW} after they end ({@code final_at}, else their start), so late
+ * corrections land however long a game ran or was delayed. When each game was
  * last asked for is {@code games.stats_fetched_at}. Due games are batched by start of wait, as many per request as
  * fit one page.
  */
 @Component
 class StatsJob implements FeedJob {
     static final Duration FINAL_REFRESH = Duration.ofMinutes(15);
-    static final Duration FINAL_WINDOW = Duration.ofHours(6);
+    static final Duration FINAL_WINDOW = Duration.ofHours(3);
 
     private final PlayerStatsFeed feed;
     private final StatsSync sync;
@@ -83,7 +84,7 @@ class StatsJob implements FeedJob {
         return jdbc.query("""
                 SELECT id, provider_id, status, stats_fetched_at FROM games
                 WHERE league = ? AND provider_id NOT LIKE 'DEV-%'
-                  AND (status = 'LIVE' OR (status = 'FINAL' AND starts_at > ?))
+                  AND (status = 'LIVE' OR (status = 'FINAL' AND COALESCE(final_at, starts_at) > ?))
                 """, (rs, row) -> {
                     Timestamp fetched = rs.getTimestamp("stats_fetched_at");
                     return new Candidate(rs.getString("id"), rs.getString("provider_id"),

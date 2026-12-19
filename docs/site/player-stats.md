@@ -88,8 +88,8 @@ includes lists its due work (`sports/*Job`):
    minutes, otherwise every minute.
 2. **Player stats** (`StatsJob`): each live game at the plan's live cadence
    (NBA on GOAT: live games come from live box scores instead, item 5),
-   and finished games every 15 minutes for six hours after their start, so
-   late stat corrections land. When a game was last asked for is
+   and finished games every 15 minutes for three hours after they end, so
+   late stat corrections land however long the game ran. When a game was last asked for is
    `games.stats_fetched_at`. Two NBA games share a request (`game_ids[]`
    twice, at most 36 rows each, one 100-row page); NFL games reach about 70
    rows, so they go one at a time. The client follows `next_cursor` either
@@ -244,7 +244,7 @@ name. To fix a single alias, edit the JSON.
 
 - Lines change during the game; each change writes a snapshot.
 - Lines can also change **after Final**. The provider corrects stats for a
-  while, so finished games are re-read every 15 minutes for six hours. Score
+  while, so finished games are re-read every 15 minutes for three hours after Final. Score
   bets wait 20 minutes after Final before settling, and player modes should do
   the same. A correction after a bet settled doesn't change it; the host can
   override if needed.

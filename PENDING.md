@@ -98,13 +98,6 @@ These close the exit checks of the built phases:
   play-type words (rush, pass, sack, punt, field goal, kickoff, fumble,
   interception, touchdown, safety; tries: extra point, two-point,
   conversion), which are checked against five fixture plays only.
-- **Owner to confirm:** a punt blocked or returned for a score counts as
-  Punt in Predict Drive (a call made in the session; the owner's decisions
-  didn't cover it). The alternative is Turnover.
-- **Low, from the 2026-12-18 fairness review:** finished games' stats are
-  refetched only within 6 hours of the scheduled start
-  (`StatsJob.FINAL_WINDOW`), so a long delay can leave a stat bet waiting to
-  the 48-hour wash. Measure from `final_at` instead.
 
 ## Phase 4: Natural-language bet builder (before launch)
 

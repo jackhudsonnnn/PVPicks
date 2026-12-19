@@ -228,8 +228,8 @@ can override (owner decisions, 2026-12-19).
 Predict Drive (NFL only, on plans with play-by-play) bets on how the next
 drive ends: Touchdown, Field goal, Punt or Turnover. Before kickoff or between
 drives it's the next drive to start; during a drive, the one after. Drives and
-their endings come only from the plays: a punt is Punt even if returned for a
-score; the other team scoring, or having the ball next without an ending
+their endings come only from the plays: a punt is Punt even if blocked or returned for a
+score (owner decision, 2026-12-19); the other team scoring, or having the ball next without an ending
 first (an interception, a lost fumble, a missed field goal, a turnover on
 downs), is Turnover; an onside kick the kicking team recovers makes it their
 drive (see [Player stats](/player-stats#predict-drive-from-plays); owner
