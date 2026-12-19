@@ -216,9 +216,9 @@ Raw responses are also saved as files, in development only, under
 `recordings/sports/<league>/<date>/`. They're used for replay and test
 fixtures, and are never read by the running app.
 
-## Nicknames (not yet implemented)
+## Nicknames
 
-Planned for the natural-language bet box, which has to read "Ant over 26.5"
+The bet box ([Bet box](/reference/domain-rules#bet-box)) reads "Ant over 26.5"
 or "Wolves -3". The file `backend/app/src/main/resources/sports/nicknames.json`
 lists what people type for players and teams besides their real names:
 
@@ -235,9 +235,12 @@ already, so they don't belong in the file.
 
 **Refreshing it:** the owner does this by hand, about twice a season. Paste the
 prompt in `backend/app/src/main/resources/sports/nicknames-prompt.md` into
-any chatbot, followed by the active players from the `players` table
-(`id, name, team`) and the teams, then save the answer over the file and
-commit it. There's no code to change. The answer can be sloppy: when loading
+any chatbot, followed by the roster that `scripts/nickname-roster.sh` prints
+(active players who can take a bet as `id, name, team`, then the teams as
+`LEAGUE:ABBR, name`; it reads the running dev stack's database, or pass
+another stack's Compose and env files), then save the answer over the file
+and commit it. There's no code to change; the server reads the file at
+start (`betbox.Nicknames`). The answer can be sloppy: when loading
 the file, the server skips aliases that only repeat a real name and aliases
 that two players share. A player missing from the file is still matched by
 name. To fix a single alias, edit the JSON.

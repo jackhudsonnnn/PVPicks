@@ -22,7 +22,8 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>What you do in the app:</strong> your tables, picks and bets, points records, chat
-          messages, reactions and poll votes, follows and blocks, reports and feedback.
+          messages, reactions and poll votes, follows and blocks, reports and feedback, and the bets
+          you type in the bet box.
         </li>
         <li>
           <strong>To keep it working and safe:</strong> sign-in cookies, your IP address while
@@ -42,6 +43,9 @@ export function PrivacyPage() {
       <h2>How it's used</h2>
       <ul>
         <li>To run the game: tables, picks, points, chat and sports results.</li>
+        <li>
+          To read the bets you type and, from those readings, to make the bet box read them better.
+        </li>
         <li>To sign you in and keep your account secure.</li>
         <li>To enforce the Terms: abuse limits, reports and moderation.</li>
         <li>To understand how P2Picks is used, from counts such as weekly players and bets.</li>
@@ -56,8 +60,9 @@ export function PrivacyPage() {
         </li>
         <li>Your email is never shown to other players.</li>
         <li>
-          Admins can see account details and reports to moderate the app. Every time an admin reads
-          a table's chat, that is logged.
+          Admins can see account details and reports to moderate the app, and the bets typed in the
+          bet box, without who typed them, to check how they were read. Every time an admin reads a
+          table's chat, that is logged.
         </li>
       </ul>
 
@@ -65,9 +70,12 @@ export function PrivacyPage() {
       <p>
         P2Picks doesn't sell your personal data or share it for advertising. It relies on a few
         providers to run: hosting (Amazon Web Services), Google for sign-in and fonts. The sports
-        data provider receives no personal data. If P2Picks is ever transferred to a new operator,
-        your data would move with it and stay covered by this policy, and you'd be told in the app
-        first.
+        data provider receives no personal data. When you type a bet, its text and the table's games
+        and players go through OpenRouter to the AI models that read it (Jev from TypeSafe,
+        DeepSeek, and Mistral as a backup), without your name, email or anything else that says who
+        you are. DeepSeek and Mistral are used only through providers that don't keep what they're
+        sent. If P2Picks is ever transferred to a new operator, your data would move with it and
+        stay covered by this policy, and you'd be told in the app first.
       </p>
 
       <h2>Keeping and deleting</h2>
@@ -78,12 +86,14 @@ export function PrivacyPage() {
         </li>
         <li>
           Deleting your account (Preferences) removes your username, email, Google id, chat
-          messages, reactions, votes, follows, blocks and feedback, and signs you out everywhere.
+          messages, reactions, votes, follows, blocks, feedback and the bets you typed, and signs
+          you out everywhere.
         </li>
         <li>
           Points records and settled picks stay, shown as a deleted player, so your friends' tables
           still add up.
         </li>
+        <li>The bets you type are kept for 90 days, with any email address in them removed.</li>
         <li>[Retention periods for archived tables and backups: to be set in legal review.]</li>
       </ul>
 

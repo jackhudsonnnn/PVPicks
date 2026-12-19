@@ -15,6 +15,7 @@ are server-only, so the backend tests are authoritative).
 | Identity and deletion | Case-insensitive unique username, 3–15 lowercase alphanumeric/underscore characters; deletion removes personal data, preserves ledger identity as Deleted user and hands off hosted tables. | `preferences/profile-rules.test.ts`, `auth/api.test.ts` | `UserIntegrationTest`, `AccountLifecycleIntegrationTest`, `AdminDeletionIntegrationTest` |
 | Social and safety | Mutual follows are friends (account-wide; table members are peers, see [Terms](/domain#terms)); enforce invite preferences and blocks; reports reach admin; three strikes freeze the account. | `tables/management.test.tsx`, `tables/table-page.test.tsx` (reports) | `SocialIntegrationTest`, `ReportsIntegrationTest`, `AccountLifecycleIntegrationTest` |
 | Membership limits | 100 open tables per account (deleted tables don't count), 500 members per table, 100 waiting requests per account; requests expire after 30 days. Enforced on create, on every add (open or request) and on accept. List reads carry summaries and member previews, never whole member lists. | `tables/api.test.ts`, `tables/management.test.tsx`, `tables/table-order.test.ts`, `tables/can-bet.test.ts` | `MembershipLimitsIntegrationTest`, `TableMembershipIntegrationTest` |
+| Bet box | Typing a bet never creates one: it fills the propose form, landing on the Preview only when every field is known and the proposal's own rules accept it; modes and leagues the hosts turned off are never offered; the models only choose among values code found, and code checks every result; 6 a minute and 60 a day per account ([Bet box](#bet-box)). | `bets/betting.test.tsx` (Typing a bet), `admin/dashboard.test.tsx` (bet entry log) | `BetBoxPipelineTest`, `BetBoxTextTest`, `NicknamesTest`, `BetBoxIntegrationTest`, `BetBoxEvalTest` (opt-in, real models) |
 | Chat | Authorize table access, filter blocked users, preserve message ordering and cursor paging; one reaction per user/message; one changeable vote per user/poll, polls gated by the table switch and the polls permission. | `chat/model.test.ts`, `chat/reactions.test.ts`, `chat/chat.test.tsx` | `ChatIntegrationTest`, `ChatStorageTest`, `PollIntegrationTest`, `GifFavoritesIntegrationTest` |
 
 Paths in the table are relative to `client/src/features/`. Review the
@@ -842,6 +843,69 @@ access returns 404. Retry records store the submitted IDs and outcomes
 and are deleted after 7 days, like other retry records. The committed events arrive as realtime invalidations
 (`invitations.changed` to the invitee); clients refetch, so an invitation
 cancelled after its event was written is simply absent from the next read.
+
+## Bet box
+
+Owner decisions, 2026-12-18 and 2026-12-19. A player types a bet ("Curry over
+4.5 threes, 2 pts") in the box at the top of the Propose sheet, and the server
+(`POST /tables/{tableId}/bet-box`, `betbox.BetBoxService`) reads it into the
+form's terms. It never creates a bet: nothing goes out until the player taps
+Send, so the Preview or the setup is the check.
+
+- **Where it lands.** The **Preview** when every field is known and the
+  proposal's own rules accept it. The mode's **setup**, filled in, when
+  something is missing, refused or unsure, with the fields to look at marked
+  and short notes as toasts ("Using the suggested line."). A filled-in
+  **U2Pick** when no mode fits, which the hosts settle. When two modes are
+  close, the setup opens on the likelier one with a one-row switch to the
+  other, both filled in, never the Preview. Card games always land on their
+  setup (they have no Preview). There are no follow-up questions: a vague
+  message lands on a setup, and the form is the question.
+- **The table's rules.** Modes and leagues the hosts turned off are never
+  offered or read into. A member who can't propose at the table can't type a
+  bet either, with the same reason. The terms are checked by the rules a
+  proposal is (`bets.ProposalDrafts`: wager and window limits, U2Pick's
+  question and options, card settings, the sports draft), and a problem opens
+  the setup with the proposal's own message.
+- **Who decides what.** Code finds the candidate values in the message
+  (numbers, durations, wager words, players and teams by name and
+  [nickname](/player-stats#nicknames)). Jev (TypeSafe, through OpenRouter)
+  only chooses among them: the guard, the mode, the game and each field, in
+  one request for the first three. DeepSeek V3.2 (through OpenRouter, with
+  providers that don't keep prompts) only writes a custom question and its
+  options when code can't parse them; it retries once, then Mistral Small 3.2
+  is the fallback. A written question must share a word with the message,
+  else the setup asks for it. A custom question reaches the Preview only with
+  Yes/No or with options all taken from the message.
+- **Defaults.** No wager said: the player's last wager with points at this
+  table, else 1 point. "4fun" is a wager of 0. A wager the message states but
+  nobody could read opens the setup instead of a default. Typed amounts always
+  read as points ("$5", "5 bucks"). A spoken window snaps to the nearest offered
+  tab; none said leaves the form's default. A whole-number line stays whole
+  ("over 225" is 225, and a total of exactly 225 washes); a spread, total or
+  prop with no line takes the suggested line and can still open the Preview.
+  "vs", "against" or "@" naming a team that isn't in the picked game opens
+  the setup; giving or getting points with no over/under word is a spread.
+  Ambiguous names and cities ("Brown", "LA") take the likeliest.
+- **Steering.** Three dropdowns above the box, each "any" by default: the
+  league (only its games, and no card games), the mode (wins over the
+  reading; the guard still runs) and the pick window (wins over the message).
+  They list only what the table offers.
+- **Refusals.** Prompt injection, abuse and off-topic messages are refused
+  with a one-line message under the box; the mode list still works. English
+  only; at most 1,000 characters.
+- **Limits.** 6 messages a minute and 60 a day per account, with the retry
+  time ([Limits and events](/limits-and-events)).
+- **Fairness.** The box only fills in what anyone could set in the form, from
+  the same suggested lines, so it gives no information advantage. A custom
+  question about a live game is like a hand-typed U2Pick: the hosts settle it
+  (owner decision, 2026-12-19).
+- **The bet entry log.** Each message (email addresses replaced), its hints,
+  landing and reading, and what the player did next (sent as is, edited then
+  sent, backed out) go to `bet_box_entries`, kept 90 days and deleted with
+  the account. Admins read and mark it on the [Bet log](/admin#bet-log) tab.
+- **Without a model key** (`PVPICKS_OPENROUTER_API_KEY`), `GET /bet-box` says
+  typing isn't available and the box is hidden.
 
 ## Settle-ups
 

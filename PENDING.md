@@ -11,9 +11,9 @@ favors portable parts, transferable accounts, usage metrics and runbooks.
 ## Handoff (2026-12-19 evening, for the next session)
 
 **Where things stand.** All work is on `prod-prep`; `main` is untouched.
-Phases 1 to 3 are built. Phase 4 (the bet box) is **half built: the backend
-is written and unit-tested, the client UI isn't started**. Nothing of Phase 4
-has been run against the real models or checked in a browser yet.
+Phases 1 to 3 are built. Phase 4 (the bet box) is **built, tested,
+browser-checked and documented**; what's left is the owner's smoke test
+(below) and three blind eval misses to decide on.
 
 **Pushing:** earlier commits (from `ec23712` on) may still be local only. The
 owner pushes from VS Code (Sync, or `git push origin prod-prep`); a push from
@@ -25,7 +25,7 @@ for 3 hours after Final (`StatsJob`); NBA steals-plus-blocks lines come from
 the market (`steals_blocks`); fresh provider specs (2026-12-19) and a recorded
 NFL player-props fixture; Predict Drive's punt rule confirmed (owner).
 
-**Phase 4 backend (committed as "4 Bet box backend", work in progress):**
+**Phase 4 backend (commits "4 Bet box …"):**
 - `backend/.../betbox/`: `BetBoxPipeline` (guard + route + game pick in one
   Jev request, then one fill request per mode; close calls fill both in
   parallel), `BetBoxText` (numbers, durations, wager words, custom-question
@@ -62,26 +62,21 @@ fallback custom question defaults to hosts settling, like the form; tips are
 served by `GET /bet-box`, worded from the real defaults.
 
 **Next steps, in order:**
-1. Client: built and unit-tested (`bet-box.tsx` on the Propose sheet's first
-   step, hidden when the sheet opens for a game; `proposal-seed.ts` shared
-   with Resend; `needs` marks via `setup-needs.ts`; the switch row; notes as
-   toasts; next-step reports, where "edited" means the player clicked, typed
-   or switched in the setup before sending). Checked in a browser on
-   2026-12-19 at 1280×800 and 375×667 against the real models (about 2 s a
-   reading, custom questions about 3 s). The dev database was wiped for the
-   new schema (dump: `recordings/dev/2026-12-19-dev-before-bet-box.sql`).
-2. Admin tab "Bet log": built and browser-checked (2026-12-19).
-3. Evals: ported and run (`BetBoxEvalTest`, opt-in; README in
-   `backend/app/src/test/resources/betbox/evals/`). 2026-12-19: regression
-   sets 150/151 (the miss is one the prototype also had), blind 44/48 and
-   38/42. Three critical misses, all in the frozen blind sets, for the
-   owner: "Bills ML +150" read as a spread on the suggested line, "same as
-   last time but double it" as a custom question, "Thunder Wolves total
-   227.5" as a custom question. Still to do: docs (domain rules "Bet box",
-   limits-and-events, admin, player-stats Nicknames as built, status,
-   frontend), privacy policy lines, then the owner's smoke test.
-4. `scripts/nickname-roster.sh` (dump `id, name, team` lines for the
-   prompt) is referenced in `Nicknames` but not written yet.
+1. Owner: the bet box smoke test (Human smoke tests, item 2). Its findings
+   and the three blind misses below decide whether Phase 4 needs another
+   round before Phase 5.
+2. Blind eval misses (2026-12-19, real models; regression sets 150/151, the
+   miss one the prototype also had; blind 44/48 and 38/42). Three critical,
+   all in the frozen blind sets, so not tuned on: "Bills ML +150, 2 points"
+   read as a spread on the suggested line, "same as last time but double it"
+   as a custom question, "Thunder Wolves total 227.5" as a custom question.
+   Run them again with `BetBoxEvalTest` (README in
+   `backend/app/src/test/resources/betbox/evals/`).
+3. UI notes from the browser check, for the owner: the app-wide toasts
+   (bottom right, 7 s) can cover the Propose sheet's Send button on a phone
+   while a reading's notes show (a newer reading clears them); "Bulls game,
+   3 points, 5 minutes" read "Bulls game" as part of a custom question.
+4. Then Phase 5.
 
 **How to work (owner's standing rules):**
 - Work on `prod-prep` only; never push to `main`. Commit each item on its
@@ -127,7 +122,19 @@ Do these before the next feature work lands on top:
    - **Sign out of other devices** (Preferences, Account): signed in on two
      browsers, the other one is signed out and this one stays.
    - **Fonts** look as before (they now come from our own server).
-3. Tell the next session anything that looks off.
+3. **Bet box** (dev stack with the OpenRouter key; any table, "+ New Bet"):
+   - On the phone, type a dozen real-sounding bets: a prop, a spread, a
+     total, a nickname ("Ant over 26.5"), a custom question, one in slang,
+     one with a pick window ("5 minutes"), and one vague one. Each should
+     land on the Preview when everything is clear, or on the setup with the
+     fields to check marked, never on a wrong Preview.
+   - Try the three dropdowns (league, mode, window) and the (i) tips.
+   - A close call shows the switch row on the setup; switching keeps both
+     filled in.
+   - Admin workspace, **Bet log** tab: each message is there with what you
+     did next (sent, edited, backed out); mark a few Good or Wrong, filter,
+     and Export.
+4. Tell the next session anything that looks off.
 
 ## Phase 1 to 3 leftovers (need the owner's key or recordings)
 
@@ -228,40 +235,41 @@ the prototype's copy. Needs an OpenRouter key.
 
 Server:
 
-- [ ] A draft endpoint (never creates a bet) that uses the table's real
+- [x] A draft endpoint (never creates a bet) that uses the table's real
   games, rosters and settings, built on `SportsDraftService` so the typed
   bet, the form and the final proposal share one set of rules. Modes and
   leagues the host turned off are never routed to, and the mode dropdown
   lists only what the table offers.
-- [ ] The nickname file next to the roster:
+- [x] The nickname file next to the roster:
   `backend/app/src/main/resources/sports/nicknames.json` and
   `nicknames-prompt.md`, keyed by `players.id` and `LEAGUE:ABBR`. Then mark
   the Nicknames section of `docs/site/player-stats.md` as built.
-- [ ] Ask the game pick in the same Jev request as routing (one round trip
+- [x] Ask the game pick in the same Jev request as routing (one round trip
   fewer on every sports bet).
-- [ ] Retry, then a fallback model, when the custom-question wording comes
+- [x] Retry, then a fallback model, when the custom-question wording comes
   back empty.
-- [ ] Rate limits per account (6 a minute, 60 a day), with the retry time in
+- [x] Rate limits per account (6 a minute, 60 a day), with the retry time in
   the message.
-- [ ] The live-game fairness rule for fallback custom questions that hosts
-  settle (still to design; ask the owner).
+- [x] The live-game fairness rule for fallback custom questions: hosts
+  settle them, like a hand-typed U2Pick (2026-12-19, in the domain rules).
 
 Client:
 
-- [ ] The text box at the top of the Propose sheet, the three dropdowns, the
+- [x] The text box at the top of the Propose sheet, the three dropdowns, the
   (i) tips, the two-mode switch on the setup, and a visible "thinking" state
   (custom questions take 3 to 5 seconds).
 
 Data and privacy:
 
-- [ ] **Bet entry log, a new admin tab:** every message with its result
+- [x] **Bet entry log, a new admin tab:** every message with its result
   (landing, mode, filled fields, the switch) and what the player did next
   (sent as is, edited then sent, backed out). Mark rows good or wrong and
   export them to the eval format. Needs a retention limit (say 90 days), no
   emails in the log, and log reads recorded like admin chat reads.
 - [ ] Turn real, anonymized messages from the log into a blind eval set that
-  nobody tunes on.
-- [ ] Privacy policy lines: player text goes to Jev (TypeSafe) and DeepSeek
+  nobody tunes on (after launch, once the log has real messages; Export
+  gives the format).
+- [x] Privacy policy lines: player text goes to Jev (TypeSafe) and DeepSeek
   through OpenRouter, and the bet entry log keeps it for the retention period.
 - [ ] **Human smoke test:** type a dozen real-sounding bets on the phone
   (props, spreads, totals, a nickname, a custom question, one in slang) and
@@ -274,9 +282,9 @@ Data and privacy:
   player checks the Preview or setup and sends it.
 - **It leans toward making a bet**, so players must read the Preview.
 - **Off-slate bets become custom questions** that the hosts settle.
-- **Accuracy on real messages is unknown** until the bet entry log exists.
-  Last numbers: blind 48/50 and 38/43 with no wrong bet on the Preview,
-  regression sets 149/151.
+- **Accuracy on real messages is unknown** until the bet entry log has
+  real messages. In the app (2026-12-19): blind 44/48 and 38/42, regression
+  sets 150/151 (the prototype had blind 48/50 and 38/43).
 - **Custom questions are slow** (3 to 5 seconds for DeepSeek's wording; sports
   bets take about half a second).
 - **Two outside models** through OpenRouter, so the player's text leaves our

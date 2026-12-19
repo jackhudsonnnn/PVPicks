@@ -6,7 +6,7 @@ play, the owner signs up as a player with a different Google account. Admins sig
 (`PVPICKS_GOOGLE_ADMINS`) becomes an admin when it signs up.
 
 The workspace is built for desktop, and still works on a phone. Its layout matches the player app's: a sidebar on
-desktop with the four sections (**Users**, **Reports**, **Perf**, **Sports**) and a **Handbook** link under them,
+desktop with the five sections (**Users**, **Reports**, **Bet log**, **Perf**, **Sports**) and a **Handbook** link under them,
 sign out beside the logo; on a phone, a top bar (handbook, sign out) and a bottom tab bar. The handbook (these docs)
 opens in a new tab; in production only an admin session will be able to read it.
 
@@ -76,6 +76,20 @@ Two sections:
 
 Every player name, shown with their avatar, opens that player's audit. Lists load 50 at a time, the next page as
 you near the end.
+
+## Bet log
+
+Every bet typed in the Propose sheet's bet box ([Bet box](/reference/domain-rules#bet-box)), newest first, 50 at
+a time: the message (email addresses replaced, and no names), the steering dropdowns' hints, where it landed
+(Preview, Setup, Custom question or Refused), the mode, and what the player did next (sent as is, edited then
+sent, or backed out). **Reading** opens the server's reading with its trace (each model answer and code step).
+
+Admins mark a reading **Good** or **Wrong** (a second tap clears it); a dropdown shows Unmarked (the default),
+Good, Wrong or All. **Export** downloads the marked rows, newest 1,000, as eval cases in the format of
+`backend/app/src/test/resources/betbox/evals/`: a good row expects what it got, a wrong row has an empty `expect`
+to fill in by hand and what it `got`. Rows are deleted after 90 days (`BetBoxRetention`) and when the player
+deletes their account. Every page read and every export is written to `admin_audit_log` (`view_bet_box`,
+`export_bet_box`, naming no player), like reads of a player's chat.
 
 ## Perf
 
@@ -170,6 +184,7 @@ All `/admin/**` endpoints are admin-only (`security.SessionSecurity`). Full shap
 | `GET /admin/users/{id}/activity?kind=&q=&cursor=` | `admin` | What they wrote (a search is logged) |
 | `GET /admin/audit-log?cursor=` | `admin` | The admin audit log |
 | `GET /admin/feedback?status=&kind=&cursor=`, `PUT /admin/feedback/{id}` | `feedback` | The feedback inbox |
+| `GET /admin/bet-box?verdict=&cursor=`, `PUT /admin/bet-box/{id}/verdict`, `GET /admin/bet-box/export` | `betbox` | The bet entry log (reads and exports logged) |
 | `GET /admin/perf?window=&source=&method=&route=` | `admin` | Stored request performance |
 | `GET /admin/perf/live` | `admin` | Runtime gauges and feed health |
 | `POST /perf` | `admin` | Browser timings (any signed-in account, 10 calls a minute) |

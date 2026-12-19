@@ -303,6 +303,13 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   (`pvpicks.idempotency.retention`) and sign-in sessions that ended over 30
   days ago (`pvpicks.sessions.retention`), keeping each account's newest for
   the admin audit's "last sign-in".
+- The bet box calls its models (Jev and DeepSeek, through OpenRouter) only
+  when `PVPICKS_OPENROUTER_API_KEY` is set (`pvpicks.bet-box.api-key`; keep it
+  in the ignored `infra/compose/.env`, never in source). Without it the box is
+  hidden and the mode list works as always. Tests never call the models
+  (the shared context blanks the key); `BetBoxEvalTest` runs the eval sets
+  against them on request (`backend/app/src/test/resources/betbox/evals/`).
+  Bet entry log rows older than 90 days are deleted daily (`BetBoxRetention`).
 - The sports feed calls BallDontLie only when `PVPICKS_BALLDONTLIE_API_KEY` is
   set (keep it in the ignored `infra/compose/.env` or the shell, never in
   source). Each league's plan (`PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL`:

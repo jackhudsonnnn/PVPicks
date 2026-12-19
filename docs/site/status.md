@@ -64,6 +64,11 @@ Everything here runs in dev, and in the production stack locally; the production
 
 - U2Pick: propose, pick, lock at the deadline (the lock worker), call the
   result or wash.
+- The bet box: type a bet at the top of the Propose sheet and it lands on the
+  Preview or the mode's setup, filled in, read by Jev and DeepSeek through
+  OpenRouter with the server checking every result ([Bet box](/reference/domain-rules#bet-box)).
+  Every typed bet goes to the bet entry log, which admins mark and export as
+  eval cases.
 - Sports modes on NBA and NFL games, before or during a game: the score modes
   (Spreads, Totals), the player modes (Player Props, King Of The Hill, each
   player with their own stat and target), Next Score (which team scores next and how: NFL
@@ -141,8 +146,9 @@ Everything here runs in dev, and in the production stack locally; the production
   (where every ticket lives, with server-side search),
   Friends with settle-up cards, profiles, Preferences, the guide with
   feedback, and the admin workspace: player audits with a logged audit
-  trail, moderation and a feedback inbox, API and browser performance over 7
-  days, and a sports data explorer (see [Admin dashboard](/admin)).
+  trail, moderation and a feedback inbox, the bet entry log, API and browser
+  performance over 7 days, and a sports data explorer (see
+  [Admin dashboard](/admin)).
 - Actions whose outcome is unknown keep their retry key in the browser, so
   they can be retried safely.
 - The server words every error (`{code, message}`, shown as is), says who can

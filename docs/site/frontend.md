@@ -398,7 +398,20 @@ earlier prototype (git tag `prototype-ui`).
   Guide's Game modes cards open the same info in a dialog (`ModeInfoButton`).
 - **Betting:** "+ New Bet" opens the proposal sheet (`propose-sheet.tsx`; a
   sports bet's state lives in `use-sports-draft.ts` and its form in
-  `sports-setup.tsx`): pick a mode, set up a U2Pick, set up a
+  `sports-setup.tsx`). Its first step has the **bet box** (`bet-box.tsx`,
+  hidden when `GET /bet-box` says typing isn't available, and when the sheet
+  opens for a game) above the mode cards: league, mode and window dropdowns
+  (each "any", listing only what the table offers), a text box (Enter sends),
+  the (i) with the server's five tips, "Reading your bet…" while the server
+  works, and its refusal under the box. A reading fills the form through a
+  `ProposalSeed` (`proposal-seed.ts`, shared with Resend) and lands where the
+  server says: the preview, or the setup with the fields to look at marked
+  (`Section`'s `need`, read from `setup-needs.ts`), its notes as toasts (a
+  newer reading clears them) and, for a close call, a switch row between the
+  two readings. The sheet then reports what the player did once
+  (`POST /tables/{id}/bet-box/{entryId}/next-step`): sent, edited (they
+  clicked, typed or switched in the setup first) or backed out (back to the
+  modes, a new message, or the sheet closed). Otherwise: pick a mode, set up a U2Pick, set up a
   Jackblack game (its rules, each held to its minimum and maximum; no preview
   step), or pick one
   of today's games and set the terms: the line
@@ -464,7 +477,8 @@ earlier prototype (git tag `prototype-ui`).
   with the setup filled in behind it (a card game, which has no preview, opens
   on its filled-in setup). If the terms no longer work (the game stopped taking
   bets, a player left the roster), an error toast says so and the mode's setup
-  starts over, empty. Anyone who may propose there can, and it's checked like
+  starts over, empty. (A typed bet whose terms stop working instead stays on its
+  setup, which shows the problem.) Anyone who may propose there can, and it's checked like
   any new bet when sent, so a line that's been passed is refused with the reason. Jackblack's form uses the same
   layout: its Game and Setup sections (`jackblack-setup.tsx`), then the same
   wager slider as the ante (with each player's worst case under it) and the
