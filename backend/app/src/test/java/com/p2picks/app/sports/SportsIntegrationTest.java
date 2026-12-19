@@ -60,12 +60,15 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT home_score FROM games WHERE id = ?", Integer.class, game.id()))
                 .isEqualTo(71);
         assertThat(events()).isEqualTo(before + 1);
+        assertThat(eventCount("sports.game.changed.v1", game.id(), Map.of("gameId", game.id())))
+                .as("one per changed game, too").isEqualTo(1);
         assertThat(jdbc.queryForObject("""
                 SELECT last_success_at FROM sports_feed_status WHERE league = 'NBA' AND dataset = 'games'
                 """, java.sql.Timestamp.class).toInstant()).isEqualTo(now);
         clock.advance(Duration.ofSeconds(60));
         scheduler.tick();
         assertThat(events()).as("unchanged poll").isEqualTo(before + 1);
+        assertThat(eventCount("sports.game.changed.v1", game.id())).as("unchanged game").isEqualTo(1);
 
         feed.games.put(League.NBA, List.of(game(League.NBA, "p" + suffix, GameStatus.FINAL, now.minusSeconds(3600),
                 null, null, 99, 98)));
@@ -310,8 +313,13 @@ class SportsIntegrationTest extends IntegrationTestSupport {
         FeedPlayer bench = new FeedPlayer(League.NBA, "b" + id, "Bench", "Player", "C", "HOM");
         StatLine early = new StatLine(League.NBA, id, star, true, Map.of("points", 4, "rebounds", 1));
         StatLine sitting = new StatLine(League.NBA, id, bench, false, Map.of("points", 0, "rebounds", 0));
+        int announced = eventCount("sports.game.changed.v1", gameId);
         assertThat(stats.recordGame(gameId, List.of(early, sitting), start.plusSeconds(60))).isEqualTo(2);
+        assertThat(eventCount("sports.game.changed.v1", gameId)).as("changed lines announce the game")
+                .isEqualTo(announced + 1);
         assertThat(stats.recordGame(gameId, List.of(early, sitting), start.plusSeconds(80))).as("unchanged").isZero();
+        assertThat(eventCount("sports.game.changed.v1", gameId)).as("unchanged lines don't")
+                .isEqualTo(announced + 1);
         StatLine later = new StatLine(League.NBA, id, star, true, Map.of("points", 9, "rebounds", 1));
         assertThat(stats.recordGame(gameId, List.of(later, sitting), start.plusSeconds(100))).isEqualTo(1);
         assertThat(jdbc.queryForObject("""

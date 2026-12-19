@@ -56,11 +56,14 @@ class IngestIntegrationTest extends IntegrationTestSupport {
         seedPlayer(id + "p");
         List<FeedPlay> first = List.of(play(1, "Jump ball", null, 0), play(2, "Pat makes a jumper", 2, 2, id + "p"));
         assertThat(plays.record(game, first, at)).isEqualTo(2);
+        int announced = eventCount("sports.game.changed.v1", game);
         assertThat(plays.record(game, first, at.plusSeconds(10))).as("unchanged").isZero();
+        assertThat(eventCount("sports.game.changed.v1", game)).as("unchanged plays don't announce").isEqualTo(announced);
         // A review turns the jumper into a three.
         List<FeedPlay> revised = List.of(play(1, "Jump ball", null, 0), play(2, "Pat makes a 3-pointer", 3, 3,
                 id + "p"), play(3, "Timeout", null, 3));
         assertThat(plays.record(game, revised, at.plusSeconds(20))).isEqualTo(2);
+        assertThat(eventCount("sports.game.changed.v1", game)).as("revised plays do").isEqualTo(announced + 1);
         Map<String, Object> jumper = jdbc.queryForMap(
                 "SELECT text, revisions, participants::text AS who, first_seen_at, last_seen_at FROM plays "
                         + "WHERE game_id = ? AND play_order = 2", game);

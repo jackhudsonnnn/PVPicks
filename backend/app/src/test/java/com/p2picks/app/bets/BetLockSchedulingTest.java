@@ -24,6 +24,17 @@ class BetLockSchedulingTest {
     }
 
     @Test
+    void theGameChangeTriggerRunsOnlyWithTheWorker() {
+        ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withUserConfiguration(SportsResolutionTrigger.class)
+                .withBean(SportsResolutionWorker.class, () -> mock(SportsResolutionWorker.class))
+                .withBean(JobLeases.class, () -> mock(JobLeases.class));
+        runner.withPropertyValues("pvpicks.bet-lock-worker.enabled=true")
+                .run(context -> assertThat(context).hasSingleBean(SportsResolutionTrigger.class));
+        runner.run(context -> assertThat(context).doesNotHaveBean(SportsResolutionTrigger.class));
+    }
+
+    @Test
     void enabledSchedulingStartsImmediatelyAndRetriesAfterScanFailure() {
         BetLockWorker worker = mock(BetLockWorker.class);
         doThrow(new IllegalStateException("simulated scan failure")).doNothing().when(worker).poll();

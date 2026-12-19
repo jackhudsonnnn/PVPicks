@@ -28,6 +28,9 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private SportsResolutionService resolutions;
 
+    @Autowired
+    private SportsResolutionWorker resolutionWorker;
+
     private final UUID host = UUID.randomUUID();
     private final UUID alice = UUID.randomUUID();
     private final UUID bob = UUID.randomUUID();
@@ -215,7 +218,11 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE bets SET locks_at = now() - interval '1 second' WHERE id = ?", canceled);
         locks.lock(canceled);
         jdbc.update("UPDATE games SET status = 'POSTPONED', provider_state = 'canceled' WHERE id = ?", gameId);
-        assertThat(resolutions.resolve(canceled, Instant.now())).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        // The game's change resolves its Pending bets (what the change event runs), not other games' bets.
+        resolutionWorker.resolveGame("NBA-" + providerId + "-elsewhere");
+        assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, canceled))
+                .isEqualTo("PENDING");
+        resolutionWorker.resolveGame(gameId);
         assertThat(jdbc.queryForObject("SELECT status || ':' || wash_reason FROM bets WHERE id = ?", String.class,
                 canceled)).isEqualTo("WASHED:Game canceled or postponed");
     }

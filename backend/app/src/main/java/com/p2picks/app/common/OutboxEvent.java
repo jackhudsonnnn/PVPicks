@@ -40,7 +40,9 @@ public enum OutboxEvent {
     SETTLEMENT_NET_CHANGED("settlement_pair", "settlement.net.changed.v1"),
 
     /** A feed poll changed at least one game snapshot; keyed by league. */
-    SPORTS_GAMES_CHANGED("sports_feed", "sports.games.changed.v1");
+    SPORTS_GAMES_CHANGED("sports_feed", "sports.games.changed.v1"),
+    /** One game's snapshot, player lines or plays changed; keyed by game id, payload {@code gameId}. */
+    SPORTS_GAME_CHANGED("game", "sports.game.changed.v1");
 
     private final String aggregateType;
     private final String eventType;

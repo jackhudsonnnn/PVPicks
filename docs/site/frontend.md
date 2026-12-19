@@ -381,8 +381,10 @@ earlier prototype (git tag `prototype-ui`).
   proposed, at lock, and now, beside its line or target. Totals
   follows the combined score, Spreads the home margin, the player modes
   each player's stat (with position and team), and Next Score each team's
-  touchdowns and field goals. It refreshes every 15 seconds while the game is
-  live (`GET /bets/{id}/live`). Once the ticket is resolved or washed the
+  touchdowns and field goals (`GET /bets/{id}/live`). It refetches when the
+  realtime feed says the bet's game changed (`game.changed`, at most once
+  every 2 s), and once a minute while the game is live in case a message was
+  missed. Once the ticket is resolved or washed the
   section becomes **Result**: the server froze the numbers, score and clock
   when it was called (`closed`), "Now" becomes "Result", and it stops
   refreshing. Bets made before these snapshots show "–" for

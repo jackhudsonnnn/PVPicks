@@ -11,6 +11,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 @ConditionalOnProperty(name = "pvpicks.bet-lock-worker.enabled", havingValue = "true")
 @EnableScheduling
 class BetLockScheduling {
+    /** The sports sweep's lease; its holder also resolves on game changes ({@link SportsResolutionTrigger}). */
+    static final String SPORTS_RESOLUTION = "bets.sports-resolution";
+
     private final BetLockWorker worker;
     private final SportsResolutionWorker sports;
     private final U2PickExpiry u2pickExpiry;
@@ -41,10 +44,13 @@ class BetLockScheduling {
         worker.poll();
     }
 
-    /** Sports results only change when the feed does (about once a minute), so check less often. */
-    @Scheduled(fixedDelay = 30000, initialDelay = 10000)
+    /**
+     * Game changes resolve their bets at once ({@link SportsResolutionTrigger}); this sweep catches results that come
+     * due with time (the grace period after Final, a long suspension) and any change event that was missed.
+     */
+    @Scheduled(fixedDelay = 120_000, initialDelay = 10_000)
     void resolveSports() {
-        leases.runOncePer("bets.sports-resolution", Duration.ofSeconds(30), sports::poll);
+        leases.runOncePer(SPORTS_RESOLUTION, Duration.ofMinutes(2), sports::poll);
     }
 
     /** Uncalled U2Pick bets wash after seven days; checking every ten minutes is plenty. */

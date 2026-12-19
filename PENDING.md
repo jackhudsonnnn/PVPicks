@@ -291,7 +291,7 @@ tickets that update as fast as the feed.
 - [x] **2.4 Injury tags.** Done 2026-12-19: `GET /games/{id}/players`
   carries each player's injury status, and the picker tags them (Out and
   Doubtful in red, Questionable and Probable muted). Nobody is hidden.
-- [ ] **2.5 Live updates by event:**
+- [x] **2.5 Live updates by event:**
   1. Ingest emits a per-game change event (ids only) after commit.
   2. Sports resolution runs for that game's pending bets from a
      `CommittedEvent` listener on the instance holding the lease; the

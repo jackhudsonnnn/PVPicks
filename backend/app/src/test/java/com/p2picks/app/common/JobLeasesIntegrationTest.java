@@ -31,6 +31,21 @@ class JobLeasesIntegrationTest extends IntegrationTestSupport {
         assertThat(leases.take(job, Duration.ofMinutes(1), "another")).isFalse();
     }
 
+    @Test
+    void theHolderIsTheInstanceThatTookTheLeaseLast() {
+        String job = job();
+        assertThat(leases.holds(job, "a")).as("nobody has taken it yet").isFalse();
+        assertThat(leases.take(job, Duration.ofMinutes(1), "a")).isTrue();
+        assertThat(leases.holds(job, "a")).isTrue();
+        assertThat(leases.holds(job, "b")).isFalse();
+        expire(job, "1 second");
+        assertThat(leases.holds(job, "a")).as("still the holder between runs").isTrue();
+        expire(job, "61 seconds");
+        assertThat(leases.take(job, Duration.ofMinutes(1), "b")).isTrue();
+        assertThat(leases.holds(job, "a")).isFalse();
+        assertThat(leases.holds(job, "b")).isTrue();
+    }
+
     private void expire(String job, String by) {
         jdbc.update("UPDATE job_leases SET leased_until = now() - interval '" + by + "' WHERE job = ?", job);
     }

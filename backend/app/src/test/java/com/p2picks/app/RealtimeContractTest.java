@@ -76,6 +76,19 @@ class RealtimeContractTest {
         }
     }
 
+    @Test
+    void gameInvalidationNamesOnlyTheGame() {
+        ObjectNode event = event("game.changed");
+        assertThat(schema.validate(event)).isNotEmpty();
+        event.put("gameId", "NBA-18447");
+        assertThat(schema.validate(event)).isEmpty();
+        event.put("tableId", "1f006a5f-fd02-41ff-aee8-52b87d11d53e");
+        assertThat(schema.validate(event)).isNotEmpty();
+        ObjectNode ticker = event("ticker.changed");
+        ticker.put("gameId", "NBA-18447");
+        assertThat(schema.validate(ticker)).as("only game.changed names a game").isNotEmpty();
+    }
+
     private static ObjectNode event(String type) {
         ObjectNode event = JSON.createObjectNode();
         event.put("eventId", "a9b04155-1c73-4c69-b020-000000000001");

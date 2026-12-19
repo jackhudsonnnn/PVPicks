@@ -11,7 +11,9 @@ import { keys } from "@/lib/query-keys";
 export function useTicker(userId: string) {
   const queryClient = useQueryClient();
   const key = keys.ticker(userId);
-  useRealtimeFeed(tickerFeed, () => void queryClient.invalidateQueries({ queryKey: key }));
+  useRealtimeFeed(tickerFeed, (event) => {
+    if (event.type === "ticker.changed") void queryClient.invalidateQueries({ queryKey: key });
+  });
   return useQuery({
     queryKey: key,
     queryFn: ({ signal }) => getTicker(signal),

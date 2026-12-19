@@ -24,8 +24,8 @@ record, carries committed events (ADR 0002) and keeps the limit counters
   `UNLOGGED` table, `counters` (`common.Counters`). Unlogged tables skip the
   write-ahead log, so a hit costs about what an in-memory store would, and
   PostgreSQL empties the table after a crash, which only resets the windows.
-- **Background work** is `@Scheduled` polling: the lock worker (5 s), sports
-  resolution (30 s), the scores poller (60 s), the stats poller (20 s), the
+- **Background work** is `@Scheduled` polling: the lock worker (5 s), the
+  sports resolution sweep (2 min; game changes resolve at once, item 7), the scores poller (60 s), the stats poller (20 s), the
   realtime session sweep (15 s), counter cleanup (5 min) and, in dev, the
   demo bots and games. The scores and stats pollers, sports resolution and
   U2Pick expiry run on one instance at a time under a PostgreSQL lease
@@ -59,7 +59,8 @@ needs the answer, or the effect must commit atomically with the change.
 | Login, logout, idempotency claims | Request | The caller needs the result; the records stay in PostgreSQL tables |
 | Realtime invalidations | Event (built) | Best effort, after commit, fan-out to many sockets |
 | Ticker cache invalidation | Event (built) | Every instance must drop its copy when games change |
-| Sports bet resolution after a feed change | Scan every 30 s today; an event would suit it | Triggered by data the bet doesn't own, and can lag by seconds |
+| Sports bet resolution after a feed change | Event (built), plus a 2-minute sweep | Triggered by data the bet doesn't own; the sweep catches results due with time and missed events |
+| Live bet numbers on tickets and Details | Event (built), plus a 1-minute backstop poll | The feed changes a game every few seconds; polling every open ticket would cost more and lag |
 | Raw provider responses, analytics, audit | Later (#6) | Needs storage and replay, which `NOTIFY` doesn't give |
 
 ## Events
@@ -119,6 +120,36 @@ queries.
   in the same transaction instead of inventing a stream. Events carry ids,
   not names or amounts; keep it that way (see the realtime contract).
 
+### 7. Game changes (Built)
+
+Files: `sports/GameChanges.java`, `bets/SportsResolutionTrigger.java`,
+`client/src/features/bets/live-stats.ts`.
+
+**Why.** A sports bet's result and its live numbers follow the feed, which
+the bet doesn't own. Scanning every Pending bet every 30 seconds settled a
+decided bet up to 30 s late, and every open ticket polled its live numbers
+every 15 s whether or not anything had changed.
+
+**How.** `GameSync`, `StatsSync` and `PlaySync` append
+`sports.game.changed` (keyed by game id, payload `{gameId}`) in the
+transaction that changed a game's snapshot, player lines or plays. After
+commit:
+
+- `SportsResolutionTrigger` resolves that game's Pending bets (index
+  `bets_pending_game_idx`). Every instance hears the event; only the holder
+  of the `bets.sports-resolution` lease acts (`JobLeases.holds`), so the work
+  runs once. It runs off the listener thread, one game at a time, and a game
+  that changes again while queued is resolved once. The lease's sweep now
+  runs every 2 minutes, for results that come due with time (the grace
+  period after Final, a long suspension) and any missed event.
+- `RealtimeConsumer` sends `game.changed` with the game id on the ticker
+  feed (public data, like the ticker). It doesn't refetch the ticker: the
+  league-wide `sports.games.changed` still drives that. A ticket or Details
+  showing a bet's live numbers refetches `GET /bets/{id}/live` when its
+  game changes, at most once every 2 s (one poll can change the score, the
+  stats and the plays a moment apart), until the bet is called. A 1-minute
+  poll while the game is live covers a missed message.
+
 ## Limits and caches
 
 ### 1. Sign-in limits (Built)
@@ -169,7 +200,7 @@ survives this: locking and resolution take row locks. What doesn't survive
 it is cost: the feed scheduler (`FeedScheduler`) spends a provider plan's
 request budget, which is per account, not per instance.
 
-So the feed scheduler's round, sports resolution and U2Pick expiry each
+So the feed scheduler's round, the sports resolution sweep and U2Pick expiry each
 run under a lease: a row in `job_leases` taken with one
 `INSERT … ON CONFLICT DO UPDATE … WHERE` until `now() + interval`. Only the
 instance that gets it runs the job. The lease is sticky: the holder renews

@@ -179,6 +179,19 @@ class RealtimeConsumerTest {
     }
 
     @Test
+    void aGameChangeNamesOnlyTheGameOnTheTickerFeed() {
+        assertThat(routes(OutboxEvent.SPORTS_GAME_CHANGED, Map.of("gameId", "NBA-42")))
+                .singleElement().satisfies(route -> {
+                    assertThat(route.userId()).isNull();
+                    assertThat(route.tableFeed()).isNull();
+                    assertThat(route.destination()).isEqualTo(RealtimeGateway.TICKER_DESTINATION);
+                    assertThat(route.invalidation().type()).isEqualTo("game.changed");
+                    assertThat(route.invalidation().gameId()).isEqualTo("NBA-42");
+                    assertThat(RealtimeSchema.SCHEMA.validate(JSON.valueToTree(route.invalidation()))).isEmpty();
+                });
+    }
+
+    @Test
     void everyInvalidationMatchesTheContract() {
         Map<OutboxEvent, Map<String, ?>> payloads = Map.ofEntries(
                 Map.entry(OutboxEvent.BET_LOCKED, Map.of("tableId", TABLE, "betId", BET)),

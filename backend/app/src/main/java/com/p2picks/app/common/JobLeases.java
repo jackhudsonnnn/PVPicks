@@ -68,6 +68,20 @@ public class JobLeases {
         return duration.toMillis() / 1000.0;
     }
 
+    /**
+     * Whether this instance holds the job's lease: it took it last, so it runs the job. A lease is renewed as it
+     * runs out, so its holder keeps it between runs until it stops; work that follows the job between its runs (an
+     * event the job would otherwise catch on its next run) checks this to run on one instance.
+     */
+    public boolean holds(String job) {
+        return holds(job, INSTANCE);
+    }
+
+    boolean holds(String job, String instance) {
+        return Boolean.TRUE.equals(jdbc.query("SELECT leased_by FROM job_leases WHERE job = ?",
+                rs -> rs.next() && instance.equals(rs.getString("leased_by")), job));
+    }
+
     /** Runs {@code task} if this instance takes the lease (see {@link #take}). */
     public void runOncePer(String job, Duration every, Runnable task) {
         boolean taken;

@@ -108,6 +108,24 @@ describe("ticker strip", () => {
     expect((await screen.findAllByText(/BOS 74/))[0]).toBeInTheDocument();
   });
 
+  it("leaves one game's changes to the views following that game", async () => {
+    respond(200, { games: [live] });
+    renderTicker();
+    expect((await screen.findAllByText(/NYK 68/))[0]).toBeInTheDocument();
+    const calls = vi.mocked(fetch).mock.calls.length;
+    act(() =>
+      feeds.get("/user/queue/ticker")?.({
+        eventId: "123e4567-e89b-42d3-a456-426614174098",
+        type: "game.changed",
+        schemaVersion: 1,
+        occurredAt: "2026-11-13T01:01:00Z",
+        gameId: "NBA-1",
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+  });
+
   it("says when scores are unavailable instead of showing no games", async () => {
     respond(503, { code: "feed_unavailable", message: "x" });
     renderTicker();

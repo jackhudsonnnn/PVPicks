@@ -1217,8 +1217,9 @@ Implementation notes:
   names and Neither.
 - A pregame bet's picks lock at its window's end or the game's scheduled start,
   whichever is first. A delayed start never reopens picks.
-- The resolution worker checks Pending score bets every 30 seconds without
-  locking anything until a result is due, then settles them in their own
+- The resolution worker checks a game's Pending sports bets as soon as the
+  feed changes that game, and every Pending sports bet every 2 minutes for
+  results that come due with time, without locking anything until a result is due, then settles them in their own
   transaction. Feed results have no `called_by`. The grace period after Final
   is 20 minutes. Wash reasons: "Push", "Game canceled or postponed", "Game
   suspended for more than 48 hours".

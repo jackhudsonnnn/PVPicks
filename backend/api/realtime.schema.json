@@ -25,7 +25,8 @@
         "invitations.changed",
         "profile.changed",
         "settlements.changed",
-        "ticker.changed"
+        "ticker.changed",
+        "game.changed"
       ]
     },
     "schemaVersion": {
@@ -42,6 +43,10 @@
     "resourceId": {
       "type": "string",
       "format": "uuid"
+    },
+    "gameId": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "allOf": [
@@ -60,7 +65,10 @@
         "required": [
           "tableId",
           "resourceId"
-        ]
+        ],
+        "properties": {
+          "gameId": false
+        }
       }
     },
     {
@@ -79,7 +87,8 @@
           "tableId"
         ],
         "properties": {
-          "resourceId": false
+          "resourceId": false,
+          "gameId": false
         }
       }
     },
@@ -102,7 +111,8 @@
           "tableId"
         ],
         "properties": {
-          "resourceId": false
+          "resourceId": false,
+          "gameId": false
         }
       }
     },
@@ -125,7 +135,8 @@
       "then": {
         "properties": {
           "tableId": false,
-          "resourceId": false
+          "resourceId": false,
+          "gameId": false
         }
       }
     },
@@ -145,7 +156,29 @@
           "resourceId"
         ],
         "properties": {
-          "tableId": false
+          "tableId": false,
+          "gameId": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "game.changed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "gameId"
+        ],
+        "properties": {
+          "tableId": false,
+          "resourceId": false
         }
       }
     }

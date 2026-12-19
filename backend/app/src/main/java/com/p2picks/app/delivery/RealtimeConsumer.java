@@ -127,6 +127,8 @@ class RealtimeConsumer {
                     Set.of(UUID.fromString(event.path("aggregateId").asText())), Invalidation.INVITATIONS_CHANGED, null);
             case SPORTS_GAMES_CHANGED -> routes.everyone(RealtimeGateway.TICKER_DESTINATION,
                     Invalidation.TICKER_CHANGED);
+            // Public like the ticker; only views following the game (a live bet's numbers) refetch.
+            case SPORTS_GAME_CHANGED -> routes.everyoneGame(payload.path("gameId").asText());
             case USER_PROFILE_CHANGED -> {
                 UUID user = uuid(payload, "userId");
                 Set<UUID> audience = new HashSet<>(audiences.profileAudience(user));
@@ -173,6 +175,11 @@ class RealtimeConsumer {
         void everyone(String destination, String type) {
             list.add(new Route(null, null, null, null, destination,
                     Invalidation.of(outboxId, type, occurredAt, null, null)));
+        }
+
+        void everyoneGame(String gameId) {
+            list.add(new Route(null, null, null, null, RealtimeGateway.TICKER_DESTINATION,
+                    Invalidation.game(outboxId, occurredAt, gameId)));
         }
 
         void personal(Set<UUID> users, String type, UUID resource) {

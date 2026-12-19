@@ -12,17 +12,22 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Stores feed snapshots and feed health, and publishes one event per poll that changed a game. */
+/**
+ * Stores feed snapshots and feed health. Publishes one event per poll that changed any game (the ticker) and one per
+ * changed game ({@link GameChanges}).
+ */
 @Component
 public class GameSync {
     static final String NEW_YORK = "America/New_York";
 
     private final JdbcTemplate jdbc;
     private final Outbox outbox;
+    private final GameChanges changes;
 
-    GameSync(JdbcTemplate jdbc, Outbox outbox) {
+    GameSync(JdbcTemplate jdbc, Outbox outbox, GameChanges changes) {
         this.jdbc = jdbc;
         this.outbox = outbox;
+        this.changes = changes;
     }
 
     /**
@@ -109,6 +114,7 @@ public class GameSync {
             });
             if (isChanged || canMove(game, observedAt)) observe(game.id(), "game", game.status(), observedAt);
             if (isChanged) {
+                changes.announce(game.id());
                 jdbc.update(connection -> {
                     var statement = connection.prepareStatement("""
                             INSERT INTO game_snapshots (game_id, observed_at, status, provider_state, period, clock,

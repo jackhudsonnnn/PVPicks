@@ -70,7 +70,8 @@ one and sends the write once more).
 - Dev `GET /ticker` returns today's New York games plus earlier live games,
   live first, and 503 `feed_unavailable` unless every league polled
   successfully within the freshness window (default three minutes).
-  `ticker.changed` on `/user/queue/ticker` invalidates it. Responses are
+  `ticker.changed` on `/user/queue/ticker` invalidates it; `game.changed` on
+  the same feed names one game and leaves the ticker alone. Responses are
   cached in each server's memory for up to five seconds between feed changes. The ticker contains
   no bet activity.
   Feed freshness and partial-feed handling still require review.

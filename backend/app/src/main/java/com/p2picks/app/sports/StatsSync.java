@@ -16,13 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class StatsSync {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final GameChanges changes;
 
-    StatsSync(JdbcTemplate jdbc, ObjectMapper json) {
+    StatsSync(JdbcTemplate jdbc, ObjectMapper json, GameChanges changes) {
         this.jdbc = jdbc;
         this.json = json;
+        this.changes = changes;
     }
 
-    /** Upserts a game's player lines; returns how many changed. */
+    /** Upserts a game's player lines; returns how many changed, and announces the game if any did. */
     @Transactional
     public int recordGame(String gameId, List<StatLine> lines, Instant observedAt) {
         Map<String, Previous> previous = new HashMap<>();
@@ -52,6 +54,7 @@ public class StatsSync {
                     VALUES (?, ?, ?, ?, ?::jsonb)
                     """, gameId, line.player().id(), Timestamp.from(observedAt), line.played(), stats);
         }
+        if (changed > 0) changes.announce(gameId);
         return changed;
     }
 

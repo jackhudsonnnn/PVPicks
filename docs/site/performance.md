@@ -115,7 +115,7 @@ table):
 | Job | Every | Duplicates would cost |
 |---|---|---|
 | `sports.feed` (the feed scheduler's round) | 2 s | The provider's request budget, which is per account |
-| `bets.sports-resolution` | 30 s | A scan of every Pending sports bet |
+| `bets.sports-resolution` | 2 min | A scan of every Pending sports bet (its holder also resolves each game's bets when that game changes: [Limits and events](/limits-and-events#_7-game-changes-built)) |
 | `bets.u2pick-expiry` | 10 min | A scan of Pending U2Picks |
 
 A tick takes the job's lease until `now() + interval` and runs only if it

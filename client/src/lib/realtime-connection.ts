@@ -23,11 +23,14 @@ const invalidationSchema = z.object({
     "profile.changed",
     "settlements.changed",
     "ticker.changed",
+    "game.changed",
   ]),
   schemaVersion: z.literal(1),
   occurredAt: z.string(),
   tableId: z.guid().optional(),
   resourceId: z.guid().optional(),
+  /** game.changed only: the game whose scores, stats or plays changed. */
+  gameId: z.string().min(1).optional(),
 });
 
 export type Invalidation = z.infer<typeof invalidationSchema>;
@@ -41,7 +44,10 @@ export const tableChatFeed = (tableId: string) => `/user/queue/tables/${tableId}
 export const settlementsFeed = "/user/queue/settlements";
 /** Your table list, invitations and the profiles of people you share a table or receipt with. */
 export const personalFeed = "/user/queue/me";
-/** Sports scores for the ticker, the same for every signed-in player. */
+/**
+ * Sports scores, the same for every signed-in player: `ticker.changed` (refetch the ticker) and `game.changed` (one
+ * game's scores, stats or plays changed: views following that game refetch).
+ */
 export const tickerFeed = "/user/queue/ticker";
 
 const recentLimit = 200;

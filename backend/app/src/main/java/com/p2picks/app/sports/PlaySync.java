@@ -17,12 +17,14 @@ public class PlaySync {
     static final int MAX_TEXT = 1000;
 
     private final JdbcTemplate jdbc;
+    private final GameChanges changes;
 
-    PlaySync(JdbcTemplate jdbc) {
+    PlaySync(JdbcTemplate jdbc, GameChanges changes) {
         this.jdbc = jdbc;
+        this.changes = changes;
     }
 
-    /** Stores the game's plays as fetched at {@code observedAt}; returns how many were new or revised. */
+    /** Stores the game's plays as fetched at {@code observedAt}; returns how many were new or revised, and announces the game if any were. */
     @Transactional
     public int record(String gameId, List<FeedPlay> plays, Instant observedAt) {
         int changed = 0;
@@ -83,6 +85,7 @@ public class PlaySync {
             statement.setTimestamp(4, at);
             return statement;
         });
+        if (changed > 0) changes.announce(gameId);
         return changed;
     }
 }

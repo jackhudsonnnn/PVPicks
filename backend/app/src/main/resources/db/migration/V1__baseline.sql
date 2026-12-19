@@ -356,6 +356,8 @@ CREATE INDEX bets_table_created_idx ON bets USING btree (table_id, created_at DE
 CREATE INDEX bets_table_status_created_idx ON bets USING btree (table_id, status, created_at DESC, id DESC);
 -- Sports resolution and the U2Pick time limit look only at Pending bets, a small slice of all bets.
 CREATE INDEX bets_pending_idx ON bets USING btree (mode, locked_at, id) WHERE (status = 'PENDING'::text);
+-- A game's data changed: resolve the Pending bets on that game.
+CREATE INDEX bets_pending_game_idx ON bets USING btree (game_id) WHERE (status = 'PENDING'::text);
 -- Resolved bets whose points a host hasn't settled yet: the live list's newest few and the Settle panel's count.
 CREATE INDEX bets_awaiting_points_idx ON bets USING btree (table_id, closed_at DESC, id DESC)
     WHERE ((status = 'SETTLED'::text) AND (NOT is_4fun) AND (points_settled_at IS NULL));

@@ -47,7 +47,7 @@ subscribing connection only.
 | `/user/queue/tables/{id}/chat` | Current table members | `chat.changed`, without a message identity; fetch the filtered HTTP window | `chat.message.created`, `chat.reaction.changed`, `chat.poll.voted` |
 | `/user/queue/settlements` | The two parties to a receipt or net | `settlements.changed`, with no IDs or amounts; refetch reviews, groups and history | `settlement.created` (each party), `settlement.group.changed` (a settle or a rejection), `settlement.net.changed`; `settlement.line.changed` is no longer written |
 | `/user/queue/me` | The user only | `tables.changed`, `invitations.changed` (no IDs), `profile.changed` with the user ID, and every bet and chat change at the user's tables (`bet.changed`, `bets.changed`, `chat.changed` with `tableId`) | see below |
-| `/user/queue/ticker` | Every signed-in player | `ticker.changed`, no IDs; refetch `GET /ticker` | `sports.games.changed` (one per feed poll that changed a game) |
+| `/user/queue/ticker` | Every signed-in player | `ticker.changed`, no IDs; refetch `GET /ticker`. `game.changed` with `gameId` only (no table, bet or user); views following that game refetch (a bet's `GET /bets/{id}/live`) | `sports.games.changed` (one per feed poll that changed a game); `sports.game.changed` (one per changed game: its snapshot, player lines or plays) |
 
 Personal-feed audiences, looked up when each event is delivered:
 

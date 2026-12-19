@@ -116,7 +116,7 @@ class RealtimeCoalescer {
         String type = later.type().equals(Invalidation.BET_CHANGED) || later.type().equals(Invalidation.BETS_CHANGED)
                 ? Invalidation.BETS_CHANGED : later.type();
         return new Invalidation(later.eventId(), type, later.schemaVersion(), later.occurredAt(), later.tableId(),
-                null);
+                null, null);
     }
 
     /** Open windows, for tests. */

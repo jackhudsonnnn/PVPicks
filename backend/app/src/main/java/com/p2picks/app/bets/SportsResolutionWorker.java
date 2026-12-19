@@ -9,8 +9,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Checks Pending sports bets against the feed and settles the ones whose result is decided. Runs on the lock
- * worker's schedule; each bet resolves in its own transaction, and failures are retried on later runs.
+ * Checks Pending sports bets against the feed and settles the ones whose result is decided: one game's bets when its
+ * data changes ({@link SportsResolutionTrigger}), and every Pending sports bet on the lock worker's slower sweep, for
+ * results that come due with time (the grace period after Final, a long suspension) and any missed change. Each bet
+ * resolves in its own transaction, and failures are retried on later runs.
  */
 @Component
 class SportsResolutionWorker {
@@ -26,12 +28,25 @@ class SportsResolutionWorker {
     }
 
     void poll() {
-        List<UUID> pending = jdbc.query("""
+        resolve(jdbc.query("""
                 SELECT id FROM bets
                 WHERE status = 'PENDING' AND mode = ANY (?)
                 ORDER BY locks_at, id LIMIT 500
                 """, (rs, row) -> rs.getObject("id", UUID.class),
-                (Object) SportsProposalService.MODES.toArray(String[]::new));
+                (Object) SportsProposalService.MODES.toArray(String[]::new)));
+    }
+
+    /** Resolves the Pending sports bets on one game, after its data changed. */
+    void resolveGame(String gameId) {
+        resolve(jdbc.query("""
+                SELECT id FROM bets
+                WHERE status = 'PENDING' AND game_id = ? AND mode = ANY (?)
+                ORDER BY locks_at, id
+                """, (rs, row) -> rs.getObject("id", UUID.class), gameId,
+                SportsProposalService.MODES.toArray(String[]::new)));
+    }
+
+    private void resolve(List<UUID> pending) {
         for (UUID bet : pending) {
             try {
                 resolutions.resolve(bet, clock.instant());
