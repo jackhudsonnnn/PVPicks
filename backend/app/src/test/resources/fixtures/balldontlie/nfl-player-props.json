@@ -1,0 +1,110 @@
+{
+  "data": [
+    {
+      "id": 12580587596,
+      "game_id": 1392426,
+      "player_id": 464,
+      "vendor": "draftkings",
+      "deeplinks": null,
+      "prop_type": "rushing_receiving_yards",
+      "line_value": "108.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -114,
+        "under_odds": -112
+      },
+      "updated_at": "2026-12-19T15:18:04.447Z"
+    },
+    {
+      "id": 12580588379,
+      "game_id": 1392426,
+      "player_id": 464,
+      "vendor": "draftkings",
+      "deeplinks": null,
+      "prop_type": "anytime_td",
+      "line_value": "0.5",
+      "market": {
+        "type": "milestone",
+        "odds": -215
+      },
+      "updated_at": "2026-12-19T15:18:04.447Z"
+    },
+    {
+      "id": 12580589193,
+      "game_id": 1392426,
+      "player_id": 464,
+      "vendor": "draftkings",
+      "deeplinks": null,
+      "prop_type": "receptions",
+      "line_value": "1.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -120,
+        "under_odds": -106
+      },
+      "updated_at": "2026-12-19T15:18:04.447Z"
+    },
+    {
+      "id": 12580589251,
+      "game_id": 1392426,
+      "player_id": 464,
+      "vendor": "draftkings",
+      "deeplinks": null,
+      "prop_type": "receiving_yards",
+      "line_value": "10.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -106,
+        "under_odds": -119
+      },
+      "updated_at": "2026-12-19T15:18:04.447Z"
+    },
+    {
+      "id": 12580589257,
+      "game_id": 1392426,
+      "player_id": 464,
+      "vendor": "draftkings",
+      "deeplinks": null,
+      "prop_type": "receiving_yards",
+      "line_value": "10",
+      "market": {
+        "type": "milestone",
+        "odds": -124
+      },
+      "updated_at": "2026-12-19T15:18:04.447Z"
+    },
+    {
+      "id": 12580596829,
+      "game_id": 1392426,
+      "player_id": 464,
+      "vendor": "fanduel",
+      "deeplinks": null,
+      "prop_type": "receiving_yards",
+      "line_value": "105.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -113,
+        "under_odds": -113
+      },
+      "updated_at": "2026-12-19T15:18:09.218Z"
+    },
+    {
+      "id": 12580596945,
+      "game_id": 1392426,
+      "player_id": 464,
+      "vendor": "fanduel",
+      "deeplinks": null,
+      "prop_type": "receptions",
+      "line_value": "1.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -114,
+        "under_odds": -114
+      },
+      "updated_at": "2026-12-19T15:18:09.218Z"
+    }
+  ],
+  "meta": {
+    "per_page": 100
+  }
+}

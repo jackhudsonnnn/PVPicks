@@ -83,11 +83,6 @@ These close the exit checks of the built phases:
     if player totals routinely disagree with the scoreboard mid-game.
   - Check that NBA live box-score team totals match the scoreboard (Player
     Props and King Of The Hill wait for that at their start).
-  - Download fresh provider specs (`backend/api/providers/balldontlie/`) and
-    record the NFL player-props fixture (the 2026-11-13 sample was empty).
-  - Check the odds endpoints' `game_ids` parameter (the spec has no `[]`), the
-    NFL prop type names, and whether NBA props have a steals-plus-blocks type
-    (`stocks` uses the season average without one).
 - **Phase 2 exit check:** a proposal on a live game opens with a fresh
   suggested line, whole lines push, and tickets move within seconds of the
   feed (covered by the smoke tests above, then once on a real game).

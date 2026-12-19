@@ -203,12 +203,14 @@ Rules every mode can rely on:
 | `plays` | Each game's play-by-play, one row per play in order (NBA play number, NFL play id); a revised play is updated in place with a revision count. Participants are our player ids. |
 | `game_lines` | The median sportsbook line per game and market (home spread, total), one row per change, with the number of sources and the newest one's time. No source names, links, odds or prices. |
 | `player_prop_lines` | The same median history per game, player and stat (over/under lines). |
+| `player_injuries` | Each player's current injury report: Out, Doubtful, Questionable or Probable, a short note, a return date (NBA) and report time (NFL). |
 
 `sports.MarketLines` reads the latest median for a game's spread or total, or a
 player's stat, only while it's fresh (newest source within 2 minutes in a live
 game, an hour before one); the bets module's draft turns it into the suggested
-line (domain rules, "Sports bet rules").
-| `player_injuries` | Each player's current injury report: Out, Doubtful, Questionable or Probable, a short note, a return date (NBA) and report time (NFL). |
+line (domain rules, "Sports bet rules"). Prop lines exist for every bet stat
+except NFL touchdowns, which only have "anytime" markets, so their suggestion
+is the season average (prop types checked against live responses, 2026-12-19).
 
 Raw responses are also saved as files, in development only, under
 `recordings/sports/<league>/<date>/`. They're used for replay and test

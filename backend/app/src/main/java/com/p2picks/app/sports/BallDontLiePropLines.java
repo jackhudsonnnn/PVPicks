@@ -16,11 +16,12 @@ import org.springframework.stereotype.Component;
 @Component
 class BallDontLiePropLines implements PropLineFeed {
     /**
-     * Provider prop types per canonical stat key. NFL names are from the provider's spec (its 2026-11 sample was
-     * empty), so check them against a live response with the key.
+     * Canonical stat key per provider prop type, checked against live responses on 2026-12-19. NFL touchdowns have
+     * no over/under market (only "anytime" milestones), so they use the season average.
      */
     static final Map<League, Map<String, String>> STATS = Map.of(
-            League.NBA, Map.of("points", "points", "rebounds", "rebounds", "assists", "assists", "threes", "threes"),
+            League.NBA, Map.of("points", "points", "rebounds", "rebounds", "assists", "assists", "threes", "threes",
+                    "steals_blocks", "stocks"),
             League.NFL, Map.of("passing_yards", "passing_yards", "rushing_yards", "rushing_yards",
                     "receiving_yards", "receiving_yards", "receptions", "receptions"));
 

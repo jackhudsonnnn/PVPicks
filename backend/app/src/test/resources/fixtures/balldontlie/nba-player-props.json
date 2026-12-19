@@ -388,6 +388,21 @@
         "under_odds": -145
       },
       "updated_at": "2026-11-13T23:42:07.133Z"
+    },
+    {
+      "id": 12581774403,
+      "game_id": 21718310,
+      "player_id": 132,
+      "vendor": "betparx",
+      "deeplinks": null,
+      "prop_type": "steals_blocks",
+      "line_value": "1.5",
+      "market": {
+        "type": "over_under",
+        "over_odds": -141,
+        "under_odds": 105
+      },
+      "updated_at": "2026-12-19T15:51:46.537Z"
     }
   ],
   "meta": {

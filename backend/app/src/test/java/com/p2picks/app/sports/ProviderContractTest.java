@@ -26,18 +26,19 @@ class ProviderContractTest {
 
     @ParameterizedTest
     @CsvSource({
-        "/providers/balldontlie/nba-2026-11-14.yml, NBAGame, nba-games.json",
-        "/providers/balldontlie/nba-2026-11-14.yml, NBAStats, nba-stats.json",
-        "/providers/balldontlie/nfl-2026-11-14.yml, NFLGame, nfl-games.json",
-        "/providers/balldontlie/nfl-2026-11-14.yml, NFLStats, nfl-stats.json",
-        "/providers/balldontlie/nba-2026-11-14.yml, NBABoxScore, nba-box-scores.json",
-        "/providers/balldontlie/nba-2026-11-14.yml, NBAPlay, nba-plays.json",
-        "/providers/balldontlie/nfl-2026-11-14.yml, NFLPlay, nfl-plays.json",
-        "/providers/balldontlie/nba-2026-11-14.yml, NBABettingOdd, nba-odds.json",
-        "/providers/balldontlie/nfl-2026-11-14.yml, NFLBettingOdd, nfl-odds.json",
-        "/providers/balldontlie/nba-2026-11-14.yml, NBAPlayerProp, nba-player-props.json",
-        "/providers/balldontlie/nba-2026-11-14.yml, NBAPlayerInjury, nba-injuries.json",
-        "/providers/balldontlie/nfl-2026-11-14.yml, NFLPlayerInjury, nfl-injuries.json",
+        "/providers/balldontlie/nba-2026-12-19.yml, NBAGame, nba-games.json",
+        "/providers/balldontlie/nba-2026-12-19.yml, NBAStats, nba-stats.json",
+        "/providers/balldontlie/nfl-2026-12-19.yml, NFLGame, nfl-games.json",
+        "/providers/balldontlie/nfl-2026-12-19.yml, NFLStats, nfl-stats.json",
+        "/providers/balldontlie/nba-2026-12-19.yml, NBABoxScore, nba-box-scores.json",
+        "/providers/balldontlie/nba-2026-12-19.yml, NBAPlay, nba-plays.json",
+        "/providers/balldontlie/nfl-2026-12-19.yml, NFLPlay, nfl-plays.json",
+        "/providers/balldontlie/nba-2026-12-19.yml, NBABettingOdd, nba-odds.json",
+        "/providers/balldontlie/nfl-2026-12-19.yml, NFLBettingOdd, nfl-odds.json",
+        "/providers/balldontlie/nba-2026-12-19.yml, NBAPlayerProp, nba-player-props.json",
+        "/providers/balldontlie/nfl-2026-12-19.yml, NFLPlayerProp, nfl-player-props.json",
+        "/providers/balldontlie/nba-2026-12-19.yml, NBAPlayerInjury, nba-injuries.json",
+        "/providers/balldontlie/nfl-2026-12-19.yml, NFLPlayerInjury, nfl-injuries.json",
     })
     void recordedResponsesMatchTheSavedSpec(String spec, String schema, String fixture) throws IOException {
         JsonSchema validator = schema(spec, schema);
@@ -154,13 +155,28 @@ class ProviderContractTest {
     void recordedPropsKeepOnlyOverUnderLinesOnCanonicalStats() throws IOException {
         List<FeedPropLine> props = BallDontLiePropLines.parse(League.NBA, fixture("nba-player-props.json").path("data"));
         // Two sources' points, rebounds and assists, and one source's threes; milestones and combined stats drop.
-        assertThat(props).hasSize(7).allSatisfy(line -> {
-            assertThat(line.playerProviderId()).isEqualTo("202");
-            assertThat(line.gameProviderId()).isEqualTo("21718095");
-        });
-        assertThat(props).extracting(FeedPropLine::stat).containsOnly("points", "rebounds", "assists", "threes");
+        assertThat(props).filteredOn(line -> line.playerProviderId().equals("202")).hasSize(7).allSatisfy(
+                line -> assertThat(line.gameProviderId()).isEqualTo("21718095"));
+        assertThat(props).extracting(FeedPropLine::stat)
+                .containsOnly("points", "rebounds", "assists", "threes", "stocks");
         assertThat(props).filteredOn(line -> line.stat().equals("points"))
                 .extracting(line -> line.line().toPlainString()).containsOnly("9.5");
+        // Steals plus blocks has its own over/under market (recorded 2026-12-19).
+        assertThat(props).filteredOn(line -> line.stat().equals("stocks"))
+                .extracting(FeedPropLine::playerProviderId, line -> line.line().toPlainString())
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("132", "1.5"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void recordedNflPropsKeepReceivingYardsAndReceptions() throws IOException {
+        List<FeedPropLine> props = BallDontLiePropLines.parse(League.NFL, fixture("nfl-player-props.json").path("data"));
+        // Two sources each; the anytime touchdown and yardage milestones, and the combined yards line, drop.
+        assertThat(props).hasSize(4).allSatisfy(line -> {
+            assertThat(line.playerProviderId()).isEqualTo("464");
+            assertThat(line.gameProviderId()).isEqualTo("1392426");
+        });
+        assertThat(props).extracting(FeedPropLine::stat)
+                .containsExactlyInAnyOrder("receiving_yards", "receiving_yards", "receptions", "receptions");
     }
 
     @org.junit.jupiter.api.Test
