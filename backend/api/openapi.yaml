@@ -6789,7 +6789,8 @@ components:
         targets and stats; rules a card game's settings.
       required: [modeId, gameId, includesOvertime, config, question, choices, settledBy, wagerCents, durationSec, rules]
       properties:
-        modeId: {type: string}
+        modeId:
+          $ref: '#/components/schemas/BetMode'
         gameId: {type: [string, 'null']}
         includesOvertime: {type: [boolean, 'null']}
         config: {type: [object, 'null']}
@@ -6806,7 +6807,8 @@ components:
       additionalProperties: false
       required: [mode, landing, seed, needs, notes]
       properties:
-        mode: {type: string}
+        mode:
+          $ref: '#/components/schemas/BetMode'
         landing: {type: string, enum: [preview, setup, custom]}
         seed:
           $ref: '#/components/schemas/BetBoxSeed'

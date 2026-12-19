@@ -51,7 +51,7 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
   const leagueGames = games.filter((g) => g.league === league);
   return (
     <>
-      <Section label="Game">
+      <Section label="Game" need={["game"]}>
         <SegmentedTabs<TickerGame["league"]>
           size="sm"
           ariaLabel="League"
@@ -108,7 +108,7 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
         />
       )}
       {scoreMode && game && (
-        <Section label="Setup">
+        <Section label="Setup" need={["line", "stat", "players", "targets"]}>
           <div className="grid gap-1.5 text-xs font-medium text-muted-foreground">
             {scoreMode === "totals" ? "Total points line" : `${game.home.abbreviation} spread`}
             {lineRule ? (

@@ -41,7 +41,7 @@ export function U2PickEditor({
 
   return (
     <>
-      <Section label="What's the bet?">
+      <Section label="What's the bet?" need={["question"]}>
         <Input
           value={question}
           onChange={(e) => onQuestionChange(e.target.value)}
@@ -50,7 +50,7 @@ export function U2PickEditor({
           className="h-11 bg-surface"
         />
       </Section>
-      <Section label={count ? `Options (${count.min}–${count.max})` : "Options"}>
+      <Section label={count ? `Options (${count.min}–${count.max})` : "Options"} need={["choices"]}>
         <div className="grid gap-2">
           {options.map((o, i) => (
             <div key={rowKeys[i]} className="flex items-center gap-2">

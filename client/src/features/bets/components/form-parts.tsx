@@ -1,14 +1,35 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
+import { NeedsContext } from "@/features/bets/setup-needs";
 
-/** Labeled block inside the proposal sheet. */
-export function Section({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * Labeled block inside the proposal sheet. `need` names the fields it holds: when a typed bet left one of them to look
+ * at, the label is marked.
+ */
+export function Section({
+  label,
+  need,
+  children,
+}: {
+  label: string;
+  need?: readonly string[];
+  children: ReactNode;
+}) {
+  const needs = useContext(NeedsContext);
+  const marked = need?.some((field) => needs.has(field)) ?? false;
   return (
     <section className="space-y-2.5">
-      <h4 className="font-mono text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+      <h4
+        className={cn(
+          "flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-widest",
+          marked ? "text-primary" : "text-muted-foreground",
+        )}
+      >
+        {marked && <span aria-hidden className="size-1.5 rounded-full bg-primary" />}
         {label}
+        {marked && <span className="sr-only"> (check this)</span>}
       </h4>
       {children}
     </section>

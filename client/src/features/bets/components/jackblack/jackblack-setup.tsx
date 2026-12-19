@@ -24,7 +24,7 @@ export function JackblackSetup({
     onChange({ ...rules, [key]: value });
   return (
     <>
-      <Section label="Game">
+      <Section label="Game" need={["rules"]}>
         <Field label="A natural wins">
           <SegmentedTabs<JackblackRules["blackjackPays"]>
             size="sm"
@@ -67,7 +67,7 @@ export function JackblackSetup({
         </div>
       </Section>
 
-      <Section label="Setup">
+      <Section label="Setup" need={["rules"]}>
         <Field
           label="Players"
           hint={`${settings.players.min}–${settings.players.max}, the dealer included`}

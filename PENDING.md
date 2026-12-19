@@ -62,13 +62,13 @@ fallback custom question defaults to hosts settling, like the form; tips are
 served by `GET /bet-box`, worded from the real defaults.
 
 **Next steps, in order:**
-1. Client (Phase 4 "Client" below): the box on the Propose sheet's first
-   step, the three dropdowns, the (i) tips, the thinking state, notes as
-   toasts, landing via the Resend path in `propose-sheet.tsx` /
-   `use-sports-draft.ts` (generalize `from: Bet` into a seed with
-   `land: preview | setup`; a setup landing never toasts "isn't available"
-   and marks `needs`), the switch row, and the next-step report
-   (sent / edited / backed_out).
+1. Client: built and unit-tested (`bet-box.tsx` on the Propose sheet's first
+   step, hidden when the sheet opens for a game; `proposal-seed.ts` shared
+   with Resend; `needs` marks via `setup-needs.ts`; the switch row; notes as
+   toasts; next-step reports, where "edited" means the player clicked, typed
+   or switched in the setup before sending). **Not yet checked in a
+   browser:** the dev stack needs the new schema (wipe) and the OpenRouter
+   key.
 2. Admin tab "Bet entry log" (list, filter, good/wrong, export).
 3. Port the prototype's evals to run against the real pipeline (a test
    reading `prototypes/nl-mode-config/evals/*.json` with the fixture slate;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AllParse, ParsesSpec, Spec, SpecResponse } from "@/lib/api-spec";
-import { idSchema, read, request, idSegment, unexpectedResponse } from "@/lib/api-client";
+import { idSchema, read, request, idSegment, unexpectedResponse, write } from "@/lib/api-client";
 
 const uuid = idSchema;
 const betSchema = z
@@ -371,6 +371,80 @@ export async function getSportsDraft(
   );
 }
 
+const betBoxInfoSchema = z.object({
+  available: z.boolean(),
+  maxChars: z.number().int().positive(),
+  tips: z.array(z.string()),
+});
+export type BetBoxInfo = z.infer<typeof betBoxInfoSchema>;
+
+/** Whether typing a bet is offered (the server has the models' key), its longest message and its tips. */
+export async function getBetBox(signal?: AbortSignal): Promise<BetBoxInfo> {
+  return read(await request("/bet-box", signal ? { signal } : undefined), betBoxInfoSchema);
+}
+
+const betBoxSeedSchema = z.object({
+  modeId: betSchema.shape.modeId,
+  gameId: z.string().nullable(),
+  includesOvertime: z.boolean().nullable(),
+  config: z.record(z.string(), z.unknown()).nullable(),
+  question: z.string().nullable(),
+  choices: z.array(z.string()).nullable(),
+  settledBy: z.enum(["anyone", "non_participants", "hosts", "me"]).nullable(),
+  wagerCents: z.number().int().nonnegative().nullable(),
+  durationSec: z.number().int().nullable(),
+  rules: z.record(z.string(), z.unknown()).nullable(),
+});
+const betBoxFillSchema = z.object({
+  mode: betSchema.shape.modeId,
+  landing: z.enum(["preview", "setup", "custom"]),
+  seed: betBoxSeedSchema,
+  needs: z.array(z.string()),
+  notes: z.array(z.string()),
+});
+/** One filled-in reading of a typed bet: the mode, where it lands, its terms, the fields to look at and notes. */
+export type BetBoxFill = z.infer<typeof betBoxFillSchema>;
+const betBoxReadingSchema = z.object({
+  entryId: uuid,
+  landing: z.enum(["preview", "setup", "custom", "refused"]),
+  message: z.string().nullable(),
+  fill: betBoxFillSchema.nullable(),
+  alternative: betBoxFillSchema.nullable(),
+});
+export type BetBoxReading = z.infer<typeof betBoxReadingSchema>;
+
+/** The hints from the box's dropdowns; each one left out is "any". */
+export type BetBoxHints = { league?: string; mode?: string; windowSec?: number };
+
+/** A typed bet read into the propose form's terms (never a bet: nothing is proposed). */
+export async function readBetBox(
+  tableId: string,
+  message: string,
+  hints: BetBoxHints,
+): Promise<BetBoxReading> {
+  return read(
+    await write(`/tables/${idSegment(tableId, "Table not found.")}/bet-box`, "POST", {
+      body: { message, hints },
+    }),
+    betBoxReadingSchema,
+  );
+}
+
+/** What the player did with a reading, for the bet entry log: sent it as filled in, edited then sent, or backed out. */
+export async function reportBetBoxStep(
+  tableId: string,
+  entryId: string,
+  step: "sent" | "edited" | "backed_out",
+): Promise<void> {
+  await write(
+    `/tables/${idSegment(tableId, "Table not found.")}/bet-box/${idSegment(entryId, "That typed bet isn't there anymore.")}/next-step`,
+    "POST",
+    {
+      body: { step },
+    },
+  );
+}
+
 /** `tsc` fails here when the spec and these schemas drift apart (`npm run gen:api` after a spec change). */
 export type BetsParseSpec = AllParse<
   [
@@ -379,5 +453,7 @@ export type BetsParseSpec = AllParse<
     ParsesSpec<Spec["ProposalOptions"], typeof proposalOptionsSchema>,
     ParsesSpec<SpecResponse<"quoteCardGame">, typeof quoteSchema>,
     ParsesSpec<Spec["SportsDraft"], typeof sportsDraftSchema>,
+    ParsesSpec<SpecResponse<"getBetBox">, typeof betBoxInfoSchema>,
+    ParsesSpec<Spec["BetBoxReading"], typeof betBoxReadingSchema>,
   ]
 >;

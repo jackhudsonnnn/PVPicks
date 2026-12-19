@@ -19,7 +19,7 @@ export function HoldemSetup({
 }) {
   return (
     <>
-      <Section label="Setup">
+      <Section label="Setup" need={["rules"]}>
         <Field label="Players" hint={`${settings.players.min}–${settings.players.max}`}>
           <RangeSlider
             low={rules.minPlayers}

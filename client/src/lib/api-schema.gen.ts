@@ -3705,7 +3705,7 @@ export interface components {
         };
         /** @description The terms that fill the propose form, shaped like a proposal (proposeBet); any may be null on a setup. config is a sports bet's line, stat, players, targets and stats; rules a card game's settings. */
         BetBoxSeed: {
-            modeId: string;
+            modeId: components["schemas"]["BetMode"];
             gameId: string | null;
             includesOvertime: boolean | null;
             config: Record<string, never> | null;
@@ -3718,7 +3718,7 @@ export interface components {
             rules: Record<string, never> | null;
         };
         BetBoxFill: {
-            mode: string;
+            mode: components["schemas"]["BetMode"];
             /** @enum {string} */
             landing: "preview" | "setup" | "custom";
             seed: components["schemas"]["BetBoxSeed"];

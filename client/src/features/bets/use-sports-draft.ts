@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   getSportsDraft,
-  type Bet,
   type BetLiveStats,
   type DraftNumber,
   type SportsDraftTerms,
 } from "@/features/bets/api";
 import type { ModeDef } from "@/features/bets/modes";
+import type { ProposalSeed } from "@/features/bets/proposal-seed";
 import { useUser } from "@/features/people";
 import { type TickerGame, useGamePlayers, useTicker } from "@/features/sports";
 import {
@@ -33,12 +33,12 @@ const DRAFT_DEBOUNCE_MS = 300;
  * counts, and for the player modes the stat and players. The server works the terms out (`GET /modes/{mode}/draft`):
  * the question and choices, what's wrong, each number's range and step, and a suggested line or target. A line or
  * target the proposer hasn't set follows the suggestion; one they set is raised if the game passes it. It fills in
- * from a resent bet, and builds the preview and the proposal to send.
+ * from a seed (a resent or typed bet), and builds the preview and the proposal to send.
  */
 export function useSportsDraft(
   mode: ModeDef | null,
   open: boolean,
-  from: Bet | undefined,
+  seed: ProposalSeed | undefined,
   /**
    * Leagues whose games can't take this bet (the server's `betting.leagues` for the table, and the mode's `leagues`
    * from `GET /modes`): they aren't offered.
@@ -154,33 +154,36 @@ export function useSportsDraft(
     if (ownSecond !== null && second && ownSecond < second.min) setOwnSecond(second.min);
   }, [ownLine, ownSecond, draft]);
 
-  // Resend: a finished sports bet's game, players, stat, line and overtime, once the sheet opens with it (only when a
-  // new bet is handed over, not as it changes).
-  const handed = useLatest(from);
-  const handedId = from?.id;
+  // A seed's game, players, stat, line and overtime (a resent or typed bet), once the sheet opens with it (only when
+  // new terms are handed over, not as they change). What it leaves out starts empty: a typed bet with no game leaves
+  // the game to pick.
+  const handed = useLatest(seed);
+  const handedKey = seed?.key;
   useEffect(() => {
-    const from = handed.current;
-    if (!open || !handedId || !from?.gameId || !isSportsMode(from.modeId)) return;
-    setGameId(from.gameId);
-    setOvertime(from.includesOvertime ?? true);
-    const config = from.config;
+    const seed = handed.current;
+    if (!open || !handedKey || !seed || !isSportsMode(seed.modeId)) return;
+    reset();
+    setGameId(seed.gameId);
+    setOvertime(seed.includesOvertime ?? true);
+    const config = seed.config;
     // King Of The Hill keeps one stat per player; a second one that differs is the proposer's own.
     const stats = Array.isArray(config["stats"]) ? config["stats"].map(String) : [];
     setStat(typeof config["stat"] === "string" ? config["stat"] : (stats[0] ?? null));
     setOwnSecondStat(stats.length === 2 && stats[0] !== stats[1] ? stats[1]! : null);
     const players = config["players"];
     setPlayerIds(Array.isArray(players) ? players.filter((p) => typeof p === "string") : []);
-    if (config["line"] !== undefined) setOwnLine(Number(config["line"]));
+    if (config["line"] !== undefined && config["line"] !== null) setOwnLine(Number(config["line"]));
     const targets = Array.isArray(config["targets"]) ? config["targets"].map(Number) : [];
     if (targets.length === 2) {
       setOwnLine(targets[0]!);
       // Different targets come back as set; the same one keeps following.
       setOwnSecond(targets[0] === targets[1] ? null : targets[1]!);
     }
-  }, [open, handedId, handed]);
+  }, [open, handedKey, handed]);
+  const seedGame = seed?.gameId;
   useEffect(() => {
-    if (from?.gameId && game && game.id === from.gameId) setLeague(game.league);
-  }, [from?.gameId, game]);
+    if (seedGame && game && game.id === seedGame) setLeague(game.league);
+  }, [seedGame, game]);
 
   /**
    * Why the sports part can't be sent yet, or null: the server's first problem, or that it's still working the

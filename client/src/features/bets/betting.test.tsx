@@ -17,13 +17,17 @@ import { getGamePlayers, getTicker, type TickerGame } from "@/features/sports/ap
 import { currentUser } from "@/features/auth/api";
 import {
   getBet,
+  getBetBox,
   getBetLiveStats,
   getProposalOptions,
   getSportsDraft,
   listMyBets,
   listTableBets,
   quoteCardGame,
+  readBetBox,
+  reportBetBoxStep,
   type Bet,
+  type BetBoxFill,
   type DraftNumber,
   type SportsDraftResult,
   type SportsDraftTerms,
@@ -82,6 +86,9 @@ vi.mock("./api", async (importOriginal) => ({
   quoteCardGame: vi.fn(),
   getBetLiveStats: vi.fn(),
   getSportsDraft: vi.fn(),
+  getBetBox: vi.fn(),
+  readBetBox: vi.fn(),
+  reportBetBoxStep: vi.fn(),
 }));
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -213,6 +220,7 @@ beforeEach(() => {
   vi.mocked(getProposalOptions).mockResolvedValue(proposalOptions);
   marketLines = true;
   vi.mocked(getSportsDraft).mockImplementation(fakeSportsDraft);
+  vi.mocked(getBetBox).mockResolvedValue({ available: false, maxChars: 1000, tips: [] });
 });
 
 /** The player setup shows once the roster and the debounced draft are in, which can take a while under load. */
@@ -1569,6 +1577,218 @@ describe("U2Pick betting", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: storageKey, newValue: null }));
     });
     await waitFor(() => expect(ticket.getByRole("button", { name: "Yes" })).toBeEnabled());
+  });
+});
+
+describe("Typing a bet", () => {
+  const entryId = "123e4567-e89b-42d3-a456-426614174099";
+  const tips = [
+    "Name the team.",
+    "Say the points.",
+    "Nicknames work.",
+    "Anything else.",
+    "Read wrong?",
+  ];
+  /** "Celtics -4.5, 2 points": the server's reading, landing on the preview unless a test says otherwise. */
+  const spreads = (over: Partial<BetBoxFill> = {}): BetBoxFill => ({
+    mode: "spreads",
+    landing: "preview",
+    seed: {
+      modeId: "spreads",
+      gameId: liveGame.id,
+      includesOvertime: true,
+      config: { line: -4.5 },
+      question: null,
+      choices: null,
+      settledBy: null,
+      wagerCents: 200,
+      durationSec: 120,
+      rules: null,
+    },
+    needs: [],
+    notes: [],
+    ...over,
+  });
+  const totals: BetBoxFill = {
+    ...spreads(),
+    mode: "totals",
+    landing: "setup",
+    seed: { ...spreads().seed, modeId: "totals", config: { line: 224.5 } },
+  };
+
+  beforeEach(() => {
+    vi.mocked(currentUser).mockResolvedValue(user);
+    vi.mocked(getTable).mockResolvedValue(table);
+    vi.mocked(listTableBets).mockResolvedValue([bet]);
+    vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
+    vi.mocked(listTableBalances).mockResolvedValue([]);
+    vi.mocked(getPointsSettlement).mockResolvedValue({ waitingBets: 0 });
+    vi.mocked(getChatUnread).mockResolvedValue({ firstUnreadMessageId: null, unreadCount: 0 });
+    vi.mocked(getChatWindow).mockResolvedValue({
+      items: [],
+      previousCursor: null,
+      nextCursor: null,
+    });
+    vi.mocked(getTicker).mockResolvedValue([liveGame]);
+    vi.mocked(listLatestMessages).mockResolvedValue([{ tableId: table.id, message: null }]);
+    vi.mocked(listInvites).mockResolvedValue([]);
+    vi.mocked(getProposalOptions).mockResolvedValue(proposalOptions);
+    vi.mocked(getBetBox).mockResolvedValue({ available: true, maxChars: 1000, tips });
+    vi.mocked(reportBetBoxStep).mockResolvedValue();
+  });
+
+  /** Opens the proposal sheet and sends `text` from the bet box (Enter sends). */
+  async function typeBet(text: string) {
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    const box = await screen.findByLabelText("Type a bet");
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  }
+
+  it("lands a typed spread on its preview with the notes as toasts, and reports it sent as is", async () => {
+    vi.mocked(readBetBox).mockResolvedValue({
+      entryId,
+      landing: "preview",
+      message: null,
+      fill: spreads({ notes: ["Using the suggested line."] }),
+      alternative: null,
+    });
+    vi.mocked(mutationRequest).mockResolvedValue(
+      new Response(JSON.stringify({ ...bet, modeId: "spreads", gameId: liveGame.id })),
+    );
+    renderApp();
+    await typeBet("Celtics -4.5, 2 points");
+    await waitFor(() =>
+      expect(readBetBox).toHaveBeenCalledWith(table.id, "Celtics -4.5, 2 points", {}),
+    );
+    expect(
+      await screen.findByText("Preview", { selector: "h2" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("BOS -4.5 vs NYK?")).toBeInTheDocument();
+    expect(await screen.findByText("Using the suggested line.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Send 2.00 pts/ }));
+    await waitFor(() =>
+      expect(mutationRequest).toHaveBeenCalledWith(
+        `/tables/${table.id}/bets`,
+        "POST",
+        expect.any(String),
+        {
+          modeId: "spreads",
+          gameId: liveGame.id,
+          config: { line: -4.5 },
+          includesOvertime: true,
+          wagerCents: 200,
+          durationSec: 120,
+        },
+      ),
+    );
+    expect(reportBetBoxStep).toHaveBeenCalledExactlyOnceWith(table.id, entryId, "sent");
+  }, 15_000);
+
+  it("steers the reading with the dropdowns; a league hides the card games", async () => {
+    vi.mocked(readBetBox).mockResolvedValue({
+      entryId,
+      landing: "refused",
+      message: "No bet can be set up here right now.",
+      fill: null,
+      alternative: null,
+    });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    const league = await screen.findByRole("combobox", { name: "League" });
+    fireEvent.keyDown(league, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "NBA" }));
+    // An NBA game has no card games on it.
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Mode" }), { key: "Enter" });
+    expect(screen.queryByRole("option", { name: "Jackblack" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("option", { name: "Spreads" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Pick window" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "5m" }));
+    const box = screen.getByLabelText("Type a bet");
+    fireEvent.change(box, { target: { value: "Celtics -4.5" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() =>
+      expect(readBetBox).toHaveBeenCalledWith(table.id, "Celtics -4.5", {
+        league: "NBA",
+        mode: "spreads",
+        windowSec: 300,
+      }),
+    );
+    // A refusal shows the server's words under the box; the mode list stays.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No bet can be set up here right now.",
+    );
+    expect(screen.getByRole("button", { name: /U2Pick/ })).toBeEnabled();
+    // A card game has no league: with one chosen, picking a league puts the mode back to any.
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "League" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Any league" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Mode" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Jackblack" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "League" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "NFL" }));
+    expect(screen.getByRole("combobox", { name: "Mode" })).toHaveTextContent("Any mode");
+  });
+
+  it("opens a close call on the likelier mode's setup, marks what to check, and switches", async () => {
+    vi.mocked(readBetBox).mockResolvedValue({
+      entryId,
+      landing: "setup",
+      message: null,
+      fill: spreads({
+        landing: "setup",
+        seed: { ...spreads().seed, wagerCents: null },
+        needs: ["wager"],
+        notes: ["Check the options."],
+      }),
+      alternative: totals,
+    });
+    vi.mocked(mutationRequest).mockResolvedValue(
+      new Response(JSON.stringify({ ...bet, modeId: "totals", gameId: liveGame.id })),
+    );
+    renderApp();
+    await typeBet("Celtics 4.5");
+    expect(await screen.findByText("Spreads", { selector: "h2" })).toBeInTheDocument();
+    expect(await screen.findByText("Check the options.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Wager (points each) (check this)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Game" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Totals" }));
+    expect(await screen.findByText("Totals", { selector: "h2" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Total points line")).toHaveTextContent(/^224.5/),
+    );
+    await previewOnceChecked();
+    fireEvent.click(screen.getByRole("button", { name: /Send 2.00 pts/ }));
+    await waitFor(() => expect(mutationRequest).toHaveBeenCalledOnce());
+    expect(reportBetBoxStep).toHaveBeenCalledExactlyOnceWith(table.id, entryId, "edited");
+  }, 15_000);
+
+  it("reports a typed bet the player backs out of, once", async () => {
+    vi.mocked(readBetBox).mockResolvedValue({
+      entryId,
+      landing: "setup",
+      message: null,
+      fill: spreads({ landing: "setup" }),
+      alternative: null,
+    });
+    renderApp();
+    await typeBet("Celtics -4.5");
+    expect(await screen.findByText("Spreads", { selector: "h2" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Totals" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to modes" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(reportBetBoxStep).toHaveBeenCalledExactlyOnceWith(table.id, entryId, "backed_out"),
+    );
+  });
+
+  it("has no box when the server doesn't offer typing", async () => {
+    vi.mocked(getBetBox).mockResolvedValue({ available: false, maxChars: 1000, tips: [] });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    expect(await screen.findByRole("button", { name: /U2Pick/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Type a bet")).not.toBeInTheDocument();
   });
 });
 

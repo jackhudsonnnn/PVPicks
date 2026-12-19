@@ -187,10 +187,15 @@ export function PlayerSetup({
     );
   }
 
-  if (king) return <Section label="Setup">{slots.map(kingSlot)}</Section>;
+  if (king)
+    return (
+      <Section label="Setup" need={["line", "stat", "players", "targets"]}>
+        {slots.map(kingSlot)}
+      </Section>
+    );
 
   return (
-    <Section label="Setup">
+    <Section label="Setup" need={["line", "stat", "players", "targets"]}>
       <div className="grid gap-1.5 text-xs font-medium text-muted-foreground">
         Stat
         {statTabs(stat, onStat, "Stat")}
