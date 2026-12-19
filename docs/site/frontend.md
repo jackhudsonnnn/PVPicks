@@ -400,9 +400,12 @@ earlier prototype (git tag `prototype-ui`).
   sports bet's state lives in `use-sports-draft.ts` and its form in
   `sports-setup.tsx`). Its first step has the **bet box** (`bet-box.tsx`,
   hidden when `GET /bet-box` says typing isn't available, and when the sheet
-  opens for a game) above the mode cards: league, mode and window dropdowns
-  (each "any", listing only what the table offers), a text box (Enter sends),
-  the (i) with the server's five tips, "Reading your bet…" while the server
+  opens for a game) in a card like the mode cards below it (an outline of the
+  same size holds its place while `GET /bet-box` loads, so the modes don't
+  jump): league, mode and window dropdowns (each "any", shown closed as just
+  its name, listing only what the table offers), a one-line text box that
+  grows as you type (Enter sends), with Send and the (i) beside it,
+  the (i) opening the server's five tips, "Reading your bet…" while the server
   works, and its refusal under the box. A reading fills the form through a
   `ProposalSeed` (`proposal-seed.ts`, shared with Resend) and lands where the
   server says: the preview, or the setup with the fields to look at marked

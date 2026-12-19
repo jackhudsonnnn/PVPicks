@@ -1726,7 +1726,7 @@ describe("Typing a bet", () => {
     fireEvent.click(await screen.findByRole("option", { name: "Jackblack" }));
     fireEvent.keyDown(screen.getByRole("combobox", { name: "League" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "NFL" }));
-    expect(screen.getByRole("combobox", { name: "Mode" })).toHaveTextContent("Any mode");
+    expect(screen.getByRole("combobox", { name: "Mode" })).toHaveTextContent("Mode");
   });
 
   it("opens a close call on the likelier mode's setup, marks what to check, and switches", async () => {

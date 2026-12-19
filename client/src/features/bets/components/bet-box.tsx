@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowUp, Info, LoaderCircle } from "lucide-react";
+import { ArrowUp, Info, Keyboard, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -57,6 +57,14 @@ export function BetBox({
 }) {
   const info = useBetBoxInfo();
   const [text, setText] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  // One line that grows with the message, up to its max height (then it scrolls).
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [text, info?.available]);
   const [league, setLeague] = useState(ANY);
   const [mode, setMode] = useState(ANY);
   const [windowSec, setWindowSec] = useState(ANY);
@@ -76,7 +84,9 @@ export function BetBox({
     onError: (error) => setProblem(backendErrorMessage(error)),
   });
 
-  if (!info?.available) return null;
+  // Until the server says whether typing is offered, hold the box's place so the modes below don't jump.
+  if (info === undefined) return <BetBoxSkeleton />;
+  if (!info.available) return null;
 
   const leagues = table.betting.leagues.filter((l) => l.available).map((l) => l.id);
   const leaguesOf = (id: string) => offer?.modes.find((m) => m.id === id)?.leagues;
@@ -123,13 +133,14 @@ export function BetBox({
     });
   }
 
-  const steer = "h-8 min-w-0 bg-surface px-2.5 text-xs";
+  // Closed on "any", each dropdown shows just its name ("Window"); "Any window" didn't fit a 375 px phone.
+  const steer = "h-8 min-w-0 gap-1 bg-background px-2 text-xs [&>svg]:size-3.5";
   return (
-    <div className="space-y-2">
+    <BetBoxCard>
       <div className="grid grid-cols-3 gap-1.5">
         <Select value={league} onValueChange={chooseLeague} disabled={busy}>
           <SelectTrigger className={steer} aria-label="League">
-            <SelectValue />
+            <SelectValue>{league === ANY ? "League" : undefined}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY}>Any league</SelectItem>
@@ -142,7 +153,7 @@ export function BetBox({
         </Select>
         <Select value={mode} onValueChange={chooseMode} disabled={busy}>
           <SelectTrigger className={steer} aria-label="Mode">
-            <SelectValue />
+            <SelectValue>{mode === ANY ? "Mode" : undefined}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY}>Any mode</SelectItem>
@@ -155,7 +166,7 @@ export function BetBox({
         </Select>
         <Select value={windowSec} onValueChange={setWindowSec} disabled={busy}>
           <SelectTrigger className={steer} aria-label="Pick window">
-            <SelectValue />
+            <SelectValue>{windowSec === ANY ? "Window" : undefined}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY}>Any window</SelectItem>
@@ -168,64 +179,114 @@ export function BetBox({
         </Select>
       </div>
 
-      <div className="flex items-end gap-1.5">
-        <Textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter sends; Shift+Enter starts a new line.
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          readOnly={busy}
-          rows={2}
-          enterKeyHint="send"
-          placeholder="Describe your bet"
-          aria-label="Type a bet"
-          className="min-h-16 flex-1 resize-none bg-surface text-base sm:text-sm"
-        />
-        <Button
-          size="icon"
-          className="size-9 shrink-0"
-          onClick={send}
-          disabled={busy || !text.trim()}
-          aria-label={busy ? "Reading your bet" : "Set it up"}
-        >
-          {busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn("size-9 shrink-0", tips ? "text-primary" : "text-muted-foreground")}
-          onClick={() => setTips((open) => !open)}
-          aria-label="Tips for typing a bet"
-          aria-expanded={tips}
-          aria-controls="bet-box-tips"
-        >
-          <Info />
-        </Button>
-      </div>
+      <div>
+        <div className="flex items-end gap-1.5">
+          <Textarea
+            ref={input}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter sends; Shift+Enter starts a new line.
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            readOnly={busy}
+            rows={1}
+            enterKeyHint="send"
+            placeholder="Describe your bet"
+            aria-label="Type a bet"
+            className="max-h-32 min-h-9 flex-1 resize-none bg-background py-[5px] text-base leading-6 sm:text-sm sm:leading-6"
+          />
+          <Button
+            size="icon"
+            className="size-9 shrink-0"
+            onClick={send}
+            disabled={busy || !text.trim()}
+            aria-label={busy ? "Reading your bet" : "Set it up"}
+          >
+            {busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className={cn(
+              "size-9 shrink-0 bg-background",
+              tips ? "border-primary text-primary" : "text-muted-foreground",
+            )}
+            onClick={() => setTips((open) => !open)}
+            aria-label="Tips for typing a bet"
+            aria-expanded={tips}
+            aria-controls="bet-box-tips"
+          >
+            <Info />
+          </Button>
+        </div>
 
-      <div aria-live="polite" className="space-y-2">
-        {busy && <p className="text-xs text-muted-foreground">Reading your bet…</p>}
-        {problem && !busy && (
-          <p role="alert" className="text-xs text-destructive">
-            {problem}
-          </p>
-        )}
+        {/* No margin of its own, so an empty status line takes no room. */}
+        <div aria-live="polite">
+          {busy && <p className="mt-2 text-xs text-muted-foreground">Reading your bet…</p>}
+          {problem && !busy && (
+            <p role="alert" className="mt-2 text-xs text-destructive">
+              {problem}
+            </p>
+          )}
+        </div>
       </div>
       {tips && (
         <ul
           id="bet-box-tips"
-          className="list-disc space-y-1.5 rounded-lg border bg-surface py-2.5 pl-7 pr-3 text-xs text-muted-foreground"
+          className="list-disc space-y-1.5 rounded-lg border bg-background py-2.5 pl-7 pr-3 text-xs text-muted-foreground"
         >
           {info.tips.map((tip) => (
             <li key={tip}>{tip}</li>
           ))}
         </ul>
       )}
-    </div>
+    </BetBoxCard>
+  );
+}
+
+/** The box's card, styled like a mode card in the list below it: the icon and name on top, then the controls. */
+function BetBoxCard({
+  children,
+  loading = false,
+}: {
+  children: React.ReactNode;
+  loading?: boolean;
+}) {
+  return (
+    <section
+      aria-busy={loading || undefined}
+      className="space-y-3 rounded-xl border bg-surface p-4"
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+          <Keyboard className="size-5" />
+        </span>
+        <h3 className="font-display text-2xl font-bold uppercase leading-8">Type a bet</h3>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** The bet box's outline while `GET /bet-box` loads: the dropdown row and the one-line box, at their real sizes. */
+function BetBoxSkeleton() {
+  const block = "animate-pulse rounded-md border bg-background";
+  return (
+    <BetBoxCard loading>
+      <div className="grid grid-cols-3 gap-1.5" aria-hidden>
+        <div className={cn(block, "h-8")} />
+        <div className={cn(block, "h-8")} />
+        <div className={cn(block, "h-8")} />
+      </div>
+      <div className="flex items-end gap-1.5" aria-hidden>
+        <div className={cn(block, "h-9 flex-1")} />
+        <div className={cn(block, "size-9 shrink-0")} />
+        <div className={cn(block, "size-9 shrink-0")} />
+      </div>
+    </BetBoxCard>
   );
 }
