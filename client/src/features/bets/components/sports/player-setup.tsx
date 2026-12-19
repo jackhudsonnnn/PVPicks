@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SegmentedTabs } from "@/components/segmented-tabs";
+import { cn } from "@/lib/utils";
 import { LoadingList } from "@/components/loading";
 import { forStat, type GamePlayer, type GamePlayers } from "@/features/sports";
 import type { DraftNumber } from "@/features/bets/api";
@@ -111,18 +112,24 @@ export function PlayerSetup({
     const ordered = forStat(roster!.players, key ?? "");
     const item = (p: GamePlayer) => (
       <SelectItem key={p.id} value={p.id}>
-        {p.name}, {[p.team ?? "?", p.position].filter(Boolean).join(" ")} (
-        {key ? (p.stats[key] ?? 0) : 0} {label}
-        {key && p.averages?.[key] !== undefined ? `, avg ${p.averages[key]}` : ""})
+        {/* A long line gives way before the injury tag does. */}
+        <span className="flex min-w-0 items-center">
+          <span className="min-w-0 truncate">
+            {p.name}, {[p.team ?? "?", p.position].filter(Boolean).join(" ")} (
+            {key ? (p.stats[key] ?? 0) : 0} {label}
+            {key && p.averages?.[key] !== undefined ? `, avg ${p.averages[key]}` : ""})
+          </span>
+          {p.injury && <InjuryTag status={p.injury} />}
+        </span>
       </SelectItem>
     );
     const name = slots.length === 1 ? "Player" : `Player ${slot + 1}`;
     return (
       <Select value={playerIds[slot] ?? ""} onValueChange={(id) => choose(slot, id)}>
-        <SelectTrigger className="h-10 bg-surface" aria-label={name}>
+        <SelectTrigger className="h-10 min-w-0 bg-surface" aria-label={name}>
           <SelectValue placeholder="Choose a player" />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="max-w-(--radix-select-content-available-width)">
           {ordered.main.filter(free(slot)).map(item)}
           {ordered.others.some(free(slot)) && (
             <>
@@ -218,5 +225,28 @@ export function PlayerSetup({
         )}
       </div>
     </Section>
+  );
+}
+
+const INJURY: Record<NonNullable<GamePlayer["injury"]>, string> = {
+  out: "Out",
+  doubtful: "Doubtful",
+  questionable: "Questionable",
+  probable: "Probable",
+};
+
+/** A player's injury report beside their name in the picker (they stay pickable). */
+function InjuryTag({ status }: { status: NonNullable<GamePlayer["injury"]> }) {
+  return (
+    <span
+      className={cn(
+        "ml-1.5 shrink-0 rounded px-1 py-px font-mono text-[10px] font-bold uppercase tracking-wider",
+        status === "out" || status === "doubtful"
+          ? "bg-loss/15 text-loss"
+          : "bg-foreground/10 text-muted-foreground",
+      )}
+    >
+      {INJURY[status]}
+    </span>
   );
 }

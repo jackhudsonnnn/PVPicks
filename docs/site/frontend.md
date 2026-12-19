@@ -406,7 +406,8 @@ earlier prototype (git tag `prototype-ui`).
   relevant first, each by its current value (ties, as before kickoff, by season average),
   then everyone else under an "Other players" divider; NBA stats by value
   alone; `sports/roster-order.ts` `forStat`; each shows its season average
-  when there is one) and the line or targets (player modes,
+  when there is one, and a tag from their injury report: Out or Doubtful in
+  red, Questionable or Probable muted; an injured player is never hidden) and the line or targets (player modes,
   `bets/components/player-setup.tsx`; King Of The Hill gives each player their
   own stat, player and target, in that order, and player 2's stat and target
   follow player 1's (the target kept above player 2's number) until they're

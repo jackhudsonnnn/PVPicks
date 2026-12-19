@@ -63,6 +63,8 @@ const gamePlayerSchema = z.object({
   stats: z.record(z.string(), z.number().int()),
   /** This season's per-game averages by stat key, when the provider has them. */
   averages: z.record(z.string(), z.number()).optional(),
+  /** The player's current injury report, when there is one (a tag in the picker; never hidden). */
+  injury: z.enum(["out", "doubtful", "questionable", "probable"]).optional(),
 });
 const gamePlayersSchema = z.object({
   stats: z.array(z.object({ key: z.string().min(1), label: z.string().min(1) })),

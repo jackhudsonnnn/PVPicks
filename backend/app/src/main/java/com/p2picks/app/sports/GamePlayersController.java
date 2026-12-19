@@ -2,6 +2,7 @@ package com.p2picks.app.sports;
 
 import com.p2picks.app.common.ApiErrors;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,7 +31,10 @@ class GamePlayersController {
         body.put("stats", StatLine.STATS.get(game.get().league()));
         var roster = players.players(gameId);
         // Before kickoff every number is 0: season averages rank the picker and suggest a line.
-        var averages = players.seasonAverages(roster.stream().map(PlayerStatsLookup.GamePlayer::id).toList());
+        List<String> ids = roster.stream().map(PlayerStatsLookup.GamePlayer::id).toList();
+        var averages = players.seasonAverages(ids);
+        // Injury reports tag players in the picker; nobody is hidden.
+        var injuries = players.injuries(ids);
         body.put("players", roster.stream().map(player -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", player.id());
@@ -40,6 +44,7 @@ class GamePlayersController {
             row.put("played", player.played());
             row.put("stats", player.stats());
             if (averages.containsKey(player.id())) row.put("averages", averages.get(player.id()));
+            if (injuries.containsKey(player.id())) row.put("injury", injuries.get(player.id()));
             return row;
         }).toList());
         return ResponseEntity.ok().body(body);

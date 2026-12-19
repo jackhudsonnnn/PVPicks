@@ -49,6 +49,36 @@ describe("player setup", () => {
     expect(screen.getByRole("button", { name: /minimum, 250\.5/ })).toBeInTheDocument();
   });
 
+  it("tags injured players in the picker and still lets them be picked", async () => {
+    const onPlayers = vi.fn();
+    render(
+      <PlayerSetup
+        mode="player_props"
+        roster={{
+          ...roster,
+          players: roster.players.map((p) =>
+            p.id === "henry" ? { ...p, injury: "questionable" as const } : p,
+          ),
+        }}
+        stat="rushing_yards"
+        onStat={() => {}}
+        playerIds={[]}
+        onPlayers={onPlayers}
+        line={0}
+        onLine={() => {}}
+        lineRule={null}
+        playerCount={1}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Player" }), { key: "Enter" });
+    const henry = await screen.findByRole("option", { name: /Derrick Henry.*Questionable/ });
+    expect(screen.getByRole("option", { name: /Josh Allen/ })).not.toHaveTextContent(
+      /Out|Doubtful|Questionable|Probable/,
+    );
+    fireEvent.click(henry);
+    expect(onPlayers).toHaveBeenCalledWith(["henry"]);
+  });
+
   it("asks for a player before a line, and waits for the server's draft", () => {
     const props = {
       mode: "player_props" as const,

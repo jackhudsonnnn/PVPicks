@@ -259,8 +259,9 @@ public class SportsDraftService {
     private Worded playerProps(Terms terms, GameLookup.Game game, List<PlayerStatsLookup.GamePlayer> picked,
             String stat, Map<String, Map<String, Double>> averages, List<Problem> problems) {
         if (picked.isEmpty()) {
+            // No line until there's a player: it starts above their number.
             problems.add(new Problem("players", "Pick a player."));
-            return new Worded(null, List.of(), PROP, List.of(), null);
+            return new Worded(null, List.of(), null, List.of(), null);
         }
         PlayerStatsLookup.GamePlayer player = picked.getFirst();
         // Above the player's current number. The median sportsbook line while it's fresh, else their season average

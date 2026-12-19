@@ -6507,6 +6507,11 @@ export interface operations {
                             averages?: {
                                 [key: string]: number;
                             };
+                            /**
+                             * @description The player's current injury report, when there is one. The picker tags the player; it never hides them.
+                             * @enum {string}
+                             */
+                            injury?: "out" | "doubtful" | "questionable" | "probable";
                         }[];
                     };
                 };

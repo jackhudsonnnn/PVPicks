@@ -24,9 +24,9 @@ The scheduler polls games, player stats (live NBA stats from box scores),
 active players, season averages, play-by-play, game lines and player props
 (the consensus of the sources), injury reports, and a current-season backfill
 in spare budget (see Polling). The propose form's suggested lines read the
-game and prop lines (`sports.MarketLines`, below). Nothing reads plays or
-injuries yet: injury tags in the form and play-driven live tickets are Phase 2
-work (not yet implemented). Modes that will need a GOAT dataset ask
+game and prop lines (`sports.MarketLines`, below), and the player picker tags
+players from the injury reports. Nothing reads plays yet: play-driven live
+tickets are Phase 2 work (not yet implemented). Modes that will need a GOAT dataset ask
 `SportsPlans.offers` and hide on a lower plan. Predict Drive (how a drive ends)
 is NFL only and has an All-Star design (below), but it stays "Coming soon"
 until turnovers on downs can be detected. Next Score works for both leagues

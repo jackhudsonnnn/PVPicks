@@ -95,6 +95,17 @@ public class PlayerStatsLookup {
         return averages;
     }
 
+    /** Current injury reports by player id: out, doubtful, questionable or probable (no row: nothing reported). */
+    public Map<String, String> injuries(List<String> playerIds) {
+        if (playerIds.isEmpty()) return Map.of();
+        Map<String, String> injuries = new java.util.HashMap<>();
+        jdbc.query("SELECT player_id, status FROM player_injuries WHERE player_id = ANY (?::text[])",
+                rs -> {
+                    injuries.put(rs.getString("player_id"), rs.getString("status").toLowerCase(java.util.Locale.ROOT));
+                }, "{" + String.join(",", playerIds) + "}");
+        return injuries;
+    }
+
     /** One player's current line in a game, if they're pickable for it. */
     public Optional<GamePlayer> player(String gameId, String playerId) {
         return players(gameId).stream().filter(player -> player.id().equals(playerId)).findFirst();
