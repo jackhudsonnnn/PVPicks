@@ -10,7 +10,10 @@ Recordings (git-ignored) live in recordings/sports/<league>/<date>/<UTC timestam
    period change seen in a live game, the last label before it and whether that rule recognizes it.
 2. Player totals against the scoreboard. Bets that judge player stats start counting only from a stats
    response whose team totals explain the score (NextScoreOutcome.explains). This compares each response's
-   per-team player points (NBA `pts`, NFL `total_points`) with the score in the same response.
+   per-team player points with the score in the same response: NBA `pts`; NFL the way the app counts them
+   (StatLine, PlayerStatsLookup.scoringKeys): 6 per touchdown of every kind, plus extra points and 3 per field
+   goal. (The feed's NFL `total_points` is only a kicker's points.) Two-point tries and safeties aren't in the
+   stats, so an NFL team can trail its score by 2s; Next Score allows that.
 
   scripts/check-feed-recordings.py                  # every recording
   scripts/check-feed-recordings.py --league nba --date 2026-12-20
@@ -33,6 +36,16 @@ def end_of_period(label):
         return False
     label = label.strip().lower()
     return label.startswith("end") or " end" in label or bool(ZERO_CLOCK.search(label))
+
+
+NFL_TOUCHDOWNS = ("rushing_touchdowns", "receiving_touchdowns", "kick_return_touchdowns", "punt_return_touchdowns",
+                  "fumbles_touchdowns", "interception_touchdowns")
+
+
+def nfl_points(row):
+    """A player's points as the app counts them (StatLine's touchdowns, field goals and extra points)."""
+    touchdowns = sum(row.get(key) or 0 for key in NFL_TOUCHDOWNS)
+    return 6 * touchdowns + (row.get("extra_points_made") or 0) + 3 * (row.get("field_goals_made") or 0)
 
 
 def recordings(league, date):
@@ -89,7 +102,7 @@ def team_totals(league, endpoint, body):
             gid = str(game.get("id"))
             entry = games.setdefault(gid, ({}, {}, game))
             team = (row.get("team") or {}).get("id")
-            value = row.get("pts") if league == "nba" else row.get("total_points")
+            value = row.get("pts") if league == "nba" else nfl_points(row)
             entry[0][team] = entry[0].get(team, 0) + (value or 0)
         for gid, (points, _, game) in games.items():
             home = game.get("home_team_id") or (game.get("home_team") or {}).get("id")
@@ -117,7 +130,13 @@ def main():
         for gid, points, scores, state in team_totals(league, endpoint, body):
             if any(score is None for score in scores.values()):
                 continue
-            kind = "match" if all(points[team] == scores[team] for team in scores) else "mismatch"
+            gaps = [scores[team] - points[team] for team in scores]
+            if all(gap == 0 for gap in gaps):
+                kind = "match"
+            elif league == "nfl" and all(gap >= 0 and gap % 2 == 0 for gap in gaps):
+                kind = "short by 2s"
+            else:
+                kind = "mismatch"
             totals[league][(state, kind)] += 1
             if kind == "mismatch" and len(mismatches[league]) < args.examples:
                 mismatches[league].append((name, gid, state, points, scores))
@@ -163,8 +182,7 @@ def main():
         for name, gid, state, points, scores in mismatches[league]:
             print(f"    {name} game {gid} ({state}): players {points} vs score {scores}")
         if league == "nfl":
-            print("  (NFL player total_points leave out team scores such as safeties, so a few honest")
-            print("   mismatches are expected; Next Score allows 2-point remainders.)")
+            print("  ('short by 2s': two-point tries and safeties aren't in the stats; Next Score allows them.)")
 
 
 if __name__ == "__main__":
