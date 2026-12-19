@@ -21,8 +21,8 @@ const hashes = inline.map(
 const policy = [
   "default-src 'self'",
   `script-src 'self' ${hashes.join(" ")}`,
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data: blob: https://media.giphy.com https://media.tenor.com",
   "media-src 'self' https://media.giphy.com https://media.tenor.com",
   "connect-src 'self'",

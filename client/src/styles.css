@@ -1,6 +1,17 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+/* The fonts are bundled with the app (Fontsource), so no visit asks a font service for them. */
+@import "@fontsource/big-shoulders-display/600";
+@import "@fontsource/big-shoulders-display/700";
+@import "@fontsource/big-shoulders-display/800";
+@import "@fontsource/big-shoulders-display/900";
+@import "@fontsource/jetbrains-mono/400";
+@import "@fontsource/jetbrains-mono/700";
+@import "@fontsource/manrope/400";
+@import "@fontsource/manrope/500";
+@import "@fontsource/manrope/600";
+@import "@fontsource/manrope/700";
 
 @custom-variant dark (&:is(.dark *));
 /*

@@ -4,7 +4,7 @@ import { OPERATOR } from "./operator";
 /** `/privacy`: the Privacy Policy, describing what the app actually stores (draft until legal review). */
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 17, 2026">
+    <LegalPage title="Privacy Policy" updated="December 19, 2026">
       <p>
         This policy explains what P2Picks stores about you, why, and what you can do about it.
         P2Picks is run by {OPERATOR}.
@@ -36,8 +36,7 @@ export function PrivacyPage() {
       <p>
         P2Picks uses only the cookies it needs: one that keeps you signed in, one that protects your
         actions from other websites, and short-lived ones while you sign in with Google. No
-        advertising or tracking cookies, and no advertising or analytics trackers. The app's fonts
-        load from Google Fonts, which sees your IP address.
+        advertising or tracking cookies, and no advertising or analytics trackers.
       </p>
 
       <h2>How it's used</h2>

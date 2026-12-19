@@ -540,9 +540,12 @@ Data and privacy:
 ### 5.1 Security hardening
 
 - [ ] Your security list (to come).
-- [ ] Self-host the fonts (today every visit loads Google Fonts, which sees
+- [x] Self-host the fonts (today every visit loads Google Fonts, which sees
   each visitor's IP address). Then drop the Privacy Policy's Google Fonts line
   and the CSP's `fonts.googleapis.com` and `fonts.gstatic.com` sources.
+  - Done: the Fontsource packages bundle the same faces and weights
+    (`client/src/styles.css`); the Privacy Policy line and both CSP sources
+    are gone.
 - [ ] Revoke a single session ("sign out of other devices"). Freezing and
   deleting an account already end every session.
 - [ ] Security review of the production profile before launch: headers,
