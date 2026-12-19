@@ -963,15 +963,43 @@ CREATE TABLE settle_lines (
 CREATE INDEX settle_lines_line_idx ON settle_lines USING btree (line_id);
 CREATE TRIGGER settle_lines_immutable BEFORE DELETE OR UPDATE OR TRUNCATE ON settle_lines FOR EACH STATEMENT EXECUTE FUNCTION reject_settlement_history_mutation();
 
+-- bet_box_entries: every typed bet and what came of it (the bet entry log), kept 90 days (BetBoxRetention).
+-- The message has email addresses replaced; admins see no names.
+CREATE TABLE bet_box_entries (
+    id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    table_id uuid NOT NULL,
+    message text NOT NULL,
+    hints jsonb DEFAULT '{}'::jsonb NOT NULL,
+    landing text NOT NULL,
+    mode text,
+    result jsonb NOT NULL,
+    next_step text,
+    next_step_at timestamp with time zone,
+    verdict text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT bet_box_entries_message_check CHECK ((char_length(message) <= 1000)),
+    CONSTRAINT bet_box_entries_landing_check CHECK ((landing = ANY (ARRAY['preview'::text, 'setup'::text, 'custom'::text, 'refused'::text]))),
+    CONSTRAINT bet_box_entries_next_step_check CHECK (((next_step IS NULL) OR (next_step = ANY (ARRAY['sent'::text, 'edited'::text, 'backed_out'::text])))),
+    CONSTRAINT bet_box_entries_verdict_check CHECK (((verdict IS NULL) OR (verdict = ANY (ARRAY['good'::text, 'wrong'::text])))),
+    CONSTRAINT bet_box_entries_pkey PRIMARY KEY (id),
+    CONSTRAINT bet_box_entries_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT bet_box_entries_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id) ON DELETE CASCADE
+);
+CREATE INDEX bet_box_entries_created_idx ON bet_box_entries USING btree (created_at DESC, id DESC);
+CREATE INDEX bet_box_entries_user_idx ON bet_box_entries USING btree (user_id);
+
 -- admin_audit_log
 CREATE TABLE admin_audit_log (
     id uuid NOT NULL,
     admin_id uuid NOT NULL,
     action text NOT NULL,
-    subject_id uuid NOT NULL,
+    subject_id uuid,
     query text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT admin_audit_log_action_check CHECK ((action = ANY (ARRAY['view_user'::text, 'search_activity'::text, 'view_activity'::text, 'delete_player'::text, 'unfreeze'::text, 'clear_strikes'::text, 'strike_report'::text, 'dismiss_report'::text]))),
+    CONSTRAINT admin_audit_log_action_check CHECK ((action = ANY (ARRAY['view_user'::text, 'search_activity'::text, 'view_activity'::text, 'delete_player'::text, 'unfreeze'::text, 'clear_strikes'::text, 'strike_report'::text, 'dismiss_report'::text, 'view_bet_box'::text, 'export_bet_box'::text]))),
+    -- Reading the bet entry log concerns many players at once, so it names none.
+    CONSTRAINT admin_audit_log_subject_check CHECK (((subject_id IS NOT NULL) OR (action = ANY (ARRAY['view_bet_box'::text, 'export_bet_box'::text])))),
     CONSTRAINT admin_audit_log_query_check CHECK (((query IS NULL) OR (char_length(query) <= 200))),
     CONSTRAINT admin_audit_log_pkey PRIMARY KEY (id),
     CONSTRAINT admin_audit_log_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES users(id),

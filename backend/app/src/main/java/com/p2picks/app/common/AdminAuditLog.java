@@ -16,7 +16,9 @@ public class AdminAuditLog {
     /** What was done; the database CHECK lists the same values. */
     public enum Action {
         VIEW_USER, SEARCH_ACTIVITY, VIEW_ACTIVITY, DELETE_PLAYER, UNFREEZE, CLEAR_STRIKES, STRIKE_REPORT,
-        DISMISS_REPORT;
+        DISMISS_REPORT,
+        /** A page of the bet entry log, or its export: many players' typed bets, so no subject. */
+        VIEW_BET_BOX, EXPORT_BET_BOX;
 
         String value() {
             return name().toLowerCase(java.util.Locale.ROOT);

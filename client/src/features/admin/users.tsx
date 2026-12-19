@@ -89,10 +89,10 @@ function AuditLog({ onOpenPlayer }: { onOpenPlayer: (id: string) => void }) {
               className="flex w-64 shrink-0 snap-start flex-col gap-2 rounded-xl border bg-surface p-3 text-sm"
             >
               <NameTag
-                name={entry.subjectName}
+                name={entry.subjectId ? entry.subjectName : "Bet entry log"}
                 hue={entry.subjectHue}
                 size="sm"
-                onOpen={() => onOpenPlayer(entry.subjectId)}
+                onOpen={entry.subjectId ? () => onOpenPlayer(entry.subjectId!) : undefined}
               />
               <p className="line-clamp-2 text-muted-foreground">{auditLabel(entry)}</p>
               <p

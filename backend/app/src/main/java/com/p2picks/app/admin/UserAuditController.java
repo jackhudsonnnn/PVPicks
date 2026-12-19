@@ -93,7 +93,7 @@ class UserAuditController {
         List<LogEntry> items = new ArrayList<>(jdbc.query("""
                 SELECT l.id, l.admin_id, a.username::text AS admin_name, a.hue AS admin_hue, l.action, l.subject_id,
                        s.username::text AS subject_name, s.hue AS subject_hue, l.query, l.created_at
-                FROM admin_audit_log l JOIN users a ON a.id = l.admin_id JOIN users s ON s.id = l.subject_id
+                FROM admin_audit_log l JOIN users a ON a.id = l.admin_id LEFT JOIN users s ON s.id = l.subject_id
                 WHERE (?::uuid IS NULL OR l.subject_id = ?::uuid)
                   AND (?::timestamptz IS NULL OR (l.created_at, l.id) < (?::timestamptz, ?::uuid))
                 ORDER BY l.created_at DESC, l.id DESC LIMIT ?

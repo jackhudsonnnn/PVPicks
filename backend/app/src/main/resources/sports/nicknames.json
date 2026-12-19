@@ -1,0 +1,675 @@
+{
+  "_note": "What fans type besides real names, keyed by players.id and LEAGUE:ABBR. Made by pasting nicknames-prompt.md and the roster into a chatbot; edit freely. Aliases that repeat a real name or that two players share are skipped when loading.",
+  "players": {
+    "NBA-1028025261": [
+      "Castle"
+    ],
+    "NBA-1028028244": [
+      "Zacch"
+    ],
+    "NBA-1028029127": [
+      "Kel'el"
+    ],
+    "NBA-1057262088": [
+      "Flagg"
+    ],
+    "NBA-115": [
+      "Chef Curry",
+      "Steph"
+    ],
+    "NBA-117": [
+      "AD",
+      "The Brow"
+    ],
+    "NBA-125": [
+      "DeMar",
+      "Deebo"
+    ],
+    "NBA-132": [
+      "Luka Magic"
+    ],
+    "NBA-140": [
+      "Durantula",
+      "KD"
+    ],
+    "NBA-145": [
+      "Jojo",
+      "The Process"
+    ],
+    "NBA-15": [
+      "Giannis",
+      "Greek Freak"
+    ],
+    "NBA-161": [
+      "Swipa"
+    ],
+    "NBA-172": [
+      "PG",
+      "PG13"
+    ],
+    "NBA-175": [
+      "SGA",
+      "Shai"
+    ],
+    "NBA-17553995": [
+      "AR",
+      "Hillbilly Kobe"
+    ],
+    "NBA-176": [
+      "Stifle Tower"
+    ],
+    "NBA-177": [
+      "AG"
+    ],
+    "NBA-17895966": [
+      "J Green"
+    ],
+    "NBA-17896026": [
+      "Franz"
+    ],
+    "NBA-17896040": [
+      "JJ"
+    ],
+    "NBA-17896055": [
+      "Scottie"
+    ],
+    "NBA-17896062": [
+      "Baby Jokic",
+      "Sengun"
+    ],
+    "NBA-17896075": [
+      "Cade"
+    ],
+    "NBA-17896076": [
+      "Mobley"
+    ],
+    "NBA-18": [
+      "OG"
+    ],
+    "NBA-185": [
+      "Dray"
+    ],
+    "NBA-192": [
+      "The Beard"
+    ],
+    "NBA-202": [
+      "Hart"
+    ],
+    "NBA-214": [
+      "Jrue"
+    ],
+    "NBA-227": [
+      "BI"
+    ],
+    "NBA-228": [
+      "Uncle Drew"
+    ],
+    "NBA-231": [
+      "JJJ",
+      "Trip J"
+    ],
+    "NBA-237": [
+      "Bron",
+      "King James",
+      "LBJ"
+    ],
+    "NBA-246": [
+      "Joker"
+    ],
+    "NBA-268": [
+      "LaVine"
+    ],
+    "NBA-274": [
+      "Kawhi",
+      "The Klaw"
+    ],
+    "NBA-278": [
+      "Dame",
+      "Dame Time"
+    ],
+    "NBA-297": [
+      "Lauri"
+    ],
+    "NBA-322": [
+      "Spida"
+    ],
+    "NBA-335": [
+      "Blue Arrow"
+    ],
+    "NBA-3547238": [
+      "Ant",
+      "Ant-Man"
+    ],
+    "NBA-3547239": [
+      "Melo"
+    ],
+    "NBA-3547242": [
+      "Deni"
+    ],
+    "NBA-3547245": [
+      "Hali"
+    ],
+    "NBA-3547254": [
+      "Maxey"
+    ],
+    "NBA-3547287": [
+      "Bane"
+    ],
+    "NBA-375": [
+      "MPJ"
+    ],
+    "NBA-378": [
+      "KP",
+      "Unicorn"
+    ],
+    "NBA-380": [
+      "Norm"
+    ],
+    "NBA-38017677": [
+      "Dyson"
+    ],
+    "NBA-38017683": [
+      "Paolo"
+    ],
+    "NBA-38017685": [
+      "Chet"
+    ],
+    "NBA-38017703": [
+      "J-Dub",
+      "JDub"
+    ],
+    "NBA-387": [
+      "Randle"
+    ],
+    "NBA-4": [
+      "Bam"
+    ],
+    "NBA-406": [
+      "Domas",
+      "Sabonis"
+    ],
+    "NBA-416": [
+      "Spicy P"
+    ],
+    "NBA-434": [
+      "JT"
+    ],
+    "NBA-447": [
+      "KAT"
+    ],
+    "NBA-473": [
+      "D White"
+    ],
+    "NBA-490": [
+      "Ice Trae"
+    ],
+    "NBA-493": [
+      "Zu"
+    ],
+    "NBA-56677822": [
+      "Wemby"
+    ],
+    "NBA-56677823": [
+      "B Miller"
+    ],
+    "NBA-56677825": [
+      "Amen"
+    ],
+    "NBA-57": [
+      "Book"
+    ],
+    "NBA-61": [
+      "Mikal"
+    ],
+    "NBA-666400": [
+      "NAW"
+    ],
+    "NBA-666581": [
+      "DG"
+    ],
+    "NBA-666633": [
+      "Herro"
+    ],
+    "NBA-666786": [
+      "Ja"
+    ],
+    "NBA-666956": [
+      "Coby"
+    ],
+    "NBA-666969": [
+      "Zion"
+    ],
+    "NBA-70": [
+      "JB"
+    ],
+    "NBA-73": [
+      "Brunson",
+      "JB2"
+    ],
+    "NBA-79": [
+      "Jimmy Buckets"
+    ],
+    "NFL-105": [
+      "Jacobs"
+    ],
+    "NFL-11": [
+      "Chase"
+    ],
+    "NFL-111": [
+      "JJettas",
+      "Jettas"
+    ],
+    "NFL-113": [
+      "ARSB",
+      "St. Brown",
+      "Sun God"
+    ],
+    "NFL-114": [
+      "Achane"
+    ],
+    "NFL-115": [
+      "G Wilson"
+    ],
+    "NFL-13": [
+      "London"
+    ],
+    "NFL-13873873": [
+      "Jeanty"
+    ],
+    "NFL-13873931": [
+      "Cam"
+    ],
+    "NFL-13874106": [
+      "Two-Way Travis"
+    ],
+    "NFL-13874457": [
+      "T-Mac",
+      "Tet"
+    ],
+    "NFL-25": [
+      "Dak"
+    ],
+    "NFL-27": [
+      "Mr. Irrelevant",
+      "Purdy"
+    ],
+    "NFL-277562": [
+      "MHJ"
+    ],
+    "NFL-277679": [
+      "Bowers"
+    ],
+    "NFL-277681": [
+      "Ladd"
+    ],
+    "NFL-277730": [
+      "Bo"
+    ],
+    "NFL-277804": [
+      "Nabers"
+    ],
+    "NFL-277867": [
+      "Caleb"
+    ],
+    "NFL-278124": [
+      "JD5"
+    ],
+    "NFL-278370": [
+      "BTJ"
+    ],
+    "NFL-279866": [
+      "Maye"
+    ],
+    "NFL-32": [
+      "Goff"
+    ],
+    "NFL-33": [
+      "LJ8",
+      "Lamar"
+    ],
+    "NFL-34": [
+      "Mahomes",
+      "Pat"
+    ],
+    "NFL-35": [
+      "Burrow",
+      "Joe Shiesty",
+      "Joey B"
+    ],
+    "NFL-36": [
+      "King Henry",
+      "Tractorcito"
+    ],
+    "NFL-38": [
+      "JA17"
+    ],
+    "NFL-41": [
+      "Kyler"
+    ],
+    "NFL-42": [
+      "Sunshine",
+      "T-Law"
+    ],
+    "NFL-43": [
+      "Hurts"
+    ],
+    "NFL-45": [
+      "Herbie"
+    ],
+    "NFL-461": [
+      "CMC"
+    ],
+    "NFL-463": [
+      "Kyren"
+    ],
+    "NFL-473": [
+      "Breece"
+    ],
+    "NFL-475": [
+      "Bijan"
+    ],
+    "NFL-476": [
+      "Saquon"
+    ],
+    "NFL-477": [
+      "Gibbs",
+      "Sonic"
+    ],
+    "NFL-490": [
+      "J Taylor",
+      "JT"
+    ],
+    "NFL-493": [
+      "AK41"
+    ],
+    "NFL-52": [
+      "Baker"
+    ],
+    "NFL-53": [
+      "J Love"
+    ],
+    "NFL-57": [
+      "CJ",
+      "Stroud"
+    ],
+    "NFL-575": [
+      "CeeDee"
+    ],
+    "NFL-588": [
+      "Puka"
+    ],
+    "NFL-63": [
+      "Stafford"
+    ],
+    "NFL-725": [
+      "Nico"
+    ],
+    "NFL-735": [
+      "Diggs"
+    ],
+    "NFL-744": [
+      "LaPorta"
+    ],
+    "NFL-754": [
+      "Kittle"
+    ],
+    "NFL-773": [
+      "Andrews"
+    ],
+    "NFL-794": [
+      "Kupp"
+    ],
+    "NFL-811": [
+      "AJ Brown"
+    ],
+    "NFL-815": [
+      "Evans"
+    ],
+    "NFL-821": [
+      "Tae"
+    ],
+    "NFL-824": [
+      "DK"
+    ],
+    "NFL-826": [
+      "Slim Reaper",
+      "Smitty"
+    ],
+    "NFL-834": [
+      "Scary Terry"
+    ],
+    "NFL-835": [
+      "Kelce",
+      "Trav"
+    ],
+    "NFL-846": [
+      "McBride"
+    ],
+    "NFL-866": [
+      "Tee"
+    ],
+    "NFL-869": [
+      "JSN"
+    ]
+  },
+  "teams": {
+    "NBA:ATL": [
+      "Hawks"
+    ],
+    "NBA:BKN": [
+      "Nets"
+    ],
+    "NBA:BOS": [
+      "Celtics",
+      "Celts",
+      "C's"
+    ],
+    "NBA:CHA": [
+      "Hornets",
+      "Bugs"
+    ],
+    "NBA:CHI": [
+      "Bulls"
+    ],
+    "NBA:CLE": [
+      "Cavs",
+      "Cavaliers"
+    ],
+    "NBA:DAL": [
+      "Mavs",
+      "Mavericks"
+    ],
+    "NBA:DEN": [
+      "Nuggets",
+      "Nugs"
+    ],
+    "NBA:DET": [
+      "Pistons",
+      "Stones"
+    ],
+    "NBA:GSW": [
+      "Warriors",
+      "Dubs"
+    ],
+    "NBA:HOU": [
+      "Rockets"
+    ],
+    "NBA:IND": [
+      "Pacers"
+    ],
+    "NBA:LAC": [
+      "Clippers",
+      "Clips"
+    ],
+    "NBA:LAL": [
+      "Lakers",
+      "Lake Show"
+    ],
+    "NBA:MEM": [
+      "Grizzlies",
+      "Grizz"
+    ],
+    "NBA:MIA": [
+      "Heat"
+    ],
+    "NBA:MIL": [
+      "Bucks"
+    ],
+    "NBA:MIN": [
+      "Timberwolves",
+      "Wolves"
+    ],
+    "NBA:NOP": [
+      "Pelicans",
+      "Pels"
+    ],
+    "NBA:NYK": [
+      "Knicks"
+    ],
+    "NBA:OKC": [
+      "Thunder"
+    ],
+    "NBA:ORL": [
+      "Magic"
+    ],
+    "NBA:PHI": [
+      "76ers",
+      "Sixers"
+    ],
+    "NBA:PHX": [
+      "Suns"
+    ],
+    "NBA:POR": [
+      "Trail Blazers",
+      "Blazers",
+      "Rip City"
+    ],
+    "NBA:SAC": [
+      "Kings"
+    ],
+    "NBA:SAS": [
+      "Spurs"
+    ],
+    "NBA:TOR": [
+      "Raptors",
+      "Raps"
+    ],
+    "NBA:UTA": [
+      "Jazz"
+    ],
+    "NBA:WAS": [
+      "Wizards",
+      "Wiz"
+    ],
+    "NFL:ARI": [
+      "Cardinals",
+      "Cards"
+    ],
+    "NFL:ATL": [
+      "Falcons"
+    ],
+    "NFL:BAL": [
+      "Ravens"
+    ],
+    "NFL:BUF": [
+      "Bills"
+    ],
+    "NFL:CAR": [
+      "Panthers"
+    ],
+    "NFL:CHI": [
+      "Bears"
+    ],
+    "NFL:CIN": [
+      "Bengals"
+    ],
+    "NFL:CLE": [
+      "Browns"
+    ],
+    "NFL:DAL": [
+      "Cowboys",
+      "Boys"
+    ],
+    "NFL:DEN": [
+      "Broncos"
+    ],
+    "NFL:DET": [
+      "Lions"
+    ],
+    "NFL:GB": [
+      "Packers",
+      "Pack"
+    ],
+    "NFL:HOU": [
+      "Texans"
+    ],
+    "NFL:IND": [
+      "Colts"
+    ],
+    "NFL:JAX": [
+      "Jaguars",
+      "Jags"
+    ],
+    "NFL:KC": [
+      "Chiefs"
+    ],
+    "NFL:LAC": [
+      "Chargers",
+      "Bolts"
+    ],
+    "NFL:LAR": [
+      "Rams"
+    ],
+    "NFL:LV": [
+      "Raiders"
+    ],
+    "NFL:MIA": [
+      "Dolphins",
+      "Fins"
+    ],
+    "NFL:MIN": [
+      "Vikings",
+      "Vikes"
+    ],
+    "NFL:NE": [
+      "Patriots",
+      "Pats"
+    ],
+    "NFL:NO": [
+      "Saints"
+    ],
+    "NFL:NYG": [
+      "Giants",
+      "G-Men"
+    ],
+    "NFL:NYJ": [
+      "Jets"
+    ],
+    "NFL:PHI": [
+      "Eagles",
+      "Birds"
+    ],
+    "NFL:PIT": [
+      "Steelers"
+    ],
+    "NFL:SEA": [
+      "Seahawks",
+      "Hawks"
+    ],
+    "NFL:SF": [
+      "49ers",
+      "Niners"
+    ],
+    "NFL:TB": [
+      "Buccaneers",
+      "Bucs"
+    ],
+    "NFL:TEN": [
+      "Titans"
+    ],
+    "NFL:WSH": [
+      "Commanders",
+      "Commies"
+    ]
+  }
+}

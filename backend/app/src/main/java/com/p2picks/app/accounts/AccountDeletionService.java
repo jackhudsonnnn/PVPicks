@@ -3,6 +3,7 @@ package com.p2picks.app.accounts;
 import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.AdminAuditLog;
+import com.p2picks.app.betbox.BetBoxAccountCleanup;
 import com.p2picks.app.bets.AccountBetWashes;
 import com.p2picks.app.bets.BetAccountChecks;
 import com.p2picks.app.chat.ChatAccountCleanup;
@@ -52,12 +53,15 @@ class AccountDeletionService {
     private final FeedbackAccountCleanup feedback;
     private final AccountBetWashes washes;
     private final AdminAuditLog auditLog;
+    private final BetBoxAccountCleanup betBox;
 
     AccountDeletionService(JdbcTemplate jdbc, MutationAuthentication authentication,
             AccountStatus status, BetAccountChecks bets, SettlementAccountChanges settlement,
             TableAccountChanges tables, ChatAccountCleanup chat, SocialAccountCleanup social,
-            FeedbackAccountCleanup feedback, AccountBetWashes washes, AdminAuditLog auditLog) {
+            FeedbackAccountCleanup feedback, AccountBetWashes washes, AdminAuditLog auditLog,
+            BetBoxAccountCleanup betBox) {
         this.auditLog = auditLog;
+        this.betBox = betBox;
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.status = status;
@@ -129,6 +133,7 @@ class AccountDeletionService {
         chat.deleted(user);
         social.deleted(user);
         feedback.deleted(user);
+        betBox.deleted(user);
         settlement.deleted(user);
         status.revokeSessions(user);
         jdbc.update("""

@@ -161,6 +161,71 @@ export interface paths {
         patch: operations["updateMyProfile"];
         trace?: never;
     };
+    "/bet-box": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the bet box shows
+         * @description Whether typing a bet is offered (false without the models' key; the client hides the box), the longest message, and five tips worded from the server's real defaults.
+         */
+        get: operations["getBetBox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/bet-box": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a typed bet into the propose form's terms
+         * @description Never creates a bet. Reads the message against the table's games, rosters and betting settings (modes and leagues turned off are never used) and the proposal's own rules. preview: every field is known, so the client opens the Preview; setup: the mode's setup, filled in, with `needs` naming the fields to look at; custom: no mode fits, so a filled-in U2Pick setup settled by the hosts; refused: `message` says why. A close call between two modes adds `alternative`, the runner-up filled in, for a switch on the setup. `notes` are shown as toasts. Every reading is kept in the bet entry log for 90 days. Limited to 6 a minute and 60 a day per account (429 with the retry time).
+         */
+        post: operations["readBetBox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/bet-box/{entryId}/next-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what the player did with a reading
+         * @description For the bet entry log: sent as filled in, edited then sent, or backed out. The first report stands; later ones change nothing.
+         */
+        post: operations["reportBetBoxNextStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tables/{tableId}/bets": {
         parameters: {
             query?: never;
@@ -2001,6 +2066,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/bet-box": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The bet entry log, newest first
+         * @description Admin only, 50 at a time: every typed bet with its result and what the player did next, with no names. Each page read is recorded in the admin audit log.
+         */
+        get: operations["listBetBoxEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/bet-box/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Marked bet entry log rows in the eval format
+         * @description Admin only. The newest 1,000 marked rows as eval cases: a good row expects what it got; a wrong row has an empty `expect` to fill in and what it `got`. Recorded in the admin audit log.
+         */
+        get: operations["exportBetBoxEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/bet-box/{entryId}/verdict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a typed bet's reading good or wrong
+         * @description Admin only. Idempotent; null clears the mark.
+         */
+        put: operations["markBetBoxEntry"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/feedback": {
         parameters: {
             query?: never;
@@ -3576,6 +3703,57 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        /** @description The terms that fill the propose form, shaped like a proposal (proposeBet); any may be null on a setup. config is a sports bet's line, stat, players, targets and stats; rules a card game's settings. */
+        BetBoxSeed: {
+            modeId: string;
+            gameId: string | null;
+            includesOvertime: boolean | null;
+            config: Record<string, never> | null;
+            question: string | null;
+            choices: string[] | null;
+            /** @enum {string|null} */
+            settledBy: "anyone" | "non_participants" | "hosts" | "me" | null;
+            wagerCents: number | null;
+            durationSec: number | null;
+            rules: Record<string, never> | null;
+        };
+        BetBoxFill: {
+            mode: string;
+            /** @enum {string} */
+            landing: "preview" | "setup" | "custom";
+            seed: components["schemas"]["BetBoxSeed"];
+            /** @description Setup fields to look at (game, line, stat, players, targets, question, choices, wager, window, rules). */
+            needs: string[];
+            /** @description Short notes for toasts ("Using the suggested line."). */
+            notes: string[];
+        };
+        BetBoxReading: {
+            /** Format: uuid */
+            entryId: string;
+            /** @enum {string} */
+            landing: "preview" | "setup" | "custom" | "refused";
+            /** @description Why it was refused. */
+            message: string | null;
+            fill: components["schemas"]["BetBoxFill"] | null;
+            alternative: components["schemas"]["BetBoxFill"] | null;
+        };
+        BetBoxEntry: {
+            /** Format: uuid */
+            id: string;
+            message: string;
+            hints: Record<string, never>;
+            /** @enum {string} */
+            landing: "preview" | "setup" | "custom" | "refused";
+            mode: string | null;
+            /** @description The reading (fill */
+            result: Record<string, never>;
+            /** @enum {string|null} */
+            nextStep: "sent" | "edited" | "backed_out" | null;
+            /** @enum {string|null} */
+            verdict: "good" | "wrong" | null;
+            /** Format: date-time */
+            at: string;
+        };
         AdminLogEntry: {
             /** Format: uuid */
             id: string;
@@ -3587,9 +3765,12 @@ export interface components {
             /** @description Avatar color; null for a deleted account. */
             subjectHue: number | null;
             /** @enum {string} */
-            action: "view_user" | "search_activity" | "view_activity" | "delete_player" | "unfreeze" | "clear_strikes" | "strike_report" | "dismiss_report";
-            /** Format: uuid */
-            subjectId: string;
+            action: "view_user" | "search_activity" | "view_activity" | "delete_player" | "unfreeze" | "clear_strikes" | "strike_report" | "dismiss_report" | "view_bet_box" | "export_bet_box";
+            /**
+             * Format: uuid
+             * @description Null for reads of the bet entry log (many players).
+             */
+            subjectId: string | null;
             subjectName: string | null;
             query: string | null;
             /** Format: date-time */
@@ -4128,6 +4309,109 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getBetBox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The box's settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available: boolean;
+                        maxChars: number;
+                        tips: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    readBetBox: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    message: string;
+                    /** @description The dropdowns above the box; a missing or unknown value is "any". */
+                    hints?: {
+                        /** @enum {string|null} */
+                        league?: "NBA" | "NFL" | null;
+                        mode?: string | null;
+                        windowSec?: number | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The reading. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BetBoxReading"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    reportBetBoxNextStep: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                tableId: components["parameters"]["TableId"];
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    step: "sent" | "edited" | "backed_out";
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded (or already recorded). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listTableBets: {
@@ -7210,6 +7494,98 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listBetBoxEntries: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from the preceding response. */
+                cursor?: components["parameters"]["Cursor"];
+                verdict?: "good" | "wrong" | "unmarked";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["BetBoxEntry"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    exportBetBoxEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eval cases. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        message: string;
+                        hints?: Record<string, never>;
+                        expect: Record<string, never>;
+                        got?: Record<string, never>;
+                    }[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    markBetBoxEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string|null} */
+                    verdict: "good" | "wrong" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listFeedback: {

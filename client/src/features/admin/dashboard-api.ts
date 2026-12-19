@@ -163,7 +163,7 @@ const logEntry = z.object({
   adminName: z.string().nullable(),
   adminHue: z.number().int().min(1).max(5).nullable(),
   action: z.enum(AUDIT_ACTIONS),
-  subjectId: idSchema,
+  subjectId: idSchema.nullable(),
   subjectName: z.string().nullable(),
   subjectHue: z.number().int().min(1).max(5).nullable(),
   query: z.string().nullable(),

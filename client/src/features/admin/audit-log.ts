@@ -8,6 +8,8 @@ export const AUDIT_ACTIONS = [
   "clear_strikes",
   "strike_report",
   "dismiss_report",
+  "view_bet_box",
+  "export_bet_box",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -31,6 +33,10 @@ export function auditPhrase(entry: { action: AuditAction; query: string | null }
       return "upheld a report";
     case "dismiss_report":
       return "dismissed a report";
+    case "view_bet_box":
+      return "read the bet entry log";
+    case "export_bet_box":
+      return `exported the bet entry log (${entry.query ?? ""})`;
   }
 }
 

@@ -8,22 +8,82 @@ sports data). Long-term product ideas live in `docs/site/roadmap.md`, "Later".
 **Goal (owner, 2026-12-17):** grow traction, then possibly sell the app. That
 favors portable parts, transferable accounts, usage metrics and runbooks.
 
-## Handoff (2026-12-19, for the next session)
+## Handoff (2026-12-19 evening, for the next session)
 
-**Where things stand.** All work is on the `prod-prep` branch, pushed and
-clean; `main` is untouched. Phases 1 to 3 of the plan are built: the
-BallDontLie GOAT data (plays, lines, injuries, 5 s stats), server-owned
-sports drafts with suggested lines, whole-number lines, live updates by
-event, the `SportsMode` registry and `GameTimeline`, Next Score and King Of
-The Hill on play-by-play, and Predict Drive (NFL, GOAT only). From Phase 5,
-the fonts are self-hosted, "Sign out of other devices" is on Preferences,
-and a forged `X-Forwarded-For` was shown not to reach the rate limits. What's
-left of Phases 1 to 3 needs the owner: the API key, recordings and smoke
-tests (below).
+**Where things stand.** All work is on `prod-prep`; `main` is untouched.
+Phases 1 to 3 are built. Phase 4 (the bet box) is **half built: the backend
+is written and unit-tested, the client UI isn't started**. Nothing of Phase 4
+has been run against the real models or checked in a browser yet.
+
+**Pushing:** earlier commits (from `ec23712` on) may still be local only. The
+owner pushes from VS Code (Sync, or `git push origin prod-prep`); a push from
+the agent's shell hangs on the credential prompt.
+
+**Built this session (committed):** mode cards show each mode's leagues from
+`GET /modes` (no NBA pill on Predict Drive); finished games' stats are re-read
+for 3 hours after Final (`StatsJob`); NBA steals-plus-blocks lines come from
+the market (`steals_blocks`); fresh provider specs (2026-12-19) and a recorded
+NFL player-props fixture; Predict Drive's punt rule confirmed (owner).
+
+**Phase 4 backend (committed as "4 Bet box backend", work in progress):**
+- `backend/.../betbox/`: `BetBoxPipeline` (guard + route + game pick in one
+  Jev request, then one fill request per mode; close calls fill both in
+  parallel), `BetBoxText` (numbers, durations, wager words, custom-question
+  parsing), `Names` + `Similarity` (difflib-style matching), `Nicknames`,
+  `BetBoxCatalog`, `OpenRouterModels` (Jev Decisions API; DeepSeek V3.2
+  wording with one retry, then Mistral Small 3.2 as fallback),
+  `BetBoxService` (table standing, modes/leagues the hosts turned off, 6/min
+  and 60/day per account, the log), `BetBoxController` (`GET /bet-box`,
+  `POST /tables/{id}/bet-box`, `POST …/bet-box/{entryId}/next-step`),
+  `BetBoxAdminController` (`GET /admin/bet-box`, `PUT …/{id}/verdict`,
+  `GET /admin/bet-box/export`), `BetBoxRetention` (90 days),
+  `BetBoxAccountCleanup` (wired into account deletion).
+- `bets/ProposalDrafts`: the public facade the bet box checks terms with
+  (wager/window limits, U2Pick rules, card settings, sports drafts, table
+  standing, last wager). `sports/SportsSlate`: today's proposable games with
+  names and ranked rosters (NFL: skill positions only).
+- Schema (V1, **wipe needed**): `bet_box_entries`; `admin_audit_log`
+  subject now nullable for the new `view_bet_box` / `export_bet_box` actions.
+- `backend/app/src/main/resources/sports/nicknames.json` (138 players, all
+  teams) and `nicknames-prompt.md`; config `PVPICKS_OPENROUTER_API_KEY`
+  (Compose, env examples; the dev `infra/compose/.env` has it).
+- API spec and generated client types updated; client audit log handles a
+  null subject and the two new actions.
+- Tests: `BetBoxTextTest`, `BetBoxPipelineTest` (scripted Jev),
+  `NicknamesTest` pass (27). **Not yet run:** the full backend suite
+  (`EndpointCoverageTest`, rate-limit coverage, schema), and no integration
+  test for the endpoints yet.
+
+**Decisions made in the session (not asked):** each team's top 3 players
+(by season average) plus nicknamed and named players go in the routing
+prompt, the field step sees the whole game roster; whole-number lines stay
+whole; card games always land on their setup (they have no Preview); the
+fallback custom question defaults to hosts settling, like the form; tips are
+served by `GET /bet-box`, worded from the real defaults.
+
+**Next steps, in order:**
+1. Run the full backend suite (Testcontainers; warn the owner first) and fix
+   what it finds; add `BetBoxIntegrationTest` (construct `BetBoxService`
+   with a scripted `BetBoxModels` and the real beans; no context change).
+2. Client (Phase 4 "Client" below): the box on the Propose sheet's first
+   step, the three dropdowns, the (i) tips, the thinking state, notes as
+   toasts, landing via the Resend path in `propose-sheet.tsx` /
+   `use-sports-draft.ts` (generalize `from: Bet` into a seed with
+   `land: preview | setup`; a setup landing never toasts "isn't available"
+   and marks `needs`), the switch row, and the next-step report
+   (sent / edited / backed_out).
+3. Admin tab "Bet entry log" (list, filter, good/wrong, export).
+4. Port the prototype's evals to run against the real pipeline (a test
+   reading `prototypes/nl-mode-config/evals/*.json` with the fixture slate;
+   update cases that expected half-up lines), docs (domain rules "Bet box",
+   limits-and-events, admin, player-stats Nicknames as built, status,
+   frontend), privacy policy lines, then the owner's smoke test.
+5. `scripts/nickname-roster.sh` (dump `id, name, team` lines for the
+   prompt) is referenced in `Nicknames` but not written yet.
 
 **How to work (owner's standing rules):**
 - Work on `prod-prep` only; never push to `main`. Commit each item on its
-  own, run its tests, then push `prod-prep`. No pull request unless asked.
+  own, run its tests. No pull request unless asked.
 - Ask the owner through AskUserQuestion dialogs when a choice is theirs:
   recommendation first, marked "(Recommended)", every option with its
   trade-off. They often read on a phone.
@@ -42,16 +102,13 @@ Build and test against the fixtures in
 `backend/app/src/test/resources/fixtures/balldontlie/`. Test runs use the
 `dev` profile, so both leagues are on GOAT there.
 
-**Suggested next step:** ask the owner for their security list (5.1) and UI
-list (5.2), or start Phase 4 if they hand over the prototype. Phase 5.3's
-GitHub Actions test workflow needs nothing from the owner and could go first.
-
 ## Human smoke tests (owner)
 
 Do these before the next feature work lands on top:
 
 1. Wipe the dev database (`docker compose down -v`, then
-   `docker compose up -d --build`): the schema changed on 2026-12-19.
+   `docker compose up -d --build`): the schema changed again on 2026-12-19
+   (the bet entry log).
 2. On your phone and a desktop browser:
    - **Predict Drive:** start the `nfl-drives` scenario (Dev data, the
      flask icon beside the logo), propose Predict Drive on its game with a 30 s window, pick, and
@@ -77,7 +134,8 @@ These close the exit checks of the built phases:
 - **Phase 1 exit check:** with the prod config, a full NBA night and an NFL
   Sunday are stored (plays, lines, injuries, 5 s stats) within the budget,
   and the admin sports explorer shows them.
-- **With the key, on a live NBA night and NFL Sunday (dev backend recording):**
+- **With the key, on a live NBA night and NFL Sunday (dev backend recording;
+  the owner left the stack recording on the night of 2026-12-19):**
   - Run `scripts/check-feed-recordings.py`. Fix
     `GameLookup.Moment.endOfPeriod` if a label shows `?`, or the stats match
     if player totals routinely disagree with the scoreboard mid-game.

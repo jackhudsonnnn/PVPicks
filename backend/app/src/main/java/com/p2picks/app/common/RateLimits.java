@@ -118,6 +118,10 @@ public class RateLimits implements WebMvcConfigurer {
             Map.entry("POST /admin/users/*/unfreeze", "Admins only."),
             Map.entry("POST /admin/users/*/clear-strikes", "Admins only."),
             Map.entry("PUT /admin/feedback/*", "Admins only; idempotent."),
+            Map.entry("PUT /admin/bet-box/*/verdict", "Admins only; idempotent."),
+            Map.entry("POST /tables/*/bet-box", "6 a minute and 60 a day per account, with the mode list as the "
+                    + "way on (BetBoxService); never creates a bet."),
+            Map.entry("POST /tables/*/bet-box/*/next-step", "Once per typed bet; the first report stands."),
             Map.entry("POST /dev/demo/sign-in", "Dev profile only."),
             Map.entry("POST /dev/demo/reset", "Dev profile only."),
             Map.entry("POST /dev/sports/*/*/*", "Dev profile only."));

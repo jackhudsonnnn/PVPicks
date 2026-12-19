@@ -1,0 +1,42 @@
+package com.p2picks.app.betbox;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The games a typed bet can be about, as the pipeline sees them: today's proposable games with both teams and the
+ * players who can be picked, and each league's bet stats. Built from the sports slate for a table (or from a fixture
+ * in tests and evals).
+ */
+record BetBoxSlate(List<Game> games, Map<String, Map<String, String>> stats) {
+    /** A team: abbreviation and full name ("BOS", "Boston Celtics"). */
+    record Side(String abbreviation, String name) {}
+
+    /** A pickable player, best-ranked first within each team. */
+    record Player(String id, String name, String team) {}
+
+    record Game(String id, String league, boolean live, String date, Side away, Side home, List<Player> players) {
+        Side side(String abbreviation) {
+            return away.abbreviation().equals(abbreviation) ? away : home.abbreviation().equals(abbreviation) ? home
+                    : null;
+        }
+
+        Player player(String id) {
+            return players.stream().filter(player -> player.id().equals(id)).findFirst().orElse(null);
+        }
+    }
+
+    BetBoxSlate {
+        games = List.copyOf(games);
+        stats = Map.copyOf(stats);
+    }
+
+    Game game(String id) {
+        return games.stream().filter(game -> game.id().equals(id)).findFirst().orElse(null);
+    }
+
+    BetBoxSlate onlyLeague(String league) {
+        return league == null ? this
+                : new BetBoxSlate(games.stream().filter(game -> game.league().equals(league)).toList(), stats);
+    }
+}

@@ -294,6 +294,122 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
+  /bet-box:
+    get:
+      operationId: getBetBox
+      summary: What the bet box shows
+      description: >-
+        Whether typing a bet is offered (false without the models' key; the
+        client hides the box), the longest message, and five tips worded from
+        the server's real defaults.
+      responses:
+        '200':
+          description: The box's settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [available, maxChars, tips]
+                properties:
+                  available: {type: boolean}
+                  maxChars: {type: integer, minimum: 1}
+                  tips:
+                    type: array
+                    maxItems: 5
+                    items: {type: string}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /tables/{tableId}/bet-box:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    post:
+      operationId: readBetBox
+      summary: Read a typed bet into the propose form's terms
+      description: >-
+        Never creates a bet. Reads the message against the table's games,
+        rosters and betting settings (modes and leagues turned off are never
+        used) and the proposal's own rules. preview: every field is known, so
+        the client opens the Preview; setup: the mode's setup, filled in, with
+        `needs` naming the fields to look at; custom: no mode fits, so a
+        filled-in U2Pick setup settled by the hosts; refused: `message` says
+        why. A close call between two modes adds `alternative`, the runner-up
+        filled in, for a switch on the setup. `notes` are shown as toasts.
+        Every reading is kept in the bet entry log for 90 days. Limited to 6 a
+        minute and 60 a day per account (429 with the retry time).
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: {type: string}
+                hints:
+                  type: object
+                  additionalProperties: false
+                  description: The dropdowns above the box; a missing or unknown value is "any".
+                  properties:
+                    league: {type: [string, 'null'], enum: [NBA, NFL, null]}
+                    mode: {type: [string, 'null']}
+                    windowSec: {type: [integer, 'null']}
+      responses:
+        '200':
+          description: The reading.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BetBoxReading'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /tables/{tableId}/bet-box/{entryId}/next-step:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+      - name: entryId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      operationId: reportBetBoxNextStep
+      summary: Say what the player did with a reading
+      description: >-
+        For the bet entry log: sent as filled in, edited then sent, or backed
+        out. The first report stands; later ones change nothing.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [step]
+              properties:
+                step: {type: string, enum: [sent, edited, backed_out]}
+      responses:
+        '204':
+          description: Recorded (or already recorded).
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /tables/{tableId}/bets:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -3775,6 +3891,105 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/bet-box:
+    get:
+      operationId: listBetBoxEntries
+      summary: The bet entry log, newest first
+      description: >-
+        Admin only, 50 at a time: every typed bet with its result and what
+        the player did next, with no names. Each page read is recorded in the
+        admin audit log.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - name: verdict
+          in: query
+          required: false
+          schema: {type: string, enum: [good, wrong, unmarked]}
+      responses:
+        '200':
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/BetBoxEntry'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/bet-box/export:
+    get:
+      operationId: exportBetBoxEntries
+      summary: Marked bet entry log rows in the eval format
+      description: >-
+        Admin only. The newest 1,000 marked rows as eval cases: a good row
+        expects what it got; a wrong row has an empty `expect` to fill in and
+        what it `got`. Recorded in the admin audit log.
+      responses:
+        '200':
+          description: Eval cases.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 1000
+                items:
+                  type: object
+                  required: [id, message, expect]
+                  properties:
+                    id: {type: string}
+                    message: {type: string}
+                    hints: {type: object}
+                    expect: {type: object}
+                    got: {type: object}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/bet-box/{entryId}/verdict:
+    parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      operationId: markBetBoxEntry
+      summary: Mark a typed bet's reading good or wrong
+      description: Admin only. Idempotent; null clears the mark.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [verdict]
+              properties:
+                verdict: {type: [string, 'null'], enum: [good, wrong, null]}
+      responses:
+        '204':
+          description: Saved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /admin/feedback:
     get:
       operationId: listFeedback
@@ -6565,6 +6780,74 @@ components:
         status: {type: [string, 'null']}
         wagerCents: {type: [integer, 'null']}
         createdAt: {type: string, format: date-time}
+    BetBoxSeed:
+      type: object
+      additionalProperties: false
+      description: >-
+        The terms that fill the propose form, shaped like a proposal (proposeBet);
+        any may be null on a setup. config is a sports bet's line, stat, players,
+        targets and stats; rules a card game's settings.
+      required: [modeId, gameId, includesOvertime, config, question, choices, settledBy, wagerCents, durationSec, rules]
+      properties:
+        modeId: {type: string}
+        gameId: {type: [string, 'null']}
+        includesOvertime: {type: [boolean, 'null']}
+        config: {type: [object, 'null']}
+        question: {type: [string, 'null']}
+        choices:
+          type: [array, 'null']
+          items: {type: string}
+        settledBy: {type: [string, 'null'], enum: [anyone, non_participants, hosts, me, null]}
+        wagerCents: {type: [integer, 'null'], minimum: 0}
+        durationSec: {type: [integer, 'null']}
+        rules: {type: [object, 'null']}
+    BetBoxFill:
+      type: object
+      additionalProperties: false
+      required: [mode, landing, seed, needs, notes]
+      properties:
+        mode: {type: string}
+        landing: {type: string, enum: [preview, setup, custom]}
+        seed:
+          $ref: '#/components/schemas/BetBoxSeed'
+        needs:
+          type: array
+          description: Setup fields to look at (game, line, stat, players, targets, question, choices, wager, window, rules).
+          items: {type: string}
+        notes:
+          type: array
+          description: Short notes for toasts ("Using the suggested line.").
+          items: {type: string}
+    BetBoxReading:
+      type: object
+      additionalProperties: false
+      required: [entryId, landing, message, fill, alternative]
+      properties:
+        entryId: {type: string, format: uuid}
+        landing: {type: string, enum: [preview, setup, custom, refused]}
+        message: {type: [string, 'null'], description: Why it was refused.}
+        fill:
+          oneOf:
+            - $ref: '#/components/schemas/BetBoxFill'
+            - type: 'null'
+        alternative:
+          oneOf:
+            - $ref: '#/components/schemas/BetBoxFill'
+            - type: 'null'
+    BetBoxEntry:
+      type: object
+      additionalProperties: false
+      required: [id, message, hints, landing, mode, result, nextStep, verdict, at]
+      properties:
+        id: {type: string, format: uuid}
+        message: {type: string}
+        hints: {type: object}
+        landing: {type: string, enum: [preview, setup, custom, refused]}
+        mode: {type: [string, 'null']}
+        result: {type: object, description: The reading (fill, alternative, refusal message) and its trace.}
+        nextStep: {type: [string, 'null'], enum: [sent, edited, backed_out, null]}
+        verdict: {type: [string, 'null'], enum: [good, wrong, null]}
+        at: {type: string, format: date-time}
     AdminLogEntry:
       type: object
       additionalProperties: false
@@ -6575,8 +6858,8 @@ components:
         adminName: {type: [string, 'null']}
         adminHue: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Avatar color; null for a deleted account.}
         subjectHue: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Avatar color; null for a deleted account.}
-        action: {type: string, enum: [view_user, search_activity, view_activity, delete_player, unfreeze, clear_strikes, strike_report, dismiss_report]}
-        subjectId: {type: string, format: uuid}
+        action: {type: string, enum: [view_user, search_activity, view_activity, delete_player, unfreeze, clear_strikes, strike_report, dismiss_report, view_bet_box, export_bet_box]}
+        subjectId: {type: [string, 'null'], format: uuid, description: Null for reads of the bet entry log (many players).}
         subjectName: {type: [string, 'null']}
         query: {type: [string, 'null']}
         at: {type: string, format: date-time}

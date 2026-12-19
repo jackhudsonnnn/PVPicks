@@ -2,6 +2,10 @@ server:
   address: 127.0.0.1
 
 pvpicks:
+  # The bet box (typing a bet): Jev and the wording model through OpenRouter. Without a key the box is hidden and
+  # the mode list works as always.
+  bet-box:
+    api-key: ${PVPICKS_OPENROUTER_API_KEY:}
   bet-lock-worker:
     enabled: ${PVPICKS_BET_LOCK_WORKER_ENABLED:true}
   sports:
