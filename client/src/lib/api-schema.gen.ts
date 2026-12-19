@@ -2727,13 +2727,18 @@ export interface components {
             min: number;
             max: number;
         };
+        /**
+         * @description A league a mode is in, as players see it on the mode cards and in the bet box: the two sports leagues, Custom (U2Pick) and Card games (Jackblack, Hold'em). U2Pick is Custom and can be about either league's games.
+         * @enum {string}
+         */
+        BetLeague: "NBA" | "NFL" | "CUSTOM" | "CARD_GAMES";
         ModeAvailability: {
             id: components["schemas"]["BetMode"];
             available: boolean;
             /** @description Card games only. */
             settings?: components["schemas"]["CardGameSettings"];
-            /** @description Sports modes only: the leagues whose games offer the mode now, from each league's data plan (a league on a plan without player stats doesn't offer the player modes or Next Score). A sports mode no league offers is unavailable. */
-            leagues?: ("NBA" | "NFL")[];
+            /** @description The leagues the mode is in. A sports mode's are those whose games offer it now, from each league's data plan (a league on a plan without player stats doesn't offer the player modes or Next Score), and a sports mode no league offers is unavailable. U2Pick is NBA, NFL and Custom; the card games are Card games. */
+            leagues: components["schemas"]["BetLeague"][];
         };
         CardGameSettings: {
             decisionSec: components["schemas"]["Range"];
@@ -4354,8 +4359,8 @@ export interface operations {
                     message: string;
                     /** @description The dropdowns above the box; a missing or unknown value is "any". */
                     hints?: {
-                        /** @enum {string|null} */
-                        league?: "NBA" | "NFL" | null;
+                        /** @description A league leaves only the modes in it; a mode outside it wins over it. */
+                        league?: components["schemas"]["BetLeague"] | null;
                         mode?: string | null;
                         windowSec?: number | null;
                     };

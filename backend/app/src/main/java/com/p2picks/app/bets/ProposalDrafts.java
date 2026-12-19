@@ -2,6 +2,7 @@ package com.p2picks.app.bets;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
+import com.p2picks.app.common.BetTypes;
 import com.p2picks.app.common.ProposeRules;
 import com.p2picks.app.common.Refusal;
 import java.util.List;
@@ -127,9 +128,19 @@ public class ProposalDrafts {
         return SportsProposalService.MODES;
     }
 
-    /** The leagues whose games offer a sports mode now (each league's data plan). */
-    public List<String> leagues(String mode) {
-        return sports.leagues(mode);
+    /**
+     * The leagues a mode is in now: a sports mode's are those whose games offer it (each league's data plan; none
+     * means it can't be proposed), U2Pick is Custom and can be about either league's games, and the card games are
+     * Card games.
+     */
+    public List<BetLeague> leagues(String mode) {
+        if (BetTypes.U2PICK.equals(mode)) {
+            return List.of(BetLeague.NBA, BetLeague.NFL, BetLeague.CUSTOM);
+        }
+        if (BetTypes.JACKBLACK.equals(mode) || BetTypes.HOLDEM.equals(mode)) {
+            return List.of(BetLeague.CARD_GAMES);
+        }
+        return sports.leagues(mode).stream().map(BetLeague::valueOf).toList();
     }
 
     private static String points(long cents) {

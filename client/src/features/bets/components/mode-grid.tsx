@@ -2,21 +2,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { modeReason, type Table } from "@/features/tables";
 import { MODES, type ModeDef } from "@/features/bets/modes";
-
-/** Pill colors by kind (owner decision, 2026-12-09): sports orange, custom blue, card games red. */
-const SPORTS = "border-status-pending/30 bg-status-pending/10 text-status-pending";
-const CUSTOM = { label: "Custom", className: "border-sky-500/30 bg-sky-500/10 text-sky-500" };
-const CARD_GAMES = { label: "Card games", className: "border-loss/30 bg-loss/10 text-loss" };
-
-/**
- * A mode's pills: the leagues a sports mode plays on, as `GET /modes` says (Predict Drive is NFL only), else what kind
- * of bet it is (owner decision, 2026-12-09).
- */
-function pillsOf(mode: ModeDef, leagues: readonly string[] | undefined) {
-  if (mode.custom) return [CUSTOM];
-  if (mode.cardGame) return [CARD_GAMES];
-  return (leagues ?? []).map((label) => ({ label, className: SPORTS }));
-}
+import { LEAGUE_LABELS, LEAGUE_PILLS, type BetLeague } from "@/features/bets/leagues";
 
 /**
  * The proposal sheet's first step: every mode as a card (or only `modes`, e.g. the sports modes for a game). A mode is
@@ -34,8 +20,8 @@ export function ModeGrid({
   table: Table;
   /** From `useModeAvailability`, loaded with the sheet so it's ready when the grid opens. */
   availability: ReadonlyMap<string, boolean> | undefined;
-  /** Each sports mode's leagues from `GET /modes`, by mode id. */
-  leagues?: ReadonlyMap<string, readonly string[]>;
+  /** Each mode's leagues from `GET /modes`, by mode id: its pills. */
+  leagues?: ReadonlyMap<string, readonly BetLeague[]>;
   onPick: (mode: ModeDef) => void;
 }) {
   return (
@@ -62,15 +48,15 @@ export function ModeGrid({
                 {m.name}
               </span>
               <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                {pillsOf(m, leagues?.get(m.id)).map((pill) => (
+                {(leagues?.get(m.id) ?? []).map((league) => (
                   <span
-                    key={pill.label}
+                    key={league}
                     className={cn(
                       "whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold",
-                      pill.className,
+                      LEAGUE_PILLS[league],
                     )}
                   >
-                    {pill.label}
+                    {LEAGUE_LABELS[league]}
                   </span>
                 ))}
               </span>

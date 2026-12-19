@@ -124,7 +124,7 @@ export const proposalOptions: ProposalOptions = {
   wagerCents: { min: 10, max: 1000, start: 100 },
   pickWindowSec: { choices: [30, 60, 120, 300, 600], start: 60 },
   modes: [
-    { id: "u2pick", available: true },
+    { id: "u2pick", available: true, leagues: ["NBA" as const, "NFL" as const, "CUSTOM" as const] },
     ...(["spreads", "totals", "player_props", "king_of_the_hill", "next_score"] as const).map(
       (id) => ({
         id,
@@ -136,6 +136,7 @@ export const proposalOptions: ProposalOptions = {
     {
       id: "jackblack",
       available: true,
+      leagues: ["CARD_GAMES" as const],
       settings: {
         decisionSec: { min: 10, max: 60 },
         players: { min: 2, max: 7 },
@@ -152,6 +153,7 @@ export const proposalOptions: ProposalOptions = {
     {
       id: "holdem",
       available: true,
+      leagues: ["CARD_GAMES" as const],
       settings: {
         decisionSec: { min: 10, max: 60 },
         players: { min: 2, max: 9 },

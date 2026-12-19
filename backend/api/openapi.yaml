@@ -354,7 +354,11 @@ paths:
                   additionalProperties: false
                   description: The dropdowns above the box; a missing or unknown value is "any".
                   properties:
-                    league: {type: [string, 'null'], enum: [NBA, NFL, null]}
+                    league:
+                      description: A league leaves only the modes in it; a mode outside it wins over it.
+                      oneOf:
+                        - $ref: '#/components/schemas/BetLeague'
+                        - type: 'null'
                     mode: {type: [string, 'null']}
                     windowSec: {type: [integer, 'null']}
       responses:
@@ -5116,10 +5120,16 @@ components:
       properties:
         min: {type: integer}
         max: {type: integer}
+    BetLeague:
+      type: string
+      description: >-
+        A league a mode is in, as players see it on the mode cards and in the bet box: the two sports leagues, Custom
+        (U2Pick) and Card games (Jackblack, Hold'em). U2Pick is Custom and can be about either league's games.
+      enum: [NBA, NFL, CUSTOM, CARD_GAMES]
     ModeAvailability:
       type: object
       additionalProperties: false
-      required: [id, available]
+      required: [id, available, leagues]
       properties:
         id:
           $ref: '#/components/schemas/BetMode'
@@ -5130,13 +5140,12 @@ components:
           $ref: '#/components/schemas/CardGameSettings'
         leagues:
           description: >-
-            Sports modes only: the leagues whose games offer the mode now, from each league's data plan (a league on
-            a plan without player stats doesn't offer the player modes or Next Score). A sports mode no league offers
-            is unavailable.
+            The leagues the mode is in. A sports mode's are those whose games offer it now, from each league's data
+            plan (a league on a plan without player stats doesn't offer the player modes or Next Score), and a sports
+            mode no league offers is unavailable. U2Pick is NBA, NFL and Custom; the card games are Card games.
           type: array
           items:
-            type: string
-            enum: [NBA, NFL]
+            $ref: '#/components/schemas/BetLeague'
     CardGameSettings:
       type: object
       additionalProperties: false

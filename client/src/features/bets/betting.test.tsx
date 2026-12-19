@@ -802,7 +802,7 @@ describe("U2Pick betting", () => {
     expect(screen.getByRole("radiogroup", { name: "Game" })).toHaveClass("overflow-x-auto");
   });
 
-  it("opens from the game page with only the sports modes, each starting on that game", async () => {
+  it("opens from the game page with the modes in its league, each sports mode starting on that game", async () => {
     const nflGame: TickerGame = {
       ...liveGame,
       id: "NFL-77",
@@ -816,7 +816,9 @@ describe("U2Pick betting", () => {
     route.search = { game: nflGame.id };
     renderApp();
     expect(await screen.findByText("Choose a mode for KC @ BUF.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /U2Pick/ })).not.toBeInTheDocument();
+    // The NFL league: its sports modes and U2Pick (which can be about the game), no card games.
+    expect(await screen.findByRole("button", { name: /U2Pick/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Predict Drive/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Jackblack/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Hold'em/ })).not.toBeInTheDocument();
     // Mode availability (GET /modes) arrives with the page; wait until Totals can be picked.
@@ -1698,9 +1700,11 @@ describe("Typing a bet", () => {
     const league = await screen.findByRole("combobox", { name: "League" });
     fireEvent.keyDown(league, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "NBA" }));
-    // An NBA game has no card games on it.
+    // The NBA league has its sports modes and U2Pick, and no card games.
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Mode" }), { key: "Enter" });
     expect(screen.queryByRole("option", { name: "Jackblack" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Predict Drive" })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "U2Pick" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("option", { name: "Spreads" }));
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Pick window" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "5m" }));
@@ -1719,11 +1723,15 @@ describe("Typing a bet", () => {
       "No bet can be set up here right now.",
     );
     expect(screen.getByRole("button", { name: /U2Pick/ })).toBeEnabled();
-    // A card game has no league: with one chosen, picking a league puts the mode back to any.
+    // The Card games league leaves only the card games, so Spreads goes back to any.
     fireEvent.keyDown(screen.getByRole("combobox", { name: "League" }), { key: "Enter" });
-    fireEvent.click(await screen.findByRole("option", { name: "Any league" }));
+    expect(screen.getByRole("option", { name: "Custom" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("option", { name: "Card games" }));
+    expect(screen.getByRole("combobox", { name: "Mode" })).toHaveTextContent("Mode");
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Mode" }), { key: "Enter" });
+    expect(screen.queryByRole("option", { name: "U2Pick" })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("option", { name: "Jackblack" }));
+    // A mode outside the chosen league puts the league back to any.
     fireEvent.keyDown(screen.getByRole("combobox", { name: "League" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "NFL" }));
     expect(screen.getByRole("combobox", { name: "Mode" })).toHaveTextContent("Mode");

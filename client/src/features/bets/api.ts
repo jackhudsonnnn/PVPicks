@@ -219,8 +219,8 @@ const proposalOptionsSchema = z.object({
           defaults: z.record(z.string(), z.unknown()),
         })
         .optional(),
-      /** A sports mode's leagues whose games offer it now (each league's data plan). */
-      leagues: z.array(z.enum(["NBA", "NFL"])).optional(),
+      /** The leagues the mode is in (`leagues.ts`); a sports mode's are those whose games offer it now. */
+      leagues: z.array(z.enum(["NBA", "NFL", "CUSTOM", "CARD_GAMES"])),
     }),
   ),
 });

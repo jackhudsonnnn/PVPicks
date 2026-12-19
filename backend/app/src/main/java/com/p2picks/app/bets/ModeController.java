@@ -28,17 +28,19 @@ class ModeController {
     record Limit(long min, long max, long start) {}
     record Windows(List<Integer> choices, int start) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    /** {@code leagues}: for a sports mode, the leagues whose games offer it now (each league's data plan). */
-    record Mode(String id, boolean available, CardGameSettings settings, List<String> leagues) {}
+    /** {@code leagues}: the leagues it's in ({@link ProposalDrafts#leagues}); a sports mode in none is unavailable. */
+    record Mode(String id, boolean available, CardGameSettings settings, List<BetLeague> leagues) {}
     record Modes(Limit wagerCents, Windows pickWindowSec, List<Mode> modes) {}
     record Quote(long fewestCents, long mostCents) {}
 
     private final CardGameModes cardGames;
     private final SportsDraftService drafts;
+    private final ProposalDrafts proposals;
 
-    ModeController(CardGameModes cardGames, SportsDraftService drafts) {
+    ModeController(CardGameModes cardGames, SportsDraftService drafts, ProposalDrafts proposals) {
         this.cardGames = cardGames;
         this.drafts = drafts;
+        this.proposals = proposals;
     }
 
     /**
@@ -101,9 +103,9 @@ class ModeController {
     @GetMapping("/modes")
     ResponseEntity<Modes> list() {
         List<Mode> modes = ALL.stream().map(id -> {
-            if (cardGames.isCardGame(id)) return new Mode(id, true, cardGames.of(id).settings(), null);
-            if (!SportsProposalService.MODES.contains(id)) return new Mode(id, id.equals("u2pick"), null, null);
-            List<String> leagues = drafts.leagues(id);
+            List<BetLeague> leagues = proposals.leagues(id);
+            if (cardGames.isCardGame(id)) return new Mode(id, true, cardGames.of(id).settings(), leagues);
+            if (!SportsProposalService.MODES.contains(id)) return new Mode(id, id.equals("u2pick"), null, leagues);
             return new Mode(id, !leagues.isEmpty(), null, leagues);
         }).toList();
         return ResponseEntity.ok().body(new Modes(

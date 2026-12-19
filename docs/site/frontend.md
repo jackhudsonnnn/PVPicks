@@ -396,6 +396,10 @@ earlier prototype (git tag `prototype-ui`).
   worked Examples (their own settings and results) and Good to know
   (`bets/components/mode-info.tsx`, content in `bets/mode-info.ts`). The
   Guide's Game modes cards open the same info in a dialog (`ModeInfoButton`).
+- **Leagues** ([Leagues](/reference/domain-rules#leagues)): each mode card's
+  pills are its leagues from `GET /modes`; `bets/leagues.ts` holds their
+  labels and colors (sports orange, Custom blue, Card games red) and the bet
+  box's League dropdown filters by the same lists.
 - **Betting:** "+ New Bet" opens the proposal sheet (`propose-sheet.tsx`; a
   sports bet's state lives in `use-sports-draft.ts` and its form in
   `sports-setup.tsx`). Its first step has the **bet box** (`bet-box.tsx`,
@@ -630,8 +634,9 @@ earlier prototype (git tag `prototype-ui`).
   is greyed with the server's reason (the summary's `betting`:
   `proposeReason`, then the game's league).
   Choosing a table opens it with `?game=<id>`: the proposal sheet opens
-  offering only the sports modes ("Choose a mode for KC @ BUF."), each mode
-  starts on that game and its league's default line, and from there it's the
+  offering the modes in that game's league, its sports modes and U2Pick
+  ("Choose a mode for KC @ BUF."; see [Leagues](/reference/domain-rules#leagues)),
+  each sports mode starts on that game and its league's default line, and from there it's the
   usual setup (the game can still be changed). Closing the sheet drops the
   game, so "+ New Bet" shows every mode again. The game list is the sheet's own
   (`sports/game-choices.tsx`, `GameChoices`).

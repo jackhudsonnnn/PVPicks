@@ -39,6 +39,7 @@ import {
   useCardGameQuote,
   useProposalOptions,
 } from "@/features/bets/modes";
+import { isSportsLeague } from "@/features/bets/leagues";
 import { ModeGrid } from "./mode-grid";
 import { ModeInfo } from "./mode-info";
 import { SportsSetup } from "@/features/bets/components/sports/sports-setup";
@@ -60,16 +61,14 @@ import { useUser } from "@/features/people";
 import { BetDetailsBody } from "./bet-details";
 import type { BetActions } from "./bet-controls";
 
-/** The modes that are bets on a game, the only ones offered when the sheet opens for one. */
-const GAME_MODES = MODES.filter((m) => !m.custom && !m.cardGame);
-
 /** A pick window's tab label: "30s", "2m". */
 const windowLabel = (sec: number) => (sec < 60 ? `${sec}s` : `${Math.round(sec / 60)}m`);
 
 /**
  * Propose a bet: type it in the bet box or choose a mode (`ModeGrid`), set it up, preview its Details, send. The server
  * says which modes can be proposed; the rest show "Coming soon". Opened for a game (`forGame`, from the game page), it
- * offers only the sports modes and starts each on that game; the game can still be changed in the setup.
+ * offers the modes in that game's league (its sports modes and U2Pick) and starts a sports mode on that game; the game
+ * can still be changed in the setup.
  *
  * Both a resent bet (`from`) and a typed one fill the form from a `ProposalSeed`. A resent bet opens on its preview
  * (owner decision, 2026-12-10); a card game, which has no preview, on its filled-in setup. Resent terms that no longer
@@ -88,7 +87,7 @@ export function ProposeBetSheet({
 }: {
   /** Resend: a finished bet whose terms fill the form (the proposer can change them before sending). */
   from?: Bet | undefined;
-  /** A game id from the game page: only the sports modes, each starting on this game. */
+  /** A game id from the game page: only the modes in its league, a sports mode starting on this game. */
   forGame?: string | null | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -122,8 +121,7 @@ export function ProposeBetSheet({
   // The mode's info (the (i) beside its name), shown in place of the setup.
   const [about, setAbout] = useState(false);
   const leaguesByMode = useMemo(
-    () =>
-      new Map((offer?.modes ?? []).flatMap((m) => (m.leagues ? [[m.id, m.leagues] as const] : []))),
+    () => new Map((offer?.modes ?? []).map((m) => [m.id, m.leagues] as const)),
     [offer],
   );
   const jackblackSettings = cardSettingsOf(offer, "jackblack");
@@ -208,6 +206,15 @@ export function ProposeBetSheet({
   // The server's reason this mode (or, before one is chosen, any bet) can't be proposed here.
   const block = mode ? modeReason(table, mode.id) : table.betting.proposeReason;
   const askedGame = forGame ? sports.ticker.data?.find((g) => g.id === forGame) : undefined;
+  // Opened for a game, only the modes in its league (the sports modes and U2Pick); until the game and the modes
+  // load, every mode in a sports league.
+  const gameModes = MODES.filter((m) =>
+    offer
+      ? (leaguesByMode.get(m.id) ?? []).some((l) =>
+          askedGame ? l === askedGame.league : isSportsLeague(l),
+        )
+      : !m.cardGame,
+  );
   const availability = availabilityOf(offer);
   const busy = actions.busy || !!actions.pending || !!actions.storageError;
   // The server's word on a card game's settings: its refusal of the quote says what's wrong.
@@ -493,7 +500,7 @@ export function ProposeBetSheet({
                 <BetBox table={table} offer={offer} windowLabel={windowLabel} onReading={land} />
               )}
               <ModeGrid
-                modes={forGame ? GAME_MODES : MODES}
+                modes={forGame ? gameModes : MODES}
                 table={table}
                 availability={availability}
                 leagues={leaguesByMode}

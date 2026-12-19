@@ -183,6 +183,13 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
         assertThat(holdem.path("players").toString()).isEqualTo("{\"min\":2,\"max\":9}");
         assertThat(holdem.path("stackBigBlinds").asInt()).isEqualTo(10);
         assertThat(modes.get(0).has("settings")).isFalse();
+        // Every mode says its leagues: U2Pick is Custom and can be about either league's games; the card games are
+        // Card games; Predict Drive is NFL only.
+        assertThat(modes.get(0).path("leagues").toString()).isEqualTo("[\"NBA\",\"NFL\",\"CUSTOM\"]");
+        assertThat(modes.get(1).path("leagues").toString()).isEqualTo("[\"NBA\",\"NFL\"]");
+        assertThat(modes.get(6).path("leagues").toString()).isEqualTo("[\"NFL\"]");
+        assertThat(modes.get(7).path("leagues").toString()).isEqualTo("[\"CARD_GAMES\"]");
+        assertThat(modes.get(8).path("leagues").toString()).isEqualTo("[\"CARD_GAMES\"]");
     }
 
     @Test

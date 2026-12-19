@@ -1,5 +1,6 @@
 package com.p2picks.app.betbox;
 
+import com.p2picks.app.common.BetTypes;
 import java.util.List;
 import java.util.Map;
 
@@ -35,8 +36,9 @@ record BetBoxSlate(List<Game> games, Map<String, Map<String, String>> stats) {
         return games.stream().filter(game -> game.id().equals(id)).findFirst().orElse(null);
     }
 
+    /** Only that sports league's games; Custom, Card games or no league keeps them all. */
     BetBoxSlate onlyLeague(String league) {
-        return league == null ? this
+        return league == null || !BetTypes.LEAGUES.contains(league) ? this
                 : new BetBoxSlate(games.stream().filter(game -> game.league().equals(league)).toList(), stats);
     }
 }

@@ -1,6 +1,7 @@
 package com.p2picks.app.betbox;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.p2picks.app.bets.BetLeague;
 import com.p2picks.app.bets.ProposalDrafts;
 import com.p2picks.app.bets.SportsDraftService;
 import com.p2picks.app.common.RateLimiter;
@@ -73,20 +74,28 @@ public class BetBoxService {
         limit(user, "bet-box.minute", PER_MINUTE, Duration.ofMinutes(1));
         limit(user, "bet-box.day", PER_DAY, Duration.ofDays(1));
 
-        Set<String> leagues = new LinkedHashSet<>();
+        // The sports leagues the hosts left on, then each mode the table offers with the leagues it's in.
+        Set<String> sportsLeagues = new LinkedHashSet<>();
         for (League league : League.values()) {
-            if (standing.leagueBlock(league.name()).isEmpty()) leagues.add(league.name());
+            if (standing.leagueBlock(league.name()).isEmpty()) sportsLeagues.add(league.name());
         }
-        Set<String> modes = new LinkedHashSet<>();
+        Map<String, Set<String>> offered = new LinkedHashMap<>();
         for (String mode : BetBoxCatalog.MODES) {
             if (standing.modeBlock(mode).isPresent()) continue;
-            if (BetBoxCatalog.SPORTS.contains(mode) && drafts.leagues(mode).stream().noneMatch(leagues::contains)) {
-                continue;
+            Set<String> in = new LinkedHashSet<>();
+            for (BetLeague league : drafts.leagues(mode)) {
+                if (!league.sports() || sportsLeagues.contains(league.name())) in.add(league.name());
             }
-            modes.add(mode);
+            if (BetBoxCatalog.SPORTS.contains(mode) && in.isEmpty()) continue;
+            offered.put(mode, in);
         }
-        BetBoxPipeline.Hints checked = check(hints, modes, leagues);
-        BetBoxPipeline.Context context = new BetBoxPipeline.Context(slate(leagues), modes, checked,
+        BetBoxPipeline.Hints checked = check(hints, offered);
+        // A league leaves only its modes.
+        Set<String> modes = new LinkedHashSet<>();
+        offered.forEach((mode, in) -> {
+            if (checked.league() == null || in.contains(checked.league())) modes.add(mode);
+        });
+        BetBoxPipeline.Context context = new BetBoxPipeline.Context(slate(sportsLeagues), modes, checked,
                 drafts.lastWager(tableId, user).orElse(null), new Rules());
         BetBoxPipeline.Result result;
         try {
@@ -123,12 +132,16 @@ public class BetBoxService {
         }
     }
 
-    private static BetBoxPipeline.Hints check(BetBoxPipeline.Hints hints, Set<String> modes, Set<String> leagues) {
+    /**
+     * The dropdowns' hints the table can honor: a mode it offers, a league one of those modes is in, an offered window.
+     * A mode outside the league wins over it, as the mode wins over the reading.
+     */
+    private static BetBoxPipeline.Hints check(BetBoxPipeline.Hints hints, Map<String, Set<String>> offered) {
         if (hints == null) return BetBoxPipeline.Hints.NONE;
-        String mode = hints.mode() != null && modes.contains(hints.mode()) ? hints.mode() : null;
-        String league = hints.league() != null && leagues.contains(hints.league()) ? hints.league() : null;
-        // A card game has no league.
-        if (mode != null && BetBoxCatalog.CARD_GAMES.contains(mode)) league = null;
+        String mode = hints.mode() != null && offered.containsKey(hints.mode()) ? hints.mode() : null;
+        String league = hints.league() != null
+                && offered.values().stream().anyMatch(in -> in.contains(hints.league())) ? hints.league() : null;
+        if (mode != null && league != null && !offered.get(mode).contains(league)) league = null;
         Integer window = hints.window() != null && ProposalDrafts.LIMITS.windowChoices().contains(hints.window())
                 ? hints.window() : null;
         return new BetBoxPipeline.Hints(league, mode, window);

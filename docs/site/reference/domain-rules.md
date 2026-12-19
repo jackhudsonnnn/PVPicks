@@ -844,6 +844,24 @@ and are deleted after 7 days, like other retry records. The committed events arr
 (`invitations.changed` to the invitee); clients refetch, so an invitation
 cancelled after its event was written is simply absent from the next read.
 
+## Leagues
+
+Owner decision, 2026-12-19. Every mode is in one or more of four leagues,
+which the mode cards show as pills and the bet box's League dropdown filters
+by (`GET /modes` sends each mode's, `bets.BetLeague`):
+
+| League | Modes |
+|---|---|
+| NBA, NFL | The sports modes whose games the league's data plan can settle (Predict Drive is NFL only), and U2Pick |
+| Custom | U2Pick |
+| Card games | Jackblack, Hold'em |
+
+U2Pick is in NBA and NFL because a custom question can be about a game: the
+sheet opened from a game offers it beside that league's sports modes, still
+with no game attached. A mode with no league its table has on isn't offered.
+Hosts turn only NBA and NFL off as leagues (Bet types, Leagues); U2Pick and
+the card games keep their own switches.
+
 ## Bet box
 
 Owner decisions, 2026-12-18 and 2026-12-19. A player types a bet ("Curry over
@@ -888,9 +906,10 @@ Send, so the Preview or the setup is the check.
   the setup; giving or getting points with no over/under word is a spread.
   Ambiguous names and cities ("Brown", "LA") take the likeliest.
 - **Steering.** Three dropdowns above the box, each "any" by default: the
-  league (only its games, and no card games), the mode (wins over the
-  reading; the guard still runs) and the pick window (wins over the message).
-  They list only what the table offers.
+  [league](#leagues) (only the modes in it, and for NBA or NFL only its
+  games), the mode (wins over the reading and over a league it isn't in; the
+  guard still runs) and the pick window (wins over the message). They list
+  only what the table offers.
 - **Refusals.** Prompt injection, abuse and off-topic messages are refused
   with a one-line message under the box; the mode list still works. English
   only; at most 1,000 characters.

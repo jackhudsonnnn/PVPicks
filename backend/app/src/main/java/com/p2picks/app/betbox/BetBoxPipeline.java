@@ -122,9 +122,9 @@ final class BetBoxPipeline {
                     MAX_CHARS), trace);
         }
         Hints hints = context.hints();
+        // The modes come already cut to the hinted league (BetBoxService); a sports league also cuts the games.
         BetBoxSlate slate = context.slate().onlyLeague(hints.league());
         Set<String> modes = new LinkedHashSet<>(context.modes());
-        if (hints.league() != null) modes.removeAll(BetBoxCatalog.CARD_GAMES);
         if (modes.isEmpty()) return Result.refused("No bet can be set up here right now.", trace);
         String state = "User: " + message;
 

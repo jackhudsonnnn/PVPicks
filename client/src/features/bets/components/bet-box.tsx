@@ -23,6 +23,12 @@ import {
   type ProposalOptions,
 } from "@/features/bets/api";
 import { MODES } from "@/features/bets/modes";
+import {
+  BET_LEAGUES,
+  LEAGUE_LABELS,
+  isSportsLeague,
+  type BetLeague,
+} from "@/features/bets/leagues";
 
 const ANY = "any";
 
@@ -38,9 +44,9 @@ function useBetBoxInfo() {
 
 /**
  * The bet box at the top of the Propose sheet: the player types a bet ("Curry over 4.5 threes, 2 pts") and the server
- * reads it into the form's terms (never a bet). Three dropdowns steer it, each "any" by default: the league (its
- * games only, no card games), the mode (wins over the reading) and the pick window (wins over the message). They list
- * only what the table offers. A refusal or error shows under the box; a reading goes to `onReading`. Hidden when the
+ * reads it into the form's terms (never a bet). Three dropdowns steer it, each "any" by default: the league (only the
+ * modes in it, as `GET /modes` says: NBA, NFL, Custom or Card games), the mode (wins over the reading) and the pick
+ * window (wins over the message). They list only what the table offers. A refusal or error shows under the box; a reading goes to `onReading`. Hidden when the
  * server doesn't offer typing.
  */
 export function BetBox({
@@ -88,35 +94,35 @@ export function BetBox({
   if (info === undefined) return <BetBoxSkeleton />;
   if (!info.available) return null;
 
-  const leagues = table.betting.leagues.filter((l) => l.available).map((l) => l.id);
-  const leaguesOf = (id: string) => offer?.modes.find((m) => m.id === id)?.leagues;
-  const modes = MODES.filter(
+  const leaguesOf = (id: string): readonly BetLeague[] =>
+    offer?.modes.find((m) => m.id === id)?.leagues ?? [];
+  // The modes the table offers, then the leagues they're in (a sports league only while the table has it on).
+  const offered = MODES.filter(
     (m) =>
       offer?.modes.find((o) => o.id === m.id)?.available === true &&
-      modeReason(table, m.id) === null &&
-      (league === ANY ||
-        m.custom ||
-        (!m.cardGame && (leaguesOf(m.id) ?? []).includes(league as "NBA" | "NFL"))),
+      modeReason(table, m.id) === null,
+  );
+  const sportsOn = (l: BetLeague) => table.betting.leagues.some((t) => t.id === l && t.available);
+  const leagues = BET_LEAGUES.filter(
+    (l) => (!isSportsLeague(l) || sportsOn(l)) && offered.some((m) => leaguesOf(m.id).includes(l)),
+  );
+  const modes = offered.filter(
+    (m) => league === ANY || leaguesOf(m.id).includes(league as BetLeague),
   );
   const windows = offer?.pickWindowSec.choices ?? [];
   const busy = read.isPending;
 
   function chooseLeague(next: string) {
     setLeague(next);
-    // A league leaves only its games' modes: a card game or a mode it doesn't offer goes back to "any".
-    const def = MODES.find((m) => m.id === mode);
-    if (
-      next !== ANY &&
-      def &&
-      (def.cardGame || (!def.custom && !(leaguesOf(def.id) ?? []).includes(next as "NBA" | "NFL")))
-    )
-      setMode(ANY);
+    // A league leaves only its modes: a mode outside it goes back to "any".
+    if (next !== ANY && mode !== ANY && !leaguesOf(mode).includes(next as BetLeague)) setMode(ANY);
   }
 
   function chooseMode(next: string) {
     setMode(next);
-    // A card game has no league.
-    if (MODES.find((m) => m.id === next)?.cardGame) setLeague(ANY);
+    // A mode outside the chosen league sets the league back to "any".
+    if (next !== ANY && league !== ANY && !leaguesOf(next).includes(league as BetLeague))
+      setLeague(ANY);
   }
 
   function send() {
@@ -146,7 +152,7 @@ export function BetBox({
             <SelectItem value={ANY}>Any league</SelectItem>
             {leagues.map((l) => (
               <SelectItem key={l} value={l}>
-                {l}
+                {LEAGUE_LABELS[l]}
               </SelectItem>
             ))}
           </SelectContent>

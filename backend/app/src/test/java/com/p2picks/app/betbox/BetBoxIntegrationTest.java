@@ -218,6 +218,38 @@ class BetBoxIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aLeagueLeavesOnlyItsModes() throws Exception {
+        seed("bbl");
+        // Custom: only U2Pick, with every game still listed (a custom question can be about one).
+        Scripted custom = new Scripted(this::spread);
+        service(custom).read(jwt(member), table, "Will Tatum score 30? 2 points",
+                new BetBoxPipeline.Hints("CUSTOM", null, null));
+        assertThat(custom.asked.getFirst().get("mode").criteria()).containsOnlyKeys("u2pick");
+
+        // Card games: only Jackblack and Hold'em.
+        Scripted cards = new Scripted(this::spread);
+        service(cards).read(jwt(member), table, "Jackblack, 2 points",
+                new BetBoxPipeline.Hints("CARD_GAMES", null, null));
+        assertThat(cards.asked.getFirst().get("mode").criteria()).containsOnlyKeys("jackblack", "holdem");
+
+        // NBA: its sports modes and U2Pick, no card games and no NFL-only mode.
+        Scripted nba = new Scripted(this::spread);
+        service(nba).read(jwt(member), table, "Celtics -3.5, 2 points", new BetBoxPipeline.Hints("NBA", null, null));
+        assertThat(nba.asked.getFirst().get("mode").criteria()).containsKeys("u2pick", "spreads")
+                .doesNotContainKeys("jackblack", "holdem", "predict_drive");
+
+        // A mode outside the league wins over it, and an unknown league is "any".
+        BetBoxService.Reading outside = service(new Scripted(this::spread)).read(jwt(member), table,
+                "Celtics -3.5, 2 points", new BetBoxPipeline.Hints("CARD_GAMES", "spreads", null));
+        assertThat(jdbc.queryForObject("SELECT hints::text FROM bet_box_entries WHERE id = ?", String.class,
+                outside.entryId())).isEqualTo("{\"mode\": \"spreads\"}");
+        Scripted unknown = new Scripted(this::spread);
+        service(unknown).read(jwt(member), table, "Celtics -3.5, 2 points",
+                new BetBoxPipeline.Hints("MLB", null, null));
+        assertThat(unknown.asked.getFirst().get("mode").criteria()).containsKeys("u2pick", "spreads", "jackblack");
+    }
+
+    @Test
     void outsidersNoKeyAndTheLimitsAreRefusedBeforeAnyModelCall() throws Exception {
         seed("bbr");
         Scripted jev = new Scripted(this::spread);
