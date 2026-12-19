@@ -759,18 +759,19 @@ describe("U2Pick betting", () => {
       away: { abbreviation: "DAL", score: 7 },
     };
     vi.mocked(getTicker).mockResolvedValue([liveGame, nflGame]);
-    vi.mocked(getProposalOptions).mockResolvedValue({
-      ...proposalOptions,
-      modes: proposalOptions.modes.map((m) =>
-        m.id === "predict_drive" ? { ...m, leagues: ["NFL"] } : m,
-      ),
-    });
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
     // Wait for GET /modes, so the mode's leagues are known when it's picked.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Predict Drive/ })).toBeEnabled(),
     );
+    // Its card shows only the leagues the server lists for it.
+    const card = screen.getByRole("button", { name: /Predict Drive/ });
+    expect(within(card).getByText("NFL")).toBeInTheDocument();
+    expect(within(card).queryByText("NBA")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: /Next Score/ })).getByText("NBA"),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Predict Drive/ }));
     expect(
       await screen.findByRole("radio", { name: /DAL.*PHI/, checked: true }),

@@ -5,16 +5,17 @@ import { MODES, type ModeDef } from "@/features/bets/modes";
 
 /** Pill colors by kind (owner decision, 2026-12-09): sports orange, custom blue, card games red. */
 const SPORTS = "border-status-pending/30 bg-status-pending/10 text-status-pending";
-const NFL = { label: "NFL", className: SPORTS };
-const NBA = { label: "NBA", className: SPORTS };
 const CUSTOM = { label: "Custom", className: "border-sky-500/30 bg-sky-500/10 text-sky-500" };
 const CARD_GAMES = { label: "Card games", className: "border-loss/30 bg-loss/10 text-loss" };
 
-/** A mode's pills: the leagues a sports mode plays on, else what kind of bet it is (owner decision, 2026-12-09). */
-function pillsOf(mode: ModeDef) {
+/**
+ * A mode's pills: the leagues a sports mode plays on, as `GET /modes` says (Predict Drive is NFL only), else what kind
+ * of bet it is (owner decision, 2026-12-09).
+ */
+function pillsOf(mode: ModeDef, leagues: readonly string[] | undefined) {
   if (mode.custom) return [CUSTOM];
   if (mode.cardGame) return [CARD_GAMES];
-  return [NFL, NBA];
+  return (leagues ?? []).map((label) => ({ label, className: SPORTS }));
 }
 
 /**
@@ -26,12 +27,15 @@ export function ModeGrid({
   modes = MODES,
   table,
   availability,
+  leagues,
   onPick,
 }: {
   modes?: ModeDef[];
   table: Table;
   /** From `useModeAvailability`, loaded with the sheet so it's ready when the grid opens. */
   availability: ReadonlyMap<string, boolean> | undefined;
+  /** Each sports mode's leagues from `GET /modes`, by mode id. */
+  leagues?: ReadonlyMap<string, readonly string[]>;
   onPick: (mode: ModeDef) => void;
 }) {
   return (
@@ -58,7 +62,7 @@ export function ModeGrid({
                 {m.name}
               </span>
               <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                {pillsOf(m).map((pill) => (
+                {pillsOf(m, leagues?.get(m.id)).map((pill) => (
                   <span
                     key={pill.label}
                     className={cn(

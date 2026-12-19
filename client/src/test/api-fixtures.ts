@@ -124,17 +124,15 @@ export const proposalOptions: ProposalOptions = {
   wagerCents: { min: 10, max: 1000, start: 100 },
   pickWindowSec: { choices: [30, 60, 120, 300, 600], start: 60 },
   modes: [
-    ...(
-      [
-        "u2pick",
-        "spreads",
-        "totals",
-        "player_props",
-        "king_of_the_hill",
-        "next_score",
-        "predict_drive",
-      ] as const
-    ).map((id) => ({ id, available: true })),
+    { id: "u2pick", available: true },
+    ...(["spreads", "totals", "player_props", "king_of_the_hill", "next_score"] as const).map(
+      (id) => ({
+        id,
+        available: true,
+        leagues: ["NBA" as const, "NFL" as const],
+      }),
+    ),
+    { id: "predict_drive", available: true, leagues: ["NFL" as const] },
     {
       id: "jackblack",
       available: true,

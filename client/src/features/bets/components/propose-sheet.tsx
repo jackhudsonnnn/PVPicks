@@ -106,6 +106,11 @@ export function ProposeBetSheet({
   const [previewing, setPreviewing] = useState(false);
   // The mode's info (the (i) beside its name), shown in place of the setup.
   const [about, setAbout] = useState(false);
+  const leaguesByMode = useMemo(
+    () =>
+      new Map((offer?.modes ?? []).flatMap((m) => (m.leagues ? [[m.id, m.leagues] as const] : []))),
+    [offer],
+  );
   const jackblackSettings = cardSettingsOf(offer, "jackblack");
   const holdemSettings = cardSettingsOf(offer, "holdem");
   const [rulesChoice, setRules] = useState<JackblackRules | null>(null);
@@ -384,6 +389,7 @@ export function ProposeBetSheet({
               modes={forGame ? GAME_MODES : MODES}
               table={table}
               availability={availability}
+              leagues={leaguesByMode}
               onPick={pickMode}
             />
           ) : (
