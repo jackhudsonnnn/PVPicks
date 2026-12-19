@@ -13,9 +13,10 @@ import java.util.Set;
 public enum SportsPlan {
     /** Games and scores only. */
     FREE(5, EnumSet.of(FeedDataset.GAMES), Duration.ofSeconds(60), null),
-    /** Adds per-player game stats, active players, season averages and injuries. */
+    /** Adds per-player game stats, active players, season averages and injuries (and a backfill of them). */
     ALL_STAR(60, EnumSet.of(FeedDataset.GAMES, FeedDataset.STATS, FeedDataset.PLAYERS,
-            FeedDataset.SEASON_AVERAGES, FeedDataset.INJURIES), Duration.ofSeconds(15), Duration.ofSeconds(15)),
+            FeedDataset.SEASON_AVERAGES, FeedDataset.INJURIES, FeedDataset.BACKFILL), Duration.ofSeconds(15),
+            Duration.ofSeconds(15)),
     /** Adds live box scores, play-by-play, odds and player props. */
     GOAT(600, EnumSet.allOf(FeedDataset.class), Duration.ofSeconds(5), Duration.ofSeconds(5));
 

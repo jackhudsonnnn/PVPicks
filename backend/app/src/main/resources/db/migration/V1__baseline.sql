@@ -689,6 +689,9 @@ CREATE TABLE games (
     away_periods integer[] DEFAULT '{}'::integer[] NOT NULL,
     final_at timestamp with time zone,
     stats_fetched_at timestamp with time zone,
+    plays_fetched_at timestamp with time zone,
+    lines_fetched_at timestamp with time zone,
+    props_fetched_at timestamp with time zone,
     CONSTRAINT games_away_abbreviation_check CHECK ((btrim(away_abbreviation) <> ''::text)),
     CONSTRAINT games_away_score_check CHECK (((away_score IS NULL) OR (away_score >= 0))),
     CONSTRAINT games_final_at CHECK (((final_at IS NULL) OR (status = 'FINAL'::text))),
@@ -718,7 +721,7 @@ CREATE TABLE sports_feed_status (
     cursor text,
     cycle_started_at timestamp with time zone,
     cycle_finished_at timestamp with time zone,
-    CONSTRAINT sports_feed_status_dataset_check CHECK ((dataset = ANY (ARRAY['games'::text, 'stats'::text, 'players'::text, 'season_averages'::text, 'box_scores'::text, 'plays'::text, 'lines'::text, 'props'::text, 'injuries'::text]))),
+    CONSTRAINT sports_feed_status_dataset_check CHECK ((dataset = ANY (ARRAY['games'::text, 'stats'::text, 'players'::text, 'season_averages'::text, 'box_scores'::text, 'plays'::text, 'lines'::text, 'props'::text, 'injuries'::text, 'backfill'::text]))),
     CONSTRAINT sports_feed_status_failures_check CHECK ((failures >= 0)),
     CONSTRAINT sports_feed_status_league_check CHECK ((league = ANY (ARRAY['NBA'::text, 'NFL'::text]))),
     CONSTRAINT sports_feed_status_pkey PRIMARY KEY (league, dataset)

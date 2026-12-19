@@ -15,6 +15,14 @@ interface FeedJob {
      */
     List<Due> due(League league, FeedStatus.Row status, Instant now);
 
+    /**
+     * Whether this dataset only uses budget the others left: at most one of its units runs per round, after every
+     * other due unit, while the bucket still has a token (the season backfill).
+     */
+    default boolean spareOnly() {
+        return false;
+    }
+
     /** Fetches and stores one unit. A failure stops the dataset's other units this round and backs it off. */
     void run(League league, Due due, Instant now) throws FeedUnavailable;
 

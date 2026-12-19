@@ -11,7 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Per-player game stats (ADR 0005): each live game at the plan's live stats cadence, and finished games every
+ * Per-player game stats (ADR 0005): each live game at the plan's live stats cadence (NBA: only without live box
+ * scores in the plan, {@link BoxScoresJob}), and finished games every
  * {@link #FINAL_REFRESH} for {@link #FINAL_WINDOW} after their start, so late corrections land. When each game was
  * last asked for is {@code games.stats_fetched_at}. Due games are batched by start of wait, as many per request as
  * fit one page.
@@ -52,7 +53,12 @@ class StatsJob implements FeedJob {
     public List<Due> due(League league, FeedStatus.Row status, Instant now) {
         Duration live = plans.plan(league).liveStats();
         if (live == null) return List.of();
-        return batches(league, candidates(league, now), live);
+        List<Candidate> games = candidates(league, now);
+        // Live NBA games come from live box scores when the plan has them (BoxScoresJob).
+        if (league == League.NBA && plans.offers(league, FeedDataset.BOX_SCORES)) {
+            games = games.stream().filter(game -> !game.live()).toList();
+        }
+        return batches(league, games, live);
     }
 
     /** Games in waiting order (longest first, live before finished), cut into one batch per request. */

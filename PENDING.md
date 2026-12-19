@@ -217,7 +217,10 @@ ADR 0005 already say GOAT is bought and these features are planned.
   - `player_injuries`: player, status (out, doubtful, questionable,
     probable), short note, updated at.
   - Bets need no change: the projected line goes in `config` (Phase 2).
-- [ ] **1.4 Ingest:**
+- [x] **1.4 Ingest:** (done: `BoxScoresJob`, `PlaysJob`, `LinesJob`,
+  `PropsJob`, `InjuriesJob`, `BackfillJob` (spare budget only), with
+  `PlaySync`, `LineSync`, `InjurySync`; all unverified against the live
+  provider until 1.6)
   - Live stats about every 5 s: NBA live box scores in one request for all
     live games; NFL per game. `StatsSync` keeps writing
     `player_stat_snapshots` only on change.

@@ -19,7 +19,7 @@ class FeedSchedulerTest {
     private final List<String> ran = new ArrayList<>();
 
     /** A job with fixed units; {@code failure} makes every run throw it. */
-    private final class FakeJob implements FeedJob {
+    private class FakeJob implements FeedJob {
         final FeedDataset dataset;
         final List<Due> units;
         FeedUnavailable failure;
@@ -87,6 +87,21 @@ class FeedSchedulerTest {
         scheduler(new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 0), refresh, future, live).tick();
         assertThat(ran).containsExactly("stats:live", "players:half-late refresh");
         assertThat(status.rows.get(FeedDataset.STATS).lastSuccessAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void spareWorkRunsLastAndOnlyOneUnitARound() {
+        FakeJob backfill = new FakeJob(FeedDataset.BACKFILL, due(Duration.ofHours(5), Duration.ofMinutes(1), "day 1"),
+                due(Duration.ofHours(4), Duration.ofMinutes(1), "day 2")) {
+            @Override
+            public boolean spareOnly() {
+                return true;
+            }
+        };
+        FakeJob live = new FakeJob(FeedDataset.STATS, due(Duration.ofSeconds(1), Duration.ofSeconds(5), "live"));
+        scheduler(new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 0), backfill, live).tick();
+        assertThat(ran).as("far later than the live unit, yet after it").containsExactly("stats:live",
+                "backfill:day 1");
     }
 
     @Test

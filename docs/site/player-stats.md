@@ -35,8 +35,8 @@ baskets come fast.
 production default) means half the plan's cap, 300 on GOAT (owner,
 2026-12-18), leaving room for manual checks and a dev stack on the same key.
 Dev defaults to 5, so a dev stack doesn't eat into production's budget. A busy
-NFL Sunday at GOAT cadences is about 170 requests a minute and a 12-game NBA
-night about 90, both inside the budget. Every request spends a token from the
+NFL Sunday at GOAT cadences is about 260 requests a minute and a 12-game NBA
+night about 110 (see Polling), both inside the budget. Every request spends a token from the
 league's bucket (`sports/FeedBudget`), which refills at the budget and holds
 five seconds' worth.
 
@@ -76,7 +76,8 @@ includes lists its due work (`sports/*Job`):
 1. **Scoreboard** (`GamesJob`): one request for yesterday, today and tomorrow,
    at the plan's live cadence while a game is live or starts within 15
    minutes, otherwise every minute.
-2. **Player stats** (`StatsJob`): each live game at the plan's live cadence,
+2. **Player stats** (`StatsJob`): each live game at the plan's live cadence
+   (NBA on GOAT: live games come from live box scores instead, item 5),
    and finished games every 15 minutes for six hours after their start, so
    late stat corrections land. When a game was last asked for is
    `games.stats_fetched_at`. Two NBA games share a request (`game_ids[]`
@@ -87,6 +88,31 @@ includes lists its due work (`sports/*Job`):
    or in progress. The cursor and the refresh's start are stored, so a
    refresh resumes after a restart.
 4. **Season averages** (`SeasonAveragesJob`): checked every minute (below).
+5. **Live box scores** (`BoxScoresJob`, NBA, GOAT): one request for every
+   live game's lines at the live stats cadence (5 s).
+6. **Plays** (`PlaysJob`, GOAT): each live game every 10 seconds, and once
+   more an hour after Final for corrections. One request per game; the
+   provider returns the whole game, stored by `PlaySync` (a revised play is
+   updated in place).
+7. **Lines** (`LinesJob`, GOAT): spreads and totals for games live or
+   starting within 36 hours, every 60 seconds live and every 5 minutes before,
+   ten games a request. `LineSync` keeps the median across sportsbooks.
+8. **Props** (`PropsJob`, GOAT): player over/under lines for the same games
+   and cadence, one request per game.
+9. **Injuries** (`InjuriesJob`, All-Star): the league's list, a page a run,
+   every 6 hours, or every 30 minutes while a game starts within the hour.
+   Players no longer listed are dropped when a refresh finishes.
+10. **Backfill** (`BackfillJob`, All-Star): the season so far, one request a
+   round and only from budget the other jobs left: every date's games from
+   yesterday back to the season's start (October 1 NBA, September 1 NFL;
+   the cursor resumes after a restart), then each finished game's missing
+   stats and plays.
+
+Load at GOAT cadences: a 12-game NBA night is about 110 requests a minute
+(scoreboard 12, box scores 12, plays 72, props 12, lines 2); a 13-game NFL
+Sunday about 260 (stats per game 156, plays 78, the rest about 25), inside
+the 300 a minute each league's budget allows. When work exceeds the budget,
+the most late units go first.
 
 The scheduler serves the most late work first, lateness being how many of its
 intervals a unit is past due, and stops when the league's budget is spent. So
@@ -164,10 +190,10 @@ Rules every mode can rely on:
 | `player_stat_snapshots` | One row per observed change to a line, never updated or deleted. King Of The Hill reads it to find who crossed a target first; an overtime cutoff reads the last snapshot before overtime began. |
 | `sports_feed_status` | Per league and dataset: last run, success and failure, backoff, and the players refresh's cursor and cycle. |
 | `game_observations` | Each fetch that saw a game while it could move, kept 7 days; sports bets count from the first one after their start. |
-| `plays` | Each game's play-by-play, one row per play in order (NBA play number, NFL play id); a revised play is updated in place with a revision count. Participants are our player ids. Not filled yet (1.4). |
-| `game_lines` | The median sportsbook line per game and market (home spread, total), one row per change, with the number of sources and the newest one's time. No source names, links, odds or prices. Not filled yet (1.4). |
-| `player_prop_lines` | The same median history per game, player and stat (over/under lines). Not filled yet (1.4). |
-| `player_injuries` | Each player's current injury report: Out, Doubtful, Questionable or Probable, a short note, a return date (NBA) and report time (NFL). Not filled yet (1.4). |
+| `plays` | Each game's play-by-play, one row per play in order (NBA play number, NFL play id); a revised play is updated in place with a revision count. Participants are our player ids. |
+| `game_lines` | The median sportsbook line per game and market (home spread, total), one row per change, with the number of sources and the newest one's time. No source names, links, odds or prices. |
+| `player_prop_lines` | The same median history per game, player and stat (over/under lines). |
+| `player_injuries` | Each player's current injury report: Out, Doubtful, Questionable or Probable, a short note, a return date (NBA) and report time (NFL). |
 
 Raw responses are also saved as files, in development only, under
 `recordings/sports/<league>/<date>/`. They're used for replay and test

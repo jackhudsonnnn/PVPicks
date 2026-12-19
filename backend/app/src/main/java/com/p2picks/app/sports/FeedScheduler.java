@@ -69,24 +69,32 @@ class FeedScheduler {
             }
         }
         pending.sort(Comparator.comparingDouble((Pending item) -> item.due().lateness(now)).reversed());
+        List<Pending> spare = pending.stream().filter(item -> item.job().spareOnly()).toList();
+        pending.removeAll(spare);
         Set<FeedDataset> failed = EnumSet.noneOf(FeedDataset.class);
         for (Pending item : pending) {
             if (!budget.available(league)) return;
-            FeedDataset dataset = item.job().dataset();
-            if (failed.contains(dataset)) continue;
-            try {
-                item.job().run(league, item.due(), now);
-                status.succeeded(league, dataset, now);
-                if (item.row().failures() > 0) log.info("{} {} feed recovered", league, dataset.key());
-            } catch (FeedUnavailable exception) {
-                failed.add(dataset);
-                failed(league, dataset, item, exception.getMessage(), exception.rateLimited(),
-                        exception.notInPlan(), now);
-            } catch (RuntimeException exception) {
-                failed.add(dataset);
-                log.warn("{} {} feed run failed", league, dataset.key(), exception);
-                failed(league, dataset, item, exception.getMessage(), false, false, now);
-            }
+            run(league, item, failed, now);
+        }
+        // Only what's left over: one spare unit a round, so live work never waits behind it.
+        if (!spare.isEmpty() && budget.available(league)) run(league, spare.getFirst(), failed, now);
+    }
+
+    private void run(League league, Pending item, Set<FeedDataset> failed, Instant now) {
+        FeedDataset dataset = item.job().dataset();
+        if (failed.contains(dataset)) return;
+        try {
+            item.job().run(league, item.due(), now);
+            status.succeeded(league, dataset, now);
+            if (item.row().failures() > 0) log.info("{} {} feed recovered", league, dataset.key());
+        } catch (FeedUnavailable exception) {
+            failed.add(dataset);
+            failed(league, dataset, item, exception.getMessage(), exception.rateLimited(),
+                    exception.notInPlan(), now);
+        } catch (RuntimeException exception) {
+            failed.add(dataset);
+            log.warn("{} {} feed run failed", league, dataset.key(), exception);
+            failed(league, dataset, item, exception.getMessage(), false, false, now);
         }
     }
 

@@ -4,7 +4,7 @@ import java.util.Locale;
 
 /** A kind of provider data, polled and tracked on its own ({@code sports_feed_status}, one row per league). */
 public enum FeedDataset {
-    GAMES, STATS, PLAYERS, SEASON_AVERAGES, BOX_SCORES, PLAYS, LINES, PROPS, INJURIES;
+    GAMES, STATS, PLAYERS, SEASON_AVERAGES, BOX_SCORES, PLAYS, LINES, PROPS, INJURIES, BACKFILL;
 
     /** The dataset's name in {@code sports_feed_status.dataset}. */
     String key() {
