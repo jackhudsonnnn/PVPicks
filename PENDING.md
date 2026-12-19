@@ -100,13 +100,14 @@ These close the exit checks of the built phases:
 - **Phase 1 exit check:** with the prod config, a full NBA night and an NFL
   Sunday are stored (plays, lines, injuries, 5 s stats) within the budget,
   and the admin sports explorer shows them.
-- **With the BallDontLie key, on a live NBA night and NFL Sunday (dev backend recording;
-  the owner left the stack recording on the night of 2026-12-19):**
-  - Run `scripts/check-feed-recordings.py`. Fix
-    `GameLookup.Moment.endOfPeriod` if a label shows `?`, or the stats match
-    if player totals routinely disagree with the scoreboard mid-game.
-  - Check that NBA live box-score team totals match the scoreboard (Player
-    Props and King Of The Hill wait for that at their start).
+- **On a live NBA night and NFL Sunday** (leave the dev stack running with
+  the key; it records to `recordings/sports/`): run
+  `scripts/check-feed-recordings.py --date <day>`. Fix
+  `GameLookup.Moment.endOfPeriod` if a label shows `?`, and the stats mapping
+  if player totals routinely disagree with the scoreboard mid-game (NBA must
+  match exactly; NFL may be short by 2s). Done on 2026-12-19's finished NFL
+  games: all explained after counting a fumbled-kick return touchdown once
+  (`StatLine.nfl`); period labels and live totals still need live games.
 - **Phase 2 exit check:** a proposal on a live game opens with a fresh
   suggested line, whole lines push, and tickets move within seconds of the
   feed (covered by the smoke tests above, then once on a real game).
