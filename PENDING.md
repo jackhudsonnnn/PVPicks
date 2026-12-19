@@ -66,9 +66,10 @@ served by `GET /bet-box`, worded from the real defaults.
    step, hidden when the sheet opens for a game; `proposal-seed.ts` shared
    with Resend; `needs` marks via `setup-needs.ts`; the switch row; notes as
    toasts; next-step reports, where "edited" means the player clicked, typed
-   or switched in the setup before sending). **Not yet checked in a
-   browser:** the dev stack needs the new schema (wipe) and the OpenRouter
-   key.
+   or switched in the setup before sending). Checked in a browser on
+   2026-12-19 at 1280×800 and 375×667 against the real models (about 2 s a
+   reading, custom questions about 3 s). The dev database was wiped for the
+   new schema (dump: `recordings/dev/2026-12-19-dev-before-bet-box.sql`).
 2. Admin tab "Bet entry log" (list, filter, good/wrong, export).
 3. Port the prototype's evals to run against the real pipeline (a test
    reading `prototypes/nl-mode-config/evals/*.json` with the fixture slate;
@@ -103,9 +104,9 @@ Build and test against the fixtures in
 
 Do these before the next feature work lands on top:
 
-1. Wipe the dev database (`docker compose down -v`, then
-   `docker compose up -d --build`): the schema changed again on 2026-12-19
-   (the bet entry log).
+1. The dev database was wiped on 2026-12-19 for the bet entry log (a dump
+   of the old data is in `recordings/dev/`); nothing to do unless the schema
+   changes again.
 2. On your phone and a desktop browser:
    - **Predict Drive:** start the `nfl-drives` scenario (Dev data, the
      flask icon beside the logo), propose Predict Drive on its game with a 30 s window, pick, and

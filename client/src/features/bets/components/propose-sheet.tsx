@@ -157,6 +157,8 @@ export function ProposeBetSheet({
   // The typed bet being set up, for the bet entry log: its readings (two when the modes were close) and whether the
   // player has touched the setup since it landed. Reported once, when it's sent or left.
   const typedEntry = useRef<{ id: string; edited: boolean } | null>(null);
+  // The typed bet's notes on screen: a newer reading, or the bet sent or left, clears them.
+  const noteToasts = useRef<(string | number)[]>([]);
   const [readings, setReadings] = useState<BetBoxFill[]>([]);
   const sports = useSportsDraft(mode, open, seed, closedLeaguesFor(mode?.id));
   // The seed whose filled-in terms still need checking before the preview opens.
@@ -305,10 +307,17 @@ export function ProposeBetSheet({
   function endTyped(step: "sent" | "edited" | "backed_out") {
     const entry = typedEntry.current;
     if (!entry) return;
+    showNotes([]);
     typedEntry.current = null;
     setReadings([]);
     // Only a log line: a failure changes nothing for the player.
     reportBetBoxStep(table.id, entry.id, step).catch(() => {});
+  }
+
+  /** Shows a reading's notes as toasts, in place of the last reading's. */
+  function showNotes(notes: readonly string[]) {
+    for (const id of noteToasts.current) toast.dismiss(id);
+    noteToasts.current = notes.map((note) => toast(note));
   }
 
   /** A typed bet read by the server: it fills the form and lands where the reading says, with its notes as toasts. */
@@ -318,7 +327,7 @@ export function ProposeBetSheet({
     typedEntry.current = { id: reading.entryId, edited: false };
     setReadings(reading.alternative ? [reading.fill, reading.alternative] : [reading.fill]);
     setTyped(seedFromFill(reading.entryId, reading.fill));
-    for (const note of reading.fill.notes) toast(note);
+    showNotes(reading.fill.notes);
   }
 
   /** The switch row: the other close reading, filled in on its own setup. Counts as an edit. */
@@ -328,7 +337,7 @@ export function ProposeBetSheet({
     if (!fill || !entry) return;
     entry.edited = true;
     setTyped(seedFromFill(entry.id, fill));
-    for (const note of fill.notes) toast(note);
+    showNotes(fill.notes);
   }
 
   /** The player touched the typed bet's setup (a click, a key or typing in it): sending it then counts as edited. */
