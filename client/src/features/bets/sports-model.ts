@@ -57,3 +57,8 @@ export function snapTo(rule: { min: number; max: number; step: number }, value: 
   const steps = Math.round((value - rule.min) / rule.step);
   return Math.min(rule.max, Math.max(rule.min, rule.min + steps * rule.step));
 }
+
+/** The tag after a line the form starts with, by where the server's suggestion came from; none for the proposer's own. */
+export function suggestionNote(source: "lines" | "average" | null): string | undefined {
+  return source === "lines" ? "Suggested" : source === "average" ? "Season avg" : undefined;
+}

@@ -50,6 +50,9 @@ function BetFacts({ bet, table, onNavigate }: Props & { onNavigate?: (() => void
     return <JackblackFacts bet={bet} table={table} onNavigate={onNavigate} />;
   }
   const pot = bet.potCents ?? null;
+  // The suggested line from sportsbook lines when it was proposed (the server stores it); never on the ticket itself.
+  const projected =
+    typeof bet.config["projectedLine"] === "number" ? bet.config["projectedLine"] : null;
   const windowSec = Math.round((Date.parse(bet.locksAt) - Date.parse(bet.createdAt)) / 1000);
   return (
     <FactSection title="Bet">
@@ -80,6 +83,11 @@ function BetFacts({ bet, table, onNavigate }: Props & { onNavigate?: (() => void
       {pot !== null && !bet.forFun && <FactRow label="Pot">{formatCents(pot)} pts</FactRow>}
       <FactRow label="Called by">{SETTLER[bet.settledBy ?? "hosts"]}</FactRow>
       <FactRow label="Choices">{bet.choices.join(", ")}</FactRow>
+      {projected !== null && (
+        <FactRow label="Projected line">
+          {bet.modeId === "spreads" && projected > 0 ? `+${projected}` : projected}
+        </FactRow>
+      )}
       {bet.winningChoice && <FactRow label="Outcome">{bet.winningChoice}</FactRow>}
       {bet.calledBy && (
         <FactRow label="Called">

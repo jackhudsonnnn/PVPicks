@@ -279,10 +279,15 @@ tickets that update as fast as the feed.
   The lock washes already counted a number at the line as reached. Fairness
   checked by hand (the reviewer agents weren't available): a push refunds
   every pick, and every picker sees the line.
-- [ ] **2.3 Suggested and projected lines:** prefill spreads, totals and
-  player props from 1.3's tables with the staleness rule; King Of The Hill
-  keeps the season average. The bet stores the projected line in `config`;
-  bet details show it behind the (i). Copy-review the new text.
+- [x] **2.3 Suggested and projected lines.** Done 2026-12-19:
+  `sports.MarketLines` serves the fresh median (2 min live, 1 h pregame); the
+  draft rounds it onto the 0.5 grid (halfway to the .5) and raises it above
+  what's happened. Without one, Totals and Spreads wait for the proposer
+  ("Set a line", the slider at a typical line; owner, 2026-12-19) and Player
+  Props falls back to the season average. Only a line from sportsbooks is
+  stored as `config.projectedLine` and shown in Details (owner, 2026-12-19).
+  The tags read "Suggested" and "Season avg". Copy checked by hand (the
+  copy-reviewer agent wasn't available).
 - [ ] **2.4 Injury tags** in the player picker (Out, Questionable). Never
   hide a player.
 - [ ] **2.5 Live updates by event:**

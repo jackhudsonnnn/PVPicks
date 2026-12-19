@@ -5154,7 +5154,7 @@ components:
     SportsDraft:
       type: object
       additionalProperties: false
-      required: [mode, gameId, question, choices, problems, line, targets, playerCount, liveStats]
+      required: [mode, gameId, question, choices, problems, line, targets, playerCount, liveStats, projectedLine]
       properties:
         mode: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score]}
         gameId: {type: [string, 'null']}
@@ -5187,16 +5187,33 @@ components:
           oneOf:
             - $ref: '#/components/schemas/BetLiveStats'
             - type: 'null'
+        projectedLine:
+          type: [number, 'null']
+          description: >-
+            The suggested line when it came from sportsbook lines (the median,
+            fresh); the bet stores it as config.projectedLine, shown only in
+            its details. Null otherwise.
     DraftNumber:
       type: object
       additionalProperties: false
-      required: [min, max, step, suggested]
+      required: [min, max, step, suggested, start, source]
       description: Allowed values are min, min + step, … up to max.
       properties:
         min: {type: number}
         max: {type: number}
         step: {type: number}
-        suggested: {type: number}
+        suggested:
+          type: [number, 'null']
+          description: The value the form starts with; null when there's none and the proposer sets it.
+        start:
+          type: number
+          description: Where the slider waits while the value is unset (the suggestion when there is one).
+        source:
+          type: [string, 'null']
+          enum: [lines, average, null]
+          description: >-
+            Where the suggestion came from: lines (the median sportsbook line,
+            fresh), average (the season average), or null.
     BetLiveStats:
       type: object
       additionalProperties: false

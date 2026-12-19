@@ -418,7 +418,12 @@ earlier prototype (git tag `prototype-ui`).
   and every 15 s on a live game): the question and choices, what's wrong (shown
   under the form; Preview waits until the check is in), each number's Min, Max
   and step, how many players to pick, and a suggested line or target (the
-  season average). The form keeps no copy of those rules (`sports-model.ts`
+  median sportsbook line while it's fresh, else, for Player Props and King Of
+  The Hill, the season average; the value carries a "Suggested" or "Season
+  avg" tag while you follow it). Without a suggestion the line reads "Set a
+  line" and the slider waits at the server's `start` until you move it.
+  Details show a bet's "Projected line" (`config.projectedLine`) when it has
+  one. The form keeps no copy of those rules (`sports-model.ts`
   only lists the games and snaps a slider value to the server's step). A line
   or target you haven't moved follows the suggestion; it can't be set at or
   below what's already happened (the Min is just above the players' current

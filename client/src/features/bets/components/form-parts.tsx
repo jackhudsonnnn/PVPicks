@@ -136,8 +136,10 @@ export function ValueSlider({
   label,
   sliderLabel,
   note,
+  placeholder,
   onChange,
 }: {
+  /** Where the slider sits; with a `placeholder`, only that (the value isn't set yet). */
   value: number;
   min: number;
   max: number;
@@ -149,6 +151,8 @@ export function ValueSlider({
   /** Names the slider; defaults to "<label> slider". */
   sliderLabel?: string;
   note?: ReactNode;
+  /** Shown in the value's place while it's unset ("Set a line"); the first change sets it. */
+  placeholder?: string | undefined;
   onChange: (v: number) => void;
 }) {
   // The shown Max is the ceiling for everything (a value already above it, say from a starting line, stays).
@@ -160,11 +164,14 @@ export function ValueSlider({
   return (
     <div className="space-y-2.5 rounded-xl border bg-surface p-3">
       <p
-        className="scoreboard text-3xl leading-none text-primary"
+        className={cn(
+          "scoreboard text-3xl leading-none",
+          placeholder ? "text-muted-foreground" : "text-primary",
+        )}
         aria-label={label}
         aria-live="polite"
       >
-        {format(value)}
+        {placeholder ?? format(value)}
         {note && (
           <span className="ml-1.5 font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">
             {note}

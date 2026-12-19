@@ -297,9 +297,14 @@ const draftNumberSchema = z.object({
   min: z.number(),
   max: z.number(),
   step: z.number(),
-  suggested: z.number(),
+  suggested: z.number().nullable(),
+  start: z.number(),
+  source: z.enum(["lines", "average"]).nullable(),
 });
-/** A number's allowed values, from the server: min, min + step, … up to max, and a suggested one. */
+/**
+ * A number's allowed values, from the server: min, min + step, … up to max; the suggested one (null: the proposer sets
+ * it), where the slider waits meanwhile, and where the suggestion came from (sportsbook lines or the season average).
+ */
 export type DraftNumber = z.infer<typeof draftNumberSchema>;
 
 const sportsDraftSchema = z.object({
@@ -317,6 +322,8 @@ const sportsDraftSchema = z.object({
   targets: z.array(draftNumberSchema),
   playerCount: z.number().int(),
   liveStats: liveStatsSchema.nullable(),
+  /** The suggested line when it came from sportsbook lines; the bet stores it (shown only in its details). */
+  projectedLine: z.number().nullable(),
 });
 /** A sports proposal's terms as the server works them out (`GET /modes/{mode}/draft`). */
 export type SportsDraftResult = z.infer<typeof sportsDraftSchema>;

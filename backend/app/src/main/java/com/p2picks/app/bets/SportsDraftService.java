@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameStatus;
 import com.p2picks.app.sports.League;
+import com.p2picks.app.sports.MarketLines;
 import com.p2picks.app.sports.PlayerStatsLookup;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -22,18 +23,23 @@ import org.springframework.stereotype.Service;
  * {@link SportsProposalService} validates a proposal with it, so the form and the write can't disagree.
  *
  * <p>Lines go in steps of 0.5 (a whole-number line can push, which washes) and targets are whole numbers (domain
- * rules, "Sports bet rules"); suggested lines end in .5. A line or target starts above what's already happened: a live total above the combined score, a player's line or target
- * above their current number (domain rules, "Wash triggers").
+ * rules, "Sports bet rules"). A line or target starts above what's already happened: a live total above the combined
+ * score, a player's line or target above their current number (domain rules, "Wash triggers").
+ *
+ * <p>The suggested line is the median sportsbook line while it's fresh ({@link MarketLines}), and that one is also
+ * stored with the bet as its projected line. Without one, a total or spread has no suggestion (the proposer sets it;
+ * the slider waits at a typical line for the league), and Player Props falls back to the season average. King Of The
+ * Hill targets come from season averages (owner decisions, 2026-12-18 and 2026-12-19).
  */
 @Service
 public class SportsDraftService {
     private static final BigDecimal HALF = new BigDecimal("0.5");
     private static final BigDecimal ONE = BigDecimal.ONE;
-    static final NumberRule TOTAL = new NumberRule(HALF, new BigDecimal("999.5"), HALF, null);
-    static final NumberRule SPREAD = new NumberRule(new BigDecimal("-99.5"), new BigDecimal("99.5"), HALF, null);
-    static final NumberRule PROP = new NumberRule(HALF, new BigDecimal("999.5"), HALF, null);
-    static final NumberRule TARGET = new NumberRule(ONE, new BigDecimal("999"), ONE, null);
-    /** Starting lines per league before a game has suggested ones: NBA and NFL typical totals and spreads. */
+    static final NumberRule TOTAL = NumberRule.of(HALF, new BigDecimal("999.5"), HALF);
+    static final NumberRule SPREAD = NumberRule.of(new BigDecimal("-99.5"), new BigDecimal("99.5"), HALF);
+    static final NumberRule PROP = NumberRule.of(HALF, new BigDecimal("999.5"), HALF);
+    static final NumberRule TARGET = NumberRule.of(ONE, new BigDecimal("999"), ONE);
+    /** Where an unset line's slider waits without a suggested line: NBA and NFL typical totals and spreads. */
     private static final Map<League, Map<String, BigDecimal>> DEFAULT_LINES = Map.of(
             League.NBA, Map.of("totals", new BigDecimal("224.5"), "spreads", new BigDecimal("-5.5")),
             League.NFL, Map.of("totals", new BigDecimal("45.5"), "spreads", new BigDecimal("-3.5")));
@@ -53,8 +59,18 @@ public class SportsDraftService {
         }
     }
 
-    /** A number's allowed values: {@code min}, {@code min + step}, … up to {@code max}; {@code suggested} is one. */
-    public record NumberRule(BigDecimal min, BigDecimal max, BigDecimal step, BigDecimal suggested) {
+    /**
+     * A number's allowed values: {@code min}, {@code min + step}, … up to {@code max}. {@code suggested} is the one
+     * the form starts with, or null when there's none (the proposer sets it); {@code start} is where the slider waits
+     * meanwhile (the suggestion when there is one). {@code source} says where the suggestion came from: "lines" (the
+     * median sportsbook line), "average" (the season average) or null.
+     */
+    public record NumberRule(BigDecimal min, BigDecimal max, BigDecimal step, BigDecimal suggested, BigDecimal start,
+                             String source) {
+        static NumberRule of(BigDecimal min, BigDecimal max, BigDecimal step) {
+            return new NumberRule(min, max, step, null, min, null);
+        }
+
         boolean allows(BigDecimal value) {
             return value.compareTo(min) >= 0 && value.compareTo(max) <= 0
                     && value.subtract(min).remainder(step).signum() == 0;
@@ -69,11 +85,20 @@ public class SportsDraftService {
         }
 
         NumberRule from(BigDecimal floor) {
-            return new NumberRule(floor.max(min), max, step, suggested);
+            BigDecimal lowest = floor.max(min);
+            return new NumberRule(lowest, max, step, suggested == null ? null : suggested.max(lowest),
+                    start.max(lowest), source);
         }
 
-        NumberRule suggesting(BigDecimal value) {
-            return new NumberRule(min, max, step, raise(value));
+        /** {@code value} (raised into range) as the suggestion, from {@code source}. */
+        NumberRule suggesting(BigDecimal value, String source) {
+            BigDecimal raised = raise(value);
+            return new NumberRule(min, max, step, raised, raised, source);
+        }
+
+        /** No suggestion; the slider waits at {@code value} (raised into range). */
+        NumberRule waitingAt(BigDecimal value) {
+            return new NumberRule(min, max, step, null, raise(value), null);
         }
     }
 
@@ -83,21 +108,28 @@ public class SportsDraftService {
     /**
      * The draft. {@code question} and {@code choices} are empty until the terms are complete enough to word them;
      * {@code line} is the score modes' and Player Props' rule, {@code targets} King Of The Hill's (one per picked
-     * player); {@code playerCount} is how many players the mode takes.
+     * player); {@code playerCount} is how many players the mode takes. {@code projectedLine} is the suggested line
+     * when it came from sportsbook lines, which the bet stores (shown in its details); null otherwise.
      */
     public record Draft(String mode, String gameId, String question, List<String> choices, List<Problem> problems,
-                        NumberRule line, List<NumberRule> targets, int playerCount, BetLiveStats.Live liveStats) {}
+                        NumberRule line, List<NumberRule> targets, int playerCount, BetLiveStats.Live liveStats,
+                        BigDecimal projectedLine) {}
+
+    static final String FROM_LINES = "lines";
+    static final String FROM_AVERAGE = "average";
 
     private final GameLookup games;
     private final PlayerStatsLookup players;
+    private final MarketLines lines;
     private final BetLiveStats liveStats;
     private final ObjectMapper json;
     private final Clock clock;
 
-    SportsDraftService(GameLookup games, PlayerStatsLookup players, BetLiveStats liveStats, ObjectMapper json,
-            Clock clock) {
+    SportsDraftService(GameLookup games, PlayerStatsLookup players, MarketLines lines, BetLiveStats liveStats,
+            ObjectMapper json, Clock clock) {
         this.games = games;
         this.players = players;
+        this.lines = lines;
         this.liveStats = liveStats;
         this.json = json;
         this.clock = clock;
@@ -114,7 +146,8 @@ public class SportsDraftService {
         Optional<GameLookup.Game> found = terms.gameId() == null ? Optional.empty() : games.find(terms.gameId());
         if (found.isEmpty()) {
             problems.add(new Problem("game", "Pick a game."));
-            return new Draft(mode, terms.gameId(), null, List.of(), problems, null, List.of(), playerCount, null);
+            return new Draft(mode, terms.gameId(), null, List.of(), problems, null, List.of(), playerCount, null,
+                    null);
         }
         GameLookup.Game game = found.get();
         gameProblem(mode, terms.includesOvertime(), game).ifPresent(problems::add);
@@ -132,8 +165,10 @@ public class SportsDraftService {
                 .preview(mode, game.id(), worded.config(), !mode.equals(SportsProposalService.NEXT_SCORE)
                         && terms.includesOvertime())
                 .orElse(null);
-        return new Draft(mode, game.id(), worded.question(), worded.choices(), List.copyOf(problems), worded.line(),
-                worded.targets(), playerCount, preview);
+        NumberRule line = worded.line();
+        BigDecimal projected = line != null && FROM_LINES.equals(line.source()) ? line.suggested() : null;
+        return new Draft(mode, game.id(), worded.question(), worded.choices(), List.copyOf(problems), line,
+                worded.targets(), playerCount, preview, projected);
     }
 
     /** The question and choices (when complete), the number rules, and the config the bet would store. */
@@ -162,8 +197,15 @@ public class SportsDraftService {
             // A line the score already passed would make Over a sure thing: it starts above the combined score.
             rule = rule.from(BigDecimal.valueOf(SportsOutcome.combinedScore(game, terms.includesOvertime())).add(HALF));
         }
-        rule = rule.suggesting(DEFAULT_LINES.get(game.league()).get(terms.mode()));
+        Optional<BigDecimal> market = lines.gameLine(game.id(), totals ? "total" : "spread",
+                game.status() == GameStatus.LIVE, clock.instant());
+        rule = market.isPresent() ? rule.suggesting(toStep(market.get()), FROM_LINES)
+                : rule.waitingAt(DEFAULT_LINES.get(game.league()).get(terms.mode()));
         BigDecimal line = terms.line() == null ? rule.suggested() : terms.line();
+        if (line == null) {
+            problems.add(new Problem("line", "Set a line."));
+            return new Worded(null, List.of(), rule, List.of(), null);
+        }
         if (!rule.allows(line)) {
             problems.add(new Problem("line", line.compareTo(rule.min()) < 0 && totals && rule.min().compareTo(HALF) > 0
                     ? "The line must be above the current combined score."
@@ -218,15 +260,23 @@ public class SportsDraftService {
             String stat, Map<String, Map<String, Double>> averages, List<Problem> problems) {
         if (picked.isEmpty()) {
             problems.add(new Problem("players", "Pick a player."));
-            return new Worded(null, List.of(), PROP.suggesting(PROP.min()), List.of(), null);
+            return new Worded(null, List.of(), PROP, List.of(), null);
         }
         PlayerStatsLookup.GamePlayer player = picked.getFirst();
-        // Above the player's current number; their season average (as a .5 line) when it's higher.
+        // Above the player's current number. The median sportsbook line while it's fresh, else their season average
+        // (as a .5 line), else none.
         NumberRule rule = PROP.from(BigDecimal.valueOf(player.stat(stat)).add(HALF));
+        Optional<BigDecimal> market = lines.propLine(game.id(), player.id(), stat,
+                game.status() == GameStatus.LIVE, clock.instant());
         Double average = averages.getOrDefault(player.id(), Map.of()).get(stat);
-        rule = rule.suggesting(average == null ? rule.min()
-                : BigDecimal.valueOf(Math.floor(average)).add(HALF));
+        rule = market.isPresent() ? rule.suggesting(toStep(market.get()), FROM_LINES)
+                : average != null ? rule.suggesting(BigDecimal.valueOf(Math.floor(average)).add(HALF), FROM_AVERAGE)
+                : rule.waitingAt(rule.min());
         BigDecimal line = terms.line() == null ? rule.suggested() : terms.line();
+        if (line == null) {
+            problems.add(new Problem("line", "Set a line."));
+            return new Worded(null, List.of(), rule, List.of(), null);
+        }
         if (!rule.allows(line)) {
             problems.add(new Problem("line", line.compareTo(rule.min()) < 0 && line.compareTo(PROP.min()) >= 0
                     ? "The line must be above the player's current number."
@@ -252,17 +302,21 @@ public class SportsDraftService {
         }
         // Suggested targets: the season average, rounded. With one stat for both, one shared target that suits both
         // (the higher of the two); with different stats, each player's own.
+        // Without an average for one of them, the lowest allowed target (no source).
         boolean shared = statOf.stream().distinct().count() <= 1;
         BigDecimal sharedSuggestion = null;
-        if (shared) {
-            for (int i = 0; i < picked.size(); i++) {
-                BigDecimal own = suggestion(rules.get(i), averages, picked.get(i), statOf.get(i));
-                sharedSuggestion = sharedSuggestion == null ? own : sharedSuggestion.max(own);
-            }
+        boolean allAverages = true;
+        for (int i = 0; i < picked.size(); i++) {
+            allAverages &= hasAverage(averages, picked.get(i), statOf.get(i));
+            if (!shared) continue;
+            BigDecimal own = suggestion(rules.get(i), averages, picked.get(i), statOf.get(i));
+            sharedSuggestion = sharedSuggestion == null ? own : sharedSuggestion.max(own);
         }
         for (int i = 0; i < rules.size(); i++) {
+            boolean averaged = shared ? allAverages : hasAverage(averages, picked.get(i), statOf.get(i));
             rules.set(i, rules.get(i).suggesting(shared ? sharedSuggestion
-                    : suggestion(rules.get(i), averages, picked.get(i), statOf.get(i))));
+                    : suggestion(rules.get(i), averages, picked.get(i), statOf.get(i)),
+                    averaged ? FROM_AVERAGE : null));
         }
         if (picked.size() < playerCount) {
             problems.add(new Problem("players", "Pick two players."));
@@ -290,6 +344,26 @@ public class SportsDraftService {
         config.set("targets", json.valueToTree(whole));
         config.set("stats", json.valueToTree(statOf));
         return new Worded(worded.question(), worded.choices(), null, List.copyOf(rules), config);
+    }
+
+    private static boolean hasAverage(Map<String, Map<String, Double>> averages, PlayerStatsLookup.GamePlayer player,
+            String stat) {
+        return averages.getOrDefault(player.id(), Map.of()).get(stat) != null;
+    }
+
+    /**
+     * A median line on the 0.5 grid lines use: the nearest point, and a median halfway between two (an even count of
+     * books) goes to the one ending in .5, which can't push.
+     */
+    static BigDecimal toStep(BigDecimal median) {
+        BigDecimal doubled = median.multiply(BigDecimal.TWO);
+        BigDecimal down = doubled.setScale(0, RoundingMode.FLOOR);
+        BigDecimal fraction = doubled.subtract(down);
+        int compare = fraction.compareTo(HALF);
+        BigDecimal pick = compare < 0 ? down : compare > 0 ? down.add(ONE)
+                // Exactly between: the odd one of the two (an odd count of halves ends in .5).
+                : down.remainder(BigDecimal.TWO).signum() != 0 ? down : down.add(ONE);
+        return pick.divide(BigDecimal.TWO).stripTrailingZeros();
     }
 
     private static BigDecimal suggestion(NumberRule rule, Map<String, Map<String, Double>> averages,

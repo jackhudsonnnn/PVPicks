@@ -247,13 +247,39 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(empty.path("problems").get(0).path("field").asText()).isEqualTo("game");
         assertThat(empty.path("question").isNull()).isTrue();
 
-        // A live total starts above the combined score (118), and the suggestion is the league's default.
-        JsonNode totals = draft(session, "totals", "gameId=" + gameId);
-        assertThat(totals.path("line").path("min").decimalValue()).isEqualByComparingTo("118.5");
-        assertThat(totals.path("line").path("suggested").decimalValue()).isEqualByComparingTo("224.5");
+        // A live total starts above the combined score (118). Without sportsbook lines there's no suggestion: the
+        // proposer sets the line, and the slider waits at the league's typical total.
+        JsonNode unset = draft(session, "totals", "gameId=" + gameId);
+        assertThat(unset.path("line").path("min").decimalValue()).isEqualByComparingTo("118.5");
+        assertThat(unset.at("/line/suggested").isNull()).isTrue();
+        assertThat(unset.at("/line/start").decimalValue()).isEqualByComparingTo("224.5");
+        assertThat(unset.at("/line/source").isNull()).isTrue();
+        assertThat(unset.at("/problems/0/message").asText()).isEqualTo("Set a line.");
+        assertThat(unset.path("question").isNull()).isTrue();
+        assertThat(unset.path("projectedLine").isNull()).isTrue();
+        JsonNode totals = draft(session, "totals", "gameId=" + gameId + "&line=224.5");
         assertThat(totals.path("question").asText()).isEqualTo("NYK + BOS combined: over or under 224.5?");
         assertThat(totals.path("problems").size()).isZero();
         assertThat(totals.at("/liveStats/rows/0/current").asInt()).isEqualTo(118);
+        // A line whose newest source is over 2 minutes old in a live game is no line.
+        gameLine("total", "230.25", Instant.now().minusSeconds(300));
+        assertThat(draft(session, "totals", "gameId=" + gameId).at("/line/suggested").isNull()).isTrue();
+        // A fresh one is the suggestion, on the 0.5 grid (halfway goes to the .5), and the projected line.
+        gameLine("total", "230.25", Instant.now().minusSeconds(30));
+        JsonNode suggested = draft(session, "totals", "gameId=" + gameId);
+        assertThat(suggested.at("/line/suggested").decimalValue()).isEqualByComparingTo("230.5");
+        assertThat(suggested.at("/line/source").asText()).isEqualTo("lines");
+        assertThat(suggested.path("projectedLine").decimalValue()).isEqualByComparingTo("230.5");
+        assertThat(suggested.path("question").asText()).isEqualTo("NYK + BOS combined: over or under 230.5?");
+        gameLine("spread", "-3", Instant.now().minusSeconds(30));
+        assertThat(draft(session, "spreads", "gameId=" + gameId).at("/line/suggested").decimalValue())
+                .isEqualByComparingTo("-3");
+        // The bet keeps the projected line in its config, whatever line it was proposed at.
+        UUID total = propose(session, csrf(), "totals", "{\"line\":231}", 201);
+        JsonNode stored = json.readTree(jdbc.queryForObject("SELECT config::text FROM bets WHERE id = ?", String.class,
+                total));
+        assertThat(stored.path("line").decimalValue()).isEqualByComparingTo("231");
+        assertThat(stored.path("projectedLine").decimalValue()).isEqualByComparingTo("230.5");
         JsonNode passed = draft(session, "totals", "gameId=" + gameId + "&line=117.5");
         assertThat(passed.at("/problems/0/message").asText())
                 .isEqualTo("The line must be above the current combined score.");
@@ -276,7 +302,22 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         JsonNode prop = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1");
         assertThat(prop.at("/line/min").decimalValue()).isEqualByComparingTo("20.5");
         assertThat(prop.at("/line/suggested").decimalValue()).isEqualByComparingTo("26.5");
+        assertThat(prop.at("/line/source").asText()).isEqualTo("average");
+        assertThat(prop.path("projectedLine").isNull()).isTrue();
         assertThat(prop.path("question").asText()).isEqualTo("Ann Archer points scored: over or under 26.5?");
+        // A fresh prop line wins over the average; without either, the proposer sets it.
+        jdbc.update("""
+                INSERT INTO player_prop_lines (game_id, player_id, stat, line, sources, newest_source_at, observed_at)
+                VALUES (?, 'NBA-dr1', 'points', 24.5, 3, now(), now())
+                """, gameId);
+        JsonNode market = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1");
+        assertThat(market.at("/line/suggested").decimalValue()).isEqualByComparingTo("24.5");
+        assertThat(market.at("/line/source").asText()).isEqualTo("lines");
+        assertThat(market.path("projectedLine").decimalValue()).isEqualByComparingTo("24.5");
+        JsonNode none = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr2");
+        assertThat(none.at("/line/suggested").isNull()).isTrue();
+        assertThat(none.at("/line/start").decimalValue()).isEqualByComparingTo("10.5");
+        assertThat(none.at("/problems/0/message").asText()).isEqualTo("Set a line.");
         assertThat(draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1&line=19.5")
                 .at("/problems/0/message").asText()).isEqualTo("The line must be above the player's current number.");
         assertThat(draft(session, "player_props", "gameId=" + gameId + "&stat=nope&players=NBA-dr1")
@@ -299,6 +340,14 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(draft(session, "next_score", "gameId=" + gameId).path("choices").size()).isEqualTo(5);
         mvc.perform(get("/modes/u2pick/draft").cookie(session)).andExpect(status().isNotFound());
         mvc.perform(get("/modes/totals/draft?gameId=x&line=1e9").cookie(session)).andExpect(status().isBadRequest());
+    }
+
+    /** A median sportsbook line for the game, its newest source at {@code newest}. */
+    private void gameLine(String market, String line, Instant newest) {
+        jdbc.update("""
+                INSERT INTO game_lines (game_id, market, line, sources, newest_source_at, observed_at)
+                VALUES (?, ?, ?::numeric, 4, ?, now())
+                """, gameId, market, line, java.sql.Timestamp.from(newest));
     }
 
     private void player(String id, String first, String last, String team) {

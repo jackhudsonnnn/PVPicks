@@ -111,8 +111,13 @@ export function useSportsDraft(
 
   const lineRule: DraftNumber | null = draft?.line ?? null;
   const targetRules: DraftNumber[] = draft?.targets ?? [];
-  // The line or first target shown and sent: the proposer's, else the suggestion.
-  const line = ownLine ?? lineRule?.suggested ?? targetRules[0]?.suggested ?? 0;
+  // The line or first target shown and sent: the proposer's, else the suggestion. With neither the line is unset: the
+  // slider waits at the server's start, and the server's problem ("Set a line.") holds the proposal back.
+  const firstRule = lineRule ?? targetRules[0] ?? null;
+  const line = ownLine ?? firstRule?.suggested ?? firstRule?.start ?? 0;
+  const lineUnset = ownLine === null && firstRule !== null && firstRule.suggested === null;
+  // Where a followed suggestion came from (the form labels it); none once the proposer sets their own.
+  const lineSource = ownLine === null ? (firstRule?.source ?? null) : null;
   // The second target: their own once set; else, with a stat of their own, the server's suggestion for them; else the
   // first target, raised to their lowest allowed.
   const secondRule = targetRules[1];
@@ -120,7 +125,7 @@ export function useSportsDraft(
     ownSecond ??
     (secondRule
       ? ownSecondStat !== null
-        ? secondRule.suggested
+        ? (secondRule.suggested ?? secondRule.start)
         : Math.max(line, secondRule.min)
       : line);
   // It follows the first only while it shares the first player's stat; with a stat of its own it has its own suggestion.
@@ -267,7 +272,10 @@ export function useSportsDraft(
     if (!sportsMode || !game || !current || !draft.question) return null;
     return {
       modeId: sportsMode,
-      config: scoreMode ? { line } : {},
+      config: {
+        ...(scoreMode ? { line } : {}),
+        ...(draft.projectedLine !== null ? { projectedLine: draft.projectedLine } : {}),
+      },
       gameId: game.id,
       ...(sportsMode === "next_score" ? {} : { includesOvertime: overtime }),
       question: draft.question,
@@ -319,6 +327,8 @@ export function useSportsDraft(
     lineRule,
     targetRules,
     line,
+    lineUnset,
+    lineSource,
     setLine: setOwnLine,
     secondTarget,
     secondFollows,

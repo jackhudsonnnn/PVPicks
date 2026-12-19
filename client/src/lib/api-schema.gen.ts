@@ -2765,13 +2765,23 @@ export interface components {
             targets: components["schemas"]["DraftNumber"][];
             playerCount: number;
             liveStats: components["schemas"]["BetLiveStats"] | null;
+            /** @description The suggested line when it came from sportsbook lines (the median, fresh); the bet stores it as config.projectedLine, shown only in its details. Null otherwise. */
+            projectedLine: number | null;
         };
         /** @description Allowed values are min, min + step, … up to max. */
         DraftNumber: {
             min: number;
             max: number;
             step: number;
-            suggested: number;
+            /** @description The value the form starts with; null when there's none and the proposer sets it. */
+            suggested: number | null;
+            /** @description Where the slider waits while the value is unset (the suggestion when there is one). */
+            start: number;
+            /**
+             * @description Where the suggestion came from: lines (the median sportsbook line, fresh), average (the season average), or null.
+             * @enum {string|null}
+             */
+            source: "lines" | "average" | null;
         };
         BetLiveStats: {
             /** @description The bet is resolved or washed: current, the score, status, period and clock are as they were when it was called, and stop changing. */

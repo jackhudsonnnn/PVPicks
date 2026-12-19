@@ -23,9 +23,10 @@ NFL's drop to a lower plan off-season is a config change. A plan profile
 The scheduler polls games, player stats (live NBA stats from box scores),
 active players, season averages, play-by-play, game lines and player props
 (the consensus of the sources), injury reports, and a current-season backfill
-in spare budget (see Polling). Nothing reads plays, lines or injuries yet:
-suggested lines and injury tags in the form, and play-driven live tickets,
-are Phase 2 work (not yet implemented). Modes that will need a GOAT dataset ask
+in spare budget (see Polling). The propose form's suggested lines read the
+game and prop lines (`sports.MarketLines`, below). Nothing reads plays or
+injuries yet: injury tags in the form and play-driven live tickets are Phase 2
+work (not yet implemented). Modes that will need a GOAT dataset ask
 `SportsPlans.offers` and hide on a lower plan. Predict Drive (how a drive ends)
 is NFL only and has an All-Star design (below), but it stays "Coming soon"
 until turnovers on downs can be detected. Next Score works for both leagues
@@ -195,6 +196,11 @@ Rules every mode can rely on:
 | `plays` | Each game's play-by-play, one row per play in order (NBA play number, NFL play id); a revised play is updated in place with a revision count. Participants are our player ids. |
 | `game_lines` | The median sportsbook line per game and market (home spread, total), one row per change, with the number of sources and the newest one's time. No source names, links, odds or prices. |
 | `player_prop_lines` | The same median history per game, player and stat (over/under lines). |
+
+`sports.MarketLines` reads the latest median for a game's spread or total, or a
+player's stat, only while it's fresh (newest source within 2 minutes in a live
+game, an hour before one); the bets module's draft turns it into the suggested
+line (domain rules, "Sports bet rules").
 | `player_injuries` | Each player's current injury report: Out, Doubtful, Questionable or Probable, a short note, a return date (NBA) and report time (NFL). |
 
 Raw responses are also saved as files, in development only, under

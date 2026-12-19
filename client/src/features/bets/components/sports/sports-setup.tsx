@@ -2,7 +2,7 @@ import { Switch } from "@/components/ui/switch";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LoadingList } from "@/components/loading";
 import { GameChoices, type TickerGame } from "@/features/sports";
-import { snapTo } from "@/features/bets/sports-model";
+import { snapTo, suggestionNote } from "@/features/bets/sports-model";
 import type { SportsDraft } from "@/features/bets/use-sports-draft";
 import { Section, ValueSlider } from "@/features/bets/components/form-parts";
 import { PlayerSetup } from "./player-setup";
@@ -35,6 +35,8 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
     playerIds,
     choosePlayers,
     line,
+    lineUnset,
+    lineSource,
     setLine,
     secondTarget,
     secondFollows,
@@ -91,6 +93,8 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
           playerIds={playerIds}
           onPlayers={(ids) => choosePlayers(ids)}
           line={line}
+          lineUnset={lineUnset}
+          lineSource={lineSource}
           onLine={setLine}
           lineRule={lineRule}
           targetRules={targetRules}
@@ -115,6 +119,8 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
                 max={lineRule.max}
                 label={scoreMode === "totals" ? "Total points line" : "Home team spread"}
                 format={(v) => (scoreMode === "spreads" && v > 0 ? `+${v}` : String(v))}
+                placeholder={lineUnset ? "Set a line" : undefined}
+                note={suggestionNote(lineSource)}
                 // Totals run into the hundreds; 399.5 covers any game. Spreads stay under 100.
                 sliderMax={scoreMode === "totals" ? Math.max(399.5, lineRule.min) : undefined}
                 onChange={(v) => setLine(snapTo(lineRule, v))}

@@ -12,7 +12,7 @@ import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LoadingList } from "@/components/loading";
 import { forStat, type GamePlayer, type GamePlayers } from "@/features/sports";
 import type { DraftNumber } from "@/features/bets/api";
-import { snapTo, type PlayerMode } from "@/features/bets/sports-model";
+import { snapTo, suggestionNote, type PlayerMode } from "@/features/bets/sports-model";
 import { Section, ValueSlider } from "@/features/bets/components/form-parts";
 
 /**
@@ -29,6 +29,8 @@ export function PlayerSetup({
   playerIds,
   onPlayers,
   line,
+  lineUnset = false,
+  lineSource = null,
   onLine,
   lineRule,
   targetRules = [],
@@ -47,6 +49,10 @@ export function PlayerSetup({
   playerIds: string[];
   onPlayers: (ids: string[]) => void;
   line: number;
+  /** Player Props: no line yet (no suggestion, and the proposer hasn't set one). */
+  lineUnset?: boolean;
+  /** Where the line the form starts with came from (sportsbook lines or the season average); null once set. */
+  lineSource?: "lines" | "average" | null;
   onLine: (line: number) => void;
   /** Player Props' line: its range and step (null until a player is picked). */
   lineRule: DraftNumber | null;
@@ -195,6 +201,8 @@ export function PlayerSetup({
             min={lineRule.min}
             max={lineRule.max}
             label="Stat line"
+            placeholder={lineUnset ? "Set a line" : undefined}
+            note={suggestionNote(lineSource)}
             // Room for any game: yards run into the hundreds (passing record 554); counting stats stay under 100.
             sliderMax={Math.max(lineRule.min, (stat?.includes("yards") ? 600 : 100) - 0.5)}
             onChange={(v) => onLine(snapTo(lineRule, v))}

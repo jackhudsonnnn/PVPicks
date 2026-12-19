@@ -1209,8 +1209,8 @@ Implementation notes:
   AWY?") with the team abbreviations as choices, home first. Choices never carry the line or a target; the question
   does (owner decision, 2026-12-09). Lines
   go in steps of 0.5 (owner decision, 2026-12-18; they ended in .5 before), so
-  a whole-number line can push, which washes; suggested lines still end in .5,
-  and the form steps a half point at a time. King Of The Hill targets are whole numbers,
+  a whole-number line can push, which washes; the form steps a half point at
+  a time. King Of The Hill targets are whole numbers,
   one per player (`config.targets`, in `config.players` order). One shared
   target reads "First to N stat: A or B?"; different targets read "First to
   their stat target: A (30) or B (25)?". Either way the choices are the two
@@ -1273,6 +1273,21 @@ Sports bet rules (decided 2026-11-14):
   washes with every pick's points back, so nobody gains from it. A live total
   starts above the combined score, and a player's line above their number,
   since a line at the current number would already rule out Under.
+- **Suggested and projected lines** (owner decisions, 2026-12-18 and
+  2026-12-19). The form starts a Totals or Spreads line at the median
+  sportsbook line (prediction markets left out), and a Player Props line at the
+  median prop line, else the player's season average (as a .5 line). A line
+  is only used while it's fresh: its newest source changed within 2 minutes in
+  a live game, or within an hour before the game. A median between two
+  half-points goes to the nearest one, and halfway to the one ending in .5. A
+  live line below what's already happened is raised to the lowest allowed.
+  Without a suggestion the proposer sets the line ("Set a line"; the slider
+  waits at a typical line for the league). The form tags a followed
+  suggestion "Suggested" (sportsbook lines) or "Season avg". A line from
+  sportsbook lines is stored with the bet as `config.projectedLine` and shown
+  only in its Details, as "Projected line", never on game cards or tickets. It
+  plays no part in the result. User-facing text never names a book or shows
+  odds, prices or links. King Of The Hill targets keep the season average.
 - **One check for the form and the proposal.** `bets.SportsDraftService` works
   out a sports proposal's terms: the question and choices, every problem (one
   sentence each, with its field), each number's range and step, and the

@@ -41,7 +41,7 @@ describe("player setup", () => {
         line={260.5}
         onLine={() => {}}
         // The server's rule: above his 250, on a .5.
-        lineRule={{ min: 250.5, max: 999.5, step: 1, suggested: 260.5 }}
+        lineRule={{ min: 250.5, max: 999.5, step: 1, suggested: 260.5, start: 260.5, source: null }}
         playerCount={1}
       />,
     );
@@ -81,8 +81,8 @@ describe("player setup", () => {
       onSecondStat,
       lineRule: null,
       targetRules: [
-        { min: 251, max: 999, step: 1, suggested: 300 },
-        { min: 1, max: 999, step: 1, suggested: 300 },
+        { min: 251, max: 999, step: 1, suggested: 300, start: 300, source: null },
+        { min: 1, max: 999, step: 1, suggested: 300, start: 300, source: null },
       ],
       playerCount: 2,
     };

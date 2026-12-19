@@ -211,6 +211,7 @@ beforeEach(() => {
   vi.mocked(listLatestMessages).mockResolvedValue([{ tableId: table.id, message: null }]);
   vi.mocked(listInvites).mockResolvedValue([]);
   vi.mocked(getProposalOptions).mockResolvedValue(proposalOptions);
+  marketLines = true;
   vi.mocked(getSportsDraft).mockImplementation(fakeSportsDraft);
 });
 
@@ -224,10 +225,13 @@ async function previewOnceChecked() {
   fireEvent.click(preview);
 }
 
+/** Whether the fake draft finds sportsbook lines for score modes (a test turns it off). */
+let marketLines = true;
+
 /**
- * A stand-in for the server's draft (`SportsDraftService`), enough for these flows: score lines from the league's
- * default, a player's line just above their number, King Of The Hill targets just above each player's number, and
- * the question worded with the numbers.
+ * A stand-in for the server's draft (`SportsDraftService`), enough for these flows: score lines from sportsbook lines
+ * (the league's typical line here) or none, a player's line just above their number, King Of The Hill targets just
+ * above each player's number, and the question worded with the numbers.
  */
 async function fakeSportsDraft(mode: string, terms: SportsDraftTerms): Promise<SportsDraftResult> {
   const game = (await getTicker())?.find((g) => g.id === terms.gameId);
@@ -242,28 +246,34 @@ async function fakeSportsDraft(mode: string, terms: SportsDraftTerms): Promise<S
     targets: [],
     playerCount: 0,
     liveStats: null,
+    projectedLine: null,
   } satisfies SportsDraftResult;
   if (!game) return { ...base, problems: [{ field: "game", message: "Pick a game." }] };
   // Lines step by a half point, targets by one.
-  const number = (min: number, max: number, suggested: number, step = 0.5): DraftNumber => ({
-    min,
-    max,
-    step,
-    suggested,
-  });
+  const number = (
+    min: number,
+    max: number,
+    suggested: number | null,
+    step = 0.5,
+    source: DraftNumber["source"] = null,
+    start = suggested ?? min,
+  ): DraftNumber => ({ min, max, step, suggested, start, source });
   if (mode === "totals" || mode === "spreads") {
     const nfl = game.league === "NFL";
-    const suggested = mode === "totals" ? (nfl ? 45.5 : 224.5) : nfl ? -3.5 : -5.5;
+    const typical = mode === "totals" ? (nfl ? 45.5 : 224.5) : nfl ? -3.5 : -5.5;
+    const suggested = marketLines ? typical : null;
+    const rule =
+      mode === "totals"
+        ? number(0.5, 999.5, suggested, 0.5, marketLines ? "lines" : null, typical)
+        : number(-99.5, 99.5, suggested, 0.5, marketLines ? "lines" : null, typical);
     const line = terms.line ?? suggested;
+    if (line === null)
+      return { ...base, line: rule, problems: [{ field: "line", message: "Set a line." }] };
     const question =
       mode === "totals"
         ? `${game.away.abbreviation} + ${game.home.abbreviation} combined: over or under ${line}?`
         : `${game.home.abbreviation} ${line} vs ${game.away.abbreviation}?`;
-    return {
-      ...base,
-      question,
-      line: mode === "totals" ? number(0.5, 999.5, suggested) : number(-99.5, 99.5, suggested),
-    };
+    return { ...base, question, line: rule, projectedLine: suggested };
   }
   const roster = await getGamePlayers(game.id);
   const picked = (terms.players ?? []).map((id) => roster.players.find((p) => p.id === id)!);
@@ -811,15 +821,17 @@ describe("U2Pick betting", () => {
     expect(
       await screen.findByRole("radio", { name: /NYK.*BOS/, checked: true }),
     ).toBeInTheDocument();
+    // The suggested line (from sportsbook lines) is tagged; once moved it's the proposer's own.
     await waitFor(() =>
-      expect(screen.getByLabelText("Total points line")).toHaveTextContent("224.5"),
+      expect(screen.getByLabelText("Total points line")).toHaveTextContent("224.5Suggested"),
     );
     fireEvent.click(screen.getByRole("button", { name: "Increase Total points line" }));
-    expect(screen.getByLabelText("Total points line")).toHaveTextContent("225");
-    expect(screen.queryByText(/whole-number line/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Total points line")).toHaveTextContent(/^225$/);
     fireEvent.click(screen.getByRole("switch", { name: "Overtime counts" }));
     await previewOnceChecked();
     expect(await screen.findByText("NYK + BOS combined: over or under 225?")).toBeInTheDocument();
+    // Details keep the suggested line as the projected line.
+    expect(screen.getByText("Projected line").parentElement).toHaveTextContent("224.5");
     fireEvent.click(screen.getByRole("button", { name: /Send 1.00 pts/ }));
     await waitFor(() =>
       expect(mutationRequest).toHaveBeenCalledWith(
@@ -836,6 +848,25 @@ describe("U2Pick betting", () => {
         },
       ),
     );
+  });
+
+  it("leaves the line to the proposer when there's no suggested line", async () => {
+    marketLines = false;
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    fireEvent.click(screen.getByRole("button", { name: /Totals/ }));
+    await waitFor(
+      () => expect(screen.getByLabelText("Total points line")).toHaveTextContent("Set a line"),
+      DRAFT_WAIT,
+    );
+    expect(await screen.findByText("Set a line.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
+    // The slider waits at a typical line; the first step sets it from there.
+    fireEvent.click(screen.getByRole("button", { name: "Increase Total points line" }));
+    expect(screen.getByLabelText("Total points line")).toHaveTextContent(/^225$/);
+    await previewOnceChecked();
+    expect(await screen.findByText("NYK + BOS combined: over or under 225?")).toBeInTheDocument();
+    expect(screen.queryByText("Projected line")).not.toBeInTheDocument();
   });
 
   it("sets Jackblack up from the server's setup and worst case; a refused quote says why", async () => {
