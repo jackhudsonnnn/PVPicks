@@ -184,7 +184,7 @@ points limit at the table) are dropped first. "No guess" isn't a pick.
 | Trigger | Modes | Wash reason | Status |
 |---|---|---|---|
 | Nobody picked the winning option (only possible with 3+ options, since a 2-option bet with both sides picked always has a winner) | All | "Nobody picked the winning choice" | Implemented |
-| Push (an exact line; can't happen now that lines end in .5, kept as a fallback) | Totals, Spreads, Player Props | "Push" | Implemented |
+| Push (the final number lands exactly on a whole-number line) | Totals, Spreads, Player Props | "Push" | Implemented |
 | Both players first reach their targets in the same update | King Of The Hill | "Both reached it in the same update" | Implemented |
 | A player in the bet didn't play | Player Props, King Of The Hill | "A player in the bet didn't play" | Implemented |
 | Game canceled or postponed | Sports | "Game canceled or postponed" | Implemented |
@@ -1205,11 +1205,12 @@ Implementation notes:
 
 - The server builds a score-mode bet's question and choices from the stored
   game: Totals "AWY + HOM combined: over or under L?" with Over and
-  Under; Spreads "HOM ±S, who covers?" with the team abbreviations as
-  choices, home first. Choices never carry the line or a target; the question
+  Under; Spreads "HOM ±S, who covers?" (a 0 spread: "Who wins, HOM or
+  AWY?") with the team abbreviations as choices, home first. Choices never carry the line or a target; the question
   does (owner decision, 2026-12-09). Lines
-  end in .5 (owner decision, 2026-11-22), so they never push; the form steps
-  them a whole point at a time. King Of The Hill targets are whole numbers,
+  go in steps of 0.5 (owner decision, 2026-12-18; they ended in .5 before), so
+  a whole-number line can push, which washes; suggested lines still end in .5,
+  and the form steps a half point at a time. King Of The Hill targets are whole numbers,
   one per player (`config.targets`, in `config.players` order). One shared
   target reads "First to N stat: A or B?"; different targets read "First to
   their stat target: A (30) or B (25)?". Either way the choices are the two
@@ -1267,8 +1268,11 @@ Sports bet rules (decided 2026-11-14):
   update, the bet washes. If neither reaches theirs by the end, Neither wins.
   Every picker sees both stats and targets before choosing, so different ones
   give no one an edge.
-- **Lines:** Totals, Spreads and Player Props lines must end in .5
-  (the server refuses anything else), so they can't push.
+- **Lines:** Totals, Spreads and Player Props lines go in steps of 0.5 (the
+  server refuses anything between). A whole-number line can push: the bet
+  washes with every pick's points back, so nobody gains from it. A live total
+  starts above the combined score, and a player's line above their number,
+  since a line at the current number would already rule out Under.
 - **One check for the form and the proposal.** `bets.SportsDraftService` works
   out a sports proposal's terms: the question and choices, every problem (one
   sentence each, with its field), each number's range and step, and the

@@ -18,20 +18,20 @@ import org.springframework.stereotype.Service;
 /**
  * A sports proposal's terms as they stand, worked out by the server so clients only render them: the question and
  * choices, what's wrong (each problem with its field), each number's range, step and suggested value, and the live
- * stats the bet would follow. The propose form reads it while it's filled in ({@code GET /sports/draft}), and
+ * stats the bet would follow. The propose form reads it while it's filled in ({@code GET /modes/{mode}/draft}), and
  * {@link SportsProposalService} validates a proposal with it, so the form and the write can't disagree.
  *
- * <p>Lines end in .5 and targets are whole numbers, so neither can push (domain rules, "Sports bet rules"). A line or
- * target starts above what's already happened: a live total above the combined score, a player's line or target
+ * <p>Lines go in steps of 0.5 (a whole-number line can push, which washes) and targets are whole numbers (domain
+ * rules, "Sports bet rules"); suggested lines end in .5. A line or target starts above what's already happened: a live total above the combined score, a player's line or target
  * above their current number (domain rules, "Wash triggers").
  */
 @Service
 public class SportsDraftService {
     private static final BigDecimal HALF = new BigDecimal("0.5");
     private static final BigDecimal ONE = BigDecimal.ONE;
-    static final NumberRule TOTAL = new NumberRule(HALF, new BigDecimal("999.5"), ONE, null);
-    static final NumberRule SPREAD = new NumberRule(new BigDecimal("-99.5"), new BigDecimal("99.5"), ONE, null);
-    static final NumberRule PROP = new NumberRule(HALF, new BigDecimal("999.5"), ONE, null);
+    static final NumberRule TOTAL = new NumberRule(HALF, new BigDecimal("999.5"), HALF, null);
+    static final NumberRule SPREAD = new NumberRule(new BigDecimal("-99.5"), new BigDecimal("99.5"), HALF, null);
+    static final NumberRule PROP = new NumberRule(HALF, new BigDecimal("999.5"), HALF, null);
     static final NumberRule TARGET = new NumberRule(ONE, new BigDecimal("999"), ONE, null);
     /** Starting lines per league before a game has suggested ones: NBA and NFL typical totals and spreads. */
     private static final Map<League, Map<String, BigDecimal>> DEFAULT_LINES = Map.of(
@@ -302,7 +302,7 @@ public class SportsDraftService {
         if (line.compareTo(rule.min()) < 0 || line.compareTo(rule.max()) > 0) {
             return "Pick a line from " + plain(rule.min()) + " to " + plain(rule.max()) + ".";
         }
-        return "Lines end in .5, so they can't push.";
+        return "Pick a line that ends in .0 or .5.";
     }
 
     private static String plain(BigDecimal value) {

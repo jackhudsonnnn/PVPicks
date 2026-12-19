@@ -11,14 +11,19 @@ vi.mock("@/features/bets/api", async (importOriginal) => ({
   getBetLiveStats: vi.fn(),
 }));
 
-const row = (label: string, current: number, target: number | null) => ({
+const row = (
+  label: string,
+  current: number,
+  target: number | null,
+  targetLabel: string | null = null,
+) => ({
   label,
   detail: null,
   proposed: 0,
   locked: 0,
   current,
   target,
-  targetLabel: null,
+  targetLabel,
 });
 const stats = (rows: ReturnType<typeof row>[]) => ({
   gameId: "g1",
@@ -54,7 +59,10 @@ describe("SportsLive", () => {
 
   it("draws King Of The Hill as each player's bar toward their own target", async () => {
     vi.mocked(getBetLiveStats).mockResolvedValue(
-      stats([row("Ann Archer points", 20, 30), row("Ben Baker points", 10, 25)]),
+      stats([
+        row("Ann Archer points", 20, 30, "Target"),
+        row("Ben Baker points", 10, 25, "Target"),
+      ]),
     );
     renderWithQuery(<SportsLive bet={locked("king_of_the_hill")} />);
     expect(await screen.findAllByRole("meter")).toHaveLength(2);

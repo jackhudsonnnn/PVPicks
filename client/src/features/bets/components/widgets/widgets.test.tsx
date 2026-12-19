@@ -34,10 +34,13 @@ describe("LineBar", () => {
   });
 
   it("counts a whole-number target as reached on it", () => {
-    expect(toGo(29, 30)).toBe(1);
-    expect(toGo(30, 30)).toBe(0);
+    expect(toGo(29, 30, "target")).toBe(1);
+    expect(toGo(30, 30, "target")).toBe(0);
     expect(toGo(6, 6.5)).toBe(1);
     expect(toGo(9, 6.5)).toBe(0);
+    // Over a whole line means past it: 30 needs 31.
+    expect(toGo(30, 30)).toBe(1);
+    expect(toGo(31, 30)).toBe(0);
   });
 });
 
@@ -58,6 +61,24 @@ describe("CoverArrows", () => {
     rerender(<CoverArrows home="DAL" away="LAL" margin={-11} spread={-2.5} />);
     expect(
       screen.getByRole("meter", { name: "LAL covering, DAL needs 14 points to cover" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a whole spread sitting on the margin as even, with neither side covering", () => {
+    const { rerender } = render(<CoverArrows home="BOS" away="NYK" margin={3} spread={-3} />);
+    expect(
+      screen.getByRole("meter", { name: "Even on the spread, 1 point either way covers" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("BOS -3").parentElement).not.toHaveClass("bg-primary");
+    expect(screen.getByText("NYK +3").parentElement).not.toHaveClass("bg-primary");
+    // One more point for BOS covers; NYK then needs two to take it back.
+    rerender(<CoverArrows home="BOS" away="NYK" margin={4} spread={-3} />);
+    expect(
+      screen.getByRole("meter", { name: "BOS covering, NYK needs 2 points to cover" }),
+    ).toBeInTheDocument();
+    rerender(<CoverArrows home="BOS" away="NYK" margin={1} spread={-3} />);
+    expect(
+      screen.getByRole("meter", { name: "NYK covering, BOS needs 3 points to cover" }),
     ).toBeInTheDocument();
   });
 

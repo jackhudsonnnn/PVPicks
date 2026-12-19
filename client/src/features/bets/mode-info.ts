@@ -117,7 +117,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
   },
   totals: {
     how: [
-      "Pick a game and set a line for the combined final score. Everyone picks Over or Under. Lines end in .5, so it can't push.",
+      "Pick a game and set a line for the combined final score. Everyone picks Over or Under. A final score exactly on a whole-number line is a push, and the bet washes.",
     ],
     notes: [
       ...SPORTS_NOTES,
@@ -150,7 +150,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
   },
   spreads: {
     how: [
-      "Pick a game and set a spread on the home team: −3.5 means the home team has to win by 4 or more to cover; +3.5 means they cover unless they lose by 4 or more. Everyone picks a side. Spreads end in .5, so there's no push.",
+      "Pick a game and set a spread on the home team: −3.5 means the home team has to win by 4 or more to cover; +3.5 means they cover unless they lose by 4 or more. Everyone picks a side. A margin exactly on a whole-number spread is a push, and the bet washes.",
     ],
     notes: [...SPORTS_NOTES, "With Overtime counts off, it's the margin at the end of regulation."],
     examples: [
@@ -176,7 +176,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
   },
   player_props: {
     how: [
-      "Choose a game, a stat, one player and a line. Everyone picks Over or Under on that player's total for the game. Lines end in .5, so it can't push.",
+      "Choose a game, a stat, one player and a line. Everyone picks Over or Under on that player's total for the game. A total exactly on a whole-number line is a push, and the bet washes.",
     ],
     notes: [
       ...SPORTS_NOTES,

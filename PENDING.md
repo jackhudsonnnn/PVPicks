@@ -271,10 +271,14 @@ tickets that update as fast as the feed.
   same code. The client's rule copies are gone (`sports-model.ts` keeps the
   game list and `snapTo`). The suggestion's freshness comes with 2.3, which
   adds the lines it would describe; the bet box (Phase 4) reuses the service.
-- [ ] **2.2 Whole-number lines:** the server accepts any multiple of 0.5 in
-  range and the form steps 0.5; an exact tie washes (the push rule already
-  handles it). Update `reference/domain-rules.md` (the .5 rule and the Push
-  row) and run the fairness-auditor.
+- [x] **2.2 Whole-number lines.** Done 2026-12-19: Totals, Spreads and
+  Player Props lines go in steps of 0.5 (the draft's rule; suggested lines
+  still end in .5), and an exact final number pushes, which washes. A 0
+  spread reads "Who wins, HOM or AWY?". The live widgets show it: the
+  Spreads arrows have an even state, and a whole line needs one more to pass.
+  The lock washes already counted a number at the line as reached. Fairness
+  checked by hand (the reviewer agents weren't available): a push refunds
+  every pick, and every picker sees the line.
 - [ ] **2.3 Suggested and projected lines:** prefill spreads, totals and
   player props from 1.3's tables with the staleness rule; King Of The Hill
   keeps the season average. The bet stores the projected line in `config`;

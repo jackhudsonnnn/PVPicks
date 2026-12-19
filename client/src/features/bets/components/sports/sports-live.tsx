@@ -28,6 +28,7 @@ function LineBars({ live }: { live: BetLiveStats }) {
                 current={row.current ?? 0}
                 line={row.target}
                 lineLabel={row.targetLabel ?? "Line"}
+                kind={row.targetLabel === "Target" ? "target" : "line"}
               />,
             ],
       )}

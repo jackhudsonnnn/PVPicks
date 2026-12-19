@@ -206,7 +206,9 @@ public class SportsProposalService {
         return switch (mode) {
             case "totals" -> new Terms(away + " + " + home + " combined: over or under " + value + "?",
                     List.of("Over", "Under"));
-            case "spreads" -> new Terms(home + " " + signed(line) + ", who covers?", List.of(home, away));
+            // A 0 spread is who wins outright (a tie pushes).
+            case "spreads" -> new Terms(line.signum() == 0 ? "Who wins, " + home + " or " + away + "?"
+                    : home + " " + signed(line) + ", who covers?", List.of(home, away));
             default -> throw new IllegalArgumentException("Unsupported sports mode");
         };
     }

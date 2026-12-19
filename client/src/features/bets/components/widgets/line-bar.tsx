@@ -1,9 +1,12 @@
 import { cn } from "@/lib/utils";
 
-/** How many more it takes to pass `line` (a .5 line) or reach it (a whole-number target). */
-export function toGo(current: number, line: number) {
-  const reach = Number.isInteger(line) ? line : Math.ceil(line);
-  return Math.max(0, reach - current);
+/**
+ * How many more it takes to pass a line (Over wins above it, so a whole line of 30 needs 31) or to reach a target (30
+ * needs 30).
+ */
+export function toGo(current: number, line: number, kind: "line" | "target" = "line") {
+  const mark = kind === "line" ? Math.floor(line) + 1 : Math.ceil(line);
+  return Math.max(0, mark - current);
 }
 
 /**
@@ -16,16 +19,19 @@ export function LineBar({
   current,
   line,
   lineLabel = "Line",
+  kind = "line",
 }: {
   label: string;
   current: number;
   line: number;
   lineLabel?: string;
+  /** A line is passed (Over wins above it); a target is reached. */
+  kind?: "line" | "target";
 }) {
   const scale = Math.max(line * 1.15, current * 1.05, 1);
   const fill = Math.min(100, (current / scale) * 100);
   const at = (line / scale) * 100;
-  const left = toGo(current, line);
+  const left = toGo(current, line, kind);
   return (
     <div className="space-y-1.5 compact:space-y-1">
       {/* One line centred over the bar, "Darius Kowalski points scored: 11" (owner decision, 2026-12-14). A long

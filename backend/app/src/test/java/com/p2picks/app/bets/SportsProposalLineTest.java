@@ -86,10 +86,13 @@ class SportsProposalLineTest {
         assertThat(total("210.5").line()).isEqualByComparingTo("210.5");
         assertThat(total("210.50").line().toPlainString()).isEqualTo("210.5");
         assertThatThrownBy(() -> total("1000.5")).hasMessageContaining("out of range");
-        // Lines end in .5 within range, the draft's rule (a whole number could push).
+        // Lines go in steps of 0.5 within range, the draft's rule (a whole number can push, which washes).
         assertThat(SportsDraftService.TOTAL.allows(new BigDecimal("210.5"))).isTrue();
-        assertThat(SportsDraftService.TOTAL.allows(new BigDecimal("210"))).isFalse();
-        assertThat(SportsDraftService.SPREAD.allows(new BigDecimal("-3.5"))).isTrue();
-        assertThat(SportsDraftService.SPREAD.allows(new BigDecimal("-3"))).isFalse();
+        assertThat(SportsDraftService.TOTAL.allows(new BigDecimal("210"))).isTrue();
+        assertThat(SportsDraftService.TOTAL.allows(new BigDecimal("210.25"))).isFalse();
+        assertThat(SportsDraftService.SPREAD.allows(new BigDecimal("-3"))).isTrue();
+        assertThat(SportsDraftService.SPREAD.allows(BigDecimal.ZERO)).isTrue();
+        assertThat(SportsDraftService.SPREAD.allows(new BigDecimal("-3.75"))).isFalse();
+        assertThat(SportsDraftService.PROP.allows(new BigDecimal("25"))).isTrue();
     }
 }

@@ -244,10 +244,11 @@ async function fakeSportsDraft(mode: string, terms: SportsDraftTerms): Promise<S
     liveStats: null,
   } satisfies SportsDraftResult;
   if (!game) return { ...base, problems: [{ field: "game", message: "Pick a game." }] };
-  const number = (min: number, max: number, suggested: number): DraftNumber => ({
+  // Lines step by a half point, targets by one.
+  const number = (min: number, max: number, suggested: number, step = 0.5): DraftNumber => ({
     min,
     max,
-    step: 1,
+    step,
     suggested,
   });
   if (mode === "totals" || mode === "spreads") {
@@ -296,8 +297,8 @@ async function fakeSportsDraft(mode: string, terms: SportsDraftTerms): Promise<S
     };
   const shared = Math.max(now(0, first), now(1, second)) + 1;
   const targets = [
-    number(now(0, first) + 1, 999, first === second ? shared : now(0, first) + 1),
-    number(now(1, second) + 1, 999, first === second ? shared : now(1, second) + 1),
+    number(now(0, first) + 1, 999, first === second ? shared : now(0, first) + 1, 1),
+    number(now(1, second) + 1, 999, first === second ? shared : now(1, second) + 1, 1),
   ];
   const [a, b] = terms.targets?.length === 2 ? terms.targets : targets.map((t) => t.suggested);
   const [one, two] = picked as [(typeof picked)[0], (typeof picked)[0]];
@@ -799,7 +800,7 @@ describe("U2Pick betting", () => {
           ...bet,
           modeId: "totals",
           gameId: liveGame.id,
-          question: "NYK + BOS combined: over or under 225.5?",
+          question: "NYK + BOS combined: over or under 225?",
           choices: ["Over", "Under"],
         }),
       ),
@@ -814,11 +815,11 @@ describe("U2Pick betting", () => {
       expect(screen.getByLabelText("Total points line")).toHaveTextContent("224.5"),
     );
     fireEvent.click(screen.getByRole("button", { name: "Increase Total points line" }));
-    expect(screen.getByLabelText("Total points line")).toHaveTextContent("225.5");
+    expect(screen.getByLabelText("Total points line")).toHaveTextContent("225");
     expect(screen.queryByText(/whole-number line/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("switch", { name: "Overtime counts" }));
     await previewOnceChecked();
-    expect(await screen.findByText("NYK + BOS combined: over or under 225.5?")).toBeInTheDocument();
+    expect(await screen.findByText("NYK + BOS combined: over or under 225?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Send 1.00 pts/ }));
     await waitFor(() =>
       expect(mutationRequest).toHaveBeenCalledWith(
@@ -828,7 +829,7 @@ describe("U2Pick betting", () => {
         {
           modeId: "totals",
           gameId: liveGame.id,
-          config: { line: 225.5 },
+          config: { line: 225 },
           includesOvertime: false,
           wagerCents: 100,
           durationSec: proposalOptions.pickWindowSec.start,

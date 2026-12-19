@@ -179,18 +179,19 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void spreadsEndInAHalfAndWashOnCancellationAndHostsCanOverrideBeforeLock() throws Exception {
+    void spreadsStepByAHalfAndWashOnCancellationAndHostsCanOverrideBeforeLock() throws Exception {
         seed("sq", Instant.now().plusSeconds(3600));
         Cookie hostSession = loginAs("sqh");
         Cookie aliceSession = loginAs("sqa");
         Csrf csrf = csrf();
-        // Lines end in .5 so they can't push: a whole number (or a quarter) is refused with the draft's reason.
-        for (String whole : List.of("-3", "-3.0", "4", "-3.25")) {
+        // Lines go in steps of 0.5 (a whole number can push, which washes): anything between is refused with the
+        // draft's reason.
+        for (String between : List.of("-3.25", "4.1", "-3.75")) {
             JsonNode refused = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
-                    proposal("spreads", whole))).andExpect(status().isConflict()).andReturn().getResponse()
+                    proposal("spreads", between))).andExpect(status().isConflict()).andReturn().getResponse()
                     .getContentAsString());
             assertThat(refused.path("code").asText()).isEqualTo("invalid_terms");
-            assertThat(refused.path("message").asText()).isEqualTo("Lines end in .5, so they can't push.");
+            assertThat(refused.path("message").asText()).isEqualTo("Pick a line that ends in .0 or .5.");
         }
         JsonNode bet = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
                 proposal("spreads", "-3.5"))).andExpect(status().isCreated()).andReturn().getResponse()
@@ -256,8 +257,17 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         JsonNode passed = draft(session, "totals", "gameId=" + gameId + "&line=117.5");
         assertThat(passed.at("/problems/0/message").asText())
                 .isEqualTo("The line must be above the current combined score.");
-        assertThat(draft(session, "spreads", "gameId=" + gameId + "&line=-3").at("/problems/0/field").asText())
+        assertThat(draft(session, "spreads", "gameId=" + gameId + "&line=-3").path("problems").size()).isZero();
+        assertThat(draft(session, "spreads", "gameId=" + gameId + "&line=0").path("question").asText())
+                .isEqualTo("Who wins, BOS or NYK?");
+        assertThat(draft(session, "spreads", "gameId=" + gameId + "&line=-3.25").at("/problems/0/field").asText())
                 .isEqualTo("line");
+        assertThat(draft(session, "totals", "gameId=" + gameId).at("/line/step").decimalValue())
+                .isEqualByComparingTo("0.5");
+        // A whole line just above the combined score is fine; at it, Under could no longer win.
+        assertThat(draft(session, "totals", "gameId=" + gameId + "&line=119").path("problems").size()).isZero();
+        assertThat(draft(session, "totals", "gameId=" + gameId + "&line=118").at("/problems/0/message").asText())
+                .isEqualTo("The line must be above the current combined score.");
 
         // Player Props: pick a player first; then the line starts above their number, suggested from the average.
         JsonNode noPlayer = draft(session, "player_props", "gameId=" + gameId + "&stat=points");

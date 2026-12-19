@@ -28,11 +28,17 @@ export function CoverArrows({
   spread: number;
 }) {
   const homeCovers = margin + spread > 0;
-  // The margin it takes for the other side to cover.
-  // Lines end in .5, so the home side covers from floor(-spread) + 1 and stops at ceil(-spread) - 1.
-  const flip = homeCovers ? margin - (Math.ceil(-spread) - 1) : Math.floor(-spread) + 1 - margin;
+  // A whole-number spread can sit exactly on the margin: a push for now, and one point either way covers.
+  const push = margin + spread === 0;
+  // The margin it takes for the other side to cover. The home side covers from floor(-spread) + 1 and the away side
+  // up to ceil(-spread) - 1 (the same number for a .5 spread; a whole one pushes between them).
+  const flip = push
+    ? 1
+    : homeCovers
+      ? margin - (Math.ceil(-spread) - 1)
+      : Math.floor(-spread) + 1 - margin;
   const trailing = homeCovers ? away : home;
-  const lit = arrowsLit(flip);
+  const lit = push ? 0 : arrowsLit(flip);
   const Arrow = homeCovers ? ChevronRight : ChevronLeft;
   // Lit arrows sit nearest the covering side.
   const arrows = [0, 1, 2].map((i) => (homeCovers ? i >= 3 - lit : i < lit));
@@ -40,12 +46,16 @@ export function CoverArrows({
     <div
       className="space-y-1.5 compact:space-y-0.5"
       role="meter"
-      aria-label={`${homeCovers ? home : away} covering, ${trailing} needs ${plural(flip, "point")} to cover`}
+      aria-label={
+        push
+          ? "Even on the spread, 1 point either way covers"
+          : `${homeCovers ? home : away} covering, ${trailing} needs ${plural(flip, "point")} to cover`
+      }
       aria-valuemin={0}
       aria-valuenow={flip}
     >
       <div className="flex items-center justify-between gap-1">
-        <Side team={away} spread={-spread} covering={!homeCovers} />
+        <Side team={away} spread={-spread} covering={!homeCovers && !push} />
         <div aria-hidden className="flex shrink-0 items-center justify-center -space-x-2 px-1">
           {arrows.map((on, i) => (
             <Arrow
@@ -62,11 +72,18 @@ export function CoverArrows({
         </div>
         <Side team={home} spread={spread} covering={homeCovers} />
       </div>
-      <p className="text-center text-xs font-semibold text-muted-foreground">
-        <span className="font-bold text-foreground">{trailing}</span> needs{" "}
-        <span className="scoreboard text-sm text-foreground">{flip}</span> point
-        {flip === 1 ? "" : "s"} to cover
-      </p>
+      {push ? (
+        <p className="text-center text-xs font-semibold text-muted-foreground">
+          <span className="font-bold text-foreground">Even</span> on the spread:{" "}
+          <span className="scoreboard text-sm text-foreground">1</span> point either way covers
+        </p>
+      ) : (
+        <p className="text-center text-xs font-semibold text-muted-foreground">
+          <span className="font-bold text-foreground">{trailing}</span> needs{" "}
+          <span className="scoreboard text-sm text-foreground">{flip}</span> point
+          {flip === 1 ? "" : "s"} to cover
+        </p>
+      )}
     </div>
   );
 }

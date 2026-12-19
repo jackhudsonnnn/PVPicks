@@ -424,8 +424,7 @@ earlier prototype (git tag `prototype-ui`).
   below what's already happened (the Min is just above the players' current
   numbers, or a live game's combined score for a total), and one you set moves
   up if the game passes it, so nothing proposed washes at lock for being
-  already decided; a "Now:" line shows the numbers. Lines end in .5 and targets are whole numbers; both step by
-  one (the step shows under − and +), in the shared slider widget
+  already decided; a "Now:" line shows the numbers. Lines step by a half point and targets by one (the step shows under − and +), in the shared slider widget
   (`ValueSlider`: the value large, the slider, then Min, −step, +step and Max,
   all tappable). Its Max is the ceiling: 399.5 for totals, about 600 for yard
   stats and 100 for other player stats. Then the wager (a slider, 0 to 10.00 in 0.10 steps; 0 reads "(4fun)" and sends a 4fun bet) and
