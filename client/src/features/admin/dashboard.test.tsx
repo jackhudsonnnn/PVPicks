@@ -5,7 +5,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UserAuditView } from "./audit";
+import { BetLogTab } from "./bet-log";
 import {
+  exportBetLog,
+  listBetLog,
+  markBetLogEntry,
   getPerf,
   getPerfLive,
   getSportsGame,
@@ -45,6 +49,9 @@ vi.mock("./dashboard-api", async (importOriginal) => ({
   listGameSnapshots: vi.fn(),
   listGamePlays: vi.fn(),
   listGameLines: vi.fn(),
+  listBetLog: vi.fn(),
+  markBetLogEntry: vi.fn(),
+  exportBetLog: vi.fn(),
 }));
 
 const admin = { id: "123e4567-e89b-42d3-a456-426614174000", username: "admin", hue: 4 };
@@ -290,6 +297,56 @@ const report: PerfReport = {
     { method: "POST", route: "/bets/{betId}/pick", stats: stats(100, 1500, 5) },
   ],
 };
+
+describe("bet entry log", () => {
+  const entry = {
+    id: "123e4567-e89b-42d3-a456-426614174090",
+    message: "Celtics -4.5, 2 points",
+    hints: { league: "NBA" },
+    landing: "preview" as const,
+    mode: "spreads",
+    result: { fill: { mode: "spreads" }, trace: ["guard + route + game (jev)"] },
+    nextStep: "edited" as const,
+    verdict: null,
+    at,
+  };
+
+  it("lists unmarked typed bets, marks one, shows its reading and exports the marked rows", async () => {
+    vi.mocked(listBetLog).mockResolvedValue({ items: [entry], nextCursor: null });
+    vi.mocked(markBetLogEntry).mockResolvedValue();
+    vi.mocked(exportBetLog).mockResolvedValue([{ id: "log-123e4567", message: entry.message }]);
+    URL.createObjectURL = vi.fn(() => "blob:cases");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    wrap(<BetLogTab />);
+    const row = within((await screen.findByText(entry.message)).closest("li")!);
+    expect(listBetLog).toHaveBeenCalledWith("unmarked", null, expect.anything());
+    expect(row.getByText("Preview")).toBeInTheDocument();
+    expect(row.getByText("Spreads")).toBeInTheDocument();
+    expect(row.getByText("Edited, then sent")).toBeInTheDocument();
+    expect(row.getByText("league: NBA")).toBeInTheDocument();
+    fireEvent.click(row.getByRole("button", { name: "Wrong" }));
+    await waitFor(() => expect(markBetLogEntry).toHaveBeenCalledWith(entry.id, "wrong"));
+    fireEvent.click(row.getByRole("button", { name: "Reading" }));
+    expect(row.getByText(/guard \+ route/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    expect(await screen.findByText("Exported 1 eval case.")).toBeInTheDocument();
+    click.mockRestore();
+  });
+
+  it("clears a mark with a second tap", async () => {
+    vi.mocked(listBetLog).mockResolvedValue({
+      items: [{ ...entry, verdict: "good" }],
+      nextCursor: null,
+    });
+    vi.mocked(markBetLogEntry).mockResolvedValue();
+    wrap(<BetLogTab />);
+    const good = await screen.findByRole("button", { name: "Good", pressed: true });
+    fireEvent.click(good);
+    await waitFor(() => expect(markBetLogEntry).toHaveBeenCalledWith(entry.id, null));
+  });
+});
 
 describe("perf", () => {
   it("shows live gauges, flags slow and failing routes, and drills into one", async () => {

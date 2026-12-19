@@ -70,7 +70,7 @@ served by `GET /bet-box`, worded from the real defaults.
    2026-12-19 at 1280×800 and 375×667 against the real models (about 2 s a
    reading, custom questions about 3 s). The dev database was wiped for the
    new schema (dump: `recordings/dev/2026-12-19-dev-before-bet-box.sql`).
-2. Admin tab "Bet entry log" (list, filter, good/wrong, export).
+2. Admin tab "Bet log": built and browser-checked (2026-12-19).
 3. Port the prototype's evals to run against the real pipeline (a test
    reading `prototypes/nl-mode-config/evals/*.json` with the fixture slate;
    update cases that expected half-up lines), docs (domain rules "Bet box",

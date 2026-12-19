@@ -230,6 +230,46 @@ export async function updateFeedback(id: string, status: "NEW" | "DONE", note: s
   });
 }
 
+// ---- Bet entry log ----------------------------------------------------------------------------
+
+const betBoxEntry = z.object({
+  id: idSchema,
+  message: z.string(),
+  hints: z.record(z.string(), z.unknown()),
+  landing: z.enum(["preview", "setup", "custom", "refused"]),
+  mode: z.string().nullable(),
+  result: z.record(z.string(), z.unknown()),
+  nextStep: z.enum(["sent", "edited", "backed_out"]).nullable(),
+  verdict: z.enum(["good", "wrong"]).nullable(),
+  at,
+});
+/** One typed bet in the bet entry log: the message (emails removed), its reading and what the player did next. */
+export type BetBoxEntry = z.infer<typeof betBoxEntry>;
+export type BetBoxVerdict = "good" | "wrong";
+export type BetLogFilter = "all" | "unmarked" | BetBoxVerdict;
+
+export type BetLogChecks = AllParse<[ParsesSpec<Spec["BetBoxEntry"], typeof betBoxEntry>]>;
+
+/** The bet entry log, newest first, 50 a page. Every read is recorded in the admin audit log. */
+export async function listBetLog(
+  filter: BetLogFilter,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<AdminPage<BetBoxEntry>> {
+  const path = filter === "all" ? "/admin/bet-box" : `/admin/bet-box?verdict=${filter}`;
+  return read(await request(withCursor(path, cursor), options(signal)), page(betBoxEntry));
+}
+
+/** Marks a typed bet's reading good or wrong, or clears the mark (null). Idempotent. */
+export async function markBetLogEntry(id: string, verdict: BetBoxVerdict | null) {
+  await write(`/admin/bet-box/${encodeURIComponent(id)}/verdict`, "PUT", { body: { verdict } });
+}
+
+/** The marked rows as eval cases (the prototype's format), as the server writes them. Recorded in the audit log. */
+export async function exportBetLog(): Promise<unknown[]> {
+  return read(await request("/admin/bet-box/export"), z.array(z.unknown()));
+}
+
 // ---- Performance ------------------------------------------------------------------------------
 
 const stats = z.object({

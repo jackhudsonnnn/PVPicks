@@ -1,7 +1,7 @@
 import { oneOf } from "@/lib/one-of";
 import { useCallback, useEffect, useState } from "react";
 
-const ADMIN_TABS = ["users", "reports", "perf", "sports"] as const;
+const ADMIN_TABS = ["users", "reports", "betlog", "perf", "sports"] as const;
 export type AdminTab = (typeof ADMIN_TABS)[number];
 
 /**

@@ -1,11 +1,21 @@
 import { oneOf } from "@/lib/one-of";
-import { BarChart3, BookOpen, ExternalLink, Flag, LogOut, Trophy, Users } from "lucide-react";
+import {
+  BarChart3,
+  BookOpen,
+  ExternalLink,
+  Flag,
+  LogOut,
+  MessageSquareText,
+  Trophy,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { useUser } from "@/features/people";
 import { cn } from "@/lib/utils";
 import { PERF_WINDOWS, type League } from "./dashboard-api";
+import { BetLogTab } from "./bet-log";
 import { FeedbackInbox } from "./feedback";
 import { Moderation } from "./moderation";
 import { PerfTab } from "./perf";
@@ -16,6 +26,12 @@ import { useAdminView, type AdminTab } from "./view";
 const TABS = [
   { id: "users", label: "Users", hint: "Players and their audits", icon: Users },
   { id: "reports", label: "Reports", hint: "Moderation and feedback", icon: Flag },
+  {
+    id: "betlog",
+    label: "Bet log",
+    hint: "Typed bets and their readings",
+    icon: MessageSquareText,
+  },
   { id: "perf", label: "Perf", hint: "API and app performance", icon: BarChart3 },
   { id: "sports", label: "Sports", hint: "Stored feed data", icon: Trophy },
 ] as const;
@@ -25,8 +41,8 @@ const LEAGUES: League[] = ["NBA", "NFL"];
 
 /**
  * The admin workspace. Admin accounts can't use player APIs (tables, bets, chat, friends), so they see admin tools
- * only: Users (players and their audits), Reports (moderation and feedback), Perf (API and app performance) and
- * Sports (the stored feed data). The URL holds where they are, so links and screenshots point at the exact view.
+ * only: Users (players and their audits), Reports (moderation and feedback), Bet log (typed bets and their readings),
+ * Perf (API and app performance) and Sports (the stored feed data). The URL holds where they are, so links and screenshots point at the exact view.
  */
 export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
   const user = useUser();
@@ -112,7 +128,7 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
       </header>
       <nav
         aria-label="Admin tools (phone)"
-        className="glass-bar fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-4 border-t nav:hidden"
+        className="glass-bar fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t nav:hidden"
       >
         {tabs.map(({ id, label, Icon }) => (
           <button
@@ -145,6 +161,8 @@ export function AdminWorkspace({ logout }: { logout: () => Promise<void> }) {
               onSection={(section) => go({ tab: "reports", section }, false)}
               openPlayer={(id) => go({ tab: "users", user: id }, true)}
             />
+          ) : view.tab === "betlog" ? (
+            <BetLogTab />
           ) : view.tab === "perf" ? (
             <PerfTab
               window={oneOf(PERF_WINDOWS, view.window) ? view.window : "1h"}
