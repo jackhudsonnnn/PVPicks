@@ -3,6 +3,8 @@ package com.p2picks.app.bets;
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.FeedDataset;
 import com.p2picks.app.sports.GameStatus;
+import com.p2picks.app.sports.GameTimeline;
+import com.p2picks.app.sports.GameTimelines;
 import com.p2picks.app.sports.PlayerStatsLookup;
 import com.p2picks.app.sports.SportsPlans;
 import java.time.Instant;
@@ -23,60 +25,64 @@ public class SportsResolutionService {
     private final SportsBetLoader loader;
     private final GameLookup games;
     private final BetResolutionWriter writer;
-    private final PlayerStatsLookup stats;
+    private final GameTimelines timelines;
     private final LiveBetWindow window;
     private final SportsPlans plans;
 
     SportsResolutionService(JdbcTemplate jdbc, SportsBetLoader loader, GameLookup games, BetResolutionWriter writer,
-            PlayerStatsLookup stats, LiveBetWindow window, SportsPlans plans) {
+            GameTimelines timelines, LiveBetWindow window, SportsPlans plans) {
         this.window = window;
         this.plans = plans;
         this.jdbc = jdbc;
         this.loader = loader;
         this.games = games;
         this.writer = writer;
-        this.stats = stats;
+        this.timelines = timelines;
     }
 
     /**
      * The automatic result for a bet's terms, with the no-result wash once the wait has gone on too long. The bet
      * counts from its start, a moment after lock ({@link LiveBetWindow}), or rather from the first feed fetch after
      * then ({@link #countedFrom}): nothing is decided before then, a line already reached by then washes, and Next
-     * Score's starting point moves there.
+     * Score's starting point moves there. The mode decides from one {@link GameTimeline} of the game.
      */
-    private SportsOutcome.Result decide(SportsOutcome.Terms terms, String gameId, Instant now) {
+    private SportsOutcome.Result decide(SportsBet terms, String gameId, Instant now) {
+        SportsMode mode = terms.definition();
         GameLookup.Game game = games.find(gameId).orElse(null);
         Instant start = window.start(terms.lockedAt(), game == null ? null : game.league());
+        if (game == null) {
+            // Without a stored game there's nothing to decide from: wait, then the no-result wash.
+            return SportsOutcome.orNoResult(new SportsOutcome.Result.Wait(), null, terms.lockedAt(), now);
+        }
+        Instant suspendedSince = games.suspendedSince(game.id());
         if (start != null && now.isBefore(start)) {
-            Instant suspendedSince = game == null ? null : games.suspendedSince(game.id());
             SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);
             return interrupted != null ? interrupted : new SportsOutcome.Result.Wait();
         }
-        Counted count = start == null || game == null ? null : countedFrom(terms, game, start);
+        GameTimeline timeline = timelines.of(game);
+        Counted count = start == null ? null : countedFrom(mode, game, start, timeline);
         if (count != null && count.wash() != null) return new SportsOutcome.Result.Wash(count.wash());
-        Instant from = start == null || game == null ? start : count == null ? null : count.from();
-        if (start != null && game != null && from == null) {
+        Instant from = count == null ? null : count.from();
+        if (start != null && from == null) {
             // A canceled or suspended game needs no fresh fetch: nobody gains from when it was seen.
-            SportsOutcome.Result interrupted = SportsOutcome.interruption(game, games.suspendedSince(game.id()), now);
+            SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);
             if (interrupted != null) return interrupted;
             // No fetch has seen the game since the start: wait for one (or wash after the no-result limit).
             return SportsOutcome.orNoResult(new SportsOutcome.Result.Wait(), game, terms.lockedAt(), now);
         }
-        if (from != null && game != null && (LiveBetWindow.endedByStart(game.finalAt(),
-                terms.includesOvertime() ? null : stats.overtimeStart(gameId), terms.includesOvertime(), from)
-                || decidedAt(terms, gameId, from))) {
+        boolean regulationOnly = mode.overtimeSetting() && !terms.includesOvertime();
+        if (from != null && (LiveBetWindow.endedByStart(game.finalAt(),
+                regulationOnly ? timeline.overtimeStart() : null, !regulationOnly, from)
+                || decidedAt(regulationOnly, gameId, from))) {
             return new SportsOutcome.Result.Wash(LiveBetWindow.GAME_ENDED_AROUND_LOCK);
         }
-        if (from != null && game != null) {
-            Integer combined = terms.mode().equals("totals")
-                    ? combinedAt(gameId, from, terms.includesOvertime()) : null;
-            var around = LiveBetWindow.reachedAroundLock(terms, combined,
-                    // At or before the count's start, as Next Score's baseline counts (the database keeps microseconds).
-                    player -> stats.valueBefore(gameId, player, terms.statFor(player), from.plusNanos(1_000)));
+        if (from != null) {
+            var around = mode.reachedAroundLock(terms, from, timeline);
             if (around.isPresent()) return new SportsOutcome.Result.Wash(around.get());
         }
-        SportsOutcome.Terms counted = from == null ? terms : terms.countedFrom(from);
-        return SportsOutcome.orNoResult(decideMode(counted, game, gameId, now), game, terms.lockedAt(), now);
+        SportsBet counted = from == null ? terms : terms.countedFrom(from);
+        return SportsOutcome.orNoResult(mode.decide(counted, game, suspendedSince, now, timeline), game,
+                terms.lockedAt(), now);
     }
 
     /**
@@ -84,10 +90,9 @@ public class SportsResolutionService {
      * quarter's (or an overtime's) clock run out with one side ahead, or, with Overtime counts off, regulation's
      * clock run out at all (tied included: overtime doesn't count, so the regulation result is known).
      */
-    private boolean decidedAt(SportsOutcome.Terms terms, String gameId, Instant at) {
+    private boolean decidedAt(boolean regulationOnly, String gameId, Instant at) {
         GameLookup.Moment moment = games.at(gameId, at).orElse(null);
         if (moment == null) return false;
-        boolean regulationOnly = !terms.includesOvertime() && !terms.mode().equals(SportsProposalService.NEXT_SCORE);
         return moment.decided() || (regulationOnly && moment.regulationOver());
     }
 
@@ -105,24 +110,23 @@ public class SportsResolutionService {
     /** How long after a bet's start its stats may take to match the score before it washes. */
     static final java.time.Duration STATS_MATCH_LIMIT = java.time.Duration.ofMinutes(2);
 
-    private Counted countedFrom(SportsOutcome.Terms terms, GameLookup.Game game, Instant start) {
+    private Counted countedFrom(SportsMode mode, GameLookup.Game game, Instant start, GameTimeline timeline) {
         String gameId = game.id();
         var board = games.firstObservation(gameId, GameLookup.Observed.GAME, start).orElse(null);
         if (board == null) return null;
         // A plan without stats never fetches them: the scoreboard is all there is to wait for.
-        boolean judgedOnStats = (SportsProposalService.PLAYER_MODES.contains(terms.mode())
-                || terms.mode().equals(SportsProposalService.NEXT_SCORE))
+        boolean judgedOnStats = mode.counting() != SportsMode.Counting.SCOREBOARD
                 && plans.offers(game.league(), FeedDataset.STATS);
         if (!judgedOnStats || board.status() == GameStatus.SCHEDULED || board.status() == GameStatus.FINAL) {
             return new Counted(board.observedAt(), null);
         }
-        if (terms.mode().equals(SportsProposalService.NEXT_SCORE)) {
+        if (mode.counting() == SportsMode.Counting.ANY_STATS) {
             // Next Score lets lagging stats catch up with the score itself (NextScoreOutcome).
             var lines = games.firstObservation(gameId, GameLookup.Observed.STATS, start).orElse(null);
             if (lines == null) return null;
             return new Counted(later(lines.observedAt(), board.observedAt()), null);
         }
-        Instant matched = matchingStats(game, start);
+        Instant matched = matchingStats(game, start, timeline);
         if (matched != null) return new Counted(later(matched, board.observedAt()), null);
         // Fetches kept coming past the limit and none added up: the stats can't vouch for the picture at lock.
         boolean pastLimit = games.firstObservation(gameId, GameLookup.Observed.STATS, start.plus(STATS_MATCH_LIMIT))
@@ -135,21 +139,15 @@ public class SportsResolutionService {
      * then, or null. A fetch can come back with a box score behind the scoreboard (a basket just before lock not yet
      * credited); counting from it would let that basket count after lock (fairness review, 2026-12-18).
      */
-    private Instant matchingStats(GameLookup.Game game, Instant start) {
+    private Instant matchingStats(GameLookup.Game game, Instant start, GameTimeline timeline) {
         List<Instant> fetches = games.observations(game.id(), GameLookup.Observed.STATS, start,
                 start.plus(STATS_MATCH_LIMIT));
         if (fetches.isEmpty()) return null;
-        List<PlayerStatsLookup.ScoreUpdate> scores = stats.scores(game.id());
-        List<PlayerStatsLookup.ScoringTotals> totals = stats.scoringTotals(game.id(), game.league(),
-                game.home().abbreviation(), game.away().abbreviation());
+        List<PlayerStatsLookup.ScoringTotals> totals = timeline.scoringTotals();
         for (Instant fetch : fetches) {
-            int home = 0;
-            int away = 0;
-            for (PlayerStatsLookup.ScoreUpdate score : scores) {
-                if (score.observedAt().isAfter(fetch)) break;
-                home = score.home();
-                away = score.away();
-            }
+            PlayerStatsLookup.ScoreUpdate score = timeline.scoreAt(fetch);
+            int home = score.home();
+            int away = score.away();
             PlayerStatsLookup.ScoringTotals then = new PlayerStatsLookup.ScoringTotals(fetch,
                     PlayerStatsLookup.TeamScoring.NONE, PlayerStatsLookup.TeamScoring.NONE);
             for (PlayerStatsLookup.ScoringTotals total : totals) {
@@ -165,77 +163,14 @@ public class SportsResolutionService {
         return a.isAfter(b) ? a : b;
     }
 
-    /**
-     * The combined score the feed showed at {@code at} (0 before any score). Null with overtime off once regulation
-     * was over by then: that total was final before lock, and the lock wash judged it.
-     */
-    private Integer combinedAt(String gameId, Instant at, boolean includesOvertime) {
-        PlayerStatsLookup.ScoreUpdate last = null;
-        for (PlayerStatsLookup.ScoreUpdate update : stats.scores(gameId)) {
-            if (update.observedAt().isAfter(at)) break;
-            last = update;
-        }
-        if (last == null) return 0;
-        if (!includesOvertime && last.period() != null && last.period() > REGULATION_PERIODS) return null;
-        return last.home() + last.away();
-    }
-
-    /** Quarters in an NBA or NFL game; a later period is overtime. */
-    private static final int REGULATION_PERIODS = 4;
-
-    /** The automatic result for a bet's terms: score modes, player modes or Next Score. */
-    private SportsOutcome.Result decideMode(SportsOutcome.Terms terms, GameLookup.Game game, String gameId,
-            Instant now) {
-        Instant suspendedSince = game == null ? null : games.suspendedSince(game.id());
-        if (SportsProposalService.PLAYER_MODES.contains(terms.mode())) {
-            return PlayerOutcome.decide(terms, game, suspendedSince, now, facts(gameId));
-        }
-        if (terms.mode().equals(SportsProposalService.NEXT_SCORE)) {
-            return NextScoreOutcome.decide(terms, game, suspendedSince, now, stats.scores(gameId), game == null
-                    ? List.of() : stats.scoringTotals(gameId, game.league(), game.home().abbreviation(),
-                    game.away().abbreviation()));
-        }
-        return SportsOutcome.decide(terms, game, suspendedSince, now);
-    }
-
-    private PlayerOutcome.Facts facts(String gameId) {
-        java.util.Map<String, PlayerStatsLookup.GamePlayer> lines = new java.util.HashMap<>();
-        for (PlayerStatsLookup.GamePlayer player : stats.players(gameId)) lines.put(player.id(), player);
-        return new PlayerOutcome.Facts() {
-            @Override
-            public boolean played(String playerId) {
-                PlayerStatsLookup.GamePlayer line = lines.get(playerId);
-                return line != null && line.played();
-            }
-
-            @Override
-            public int value(String playerId, String stat) {
-                PlayerStatsLookup.GamePlayer line = lines.get(playerId);
-                return line == null ? 0 : line.stat(stat);
-            }
-
-            @Override
-            public Instant overtimeStart() {
-                return stats.overtimeStart(gameId);
-            }
-
-            @Override
-            public int valueBefore(String playerId, String stat, Instant cutoff) {
-                return stats.valueBefore(gameId, playerId, stat, cutoff);
-            }
-
-            @Override
-            public Instant firstReached(String playerId, String stat, int target) {
-                return stats.firstReached(gameId, playerId, stat, target);
-            }
-        };
-    }
-
     @Transactional
     public Outcome resolve(UUID betId, Instant now) {
         // Decide from unlocked data first, so waiting bets never lock anyone; the locked pass decides again.
         SportsBetLoader.Peek peek = loader.peek(betId);
-        if (peek == null || peek.gameId() == null || !peek.status().equals("PENDING")) return Outcome.SKIPPED;
+        if (peek == null || peek.gameId() == null || !peek.status().equals("PENDING")
+                || !SportsModes.has(peek.terms().mode())) {
+            return Outcome.SKIPPED;
+        }
         if (decide(peek.terms(), peek.gameId(), now) instanceof SportsOutcome.Result.Wait) {
             return Outcome.WAITING;
         }

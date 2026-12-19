@@ -314,7 +314,8 @@ players; two players with the same name are told apart by team.
 **Overtime counts** off: values are the last observed before the game was
 first seen in overtime, and a target reached in overtime doesn't count.
 
-Code: `bets/PlayerOutcome`, `bets/NextScoreOutcome`, `bets/PlayerLockRules`,
+Code: `bets/PlayerPropsMode`, `bets/KingOfTheHillMode` (shared parts in `bets/PlayerMode`),
+`bets/NextScoreMode` and `bets/NextScoreOutcome`, `bets/PlayerLockRules`, `sports/GameTimeline`,
 `sports/PlayerStatsLookup`.
 
 ## Next Score from team totals

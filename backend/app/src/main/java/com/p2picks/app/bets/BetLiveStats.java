@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.sports.GameLookup;
+import com.p2picks.app.sports.GameTimelines;
 import com.p2picks.app.sports.PlayerStatsLookup;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -41,14 +42,22 @@ public class BetLiveStats {
         boolean closed() {
             return status.equals("SETTLED") || status.equals("WASHED");
         }
+
+        /** As its mode reads it; choices and lock don't change what's followed. */
+        SportsBet sports() {
+            return new SportsBet(mode, includesOvertime, List.of(), null, config);
+        }
     }
 
     private final JdbcTemplate jdbc;
     private final GameLookup games;
     private final PlayerStatsLookup stats;
     private final ObjectMapper json;
+    private final GameTimelines timelines;
 
-    BetLiveStats(JdbcTemplate jdbc, GameLookup games, PlayerStatsLookup stats, ObjectMapper json) {
+    BetLiveStats(JdbcTemplate jdbc, GameLookup games, PlayerStatsLookup stats, ObjectMapper json,
+            GameTimelines timelines) {
+        this.timelines = timelines;
         this.jdbc = jdbc;
         this.games = games;
         this.stats = stats;
@@ -113,7 +122,7 @@ public class BetLiveStats {
         JsonNode at = bet.closed() && bet.baseline() != null ? bet.baseline().get("resultGame") : null;
         Map<String, Integer> live = result == null ? values(bet) : Map.of();
         List<Row> rows = new ArrayList<>();
-        for (Tracked tracked : tracked(bet, g)) {
+        for (SportsMode.Tracked tracked : tracked(bet, g)) {
             Integer now = result == null ? live.get(tracked.key()) : number(result, tracked.key());
             rows.add(new Row(tracked.label(), tracked.detail(), number(proposed, tracked.key()),
                     number(locked, tracked.key()), now, tracked.target(), tracked.targetLabel()));
@@ -142,7 +151,7 @@ public class BetLiveStats {
         Bet bet = new Bet(mode, gameId, config, includesOvertime, null, "ACTIVE");
         Map<String, Integer> now = values(bet);
         List<Row> rows = new ArrayList<>();
-        for (Tracked tracked : tracked(bet, g)) {
+        for (SportsMode.Tracked tracked : tracked(bet, g)) {
             Integer value = now.get(tracked.key());
             rows.add(new Row(tracked.label(), tracked.detail(), value, null, value, tracked.target(),
                     tracked.targetLabel()));
@@ -153,82 +162,18 @@ public class BetLiveStats {
                 new Team(g.home().abbreviation(), g.home().score()), List.copyOf(rows), false));
     }
 
-    private record Tracked(String key, String label, String detail, BigDecimal target, String targetLabel) {}
-
-    /** What each mode follows, in display order. */
-    private List<Tracked> tracked(Bet bet, GameLookup.Game game) {
-        String home = game.home().abbreviation();
-        String away = game.away().abbreviation();
-        BigDecimal line = bet.config().hasNonNull("line") ? bet.config().path("line").decimalValue() : null;
-        return switch (bet.mode()) {
-            case "totals" -> List.of(new Tracked("combined", "Combined score",
-                    away + " + " + home + (bet.includesOvertime() ? "" : ", regulation only"), line, "Line"));
-            case "spreads" -> List.of(new Tracked("margin", home + " margin",
-                    home + " minus " + away, line, "Spread"));
-            case "next_score" -> {
-                String big = game.league() == com.p2picks.app.sports.League.NFL ? "touchdowns" : "threes made";
-                String small = game.league() == com.p2picks.app.sports.League.NFL ? "field goals" : "twos made";
-                yield List.of(
-                        new Tracked("away_big", away + " " + big, null, null, null),
-                        new Tracked("away_small", away + " " + small, null, null, null),
-                        new Tracked("home_big", home + " " + big, null, null, null),
-                        new Tracked("home_small", home + " " + small, null, null, null));
-            }
-            case "player_props", "king_of_the_hill" -> {
-                List<Tracked> rows = new ArrayList<>();
-                JsonNode targets = bet.config().path("targets");
-                int index = 0;
-                for (JsonNode id : bet.config().path("players")) {
-                    // King Of The Hill: each player's own stat and target.
-                    String statLabel = PlayerStatsLookup.label(game.league(), statAt(bet.config(), index));
-                    BigDecimal target = targets.has(index) ? targets.get(index).decimalValue() : line;
-                    index++;
-                    var player = stats.player(bet.gameId(), id.asText());
-                    String name = player.map(PlayerStatsLookup.GamePlayer::name).orElse("A player");
-                    String detail = player.map(p -> String.join(" ", nonBlank(p.team(), p.position())))
-                            .orElse("");
-                    rows.add(new Tracked("player:" + id.asText(), name + " " + statLabel.toLowerCase(), detail,
-                            target,
-                            bet.mode().equals("player_props") ? "Line" : "Target"));
-                }
-                yield List.copyOf(rows);
-            }
-            default -> List.of();
-        };
+    /** What the bet's mode follows, in display order (none for a mode that isn't a sports mode). */
+    private List<SportsMode.Tracked> tracked(Bet bet, GameLookup.Game game) {
+        if (!SportsModes.has(bet.mode())) return List.of();
+        return SportsModes.of(bet.mode()).tracked(bet.sports(), game, stats);
     }
 
     /** The mode's tracked numbers right now. Scores before the start count as 0. */
     private Map<String, Integer> values(Bet bet) {
-        Map<String, Integer> values = new LinkedHashMap<>();
         Optional<GameLookup.Game> found = games.find(bet.gameId());
-        if (found.isEmpty()) return values;
+        if (found.isEmpty() || !SportsModes.has(bet.mode())) return Map.of();
         GameLookup.Game game = found.get();
-        int home = game.home().score() == null ? 0 : game.home().score();
-        int away = game.away().score() == null ? 0 : game.away().score();
-        switch (bet.mode()) {
-            case "totals" -> values.put("combined", game.home().score() == null ? 0
-                    : SportsOutcome.combinedScore(game, bet.includesOvertime()));
-            case "spreads" -> values.put("margin", home - away);
-            case "next_score" -> {
-                var totals = stats.scoringTotals(bet.gameId(), game.league(), game.home().abbreviation(),
-                        game.away().abbreviation());
-                var last = totals.isEmpty() ? null : totals.getLast();
-                values.put("away_big", last == null ? 0 : last.away().big());
-                values.put("away_small", last == null ? 0 : last.away().small());
-                values.put("home_big", last == null ? 0 : last.home().big());
-                values.put("home_small", last == null ? 0 : last.home().small());
-            }
-            case "player_props", "king_of_the_hill" -> {
-                int index = 0;
-                for (JsonNode id : bet.config().path("players")) {
-                    String stat = statAt(bet.config(), index++);
-                    values.put("player:" + id.asText(),
-                            stats.player(bet.gameId(), id.asText()).map(p -> p.stat(stat)).orElse(0));
-                }
-            }
-            default -> { }
-        }
-        return values;
+        return SportsModes.of(bet.mode()).values(bet.sports(), game, timelines.of(game));
     }
 
     private Optional<Bet> bet(UUID betId) {
@@ -250,18 +195,7 @@ public class BetLiveStats {
         }
     }
 
-    /** The stat the {@code index}th player is judged on: their own (King Of The Hill) or the bet's one stat. */
-    private static String statAt(JsonNode config, int index) {
-        return config.path("stats").has(index) ? config.path("stats").get(index).asText() : config.path("stat").asText();
-    }
-
     private static Integer number(JsonNode values, String key) {
         return values == null || !values.hasNonNull(key) ? null : values.get(key).asInt();
-    }
-
-    private static List<String> nonBlank(String... parts) {
-        List<String> kept = new ArrayList<>();
-        for (String part : parts) if (part != null && !part.isBlank()) kept.add(part);
-        return kept;
     }
 }

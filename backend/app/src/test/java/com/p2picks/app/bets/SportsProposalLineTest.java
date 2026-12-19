@@ -69,13 +69,13 @@ class SportsProposalLineTest {
 
     @Test
     void kingOfTheHillWordsSharedAndOwnTargets() {
-        var same = SportsProposalService.kingTerms(List.of("points", "points"), List.of("Ann", "Ben"), List.of(30, 30));
+        var same = KingOfTheHillMode.wording(List.of("points", "points"), List.of("Ann", "Ben"), List.of(30, 30));
         assertThat(same.question()).isEqualTo("First to 30 points: Ann or Ben?");
         assertThat(same.choices()).containsExactly("Ann", "Ben", "Neither");
-        var own = SportsProposalService.kingTerms(List.of("points", "points"), List.of("Ann", "Ben"), List.of(30, 25));
+        var own = KingOfTheHillMode.wording(List.of("points", "points"), List.of("Ann", "Ben"), List.of(30, 25));
         assertThat(own.question()).isEqualTo("First to their points target: Ann (30) or Ben (25)?");
         assertThat(own.choices()).containsExactly("Ann", "Ben", "Neither");
-        var stats = SportsProposalService.kingTerms(List.of("points", "rebounds"), List.of("Ann", "Ben"),
+        var stats = KingOfTheHillMode.wording(List.of("points", "rebounds"), List.of("Ann", "Ben"),
                 List.of(30, 10));
         assertThat(stats.question()).isEqualTo("First to their target: Ann (30 points) or Ben (10 rebounds)?");
         assertThat(stats.choices()).containsExactly("Ann", "Ben", "Neither");

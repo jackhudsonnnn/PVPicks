@@ -2,14 +2,11 @@ package com.p2picks.app.bets;
 
 import com.p2picks.app.sports.League;
 import com.p2picks.app.sports.SportsPlans;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.ToIntFunction;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -26,7 +23,7 @@ import org.springframework.stereotype.Component;
  *   <li>nothing is decided inside the window (an interrupted game still washes at once);</li>
  *   <li>Next Score's starting point is the end of the window, so a score first seen inside it doesn't count;</li>
  *   <li>a game the feed shows over by then washes, whatever the mode ({@link #endedByStart});</li>
- *   <li>a line or target the feed shows reached by then washes ({@link #reachedAroundLock}).</li>
+ *   <li>a line or target the feed shows reached by then washes ({@link SportsMode#reachedAroundLock}).</li>
  * </ul>
  */
 @Component
@@ -83,32 +80,5 @@ class LiveBetWindow {
         Duration delay = league != null ? delays.get(league)
                 : delays.values().stream().max(Duration::compareTo).orElseThrow();
         return lockedAt.plus(delay);
-    }
-
-    /**
-     * The wash for a line or target the feed shows reached by the bet's start: it may have been reached a moment
-     * before lock. {@code combinedAtStart} is Totals' combined score then (null: not comparable, e.g. regulation
-     * over with overtime off); {@code valueAtStart} gives a player's stat then.
-     */
-    static Optional<String> reachedAroundLock(SportsOutcome.Terms terms, Integer combinedAtStart,
-            ToIntFunction<String> valueAtStart) {
-        switch (terms.mode()) {
-            case "totals" -> {
-                if (combinedAtStart != null && BigDecimal.valueOf(combinedAtStart).compareTo(terms.line()) >= 0) {
-                    return Optional.of(LINE_AROUND_LOCK);
-                }
-            }
-            case "player_props", "king_of_the_hill" -> {
-                for (String player : terms.players()) {
-                    if (BigDecimal.valueOf(valueAtStart.applyAsInt(player)).compareTo(terms.targetFor(player)) >= 0) {
-                        return Optional.of(terms.mode().equals("player_props") ? LINE_AROUND_LOCK : TARGET_AROUND_LOCK);
-                    }
-                }
-            }
-            default -> {
-                // Spreads and Next Score have no line to reach early (Next Score moves its start instead).
-            }
-        }
-        return Optional.empty();
     }
 }

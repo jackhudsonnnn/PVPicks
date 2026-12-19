@@ -33,18 +33,13 @@ import org.springframework.stereotype.Service;
  * Hill targets come from season averages (owner decisions, 2026-12-18 and 2026-12-19).
  */
 @Service
-public class SportsDraftService {
-    private static final BigDecimal HALF = new BigDecimal("0.5");
+public class SportsDraftService implements SportsMode.Drafting {
+    static final BigDecimal HALF = new BigDecimal("0.5");
     private static final BigDecimal ONE = BigDecimal.ONE;
     static final NumberRule TOTAL = NumberRule.of(HALF, new BigDecimal("999.5"), HALF);
     static final NumberRule SPREAD = NumberRule.of(new BigDecimal("-99.5"), new BigDecimal("99.5"), HALF);
     static final NumberRule PROP = NumberRule.of(HALF, new BigDecimal("999.5"), HALF);
     static final NumberRule TARGET = NumberRule.of(ONE, new BigDecimal("999"), ONE);
-    /** Where an unset line's slider waits without a suggested line: NBA and NFL typical totals and spreads. */
-    private static final Map<League, Map<String, BigDecimal>> DEFAULT_LINES = Map.of(
-            League.NBA, Map.of("totals", new BigDecimal("224.5"), "spreads", new BigDecimal("-5.5")),
-            League.NFL, Map.of("totals", new BigDecimal("45.5"), "spreads", new BigDecimal("-3.5")));
-
     /**
      * Terms as far as they're filled in. {@code line} is the total, spread or Player Props line; {@code targets} and
      * {@code stats} are King Of The Hill's, one per player. Anything missing is a problem in the draft (or, for a
@@ -140,11 +135,8 @@ public class SportsDraftService {
 
     public Draft draft(Terms terms) {
         String mode = terms.mode();
-        int playerCount = switch (mode) {
-            case "player_props" -> 1;
-            case SportsProposalService.KING -> 2;
-            default -> 0;
-        };
+        SportsMode definition = SportsModes.of(mode);
+        int playerCount = definition.shape().players();
         List<Problem> problems = new ArrayList<>();
         Optional<GameLookup.Game> found = terms.gameId() == null ? Optional.empty() : games.find(terms.gameId());
         if (found.isEmpty()) {
@@ -153,20 +145,10 @@ public class SportsDraftService {
                     null);
         }
         GameLookup.Game game = found.get();
-        gameProblem(mode, terms.includesOvertime(), game).ifPresent(problems::add);
-        String home = game.home().abbreviation();
-        String away = game.away().abbreviation();
-        Worded worded = switch (mode) {
-            case "totals", "spreads" -> scoreMode(terms, game, problems);
-            case SportsProposalService.NEXT_SCORE -> new Worded(
-                    away + " @ " + home + ": "
-                            + (game.league() == League.NFL ? "next touchdown or field goal?" : "next basket?"),
-                    NextScoreOutcome.choices(game.league(), away, home), null, List.of(), json.createObjectNode());
-            default -> playerMode(terms, game, playerCount, problems);
-        };
+        gameProblem(definition, terms.includesOvertime(), game).ifPresent(problems::add);
+        SportsMode.Worded worded = definition.draft(this, terms, game, problems);
         BetLiveStats.Live preview = worded.question() == null ? null : liveStats
-                .preview(mode, game.id(), worded.config(), !mode.equals(SportsProposalService.NEXT_SCORE)
-                        && terms.includesOvertime())
+                .preview(mode, game.id(), worded.config(), definition.overtimeSetting() && terms.includesOvertime())
                 .orElse(null);
         NumberRule line = worded.line();
         BigDecimal projected = line != null && FROM_LINES.equals(line.source()) ? line.suggested() : null;
@@ -174,13 +156,38 @@ public class SportsDraftService {
                 worded.targets(), playerCount, preview, projected);
     }
 
-    /** The question and choices (when complete), the number rules, and the config the bet would store. */
-    private record Worded(String question, List<String> choices, NumberRule line, List<NumberRule> targets,
-                          ObjectNode config) {}
+    @Override
+    public Optional<BigDecimal> gameLine(GameLookup.Game game, String market) {
+        return lines.gameLine(game.id(), market, game.status() == GameStatus.LIVE, clock.instant());
+    }
 
-    /** Whether the league's data plan includes what the mode is settled from ({@link SportsProposalService#settledFrom}). */
+    @Override
+    public Optional<BigDecimal> propLine(GameLookup.Game game, String playerId, String stat) {
+        return lines.propLine(game.id(), playerId, stat, game.status() == GameStatus.LIVE, clock.instant());
+    }
+
+    @Override
+    public Optional<PlayerStatsLookup.GamePlayer> player(String gameId, String playerId) {
+        return players.player(gameId, playerId);
+    }
+
+    @Override
+    public Map<String, Map<String, Double>> seasonAverages(List<String> playerIds) {
+        return players.seasonAverages(playerIds);
+    }
+
+    @Override
+    public ObjectNode object() {
+        return json.createObjectNode();
+    }
+
+    /**
+     * Whether the mode exists for the league and the league's data plan includes what it's settled from
+     * ({@link SportsMode#settledFrom}).
+     */
     boolean offers(String mode, League league) {
-        return plans.offers(league, SportsProposalService.settledFrom(mode));
+        SportsMode definition = SportsModes.of(mode);
+        return definition.leagues().contains(league) && plans.offers(league, definition.settledFrom());
     }
 
     /** The leagues whose games offer the mode now, for the mode list. */
@@ -190,184 +197,22 @@ public class SportsDraftService {
     }
 
     /** Why the game can't take this bet now, if it can't (the proposal refuses it with the same message). */
-    private Optional<Problem> gameProblem(String mode, boolean includesOvertime, GameLookup.Game game) {
+    private Optional<Problem> gameProblem(SportsMode mode, boolean includesOvertime, GameLookup.Game game) {
         if (game.status() != GameStatus.SCHEDULED && game.status() != GameStatus.LIVE) {
             return Optional.of(new Problem("game", new BetProposalWriter.ModeUnavailable().getMessage()));
         }
-        if (!offers(mode, game.league())) {
+        if (!offers(mode.id(), game.league())) {
             return Optional.of(new Problem("game", game.league() + " games don't offer this mode right now. "
                     + "Pick another game or mode."));
         }
         GameLookup.Moment now = games.at(game.id(), clock.instant()).orElse(null);
         if (now == null) return Optional.empty();
         if (now.decided()) return Optional.of(new Problem("game", new BetProposalWriter.ResultSettled(false).getMessage()));
-        boolean regulationOnly = !mode.equals(SportsProposalService.NEXT_SCORE) && !includesOvertime;
+        boolean regulationOnly = mode.overtimeSetting() && !includesOvertime;
         if (regulationOnly && now.regulationOver()) {
             return Optional.of(new Problem("game", new BetProposalWriter.ResultSettled(true).getMessage()));
         }
         return Optional.empty();
-    }
-
-    private Worded scoreMode(Terms terms, GameLookup.Game game, List<Problem> problems) {
-        boolean totals = terms.mode().equals("totals");
-        NumberRule rule = totals ? TOTAL : SPREAD;
-        if (totals) {
-            // A line the score already passed would make Over a sure thing: it starts above the combined score.
-            rule = rule.from(BigDecimal.valueOf(SportsOutcome.combinedScore(game, terms.includesOvertime())).add(HALF));
-        }
-        Optional<BigDecimal> market = lines.gameLine(game.id(), totals ? "total" : "spread",
-                game.status() == GameStatus.LIVE, clock.instant());
-        rule = market.isPresent() ? rule.suggesting(toStep(market.get()), FROM_LINES)
-                : rule.waitingAt(DEFAULT_LINES.get(game.league()).get(terms.mode()));
-        BigDecimal line = terms.line() == null ? rule.suggested() : terms.line();
-        if (line == null) {
-            problems.add(new Problem("line", "Set a line."));
-            return new Worded(null, List.of(), rule, List.of(), null);
-        }
-        if (!rule.allows(line)) {
-            problems.add(new Problem("line", line.compareTo(rule.min()) < 0 && totals && rule.min().compareTo(HALF) > 0
-                    ? "The line must be above the current combined score."
-                    : lineMessage(rule, line)));
-        }
-        ObjectNode config = json.createObjectNode().put("line", line);
-        var worded = SportsProposalService.terms(terms.mode(), line, game.home().abbreviation(),
-                game.away().abbreviation());
-        return new Worded(worded.question(), worded.choices(), rule, List.of(), config);
-    }
-
-    private Worded playerMode(Terms terms, GameLookup.Game game, int playerCount, List<Problem> problems) {
-        boolean king = terms.mode().equals(SportsProposalService.KING);
-        // Player Props has one stat; King Of The Hill one per player (they may differ).
-        List<String> statKeys = king ? terms.stats() : terms.stat() == null ? List.of() : List.of(terms.stat());
-        if (statKeys.isEmpty() || statKeys.stream().anyMatch(key -> key == null || key.isBlank())) {
-            problems.add(new Problem("stat", "Pick a stat."));
-            return new Worded(null, List.of(), null, List.of(), null);
-        }
-        if (statKeys.stream().anyMatch(key -> !PlayerStatsLookup.isStat(game.league(), key))) {
-            problems.add(new Problem("stat", "That stat isn't offered for this game. Pick another."));
-            return new Worded(null, List.of(), null, List.of(), null);
-        }
-        List<PlayerStatsLookup.GamePlayer> picked = new ArrayList<>();
-        for (String id : terms.players()) {
-            Optional<PlayerStatsLookup.GamePlayer> player = players.player(game.id(), id);
-            if (player.isEmpty()) {
-                problems.add(new Problem("players", "That player isn't in this game. Pick another."));
-                return new Worded(null, List.of(), null, List.of(), null);
-            }
-            picked.add(player.get());
-        }
-        if (picked.stream().map(PlayerStatsLookup.GamePlayer::id).distinct().count() != picked.size()) {
-            problems.add(new Problem("players", "Pick two different players."));
-            return new Worded(null, List.of(), null, List.of(), null);
-        }
-        if (picked.size() > playerCount) {
-            problems.add(new Problem("players", playerCount == 1 ? "Pick one player." : "Pick two players."));
-            return new Worded(null, List.of(), null, List.of(), null);
-        }
-        if (statKeys.size() > Math.max(1, playerCount)) {
-            problems.add(new Problem("stat", "Pick a stat for each player."));
-            return new Worded(null, List.of(), null, List.of(), null);
-        }
-        Map<String, Map<String, Double>> averages = players.seasonAverages(
-                picked.stream().map(PlayerStatsLookup.GamePlayer::id).toList());
-        if (!king) return playerProps(terms, game, picked, statKeys.getFirst(), averages, problems);
-        return kingOfTheHill(terms, game, picked, statKeys, averages, playerCount, problems);
-    }
-
-    private Worded playerProps(Terms terms, GameLookup.Game game, List<PlayerStatsLookup.GamePlayer> picked,
-            String stat, Map<String, Map<String, Double>> averages, List<Problem> problems) {
-        if (picked.isEmpty()) {
-            // No line until there's a player: it starts above their number.
-            problems.add(new Problem("players", "Pick a player."));
-            return new Worded(null, List.of(), null, List.of(), null);
-        }
-        PlayerStatsLookup.GamePlayer player = picked.getFirst();
-        // Above the player's current number. The median sportsbook line while it's fresh, else their season average
-        // (as a .5 line), else none.
-        NumberRule rule = PROP.from(BigDecimal.valueOf(player.stat(stat)).add(HALF));
-        Optional<BigDecimal> market = lines.propLine(game.id(), player.id(), stat,
-                game.status() == GameStatus.LIVE, clock.instant());
-        Double average = averages.getOrDefault(player.id(), Map.of()).get(stat);
-        rule = market.isPresent() ? rule.suggesting(toStep(market.get()), FROM_LINES)
-                : average != null ? rule.suggesting(BigDecimal.valueOf(Math.floor(average)).add(HALF), FROM_AVERAGE)
-                : rule.waitingAt(rule.min());
-        BigDecimal line = terms.line() == null ? rule.suggested() : terms.line();
-        if (line == null) {
-            problems.add(new Problem("line", "Set a line."));
-            return new Worded(null, List.of(), rule, List.of(), null);
-        }
-        if (!rule.allows(line)) {
-            problems.add(new Problem("line", line.compareTo(rule.min()) < 0 && line.compareTo(PROP.min()) >= 0
-                    ? "The line must be above the player's current number."
-                    : lineMessage(rule, line)));
-        }
-        String name = names(picked).getFirst();
-        String label = PlayerStatsLookup.label(game.league(), stat).toLowerCase(java.util.Locale.ROOT);
-        ObjectNode config = json.createObjectNode().put("line", line).put("stat", stat);
-        config.set("players", json.valueToTree(List.of(player.id())));
-        return new Worded(name + " " + label + ": over or under " + line.stripTrailingZeros().toPlainString() + "?",
-                List.of("Over", "Under"), rule, List.of(), config);
-    }
-
-    private Worded kingOfTheHill(Terms terms, GameLookup.Game game, List<PlayerStatsLookup.GamePlayer> picked,
-            List<String> statKeys, Map<String, Map<String, Double>> averages, int playerCount,
-            List<Problem> problems) {
-        // Each player's stat: the second follows the first's until it's set.
-        List<String> statOf = new ArrayList<>();
-        for (int i = 0; i < picked.size(); i++) statOf.add(statKeys.get(Math.min(i, statKeys.size() - 1)));
-        List<NumberRule> rules = new ArrayList<>();
-        for (int i = 0; i < picked.size(); i++) {
-            rules.add(TARGET.from(BigDecimal.valueOf(picked.get(i).stat(statOf.get(i))).add(ONE)));
-        }
-        // Suggested targets: the season average, rounded. With one stat for both, one shared target that suits both
-        // (the higher of the two); with different stats, each player's own.
-        // Without an average for one of them, the lowest allowed target (no source).
-        boolean shared = statOf.stream().distinct().count() <= 1;
-        BigDecimal sharedSuggestion = null;
-        boolean allAverages = true;
-        for (int i = 0; i < picked.size(); i++) {
-            allAverages &= hasAverage(averages, picked.get(i), statOf.get(i));
-            if (!shared) continue;
-            BigDecimal own = suggestion(rules.get(i), averages, picked.get(i), statOf.get(i));
-            sharedSuggestion = sharedSuggestion == null ? own : sharedSuggestion.max(own);
-        }
-        for (int i = 0; i < rules.size(); i++) {
-            boolean averaged = shared ? allAverages : hasAverage(averages, picked.get(i), statOf.get(i));
-            rules.set(i, rules.get(i).suggesting(shared ? sharedSuggestion
-                    : suggestion(rules.get(i), averages, picked.get(i), statOf.get(i)),
-                    averaged ? FROM_AVERAGE : null));
-        }
-        if (picked.size() < playerCount) {
-            problems.add(new Problem("players", "Pick two players."));
-            return new Worded(null, List.of(), null, List.copyOf(rules), null);
-        }
-        List<BigDecimal> targets = terms.targets().size() == picked.size() ? terms.targets()
-                : rules.stream().map(NumberRule::suggested).toList();
-        for (int i = 0; i < targets.size(); i++) {
-            NumberRule rule = rules.get(i);
-            BigDecimal target = targets.get(i);
-            if (rule.allows(target)) continue;
-            problems.add(new Problem("targets", target.compareTo(rule.min()) < 0 && target.compareTo(TARGET.min()) >= 0
-                    && target.stripTrailingZeros().scale() <= 0
-                    ? "Each target must be above that player's current number."
-                    : target.stripTrailingZeros().scale() > 0 ? "Targets are whole numbers."
-                    : "Pick a target from " + TARGET.min() + " to " + TARGET.max() + "."));
-            break;
-        }
-        List<String> labels = statOf.stream()
-                .map(key -> PlayerStatsLookup.label(game.league(), key).toLowerCase(java.util.Locale.ROOT)).toList();
-        List<Integer> whole = targets.stream().map(target -> target.setScale(0, RoundingMode.FLOOR).intValue()).toList();
-        var worded = SportsProposalService.kingTerms(labels, names(picked), whole);
-        ObjectNode config = json.createObjectNode();
-        config.set("players", json.valueToTree(picked.stream().map(PlayerStatsLookup.GamePlayer::id).toList()));
-        config.set("targets", json.valueToTree(whole));
-        config.set("stats", json.valueToTree(statOf));
-        return new Worded(worded.question(), worded.choices(), null, List.copyOf(rules), config);
-    }
-
-    private static boolean hasAverage(Map<String, Map<String, Double>> averages, PlayerStatsLookup.GamePlayer player,
-            String stat) {
-        return averages.getOrDefault(player.id(), Map.of()).get(stat) != null;
     }
 
     /**
@@ -385,13 +230,7 @@ public class SportsDraftService {
         return pick.divide(BigDecimal.TWO).stripTrailingZeros();
     }
 
-    private static BigDecimal suggestion(NumberRule rule, Map<String, Map<String, Double>> averages,
-            PlayerStatsLookup.GamePlayer player, String stat) {
-        Double average = averages.getOrDefault(player.id(), Map.of()).get(stat);
-        return average == null ? rule.min() : BigDecimal.valueOf(Math.round(average)).max(rule.min());
-    }
-
-    private static String lineMessage(NumberRule rule, BigDecimal line) {
+    static String lineMessage(NumberRule rule, BigDecimal line) {
         if (line.compareTo(rule.min()) < 0 || line.compareTo(rule.max()) > 0) {
             return "Pick a line from " + plain(rule.min()) + " to " + plain(rule.max()) + ".";
         }
@@ -400,14 +239,5 @@ public class SportsDraftService {
 
     private static String plain(BigDecimal value) {
         return value.stripTrailingZeros().toPlainString();
-    }
-
-    /** Display names as choices; two players with the same name are told apart by team. */
-    static List<String> names(List<PlayerStatsLookup.GamePlayer> players) {
-        List<String> names = players.stream().map(PlayerStatsLookup.GamePlayer::name).toList();
-        if (names.size() == 2 && names.get(0).equalsIgnoreCase(names.get(1))) {
-            return players.stream().map(player -> player.name() + " (" + player.team() + ")").toList();
-        }
-        return names;
     }
 }

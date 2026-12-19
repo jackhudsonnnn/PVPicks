@@ -4,7 +4,6 @@ import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.p2picks.app.sports.FeedDataset;
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameStatus;
 import java.math.BigDecimal;
@@ -26,20 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SportsProposalService {
-    static final Set<String> SCORE_MODES = Set.of("spreads", "totals");
-    static final Set<String> PLAYER_MODES = Set.of("player_props", "king_of_the_hill");
-    static final String NEXT_SCORE = "next_score";
-    static final String KING = "king_of_the_hill";
-    static final Set<String> MODES = Set.of("spreads", "totals", "player_props", "king_of_the_hill", NEXT_SCORE);
+    static final Set<String> MODES = SportsModes.ids();
 
-    /**
-     * The feed data a mode is settled from: player stats for the player modes and Next Score (its scoring totals),
-     * the scoreboard for the rest. A league whose plan lacks it doesn't offer the mode (the NFL on Free in its
-     * off-season).
-     */
-    static FeedDataset settledFrom(String mode) {
-        return PLAYER_MODES.contains(mode) || NEXT_SCORE.equals(mode) ? FeedDataset.STATS : FeedDataset.GAMES;
-    }
     private static final String OPERATION = "bet.sports.propose.v1";
     /** Above every mode's largest line or target (999.5). */
     private static final BigDecimal MAX_LINE = new BigDecimal("1000");
@@ -57,28 +44,23 @@ public class SportsProposalService {
             if (gameId == null || !gameId.matches("^(NBA|NFL)-[A-Za-z0-9_-]+$")) {
                 throw new IllegalArgumentException("Invalid game");
             }
+            // The fields the mode takes (SportsMode.Shape); ranges, steps and floors are the draft's.
+            SportsMode.Shape shape = SportsModes.of(mode).shape();
             players = players == null ? List.of() : List.copyOf(players);
-            int wantedPlayers = switch (mode) {
-                case "player_props" -> 1;
-                case "king_of_the_hill" -> 2;
-                default -> 0;
-            };
-            if (players.size() != wantedPlayers || players.stream().distinct().count() != players.size()) {
+            if (players.size() != shape.players() || players.stream().distinct().count() != players.size()) {
                 throw new IllegalArgumentException("Wrong players for the mode");
             }
-            // Player Props has one stat; King Of The Hill one per player (they may differ).
             if (stats == null) stats = List.of();
             if (stats.stream().anyMatch(Objects::isNull)) throw new IllegalArgumentException("Invalid stat");
             stats = List.copyOf(stats);
-            if (mode.equals("player_props") == (stat == null)) throw new IllegalArgumentException("Stat mismatch");
-            if (mode.equals(KING) ? stats.size() != players.size() : !stats.isEmpty()) {
+            if (shape.stat() == (stat == null)) throw new IllegalArgumentException("Stat mismatch");
+            if (shape.stats() ? stats.size() != players.size() : !stats.isEmpty()) {
                 throw new IllegalArgumentException("One stat per player");
             }
-            boolean needsLine = !mode.equals(NEXT_SCORE) && !mode.equals(KING);
-            if (needsLine != (line != null)) throw new IllegalArgumentException("Line mismatch");
+            if (shape.line() != (line != null)) throw new IllegalArgumentException("Line mismatch");
             if (targets == null) targets = List.of();
-            if (mode.equals(KING) == targets.isEmpty()) throw new IllegalArgumentException("Targets mismatch");
-            if (mode.equals(KING) && targets.size() != players.size()) {
+            if (shape.targets() == targets.isEmpty()) throw new IllegalArgumentException("Targets mismatch");
+            if (shape.targets() && targets.size() != players.size()) {
                 throw new IllegalArgumentException("One target per player");
             }
             // Magnitude only (cheap at any size; arithmetic on 1e300000 takes seconds): every line and target is
@@ -159,7 +141,8 @@ public class SportsProposalService {
             // A clock run out with the result settled (or, with Overtime counts off, regulation over) is a known
             // result before the feed says Final: no new bets (domain rules, "Live bets start after lock").
             GameLookup.Moment now = games.at(game.id(), java.time.Instant.now()).orElse(null);
-            boolean regulationOnly = !proposal.mode().equals(NEXT_SCORE) && !proposal.includesOvertime();
+            SportsMode mode = SportsModes.of(proposal.mode());
+            boolean regulationOnly = mode.overtimeSetting() && !proposal.includesOvertime();
             if (now != null && now.decided()) throw new BetProposalWriter.ResultSettled(false);
             if (now != null && regulationOnly && now.regulationOver()) throw new BetProposalWriter.ResultSettled(true);
             // The form's draft, checked again: the same code words the question and finds what's wrong.
@@ -176,59 +159,15 @@ public class SportsProposalService {
             if (!proposal.stats().isEmpty()) config.set("stats", json.valueToTree(proposal.stats()));
             // The suggested line from sportsbook lines when it was proposed, for the bet's details only.
             if (draft.projectedLine() != null) config.put("projectedLine", draft.projectedLine());
-            boolean overtime = !proposal.mode().equals(NEXT_SCORE) && proposal.includesOvertime();
+            boolean overtime = mode.overtimeSetting() && proposal.includesOvertime();
             return new BetProposalWriter.NewBet(proposal.mode(), game.id(), write(config), terms.question(),
                     write(json.valueToTree(terms.choices())), proposal.wagerCents(),
-                    proposal.durationSec(), null, proposal.mode().equals(NEXT_SCORE) ? null : overtime,
+                    proposal.durationSec(), null, mode.overtimeSetting() ? overtime : null,
                     game.startsAt());
         });
     }
 
     record Terms(String question, List<String> choices) {}
-
-    /**
-     * King Of The Hill's question and choices. The choices are the names and Neither; the numbers are in the question
-     * only (owner decision, 2026-12-09). One stat and target for both reads "First to 30 points: A or B?"; one stat
-     * with different targets puts each player's own target in the question ("A (30)"); different stats put each
-     * player's target and stat there ("A (30 points)").
-     */
-    static Terms kingTerms(List<String> stats, List<String> names, List<Integer> targets) {
-        List<String> choices = List.of(names.get(0), names.get(1), "Neither");
-        if (!stats.get(0).equals(stats.get(1))) {
-            String first = names.get(0) + " (" + targets.get(0) + " " + stats.get(0) + ")";
-            String second = names.get(1) + " (" + targets.get(1) + " " + stats.get(1) + ")";
-            return new Terms("First to their target: " + first + " or " + second + "?", choices);
-        }
-        String stat = stats.get(0);
-        if (targets.get(0).equals(targets.get(1))) {
-            return new Terms("First to " + targets.get(0) + " " + stat + ": " + names.get(0) + " or " + names.get(1)
-                    + "?", choices);
-        }
-        String first = names.get(0) + " (" + targets.get(0) + ")";
-        String second = names.get(1) + " (" + targets.get(1) + ")";
-        return new Terms("First to their " + stat + " target: " + first + " or " + second + "?", choices);
-    }
-
-    /**
-     * The question and choices for a score mode; the first choice is "over" or the home side. The line is in the
-     * question only (owner decision, 2026-12-09): the choices are "Over" and "Under", or the two teams.
-     */
-    static Terms terms(String mode, BigDecimal line, String home, String away) {
-        String value = line.stripTrailingZeros().toPlainString();
-        return switch (mode) {
-            case "totals" -> new Terms(away + " + " + home + " combined: over or under " + value + "?",
-                    List.of("Over", "Under"));
-            // A 0 spread is who wins outright (a tie pushes).
-            case "spreads" -> new Terms(line.signum() == 0 ? "Who wins, " + home + " or " + away + "?"
-                    : home + " " + signed(line) + ", who covers?", List.of(home, away));
-            default -> throw new IllegalArgumentException("Unsupported sports mode");
-        };
-    }
-
-    private static String signed(BigDecimal value) {
-        String plain = value.stripTrailingZeros().toPlainString();
-        return value.signum() > 0 ? "+" + plain : plain;
-    }
 
     private String write(Object value) {
         try {

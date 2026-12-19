@@ -17,8 +17,7 @@ class NextScoreOutcomeTest {
     private static final Instant LOCK = Instant.parse("2026-11-15T19:00:00Z");
     private static final Instant FINAL_AT = LOCK.plusSeconds(3600);
     // DET hosts GB.
-    private static final SportsOutcome.Terms TERMS = new SportsOutcome.Terms("next_score", null, true,
-            NextScoreOutcome.choices(League.NFL, "GB", "DET"), null, List.of(), LOCK);
+    private static final SportsBet TERMS = Bets.nextScore(NextScoreOutcome.choices(League.NFL, "GB", "DET"), LOCK);
     private static final SportsOutcome.Result WASH = new SportsOutcome.Result.Wash(NextScoreOutcome.UNREADABLE);
     private static final SportsOutcome.Result TD = new SportsOutcome.Result.Winner("DET touchdown");
     private static final SportsOutcome.Result FG = new SportsOutcome.Result.Winner("DET field goal");
@@ -132,8 +131,7 @@ class NextScoreOutcomeTest {
 
     // ----- NBA: 3s and 2s, free throws ignored, totals must match the score exactly. BOS hosts NYK.
 
-    private static final SportsOutcome.Terms NBA = new SportsOutcome.Terms("next_score", null, true,
-            NextScoreOutcome.choices(League.NBA, "NYK", "BOS"), null, List.of(), LOCK);
+    private static final SportsBet NBA = Bets.nextScore(NextScoreOutcome.choices(League.NBA, "NYK", "BOS"), LOCK);
 
     private static SportsOutcome.Result nba(Feed feed, GameStatus status, Instant now) {
         ScoreUpdate last = feed.scores.isEmpty() ? new ScoreUpdate(LOCK, null, 0, 0) : feed.scores.getLast();
@@ -180,8 +178,7 @@ class NextScoreOutcomeTest {
         assertThat(NextScoreOutcome.decide(NBA, game, null, live, late.scores, late.totals))
                 .as("counted from lock, someone who saw the 3 first wins").isEqualTo(new SportsOutcome.Result.Winner("BOS 3"));
         // The resolver counts from lock plus the window (LiveBetWindow), so the 3 is part of the starting point.
-        SportsOutcome.Terms started = new SportsOutcome.Terms("next_score", null, true, NBA.choices(), null, List.of(),
-                LOCK.plusSeconds(15));
+        SportsBet started = Bets.nextScore(NBA.choices(), LOCK.plusSeconds(15));
         assertThat(NextScoreOutcome.decide(started, game, null, live, late.scores, late.totals))
                 .isEqualTo(new SportsOutcome.Result.Winner("NYK 2"));
     }

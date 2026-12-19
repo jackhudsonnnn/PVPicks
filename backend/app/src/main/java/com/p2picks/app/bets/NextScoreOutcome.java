@@ -1,6 +1,7 @@
 package com.p2picks.app.bets;
 
 import com.p2picks.app.sports.GameLookup;
+import com.p2picks.app.sports.GameTimeline;
 import com.p2picks.app.sports.League;
 import com.p2picks.app.sports.PlayerStatsLookup.ScoreUpdate;
 import com.p2picks.app.sports.PlayerStatsLookup.ScoringTotals;
@@ -43,11 +44,16 @@ final class NextScoreOutcome {
         return List.of(away + " " + big, away + " " + small, home + " " + big, home + " " + small, "No more scores");
     }
 
-    static SportsOutcome.Result decide(SportsOutcome.Terms terms, GameLookup.Game game, Instant suspendedSince,
+    static SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince, Instant now,
+            GameTimeline timeline) {
+        return decide(bet, game, suspendedSince, now, timeline.scores(), timeline.scoringTotals());
+    }
+
+    static SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince,
             Instant now, List<ScoreUpdate> scores, List<ScoringTotals> totals) {
         SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);
         if (interrupted != null) return interrupted;
-        Instant lockedAt = terms.lockedAt();
+        Instant lockedAt = bet.lockedAt();
         if (lockedAt == null) return new SportsOutcome.Result.Wait();
         League league = game.league();
         boolean settled = SportsOutcome.settledFinal(game, now);
@@ -95,11 +101,11 @@ final class NextScoreOutcome {
             if (kinds > 1) return new SportsOutcome.Result.Wash(UNREADABLE);
             if (kinds == 1) {
                 if (!current) return notYet;
-                return new SportsOutcome.Result.Winner(terms.choices().get(which));
+                return bet.winner(which);
             }
         }
         if (!settled) return new SportsOutcome.Result.Wait();
-        return current ? new SportsOutcome.Result.Winner(terms.choices().get(4))
+        return current ? bet.winner(4)
                 : new SportsOutcome.Result.Wash(UNREADABLE);
     }
 

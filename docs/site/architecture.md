@@ -137,7 +137,10 @@ U2Pick transactions and shared points settlement are exposed over HTTP. The
 plays, lines, props, injuries, players, season averages, backfill) into game snapshots with change history and a
 fetch log, players and per-game player stats (also with history), play-by-play, line history and injury reports,
 and serves the ticker. Sports bets read it through `sports.GameLookup` (the score at a moment, the first fetch
-after lock, player stats).
+after lock) and `sports.GameTimeline` (one game's score updates, scoring totals and player stats over time). Each
+sports mode is one `bets.SportsMode` class listed in `bets.SportsModes`: its proposal fields, wording and number
+rules, live stats and outcome. The shared services (draft, proposal, lock, the window after lock, resolution, live
+stats) handle the rest and ask the mode for only what's its own.
 
 ## Transaction pattern
 

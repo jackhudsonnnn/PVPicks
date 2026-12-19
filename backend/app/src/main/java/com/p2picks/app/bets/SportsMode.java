@@ -1,0 +1,113 @@
+package com.p2picks.app.bets;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.p2picks.app.sports.FeedDataset;
+import com.p2picks.app.sports.GameLookup;
+import com.p2picks.app.sports.GameTimeline;
+import com.p2picks.app.sports.League;
+import com.p2picks.app.sports.PlayerStatsLookup;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * One sports mode, as every part of the app sees it (like {@link CardGameMode} for card games): what a proposal
+ * carries, how the form words it and checks its numbers, what its live stats follow, and how it's decided. The shared
+ * parts (games, lock, the window after lock, interruptions, the no-result wash, the ledger) stay in the services; a
+ * mode supplies only what's its own. {@link SportsModes} lists them.
+ */
+interface SportsMode {
+    String id();
+
+    /** The leagues the mode exists for (each league's data plan can still leave it out: {@link #settledFrom}). */
+    default Set<League> leagues() {
+        return EnumSet.allOf(League.class);
+    }
+
+    /** The feed data the mode is settled from; a league whose plan lacks it doesn't offer the mode. */
+    FeedDataset settledFrom();
+
+    /** The proposal fields the mode takes. */
+    Shape shape();
+
+    /** Whether "Overtime counts" applies (Next Score counts every score, so it has no such setting). */
+    default boolean overtimeSetting() {
+        return true;
+    }
+
+    /** How the bet's start waits for the feed after lock ({@link SportsResolutionService}). */
+    default Counting counting() {
+        return Counting.SCOREBOARD;
+    }
+
+    /**
+     * The form's wording, number rules and stored config for terms on {@code game}, adding what's wrong to
+     * {@code problems}. Question and choices are null and empty until the terms are complete enough to word.
+     */
+    Worded draft(Drafting drafting, SportsDraftService.Terms terms, GameLookup.Game game,
+            List<SportsDraftService.Problem> problems);
+
+    /** What the bet's live stats follow, in display order. */
+    List<Tracked> tracked(SportsBet bet, GameLookup.Game game, PlayerStatsLookup players);
+
+    /** The followed numbers right now, by {@link Tracked#key}. */
+    Map<String, Integer> values(SportsBet bet, GameLookup.Game game, GameTimeline timeline);
+
+    /** The automatic result, counting from {@code bet.lockedAt()} (the bet's start). */
+    SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince, Instant now,
+            GameTimeline timeline);
+
+    /**
+     * The wash for a line or target the feed shows reached by the bet's start {@code from}: it may have been reached a
+     * moment before lock. Empty for modes without a line to reach early.
+     */
+    default Optional<String> reachedAroundLock(SportsBet bet, Instant from, GameTimeline timeline) {
+        return Optional.empty();
+    }
+
+    /**
+     * Proposal fields: how many players, whether it takes a line, one stat for the bet ({@code stat}) or one per
+     * player ({@code stats}), and one target per player ({@code targets}).
+     */
+    record Shape(int players, boolean line, boolean stat, boolean stats, boolean targets) {
+        static final Shape NONE = new Shape(0, false, false, false, false);
+    }
+
+    /** How the bet's start waits for the feed after lock. */
+    enum Counting {
+        /** The first scoreboard fetch at or after the start. */
+        SCOREBOARD,
+        /** Also the first stats fetch whose team totals match the score (the player modes). */
+        MATCHING_STATS,
+        /** Also the first stats fetch at all; the mode lets lagging stats catch up itself (Next Score). */
+        ANY_STATS
+    }
+
+    /** What the form needs from the server to word and check a mode's terms. */
+    interface Drafting {
+        Optional<BigDecimal> gameLine(GameLookup.Game game, String market);
+
+        Optional<BigDecimal> propLine(GameLookup.Game game, String playerId, String stat);
+
+        Optional<PlayerStatsLookup.GamePlayer> player(String gameId, String playerId);
+
+        Map<String, Map<String, Double>> seasonAverages(List<String> playerIds);
+
+        ObjectNode object();
+    }
+
+    /** The question and choices (when complete), the number rules, and the config the bet would store. */
+    record Worded(String question, List<String> choices, SportsDraftService.NumberRule line,
+                  List<SportsDraftService.NumberRule> targets, ObjectNode config) {
+        static Worded incomplete(SportsDraftService.NumberRule line, List<SportsDraftService.NumberRule> targets) {
+            return new Worded(null, List.of(), line, List.copyOf(targets), null);
+        }
+    }
+
+    /** One followed number. {@code target} is the line or target it's measured against, when the mode has one. */
+    record Tracked(String key, String label, String detail, BigDecimal target, String targetLabel) {}
+}

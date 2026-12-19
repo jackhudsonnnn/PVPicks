@@ -40,7 +40,10 @@ Work through these phases in order. Don't write code until phase 1 is settled.
   `tables.<mode>_access` column like `holdem_access`. Use the `schema-change`
   skill for this, because edits to V1 mean a DB wipe.
 - Proposal, lock, resolution and payout follow the closest existing mode:
-  - sports: `SportsProposalService`, `*LockRules`, `SportsResolutionService`
+  - sports: one `SportsMode` class registered in `SportsModes` (proposal
+    fields, wording and number rules, live stats, outcome, what it's settled
+    from); `SportsDraftService`, `SportsProposalService`, `*LockRules`,
+    `SportsResolutionService` and `BetLiveStats` ask it for the rest
   - custom: `U2Pick*`
   - card game: `<Mode>Game/Rules/Service/Controller`, `CardGames`,
     `CardShuffle` (commit-reveal), `CardGameWorker`

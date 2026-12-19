@@ -26,38 +26,42 @@ class SportsOutcomeTest {
         return game(GameStatus.FINAL, "final", home, away, List.of(), List.of());
     }
 
-    private static SportsOutcome.Terms total(String line, boolean overtime) {
-        BigDecimal value = new BigDecimal(line);
-        return new SportsOutcome.Terms("totals", value, overtime,
-                SportsProposalService.terms("totals", value, "BOS", "NYK").choices());
+    private static SportsBet total(String line, boolean overtime) {
+        return Bets.score("totals", line, overtime,
+                new TotalsMode().wording(new BigDecimal(line), "BOS", "NYK").choices());
     }
 
-    private static SportsOutcome.Terms spread(String line) {
-        BigDecimal value = new BigDecimal(line);
-        return new SportsOutcome.Terms("spreads", value, true,
-                SportsProposalService.terms("spreads", value, "BOS", "NYK").choices());
+    private static SportsBet spread(String line) {
+        return Bets.score("spreads", line, true,
+                new SpreadsMode().wording(new BigDecimal(line), "BOS", "NYK").choices());
+    }
+
+    /** The score modes decide from the game alone; the timeline is never read. */
+    private static SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince,
+            Instant now) {
+        return Bets.decide(bet, game, suspendedSince, now, new FakeTimeline());
     }
 
     @Test
     void totalsSettleOverUnderAndWashOnAPush() {
-        assertThat(SportsOutcome.decide(total("224.5", true), finished(120, 110), null, AFTER_GRACE))
+        assertThat(decide(total("224.5", true), finished(120, 110), null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Winner("Over"));
-        assertThat(SportsOutcome.decide(total("224.5", true), finished(100, 110), null, AFTER_GRACE))
+        assertThat(decide(total("224.5", true), finished(100, 110), null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Winner("Under"));
-        assertThat(SportsOutcome.decide(total("210", true), finished(100, 110), null, AFTER_GRACE))
+        assertThat(decide(total("210", true), finished(100, 110), null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Wash("Push"));
     }
 
     @Test
     void spreadsAreTheHomeTeamsHandicap() {
         // BOS -5.5: wins by 6 covers, wins by 5 doesn't.
-        assertThat(SportsOutcome.decide(spread("-5.5"), finished(106, 100), null, AFTER_GRACE))
+        assertThat(decide(spread("-5.5"), finished(106, 100), null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Winner("BOS"));
-        assertThat(SportsOutcome.decide(spread("-5.5"), finished(105, 100), null, AFTER_GRACE))
+        assertThat(decide(spread("-5.5"), finished(105, 100), null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Winner("NYK"));
-        assertThat(SportsOutcome.decide(spread("+3"), finished(97, 100), null, AFTER_GRACE))
+        assertThat(decide(spread("+3"), finished(97, 100), null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Wash("Push"));
-        assertThat(SportsProposalService.terms("spreads", new BigDecimal("0"), "BOS", "NYK").choices())
+        assertThat(new SpreadsMode().wording(BigDecimal.ZERO, "BOS", "NYK").choices())
                 .containsExactly("BOS", "NYK");
     }
 
@@ -65,36 +69,36 @@ class SportsOutcomeTest {
     void overtimeOffUsesRegulationScores() {
         GameLookup.Game overtime = game(GameStatus.FINAL, "final", 120, 112, List.of(25, 25, 25, 25, 20),
                 List.of(30, 20, 25, 25, 12));
-        assertThat(SportsOutcome.decide(total("205.5", false), overtime, null, AFTER_GRACE))
+        assertThat(decide(total("205.5", false), overtime, null, AFTER_GRACE))
                 .as("200 at the end of regulation").isEqualTo(new SportsOutcome.Result.Winner("Under"));
-        assertThat(SportsOutcome.decide(total("205.5", true), overtime, null, AFTER_GRACE))
+        assertThat(decide(total("205.5", true), overtime, null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Winner("Over"));
         GameLookup.Game missingPeriods = game(GameStatus.FINAL, "final", 120, 112, List.of(25, 25), List.of(30));
-        assertThat(SportsOutcome.decide(total("205.5", false), missingPeriods, null, AFTER_GRACE))
+        assertThat(decide(total("205.5", false), missingPeriods, null, AFTER_GRACE))
                 .isInstanceOf(SportsOutcome.Result.Wait.class);
     }
 
     @Test
     void waitsForTheGracePeriodAndNeverSettlesWithoutFinal() {
-        assertThat(SportsOutcome.decide(total("224.5", true), finished(120, 110), null, AFTER_GRACE.minusSeconds(1)))
+        assertThat(decide(total("224.5", true), finished(120, 110), null, AFTER_GRACE.minusSeconds(1)))
                 .isInstanceOf(SportsOutcome.Result.Wait.class);
-        assertThat(SportsOutcome.decide(total("224.5", true),
+        assertThat(decide(total("224.5", true),
                 game(GameStatus.LIVE, "in_progress", 120, 110, List.of(), List.of()), null, AFTER_GRACE))
                 .isInstanceOf(SportsOutcome.Result.Wait.class);
-        assertThat(SportsOutcome.decide(total("224.5", true), null, null, AFTER_GRACE))
+        assertThat(decide(total("224.5", true), null, null, AFTER_GRACE))
                 .isInstanceOf(SportsOutcome.Result.Wait.class);
     }
 
     @Test
     void canceledGamesWashAndSuspendedOnesWaitUpToFortyEightHours() {
         GameLookup.Game canceled = game(GameStatus.POSTPONED, "canceled", 0, 0, List.of(), List.of());
-        assertThat(SportsOutcome.decide(total("224.5", true), canceled, null, AFTER_GRACE))
+        assertThat(decide(total("224.5", true), canceled, null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Wash("Game canceled or postponed"));
         GameLookup.Game suspended = game(GameStatus.POSTPONED, "suspended", 50, 48, List.of(), List.of());
         Instant since = Instant.parse("2026-11-14T02:00:00Z");
-        assertThat(SportsOutcome.decide(total("224.5", true), suspended, since,
+        assertThat(decide(total("224.5", true), suspended, since,
                 since.plus(Duration.ofHours(47)))).isInstanceOf(SportsOutcome.Result.Wait.class);
-        assertThat(SportsOutcome.decide(total("224.5", true), suspended, since, since.plus(Duration.ofHours(48))))
+        assertThat(decide(total("224.5", true), suspended, since, since.plus(Duration.ofHours(48))))
                 .isEqualTo(new SportsOutcome.Result.Wash("Game suspended for more than 48 hours"));
     }
 

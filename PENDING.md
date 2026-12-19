@@ -312,7 +312,7 @@ client code re-derives a sports rule.
 
 ## Phase 3: Play-by-play modes (before launch)
 
-- [ ] **3.1 Refactor: a `SportsMode` registry and a game timeline.**
+- [x] **3.1 Refactor: a `SportsMode` registry and a game timeline.**
   - Each sports mode is one class (like `CardGameMode` for card games) that
     owns its terms (parse and validate), question and choices, live
     progress and outcome. That replaces the string `switch`es spread over
@@ -323,6 +323,9 @@ client code re-derives a sports rule.
     stat increments with the player and team), built from plays, and from
     score and stat snapshots when plays lag or are missing. Outcomes read
     the timeline instead of querying stats directly.
+  - Done: the five modes are classes in `SportsModes`, and outcomes read a
+    `GameTimeline` built from the score and stat snapshots, with no change
+    in behaviour. Plays join the timeline in 3.2, along with their first use.
 - [ ] **3.2 Next Score and King Of The Hill on the timeline:** the exact
   order of events, so far fewer "Couldn't tell the scoring play" and
   "same update" washes. Rewrite their edge-case tables in
@@ -330,6 +333,22 @@ client code re-derives a sports rule.
   run the fairness-auditor.
 - [ ] **3.3 Predict Drive:** finish it on play-by-play (turnovers on downs are
   visible) and remove "Coming soon".
+
+Owner decisions (2026-12-19):
+- **Play lag:** when the score moves before its play arrives, a bet waits up
+  to 2 minutes for the play, then falls back to the snapshot logic.
+- **King Of The Hill on plays:** NBA scoring stats only (points, threes, from
+  scoring plays). Other stats and every NFL stat keep snapshot timing.
+- **Revised plays:** a result settles when its play is seen and stands; the
+  host's override covers a reversed call.
+- **Predict Drive:** four choices, Touchdown, Field goal, Punt, Turnover
+  (interceptions, lost fumbles, turnovers on downs, missed and blocked field
+  goals, safeties). A half or game ending mid-drive washes. A bet that locks
+  between drives follows the next drive (a kickoff returned for a touchdown
+  is that drive's Touchdown). Open pregame too, where it covers the opening
+  drive.
+- **Recordings:** the owner records a GOAT game night locally and cuts chunks;
+  until then, dev scenarios with scripted plays stand in.
 
 **Exit check:** replayed recordings of past games resolve every Next Score
 and King Of The Hill bet that washed under the old logic, except true ties.

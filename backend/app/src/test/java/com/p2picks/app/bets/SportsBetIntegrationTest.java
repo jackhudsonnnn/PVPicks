@@ -416,7 +416,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     private BetResolutionWriter resolutionWriter;
 
     @Autowired
-    private com.p2picks.app.sports.PlayerStatsLookup playerStats;
+    private com.p2picks.app.sports.GameTimelines timelines;
 
     private java.time.Instant lockedAt(UUID bet) {
         return jdbc.queryForObject("SELECT locked_at FROM bets WHERE id = ?", java.sql.Timestamp.class, bet).toInstant();
@@ -433,7 +433,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
         // The All-Star plan: scores every 15 s, stats every 3 s, multiplier 1, so bets count from 15 s after lock.
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+                timelines, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         java.util.function.BiFunction<UUID, Instant, SportsResolutionService.Outcome> windowed =
                 (bet, now) -> inTransaction.execute(status -> service.resolve(bet, now));
@@ -480,7 +480,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         points("NBA-st1", 20, Instant.now().minusSeconds(1200));
         Cookie aliceSession = loginAs("sta");
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+                timelines, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         UUID bet = propose(aliceSession, csrf(), "player_props",
                 "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-st1\"]}", 201);
@@ -516,7 +516,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Cookie aliceSession = loginAs("rta");
         Csrf csrf = csrf();
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+                timelines, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         String withoutOvertime = """
                 {"modeId":"spreads","gameId":"%s","config":{"line":-3.5},"includesOvertime":false,
@@ -576,7 +576,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         twos("NBA-bx1", "BOS", 4, Instant.now().minusSeconds(600));
         Cookie aliceSession = loginAs("bxa");
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+                timelines, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         java.util.function.BiFunction<UUID, Instant, SportsResolutionService.Outcome> resolve =
                 (bet, now) -> inTransaction.execute(status -> service.resolve(bet, now));
@@ -618,7 +618,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         Cookie aliceSession = loginAs("gea");
         Csrf csrf = csrf();
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+                timelines, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         UUID spread = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
                 csrf, proposal("spreads", "-4.5"))).andExpect(status().isCreated()).andReturn().getResponse()

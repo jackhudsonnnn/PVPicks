@@ -50,7 +50,7 @@ final class BotMind {
     }
 
     /**
-     * Which choice they pick. Score modes list "over" or the home side first ({@code SportsProposalService.terms}).
+     * Which choice they pick. Score modes list "over" or the home side first ({@code ScoreMode#wording}).
      *
      * @param mode the bet's mode id
      * @param line the score line ({@code null} for U2Pick)

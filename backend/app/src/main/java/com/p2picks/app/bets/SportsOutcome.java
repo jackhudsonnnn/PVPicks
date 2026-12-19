@@ -2,14 +2,13 @@ package com.p2picks.app.bets;
 
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameStatus;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 
 /**
- * Automatic results for sports bets from the stored game (domain rules, "Sports outcomes and host overrides" and
- * "Sports bet rules"). Pure: the caller loads the game and applies the result. Never settles on a feed outage or an
+ * What every sports mode's automatic result shares (domain rules, "Sports outcomes and host overrides" and "Sports
+ * bet rules"): interruptions, the grace period after Final and the no-result wash; each mode decides the rest
+ * ({@link SportsMode#decide}). Pure: the caller loads the game and applies the result. Never settles on a feed outage or an
  * unknown state; a host can always override.
  */
 final class SportsOutcome {
@@ -28,45 +27,6 @@ final class SportsOutcome {
         record Winner(String choice) implements Result {}
 
         record Wash(String reason) implements Result {}
-    }
-
-    /**
-     * A sports bet's settled terms. {@code choices} are in the order the proposal built them; {@code stat} and
-     * {@code players} are for the player modes; {@code lockedAt} is when picks locked (null while Active).
-     * {@code targets} are King Of The Hill's, one per player in {@code players} order (empty for other modes).
-     */
-    record Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices, String stat,
-                 List<String> players, java.time.Instant lockedAt, List<BigDecimal> targets, List<String> stats) {
-        Terms {
-            targets = targets == null ? List.of() : List.copyOf(targets);
-            stats = stats == null ? List.of() : List.copyOf(stats);
-        }
-
-        Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices) {
-            this(mode, line, includesOvertime, choices, null, List.of(), null, List.of(), List.of());
-        }
-
-        Terms(String mode, BigDecimal line, boolean includesOvertime, List<String> choices, String stat,
-                List<String> players, java.time.Instant lockedAt) {
-            this(mode, line, includesOvertime, choices, stat, players, lockedAt, List.of(), List.of());
-        }
-
-        /** The number {@code player} must reach: their own target (King Of The Hill) or the line (Player Props). */
-        BigDecimal targetFor(String player) {
-            int index = players.indexOf(player);
-            return !targets.isEmpty() && index >= 0 ? targets.get(index) : line;
-        }
-
-        /** The stat {@code player} is judged on: their own (King Of The Hill) or the bet's one stat (Player Props). */
-        String statFor(String player) {
-            int index = players.indexOf(player);
-            return !stats.isEmpty() && index >= 0 ? stats.get(index) : stat;
-        }
-
-        /** Copy counting from {@code start}. */
-        Terms countedFrom(java.time.Instant start) {
-            return new Terms(mode, line, includesOvertime, choices, stat, players, start, targets, stats);
-        }
     }
 
     private SportsOutcome() {}
@@ -117,28 +77,5 @@ final class SportsOutcome {
     /** Final, and the grace period for stat corrections has passed. */
     static boolean settledFinal(GameLookup.Game game, Instant now) {
         return game.status() == GameStatus.FINAL && game.finalAt() != null && !now.isBefore(game.finalAt().plus(GRACE));
-    }
-
-    static Result decide(Terms terms, GameLookup.Game game, Instant suspendedSince, Instant now) {
-        Result interrupted = interruption(game, suspendedSince, now);
-        if (interrupted != null) return interrupted;
-        if (!settledFinal(game, now)) return new Result.Wait();
-        Integer home = terms.includesOvertime() ? game.home().score() : game.home().regulationScore();
-        Integer away = terms.includesOvertime() ? game.away().score() : game.away().regulationScore();
-        if (home == null || away == null) return new Result.Wait();
-        return switch (terms.mode()) {
-            case "totals" -> {
-                int compare = BigDecimal.valueOf(home + away).compareTo(terms.line());
-                yield compare > 0 ? new Result.Winner(terms.choices().get(0))
-                        : compare < 0 ? new Result.Winner(terms.choices().get(1)) : new Result.Wash("Push");
-            }
-            case "spreads" -> {
-                // The line is the home team's spread: home covers when home + spread beats away.
-                int compare = BigDecimal.valueOf(home).add(terms.line()).compareTo(BigDecimal.valueOf(away));
-                yield compare > 0 ? new Result.Winner(terms.choices().get(0))
-                        : compare < 0 ? new Result.Winner(terms.choices().get(1)) : new Result.Wash("Push");
-            }
-            default -> new Result.Wait();
-        };
     }
 }
