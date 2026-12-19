@@ -557,9 +557,14 @@ Data and privacy:
   - Done on `prod-prep`: the Content-Security-Policy is enforced (the build
     hashes the shell's inline scripts), and Tomcat trusts forwarded addresses
     only from Caddy's fixed address.
-  - Still to test: a forged `X-Forwarded-For` doesn't change what the
-    throttles see (Caddy ignores incoming forwarded headers by default, since
-    no `trusted_proxies` is set).
+  - Done (2026-12-19): a forged `X-Forwarded-For` doesn't change what the
+    throttles see. Checked with `caddy:2.10.2-alpine` (the web image's base)
+    and the same `reverse_proxy` setting: a forged header, a forged list,
+    `X-Real-IP` and `Forwarded` all reached the backend as the real peer's
+    address only. The backend reads only `X-Forwarded-For`, and only from
+    Caddy's fixed address (`forward-headers-strategy: native`, Tomcat's
+    `internal-proxies`). Re-check if Caddy ever gets `trusted_proxies` (a CDN
+    in front).
   - Done: uploads are encrypted with age to a public key; the private key
     stays in the owner's password manager.
   - Done: the bucket is a plain S3 bucket (decided 2026-12-18, not a
