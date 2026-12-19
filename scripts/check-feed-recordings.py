@@ -38,13 +38,12 @@ def end_of_period(label):
     return label.startswith("end") or " end" in label or bool(ZERO_CLOCK.search(label))
 
 
-NFL_TOUCHDOWNS = ("rushing_touchdowns", "receiving_touchdowns", "kick_return_touchdowns", "punt_return_touchdowns",
-                  "fumbles_touchdowns", "interception_touchdowns")
-
-
 def nfl_points(row):
     """A player's points as the app counts them (StatLine's touchdowns, field goals and extra points)."""
-    touchdowns = sum(row.get(key) or 0 for key in NFL_TOUCHDOWNS)
+    returns = (row.get("kick_return_touchdowns") or 0) + (row.get("punt_return_touchdowns") or 0)
+    # A fumbled kick returned for a score is in both fields; the app counts the larger (StatLine.nfl).
+    touchdowns = ((row.get("rushing_touchdowns") or 0) + (row.get("receiving_touchdowns") or 0)
+                  + max(returns, row.get("fumbles_touchdowns") or 0) + (row.get("interception_touchdowns") or 0))
     return 6 * touchdowns + (row.get("extra_points_made") or 0) + 3 * (row.get("field_goals_made") or 0)
 
 

@@ -186,6 +186,10 @@ Rules every mode can rely on:
 - **Touchdowns are every touchdown the player scored** (owner decision,
   2026-11-15): rushing, receiving, kick and punt returns, fumble recoveries and
   interceptions. Passing touchdowns count for the receiver, not the passer.
+  The feed shows a fumbled kick or punt returned for a score as both a return
+  and a fumble touchdown, so a player's return and fumble touchdowns count as
+  the larger of the two, not the sum (owner decision, 2026-12-19; seen in 1
+  of 15 finals on 2026-12-19).
 - **Whole game.** Totals cover the whole game. Whether overtime counts is the
   proposer's choice per bet. The stats endpoint doesn't split overtime out,
   so player-prop bets that exclude overtime need a cutoff snapshot (see

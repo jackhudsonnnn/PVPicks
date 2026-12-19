@@ -78,10 +78,12 @@ public record StatLine(League league, String gameProviderId, FeedPlayer player, 
         stats.put("receiving_yards", count(row, "receiving_yards"));
         stats.put("receptions", count(row, "receptions"));
         // Every touchdown the player scored himself (owner decision, 2026-11-15): rushing, receiving, kick and punt
-        // returns, fumble recoveries and interceptions. Passing touchdowns go to the receiver.
+        // returns, fumble recoveries and interceptions. Passing touchdowns go to the receiver. A fumbled kick or punt
+        // returned for a score shows in the feed as both a return and a fumble touchdown, so those two count as the
+        // larger of them, not the sum (owner decision, 2026-12-19: one in 15 finals double-counted it).
+        int returns = count(row, "kick_return_touchdowns") + count(row, "punt_return_touchdowns");
         stats.put("touchdowns", count(row, "rushing_touchdowns") + count(row, "receiving_touchdowns")
-                + count(row, "kick_return_touchdowns") + count(row, "punt_return_touchdowns")
-                + count(row, "fumbles_touchdowns") + count(row, "interception_touchdowns"));
+                + Math.max(returns, count(row, "fumbles_touchdowns")) + count(row, "interception_touchdowns"));
         stats.put("field_goals", count(row, "field_goals_made"));
         stats.put("extra_points", count(row, "extra_points_made"));
         return new StatLine(League.NFL, game, player, true, stats);

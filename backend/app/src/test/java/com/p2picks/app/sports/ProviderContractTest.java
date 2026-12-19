@@ -93,6 +93,17 @@ class ProviderContractTest {
     }
 
     @org.junit.jupiter.api.Test
+    void aFumbledKickReturnedForAScoreCountsOnce() throws IOException {
+        // As recorded 2026-12-19 (game 1392418): one touchdown, in both fields; the score had it once.
+        JsonNode row = new ObjectMapper().readTree("""
+                {"player": {"id": 1, "first_name": "Troy", "last_name": "Dye", "position_abbreviation": "LB"},
+                 "team": {"id": 17, "abbreviation": "LAC"}, "game": {"id": 1392418},
+                 "kick_return_touchdowns": 1, "fumbles_touchdowns": 1, "interception_touchdowns": 1}
+                """);
+        assertThat(StatLine.nfl(row).stats()).containsEntry("touchdowns", 2);
+    }
+
+    @org.junit.jupiter.api.Test
     void recordedLiveBoxScoresMapToAGameAndItsPlayersLines() throws IOException {
         List<LiveBoxScoreFeed.LiveBoxScore> scores = BallDontLieBoxScores.parse(fixture("nba-box-scores.json").path("data"));
         assertThat(scores).hasSize(1);
