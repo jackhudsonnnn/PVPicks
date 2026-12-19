@@ -2585,6 +2585,8 @@ export interface components {
             available: boolean;
             /** @description Card games only. */
             settings?: components["schemas"]["CardGameSettings"];
+            /** @description Sports modes only: the leagues whose games offer the mode now, from each league's data plan (a league on a plan without player stats doesn't offer the player modes or Next Score). A sports mode no league offers is unavailable. */
+            leagues?: ("NBA" | "NFL")[];
         };
         CardGameSettings: {
             decisionSec: components["schemas"]["Range"];

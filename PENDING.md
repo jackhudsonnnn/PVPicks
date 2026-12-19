@@ -300,9 +300,11 @@ tickets that update as fast as the feed.
   3. A realtime `game.changed` (in `realtime.schema.json`) invalidates live
      tickets and bet live stats, replacing the 15-second `/bets/{id}/live`
      poll (about 20 requests a minute per Home viewer) with a slow backstop.
-- [ ] **2.6 NFL off-season:** drop the NFL to a lower plan in mid-February
-  and back to GOAT in August; with 1.2 it's a config change, and GOAT-only
-  modes hide meanwhile.
+- [x] **2.6 NFL off-season:** the NFL drops to Free the day after the Super
+  Bowl and back to GOAT the week before the regular season (owner,
+  2026-12-19), by hand with the runbook in Production. Modes a league's plan
+  can't settle are hidden for its games and refused, and each league has its
+  own window after lock.
 
 **Exit check:** a proposal on a live game opens with a fresh suggested line,
 whole lines push correctly, tickets move within seconds of the feed, and no

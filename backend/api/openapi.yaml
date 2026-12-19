@@ -4890,6 +4890,15 @@ components:
         settings:
           description: Card games only.
           $ref: '#/components/schemas/CardGameSettings'
+        leagues:
+          description: >-
+            Sports modes only: the leagues whose games offer the mode now, from each league's data plan (a league on
+            a plan without player stats doesn't offer the player modes or Next Score). A sports mode no league offers
+            is unavailable.
+          type: array
+          items:
+            type: string
+            enum: [NBA, NFL]
     CardGameSettings:
       type: object
       additionalProperties: false

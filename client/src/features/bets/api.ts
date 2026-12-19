@@ -218,6 +218,8 @@ const proposalOptionsSchema = z.object({
           defaults: z.record(z.string(), z.unknown()),
         })
         .optional(),
+      /** A sports mode's leagues whose games offer it now (each league's data plan). */
+      leagues: z.array(z.enum(["NBA", "NFL"])).optional(),
     }),
   ),
 });

@@ -153,6 +153,29 @@ P exec backup age --decrypt --identity - --output /backups/<file>.dump /backups/
 A lost server: create a new instance from the latest snapshot (then nothing else is needed), or set up a fresh one
 and restore the newest dump from the bucket.
 
+## NFL off-season
+
+The NFL runs on Free between seasons (owner decision, 2026-12-19): there are
+no NFL games, so scores-only is enough and the GOAT plan isn't paid for. Do
+both steps in one sitting so the plan you pay for and the plan the server
+uses stay the same:
+
+1. **Mid-February, the day after the Super Bowl:** in BallDontLie's account
+   page, drop the NFL subscription to Free. On the server, set
+   `PVPICKS_BALLDONTLIE_PLAN_NFL=FREE` in `.env.prod`, then `up -d`.
+2. **Early September, the week before the regular season's first game:**
+   upgrade the NFL to GOAT at BallDontLie, set
+   `PVPICKS_BALLDONTLIE_PLAN_NFL=GOAT`, then `up -d`. Preseason games stay on
+   Free (score modes only), which saves the month.
+
+On Free the NFL polls only the scoreboard. The player modes and Next Score
+aren't offered on NFL games ([domain rules](/reference/domain-rules)), NFL
+bets start 3 minutes after lock (the NBA's window doesn't change), and NFL
+players, season averages and injuries stop refreshing until GOAT returns,
+then catch up on their own. After either switch, the admin Sports page
+should show the NFL feed healthy within a minute; a plan the account doesn't
+have shows up there as failing requests.
+
 ## Keys
 
 - **Session key** (`PVPICKS_SESSION_SECRET`): replacing it signs everyone out, nothing more. Generate with

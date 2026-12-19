@@ -1,10 +1,14 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.sports.League;
 import com.p2picks.app.sports.SportsPlans;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,8 +19,9 @@ import org.springframework.stereotype.Component;
  * the real game by up to a poll or so, so a score made just before lock can first show up just after it, and someone
  * watching a faster picture could bet on it. What happens while a bet is open is fine; only the seconds around lock
  * matter. So each sports bet starts at lock + {@link #delay()}: how far the stored scores and stats can trail a live
- * game ({@link SportsPlans#liveRefresh()}: the slowest league's live cadence, or its budget when that is slower),
- * times {@code pvpicks.sports.lock-delay-multiplier} (default 1; production 3):
+ * game in the bet's league ({@link SportsPlans#liveRefresh(League)}: its live cadence, or its budget when that is
+ * slower), times {@code pvpicks.sports.lock-delay-multiplier} (default 1; production 3). Everyone on a bet gets the
+ * same window; a league on a lower plan (the NFL off-season) waits longer without slowing the other:
  * <ul>
  *   <li>nothing is decided inside the window (an interrupted game still washes at once);</li>
  *   <li>Next Score's starting point is the end of the window, so a score first seen inside it doesn't count;</li>
@@ -41,15 +46,20 @@ class LiveBetWindow {
         return !includesOvertime && overtimeStart != null && !overtimeStart.isAfter(start);
     }
 
-    private final Duration delay;
+    private final Map<League, Duration> delays = new EnumMap<>(League.class);
 
     @Autowired
     LiveBetWindow(SportsPlans plans, @Value("${pvpicks.sports.lock-delay-multiplier:1}") double multiplier) {
-        this(plans.liveRefresh(), multiplier);
+        this(plans::liveRefresh, multiplier);
     }
 
+    /** The same refresh for every league (tests). */
     LiveBetWindow(Duration refresh, double multiplier) {
-        this.delay = delay(refresh, multiplier);
+        this(league -> refresh, multiplier);
+    }
+
+    LiveBetWindow(Function<League, Duration> refresh, double multiplier) {
+        for (League league : League.values()) delays.put(league, delay(refresh.apply(league), multiplier));
     }
 
     /** How far the feed can trail a live game times the multiplier: 5 s with 3 makes 15 s; 15 s with 1, 15 s. */
@@ -60,13 +70,19 @@ class LiveBetWindow {
         return Duration.ofMillis(Math.round(refresh.toMillis() * multiplier));
     }
 
-    Duration delay() {
-        return delay;
+    Duration delay(League league) {
+        return delays.get(league);
     }
 
-    /** When a bet that locked at {@code lockedAt} starts counting (null while picks are open). */
-    Instant start(Instant lockedAt) {
-        return lockedAt == null ? null : lockedAt.plus(delay);
+    /**
+     * When a bet on the league's game that locked at {@code lockedAt} starts counting (null while picks are open).
+     * A bet whose game is gone (null league) waits the longest window.
+     */
+    Instant start(Instant lockedAt, League league) {
+        if (lockedAt == null) return null;
+        Duration delay = league != null ? delays.get(league)
+                : delays.values().stream().max(Duration::compareTo).orElseThrow();
+        return lockedAt.plus(delay);
     }
 
     /**

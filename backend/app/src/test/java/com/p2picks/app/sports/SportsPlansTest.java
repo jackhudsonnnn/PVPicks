@@ -31,13 +31,15 @@ class SportsPlansTest {
     }
 
     @Test
-    void theLiveRefreshIsTheSlowestLeaguesCadenceOrItsBudget() {
-        assertThat(new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 0).liveRefresh()).hasSeconds(5);
-        assertThat(new SportsPlans(SportsPlan.GOAT, SportsPlan.ALL_STAR, 0).liveRefresh())
-                .as("NFL off-season on All-Star").hasSeconds(15);
-        assertThat(new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 5).liveRefresh())
+    void theLiveRefreshIsEachLeaguesCadenceOrItsBudget() {
+        assertThat(new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 0).liveRefresh(League.NBA)).hasSeconds(5);
+        SportsPlans offSeason = new SportsPlans(SportsPlan.GOAT, SportsPlan.FREE, 0);
+        assertThat(offSeason.liveRefresh(League.NBA)).as("the NFL on Free doesn't slow the NBA").hasSeconds(5);
+        assertThat(offSeason.liveRefresh(League.NFL)).as("Free: 2 requests a minute for the NFL").hasSeconds(60);
+        assertThat(new SportsPlans(SportsPlan.GOAT, SportsPlan.ALL_STAR, 0).liveRefresh(League.NFL)).hasSeconds(15);
+        assertThat(new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 5).liveRefresh(League.NBA))
                 .as("dev's 5 a minute: two requests a round").hasSeconds(24);
-        assertThat(new SportsPlans(SportsPlan.FREE, SportsPlan.FREE, 0).liveRefresh()).hasSeconds(60);
+        assertThat(SportsPlans.fastestLiveRefresh(SportsPlan.GOAT, SportsPlan.FREE, 0)).hasSeconds(5);
     }
 
     @Test

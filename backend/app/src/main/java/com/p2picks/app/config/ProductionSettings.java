@@ -75,8 +75,9 @@ final class ProductionSettings {
         if (lockDelay < 1) {
             problems.add("pvpicks.sports.lock-delay-multiplier must be at least 1: scores trail the game");
         } else {
-            // The window itself, from the plans and budget: at least the All-Star era's 15 s (GOAT's 5 s times 3).
-            Duration window = SportsPlans.liveRefresh(
+            // The shortest league's window, from the plans and budget: at least the All-Star era's 15 s (GOAT's 5 s
+            // times 3).
+            Duration window = SportsPlans.fastestLiveRefresh(
                     environment.getProperty("pvpicks.sports.balldontlie.plan.nba", SportsPlan.class, SportsPlan.ALL_STAR),
                     environment.getProperty("pvpicks.sports.balldontlie.plan.nfl", SportsPlan.class, SportsPlan.ALL_STAR),
                     environment.getProperty("pvpicks.sports.budget-per-minute", Integer.class, 0))

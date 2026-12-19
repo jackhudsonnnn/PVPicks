@@ -46,7 +46,7 @@ public class SportsResolutionService {
      */
     private SportsOutcome.Result decide(SportsOutcome.Terms terms, String gameId, Instant now) {
         GameLookup.Game game = games.find(gameId).orElse(null);
-        Instant start = window.start(terms.lockedAt());
+        Instant start = window.start(terms.lockedAt(), game == null ? null : game.league());
         if (start != null && now.isBefore(start)) {
             Instant suspendedSince = game == null ? null : games.suspendedSince(game.id());
             SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);

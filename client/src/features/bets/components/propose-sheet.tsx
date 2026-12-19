@@ -119,8 +119,14 @@ export function ProposeBetSheet({
     { wagerCents: wager, ...cardRules },
     !!cardMode && !!cardRules,
   );
+  // Leagues closed at the table, and those whose data plan doesn't offer this mode (`GET /modes`).
+  const modeLeagues = offer?.modes.find((m) => m.id === mode?.id)?.leagues;
   const closedLeagues = table.betting.leagues
-    .filter((league) => !league.available)
+    .filter(
+      (league) =>
+        !league.available ||
+        (modeLeagues !== undefined && !modeLeagues.some((l) => l === league.id)),
+    )
     .map((league) => league.id);
   const sports = useSportsDraft(mode, open, from, closedLeagues);
   // Resend: the bet whose filled-in terms still need checking before the preview opens.

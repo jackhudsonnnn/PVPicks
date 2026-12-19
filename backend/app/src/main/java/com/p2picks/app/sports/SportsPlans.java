@@ -42,26 +42,31 @@ public class SportsPlans {
         return Math.max(1, budget);
     }
 
-    /** {@link #liveRefresh()} for these plans and budget, for checks made before the context starts. */
-    public static Duration liveRefresh(SportsPlan nba, SportsPlan nfl, int budgetOverride) {
-        return new SportsPlans(nba, nfl, budgetOverride).liveRefresh();
+    /**
+     * The fastest league's {@link #liveRefresh(League)} for these plans and budget: the shortest window after lock,
+     * for checks made before the context starts.
+     */
+    public static Duration fastestLiveRefresh(SportsPlan nba, SportsPlan nfl, int budgetOverride) {
+        SportsPlans plans = new SportsPlans(nba, nfl, budgetOverride);
+        Duration fastest = null;
+        for (League league : League.values()) {
+            Duration refresh = plans.liveRefresh(league);
+            if (fastest == null || refresh.compareTo(fastest) < 0) fastest = refresh;
+        }
+        return fastest;
     }
 
     /**
-     * How far the stored scores and stats can trail a live game: the slowest league's live scoreboard or stats
-     * cadence, or two requests' worth of its budget when that is slower (a scoreboard and a stats request per
-     * round). Sports bets start counting this long after lock, times the lock-delay multiplier.
+     * How far the league's stored scores and stats can trail a live game: its live scoreboard or stats cadence, or
+     * two requests' worth of its budget when that is slower (a scoreboard and a stats request per round). Its sports
+     * bets start counting this long after lock, times the lock-delay multiplier. Per league, so the NFL on a lower
+     * plan in its off-season doesn't slow NBA bets.
      */
-    public Duration liveRefresh() {
-        Duration slowest = Duration.ZERO;
-        for (League league : League.values()) {
-            SportsPlan plan = plan(league);
-            Duration refresh = plan.liveGames();
-            if (plan.liveStats() != null && plan.liveStats().compareTo(refresh) > 0) refresh = plan.liveStats();
-            Duration budgeted = Duration.ofMillis(Math.round(120_000.0 / budgetPerMinute(league)));
-            if (budgeted.compareTo(refresh) > 0) refresh = budgeted;
-            if (refresh.compareTo(slowest) > 0) slowest = refresh;
-        }
-        return slowest;
+    public Duration liveRefresh(League league) {
+        SportsPlan plan = plan(league);
+        Duration refresh = plan.liveGames();
+        if (plan.liveStats() != null && plan.liveStats().compareTo(refresh) > 0) refresh = plan.liveStats();
+        Duration budgeted = Duration.ofMillis(Math.round(120_000.0 / budgetPerMinute(league)));
+        return budgeted.compareTo(refresh) > 0 ? budgeted : refresh;
     }
 }

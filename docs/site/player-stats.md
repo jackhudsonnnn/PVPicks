@@ -11,7 +11,8 @@ The project has BallDontLie's **GOAT** plan for the NBA and the NFL ($39.99/mont
 per league, bought 2026-12-18; All-Star before that). Each league's plan is a
 setting, `PVPICKS_BALLDONTLIE_PLAN_NBA` and `PVPICKS_BALLDONTLIE_PLAN_NFL`
 (`FREE`, `ALL_STAR` or `GOAT`, default `GOAT` in dev and production), so the
-NFL's drop to a lower plan off-season is a config change. A plan profile
+NFL's drop to Free in its off-season is a config change (steps:
+[Production, NFL off-season](/production#nfl-off-season)). A plan profile
 (`sports/SportsPlan`) sets:
 
 | Plan | Cap per league | Datasets | Live scoreboard and stats |
@@ -26,8 +27,13 @@ active players, season averages, play-by-play, game lines and player props
 in spare budget (see Polling). The propose form's suggested lines read the
 game and prop lines (`sports.MarketLines`, below), and the player picker tags
 players from the injury reports. Nothing reads plays yet: play-driven live
-tickets are Phase 2 work (not yet implemented). Modes that will need a GOAT dataset ask
-`SportsPlans.offers` and hide on a lower plan. Predict Drive (how a drive ends)
+tickets are Phase 2 work (not yet implemented). Each sports mode is settled
+from one dataset (`SportsProposalService.settledFrom`): Spreads and Totals
+from the scoreboard, the player modes and Next Score from player stats. A
+league whose plan lacks it doesn't offer the mode: `GET /modes` lists each
+sports mode's `leagues`, the propose form shows only those leagues' games,
+and the draft (so the proposal too) refuses another league's game. Play-by-play
+modes will need `PLAYS` the same way. Predict Drive (how a drive ends)
 is NFL only and has an All-Star design (below), but it stays "Coming soon"
 until turnovers on downs can be detected. Next Score works for both leagues
 from team totals of player stats (below); NBA ones wash more often, because
@@ -43,12 +49,14 @@ night about 110 (see Polling), both inside the budget. Every request spends a to
 league's bucket (`sports/FeedBudget`), which refills at the budget and holds
 five seconds' worth.
 
-**Lock delay.** How far the stored data can trail a live game is the slowest
+**Lock delay.** How far the stored data can trail a live game is the bet's
 league's live cadence, or two requests' worth of its budget when that is
-slower (`SportsPlans.liveRefresh`). Times
+slower (`SportsPlans.liveRefresh(League)`). Times
 `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER`, that is how long after lock a sports
-bet starts counting: production's multiplier 3 makes 15 s on GOAT (45 s if a
-league drops to All-Star), and dev's 1 makes 24 s at 5 requests a minute.
+bet starts counting: production's multiplier 3 makes 15 s on GOAT (45 s on
+All-Star, 3 minutes on Free), and dev's 1 makes 24 s at 5 requests a minute.
+Each league has its own, so the NFL on Free doesn't slow NBA bets; the
+startup check holds the shortest one to at least 15 s.
 The bet then counts from the first fetch after that, so a stalled feed can't
 count plays made before lock ([Live bets start after lock](/reference/domain-rules#live-bets-start-after-lock)).
 

@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.sports.League;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -24,7 +25,20 @@ class LiveBetWindowTest {
         assertThatThrownBy(() -> LiveBetWindow.delay(Duration.ofSeconds(15), Double.NaN))
                 .isInstanceOf(IllegalArgumentException.class);
         Instant lock = Instant.parse("2026-12-03T20:00:00Z");
-        assertThat(new LiveBetWindow(Duration.ofSeconds(15), 1).start(lock)).isEqualTo(lock.plusSeconds(15));
+        assertThat(new LiveBetWindow(Duration.ofSeconds(15), 1).start(lock, League.NBA))
+                .isEqualTo(lock.plusSeconds(15));
+        assertThat(new LiveBetWindow(Duration.ofSeconds(15), 1).start(null, League.NBA)).as("picks open").isNull();
+    }
+
+    @Test
+    void eachLeagueWaitsOutItsOwnFeed() {
+        // GOAT NBA and the NFL on Free in its off-season, production's multiplier.
+        LiveBetWindow window = new LiveBetWindow(
+                league -> league == League.NBA ? Duration.ofSeconds(5) : Duration.ofSeconds(60), 3);
+        Instant lock = Instant.parse("2026-12-03T20:00:00Z");
+        assertThat(window.start(lock, League.NBA)).as("not slowed by the NFL").isEqualTo(lock.plusSeconds(15));
+        assertThat(window.start(lock, League.NFL)).isEqualTo(lock.plusSeconds(180));
+        assertThat(window.start(lock, null)).as("game gone: the longest window").isEqualTo(lock.plusSeconds(180));
     }
 
     @Test

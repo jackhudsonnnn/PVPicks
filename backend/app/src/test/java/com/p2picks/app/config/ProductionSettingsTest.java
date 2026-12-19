@@ -88,7 +88,11 @@ class ProductionSettingsTest {
         assertThat(ProductionSettings.problems(production(once))).containsExactly(
                 "pvpicks.sports.lock-delay-multiplier makes the window after lock 5 s; it must be at least 15 s");
         assertThat(ProductionSettings.problems(production(once.withProperty("pvpicks.sports.balldontlie.plan.nfl",
-                "ALL_STAR")))).as("All-Star's 15 s times 1 is enough").isEmpty();
+                "FREE")))).as("each league has its own window: the NBA's is still 5 s").hasSize(1);
+        assertThat(ProductionSettings.problems(production(once
+                .withProperty("pvpicks.sports.balldontlie.plan.nba", "ALL_STAR")
+                .withProperty("pvpicks.sports.balldontlie.plan.nfl", "ALL_STAR"))))
+                .as("All-Star's 15 s times 1 is enough").isEmpty();
         assertThat(ProductionSettings.problems(production(complete()
                 .withProperty("pvpicks.sports.lock-delay-multiplier", "1")
                 .withProperty("pvpicks.sports.budget-per-minute", "6")))).as("a slow budget lengthens it").isEmpty();

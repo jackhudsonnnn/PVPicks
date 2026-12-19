@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameStatus;
 import com.p2picks.app.sports.League;
+import com.p2picks.app.sports.SportsPlans;
 import com.p2picks.app.sports.MarketLines;
 import com.p2picks.app.sports.PlayerStatsLookup;
 import java.math.BigDecimal;
@@ -124,9 +125,11 @@ public class SportsDraftService {
     private final BetLiveStats liveStats;
     private final ObjectMapper json;
     private final Clock clock;
+    private final SportsPlans plans;
 
     SportsDraftService(GameLookup games, PlayerStatsLookup players, MarketLines lines, BetLiveStats liveStats,
-            ObjectMapper json, Clock clock) {
+            ObjectMapper json, Clock clock, SportsPlans plans) {
+        this.plans = plans;
         this.games = games;
         this.players = players;
         this.lines = lines;
@@ -175,10 +178,25 @@ public class SportsDraftService {
     private record Worded(String question, List<String> choices, NumberRule line, List<NumberRule> targets,
                           ObjectNode config) {}
 
+    /** Whether the league's data plan includes what the mode is settled from ({@link SportsProposalService#settledFrom}). */
+    boolean offers(String mode, League league) {
+        return plans.offers(league, SportsProposalService.settledFrom(mode));
+    }
+
+    /** The leagues whose games offer the mode now, for the mode list. */
+    List<String> leagues(String mode) {
+        return java.util.Arrays.stream(League.values()).filter(league -> offers(mode, league)).map(League::name)
+                .toList();
+    }
+
     /** Why the game can't take this bet now, if it can't (the proposal refuses it with the same message). */
     private Optional<Problem> gameProblem(String mode, boolean includesOvertime, GameLookup.Game game) {
         if (game.status() != GameStatus.SCHEDULED && game.status() != GameStatus.LIVE) {
             return Optional.of(new Problem("game", new BetProposalWriter.ModeUnavailable().getMessage()));
+        }
+        if (!offers(mode, game.league())) {
+            return Optional.of(new Problem("game", game.league() + " games don't offer this mode right now. "
+                    + "Pick another game or mode."));
         }
         GameLookup.Moment now = games.at(game.id(), clock.instant()).orElse(null);
         if (now == null) return Optional.empty();

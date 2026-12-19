@@ -718,6 +718,38 @@ describe("U2Pick betting", () => {
     expect(await screen.findByText("Pick a player.")).toBeInTheDocument();
   });
 
+  it("offers a mode only on leagues whose data plan can settle it", async () => {
+    const nflGame: TickerGame = {
+      ...liveGame,
+      id: "NFL-1",
+      league: "NFL",
+      home: { abbreviation: "PHI", score: 14 },
+      away: { abbreviation: "DAL", score: 7 },
+    };
+    vi.mocked(getTicker).mockResolvedValue([liveGame, nflGame]);
+    // The NFL on Free in its off-season: no player stats, so no Player Props there; Totals still open.
+    vi.mocked(getProposalOptions).mockResolvedValue({
+      ...proposalOptions,
+      modes: proposalOptions.modes.map((m) =>
+        m.id === "player_props"
+          ? { ...m, leagues: ["NBA"] }
+          : m.id === "totals"
+            ? { ...m, leagues: ["NBA", "NFL"] }
+            : m,
+      ),
+    });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    fireEvent.click(screen.getByRole("button", { name: /Player Props/ }));
+    expect(await screen.findByRole("radio", { name: /NYK.*BOS/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "NFL" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /DAL.*PHI/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Back|Change mode/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Totals/ }));
+    expect(await screen.findByRole("tab", { name: "NFL" })).toBeInTheDocument();
+  });
+
   it("stacks up to four games and scrolls five or more sideways", async () => {
     const nfl = (n: number): TickerGame => ({ ...liveGame, id: `NFL-${n}`, league: "NFL" });
     vi.mocked(getTicker).mockResolvedValue([liveGame, ...[1, 2, 3, 4, 5].map((n) => nfl(n))]);

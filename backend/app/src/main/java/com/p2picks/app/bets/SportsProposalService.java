@@ -4,6 +4,7 @@ import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.p2picks.app.sports.FeedDataset;
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameStatus;
 import java.math.BigDecimal;
@@ -30,6 +31,15 @@ public class SportsProposalService {
     static final String NEXT_SCORE = "next_score";
     static final String KING = "king_of_the_hill";
     static final Set<String> MODES = Set.of("spreads", "totals", "player_props", "king_of_the_hill", NEXT_SCORE);
+
+    /**
+     * The feed data a mode is settled from: player stats for the player modes and Next Score (its scoring totals),
+     * the scoreboard for the rest. A league whose plan lacks it doesn't offer the mode (the NFL on Free in its
+     * off-season).
+     */
+    static FeedDataset settledFrom(String mode) {
+        return PLAYER_MODES.contains(mode) || NEXT_SCORE.equals(mode) ? FeedDataset.STATS : FeedDataset.GAMES;
+    }
     private static final String OPERATION = "bet.sports.propose.v1";
     /** Above every mode's largest line or target (999.5). */
     private static final BigDecimal MAX_LINE = new BigDecimal("1000");

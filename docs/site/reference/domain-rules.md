@@ -136,8 +136,13 @@ the client never re-derives permissions:
   server refuses any other. Each settle says whether the caller `canReject` it
   now.
 - `GET /modes` says which bet modes accept proposals and holds every proposal
-  limit and starting value: the wager range, the pick windows, and each card
-  game's setup ranges, stack and default rules. `GET /modes/{mode}/quote` works
+  limit and starting value: the wager range, the pick windows, each card
+  game's setup ranges, stack and default rules, and each sports mode's
+  `leagues`: those whose data plan can settle it. The player modes and Next
+  Score need player stats, so a league on Free (the NFL in its off-season,
+  owner decision 2026-12-19) offers only Spreads and Totals; the propose form
+  hides its games for the others and a proposal on one is refused ("NFL games
+  don't offer this mode right now. Pick another game or mode."). `GET /modes/{mode}/quote` works
   out a card game's worst case for a set of settings. The client keeps no copy
   of a limit, a default or the worst-case math; it only describes modes.
 - Error messages: every error is `{code, message}`, and `message` is the
@@ -223,10 +228,11 @@ before lock can first show up just after it, and someone watching a faster
 picture could bet on it (owner decisions, 2026-12-03). What happens while a
 bet is open is fine; the seconds around lock are what matter. So nothing about
 a sports bet is decided before its **start**: lock plus how far the stored
-scores and stats can trail a live game (the slowest league's live cadence on
-its plan, or its request budget when that is slower) times
+scores and stats can trail a live game in the bet's league (its live cadence
+on its plan, or its request budget when that is slower) times
 `PVPICKS_SPORTS_LOCK_DELAY_MULTIPLIER` (production 3: 5 s × 3 = 15 seconds on
-GOAT, 45 on All-Star; dev 1: 24 seconds at its 5 requests a minute).
+GOAT, 45 on All-Star, 3 minutes on Free; dev 1: 24 seconds at its 5 requests a
+minute). Everyone on a bet gets the same window.
 
 - The bet counts from the **first feed fetch at or after the start**, not the
   start itself: the first scoreboard fetch, and for modes judged on player

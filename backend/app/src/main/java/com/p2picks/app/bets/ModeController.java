@@ -28,7 +28,8 @@ class ModeController {
     record Limit(long min, long max, long start) {}
     record Windows(List<Integer> choices, int start) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Mode(String id, boolean available, CardGameSettings settings) {}
+    /** {@code leagues}: for a sports mode, the leagues whose games offer it now (each league's data plan). */
+    record Mode(String id, boolean available, CardGameSettings settings, List<String> leagues) {}
     record Modes(Limit wagerCents, Windows pickWindowSec, List<Mode> modes) {}
     record Quote(long fewestCents, long mostCents) {}
 
@@ -93,12 +94,18 @@ class ModeController {
         return all;
     }
 
-    /** The proposal limits and every mode, available or not. Later availability follows each league's data plan (ADR 0005). */
+    /**
+     * The proposal limits and every mode, available or not. A sports mode lists the leagues whose data plan can settle
+     * it (ADR 0005), and is unavailable when none can.
+     */
     @GetMapping("/modes")
     ResponseEntity<Modes> list() {
-        List<Mode> modes = ALL.stream().map(id -> cardGames.isCardGame(id)
-                ? new Mode(id, true, cardGames.of(id).settings())
-                : new Mode(id, id.equals("u2pick") || SportsProposalService.MODES.contains(id), null)).toList();
+        List<Mode> modes = ALL.stream().map(id -> {
+            if (cardGames.isCardGame(id)) return new Mode(id, true, cardGames.of(id).settings(), null);
+            if (!SportsProposalService.MODES.contains(id)) return new Mode(id, id.equals("u2pick"), null, null);
+            List<String> leagues = drafts.leagues(id);
+            return new Mode(id, !leagues.isEmpty(), null, leagues);
+        }).toList();
         return ResponseEntity.ok().body(new Modes(
                 new Limit(ProposalLimits.WAGER_MIN, ProposalLimits.WAGER_MAX, ProposalLimits.WAGER_DEFAULT),
                 new Windows(ProposalLimits.WINDOW_CHOICES, ProposalLimits.WINDOW_DEFAULT), modes));
