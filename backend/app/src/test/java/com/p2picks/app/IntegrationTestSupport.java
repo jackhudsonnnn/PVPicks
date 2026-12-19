@@ -82,6 +82,8 @@ public abstract class IntegrationTestSupport {
         registry.add("pvpicks.rate-limits.enabled", () -> "false");
         // Never call the real sports provider from tests, even if a key is exported in the shell.
         registry.add("pvpicks.sports.balldontlie.api-key", () -> "");
+        // Nor the bet box's models (BetBoxIntegrationTest scripts them).
+        registry.add("pvpicks.bet-box.api-key", () -> "");
         // Sports tests resolve bets the moment they lock; SportsBetIntegrationTest covers the window after lock.
         registry.add("pvpicks.sports.lock-delay-multiplier", () -> "0");
         registry.add("PVPICKS_SESSION_SECRET", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");

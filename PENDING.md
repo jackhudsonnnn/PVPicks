@@ -50,9 +50,9 @@ NFL player-props fixture; Predict Drive's punt rule confirmed (owner).
 - API spec and generated client types updated; client audit log handles a
   null subject and the two new actions.
 - Tests: `BetBoxTextTest`, `BetBoxPipelineTest` (scripted Jev),
-  `NicknamesTest` pass (27). **Not yet run:** the full backend suite
-  (`EndpointCoverageTest`, rate-limit coverage, schema), and no integration
-  test for the endpoints yet.
+  `NicknamesTest`, and `BetBoxIntegrationTest` (real database, slate, rules
+  and limiter with scripted Jev; the served endpoints, admin log and audit)
+  pass, and so does the full backend suite (2026-12-19).
 
 **Decisions made in the session (not asked):** each team's top 3 players
 (by season average) plus nicknamed and named players go in the routing
@@ -62,23 +62,20 @@ fallback custom question defaults to hosts settling, like the form; tips are
 served by `GET /bet-box`, worded from the real defaults.
 
 **Next steps, in order:**
-1. Run the full backend suite (Testcontainers; warn the owner first) and fix
-   what it finds; add `BetBoxIntegrationTest` (construct `BetBoxService`
-   with a scripted `BetBoxModels` and the real beans; no context change).
-2. Client (Phase 4 "Client" below): the box on the Propose sheet's first
+1. Client (Phase 4 "Client" below): the box on the Propose sheet's first
    step, the three dropdowns, the (i) tips, the thinking state, notes as
    toasts, landing via the Resend path in `propose-sheet.tsx` /
    `use-sports-draft.ts` (generalize `from: Bet` into a seed with
    `land: preview | setup`; a setup landing never toasts "isn't available"
    and marks `needs`), the switch row, and the next-step report
    (sent / edited / backed_out).
-3. Admin tab "Bet entry log" (list, filter, good/wrong, export).
-4. Port the prototype's evals to run against the real pipeline (a test
+2. Admin tab "Bet entry log" (list, filter, good/wrong, export).
+3. Port the prototype's evals to run against the real pipeline (a test
    reading `prototypes/nl-mode-config/evals/*.json` with the fixture slate;
    update cases that expected half-up lines), docs (domain rules "Bet box",
    limits-and-events, admin, player-stats Nicknames as built, status,
    frontend), privacy policy lines, then the owner's smoke test.
-5. `scripts/nickname-roster.sh` (dump `id, name, team` lines for the
+4. `scripts/nickname-roster.sh` (dump `id, name, team` lines for the
    prompt) is referenced in `Nicknames` but not written yet.
 
 **How to work (owner's standing rules):**
