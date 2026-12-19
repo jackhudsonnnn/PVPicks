@@ -60,8 +60,9 @@ public class SportsResolutionService {
             // No fetch has seen the game since the start: wait for one (or wash after the no-result limit).
             return SportsOutcome.orNoResult(new SportsOutcome.Result.Wait(), game, terms.lockedAt(), now);
         }
-        if (from != null && game != null && LiveBetWindow.endedByStart(game.finalAt(),
-                terms.includesOvertime() ? null : stats.overtimeStart(gameId), terms.includesOvertime(), from)) {
+        if (from != null && game != null && (LiveBetWindow.endedByStart(game.finalAt(),
+                terms.includesOvertime() ? null : stats.overtimeStart(gameId), terms.includesOvertime(), from)
+                || decidedAt(terms, gameId, from))) {
             return new SportsOutcome.Result.Wash(LiveBetWindow.GAME_ENDED_AROUND_LOCK);
         }
         if (from != null && game != null) {
@@ -74,6 +75,18 @@ public class SportsResolutionService {
         }
         SportsOutcome.Terms counted = from == null ? terms : terms.countedFrom(from);
         return SportsOutcome.orNoResult(decideMode(counted, game, gameId, now), game, terms.lockedAt(), now);
+    }
+
+    /**
+     * Whether the feed showed the result settled at {@code at} before saying Final or starting overtime: the fourth
+     * quarter's (or an overtime's) clock run out with one side ahead, or, with Overtime counts off, regulation's
+     * clock run out at all (tied included: overtime doesn't count, so the regulation result is known).
+     */
+    private boolean decidedAt(SportsOutcome.Terms terms, String gameId, Instant at) {
+        GameLookup.Moment moment = games.at(gameId, at).orElse(null);
+        if (moment == null) return false;
+        boolean regulationOnly = !terms.includesOvertime() && !terms.mode().equals(SportsProposalService.NEXT_SCORE);
+        return moment.decided() || (regulationOnly && moment.regulationOver());
     }
 
     /**

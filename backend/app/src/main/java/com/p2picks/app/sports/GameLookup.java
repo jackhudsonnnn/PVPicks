@@ -50,6 +50,46 @@ public class GameLookup {
                 gameId, kind.name().toLowerCase(java.util.Locale.ROOT), Timestamp.from(at)).stream().findFirst();
     }
 
+    /**
+     * The game as the feed last showed it at or before {@code at} (its latest snapshot then), if it had one. Used to
+     * tell whether regulation, or the game, was already decided at a given moment.
+     */
+    public record Moment(GameStatus status, Integer period, String clock, Integer home, Integer away) {
+        private static final java.util.regex.Pattern ZERO_CLOCK =
+                java.util.regex.Pattern.compile("(^|\\s)(0?0:00|0)(\\.0+)?$");
+
+        /**
+         * The clock shows a period over: "0:00", "0.0" or an "End …" label. The provider's exact wording at a period
+         * break is still to be confirmed with a live key (PENDING 1.6); NFL has no clock, only its status label.
+         */
+        public boolean endOfPeriod() {
+            if (clock == null) return false;
+            String label = clock.trim().toLowerCase(java.util.Locale.ROOT);
+            return label.startsWith("end") || label.contains(" end") || ZERO_CLOCK.matcher(label).find();
+        }
+
+        /** Regulation is over: overtime under way, or the fourth quarter's clock run out. */
+        public boolean regulationOver() {
+            return status == GameStatus.LIVE && period != null && (period > 4 || (period == 4 && endOfPeriod()));
+        }
+
+        /** The result is settled: Final, or a period from the fourth on run out with one side ahead. */
+        public boolean decided() {
+            if (status == GameStatus.FINAL) return true;
+            return status == GameStatus.LIVE && period != null && period >= 4 && endOfPeriod()
+                    && home != null && away != null && !home.equals(away);
+        }
+    }
+
+    public Optional<Moment> at(String gameId, Instant at) {
+        return jdbc.query("""
+                SELECT status, period, clock, home_score, away_score FROM game_snapshots
+                WHERE game_id = ? AND observed_at <= ? ORDER BY observed_at DESC, id DESC LIMIT 1
+                """, (rs, row) -> new Moment(GameStatus.valueOf(rs.getString("status")),
+                (Integer) rs.getObject("period"), rs.getString("clock"), (Integer) rs.getObject("home_score"),
+                (Integer) rs.getObject("away_score")), gameId, Timestamp.from(at)).stream().findFirst();
+    }
+
     public Optional<Game> find(String gameId) {
         List<Game> games = jdbc.query("""
                 SELECT id, league, status, provider_state, starts_at, final_at, home_abbreviation, home_score,

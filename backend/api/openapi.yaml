@@ -319,8 +319,10 @@ paths:
         players. Terms the game can't take answer 409 invalid_terms. A sports
         mode or league a host turned off at the table (sportsModesOff,
         leaguesOff) answers 403. A game
-        bet can be proposed until its game is Final, canceled or postponed
-        (409 game_unavailable); picks lock at the window's end or the game's
+        bet can be proposed until its game is Final, canceled or postponed,
+        or its clock has run out on a settled result (the fourth quarter or an
+        overtime over with one side ahead; with includesOvertime false,
+        regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's
         start, whichever is first, and some picks wash at lock (domain rules,
         "Wash triggers").
         The server checks table permissions, wager rules and the proposer's

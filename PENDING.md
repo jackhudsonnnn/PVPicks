@@ -195,8 +195,9 @@ ADR 0005 already say GOAT is bought and these features are planned.
     trusted even if its box score lags the scoreboard; fix: accept it only
     when team totals explain the score, else wait or wash. (b) Older gap:
     with Overtime counts off, a bet can lock in the break after a tied
-    regulation, when the result is already sure; fix: treat "Q4 at 0:00,
-    tied" as regulation over (wash and refuse proposals). (c) Low: stats for
+    regulation, when the result is already sure. Done: a clock run out on
+    the fourth quarter (or an overtime, one side ahead) counts as over;
+    proposals are refused and such bets wash. (c) Low: stats for
     a final game are refetched only within 6 h of the scheduled start, so a
     long delay can leave a stat bet waiting to the 48 h wash; measure from
     `final_at`.
@@ -231,7 +232,9 @@ ADR 0005 already say GOAT is bought and these features are planned.
   tags; recorded chunks replay them. The feed recorder skips a response
   identical to the last one for the same request (plays and odds repeat a
   lot).
-- [ ] **1.6 Specs and contract tests:** trimmed fixtures for the GOAT
+- [ ] **1.6 Specs and contract tests:** (also confirm the NBA `time` and NFL
+  status label at the end of a period: `GameLookup.Moment.endOfPeriod`
+  expects "0:00", "0.0" or "End …") trimmed fixtures for the GOAT
   endpoints are committed (see Start here); extend `ProviderContractTest` to
   them. With the key: download fresh provider specs
   (`backend/api/providers/balldontlie/`) and record the NFL player-props

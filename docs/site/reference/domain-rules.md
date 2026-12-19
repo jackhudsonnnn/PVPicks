@@ -176,7 +176,7 @@ points limit at the table) are dropped first. "No guess" isn't a pick.
 | The combined score already passed the line before lock (proposals at or below the live combined score are rejected) | Totals | "Line reached before picks locked" | Implemented |
 | The feed shows the line already reached by the bet's start, a moment after lock (it may have been reached just before lock; see [Live bets start after lock](#live-bets-start-after-lock)) | Totals, Player Props | "Line reached around lock" | Implemented |
 | The feed shows either player's target already reached by the bet's start | King Of The Hill | "Target reached around lock" | Implemented |
-| The feed shows the game over by the bet's start (with Overtime counts off, regulation over), whether it ended while picks were open or in the moment after lock: the result may have been known before lock | Sports | "Game ended around lock" | Implemented |
+| The feed shows the game over by the bet's start (with Overtime counts off, regulation over), whether it ended while picks were open or in the moment after lock: the result may have been known before lock. "Over" includes a clock run out before the feed says Final: the fourth quarter or an overtime ended with one side ahead, or, with Overtime counts off, regulation ended at all (tied included) | Sports | "Game ended around lock" | Implemented |
 
 **At resolution** (when the result is known).
 
@@ -242,6 +242,12 @@ GOAT, 45 on All-Star; dev 1: 24 seconds at its 5 requests a minute).
   washes at once, fetch or not; a suspended one follows the suspension rule.
 - Next Score's baseline is taken at the start, so a score the feed first shows
   between lock and the start doesn't count; the next one decides.
+- New bets are refused once the stored clock shows the result settled (the
+  fourth quarter or an overtime run out with one side ahead), and, with
+  Overtime counts off, once regulation's clock has run out (tied included):
+  in the break before overtime the regulation result is already known. The
+  end of a period is read from the clock ("0:00", "0.0" or an "End …" label);
+  the provider's exact wording at a break is still to be confirmed with a key.
 - A game the feed shows over by the start washes, whatever the mode or side
   ("Game ended around lock"; with Overtime counts off, regulation over). That
   includes a game that ended while picks were still open: a known final is a

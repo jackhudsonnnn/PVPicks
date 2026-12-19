@@ -190,6 +190,15 @@ public class BetProposalWriter {
         }
     }
 
+    /** The clock has run out on the result (or on regulation, for a bet without overtime) before Final. */
+    static class ResultSettled extends Refusal {
+        ResultSettled(boolean regulationOnly) {
+            super(409, "game_unavailable", regulationOnly
+                    ? "Regulation is over in that game, so turn on Overtime counts to bet on it."
+                    : "That game's result is already decided, so it can't take new bets.");
+        }
+    }
+
     private static Result failure(WriteOutcome outcome) {
         return new Result(outcome, null);
     }

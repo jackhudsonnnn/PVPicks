@@ -163,6 +163,12 @@ public class SportsProposalService {
             if (game.status() != GameStatus.SCHEDULED && game.status() != GameStatus.LIVE) {
                 throw new BetProposalWriter.ModeUnavailable();
             }
+            // A clock run out with the result settled (or, with Overtime counts off, regulation over) is a known
+            // result before the feed says Final: no new bets (domain rules, "Live bets start after lock").
+            GameLookup.Moment now = games.at(game.id(), java.time.Instant.now()).orElse(null);
+            boolean regulationOnly = !proposal.mode().equals(NEXT_SCORE) && !proposal.includesOvertime();
+            if (now != null && now.decided()) throw new BetProposalWriter.ResultSettled(false);
+            if (now != null && regulationOnly && now.regulationOver()) throw new BetProposalWriter.ResultSettled(true);
             Terms terms = terms(proposal, game);
             ObjectNode config = json.createObjectNode();
             if (proposal.line() != null) config.put("line", proposal.line());

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -352,6 +353,63 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 inTransaction.execute(status -> service.resolve(bet, lockedAt(bet).plusSeconds(41)));
         assertThat(outcome).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(state(bet)).isEqualTo("WASHED:" + LiveBetWindow.LINE_AROUND_LOCK);
+    }
+
+    /** The game as a scoreboard fetch at {@code at} would store a change: current row, snapshot and the fetch. */
+    private void showLive(int period, String clock, int home, int away, Instant at) {
+        jdbc.update("""
+                UPDATE games SET status = 'LIVE', period = ?, clock = ?, home_score = ?, away_score = ? WHERE id = ?
+                """, period, clock, home, away, gameId);
+        jdbc.update("""
+                INSERT INTO game_snapshots (game_id, observed_at, status, period, clock, home_score, away_score,
+                                            home_periods, away_periods)
+                VALUES (?, ?, 'LIVE', ?, ?, ?, ?, '{}', '{}')
+                """, gameId, java.sql.Timestamp.from(at), period, clock, home, away);
+        fetched(at);
+    }
+
+    @Test
+    void regulationEndingTiedSettlesBetsWithoutOvertime() throws Exception {
+        seed("rt", Instant.now().minusSeconds(9000));
+        showLive(4, "Q4 0:24", 98, 98, Instant.now().minusSeconds(60));
+        Cookie aliceSession = loginAs("rta");
+        Csrf csrf = csrf();
+        SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
+                playerStats, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+        var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        String withoutOvertime = """
+                {"modeId":"spreads","gameId":"%s","config":{"line":-3.5},"includesOvertime":false,
+                 "wagerCents":100,"durationSec":600}""".formatted(gameId);
+        UUID spread = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
+                csrf, withoutOvertime)).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString()).path("id").asText());
+        JsonNode choices = json.readTree(jdbc.queryForObject("SELECT choices::text FROM bets WHERE id = ?",
+                String.class, spread));
+        picks(spread, choices.get(0).asText(), choices.get(1).asText());
+        locks.lock(spread);
+        // Regulation ends tied just before lock and the feed first shows it after: the regulation margin is 0, a
+        // sure thing for the side getting points.
+        showLive(4, "Q4 0:00", 100, 100, lockedAt(spread).plusSeconds(16));
+        SportsResolutionService.Outcome outcome =
+                inTransaction.execute(status -> service.resolve(spread, lockedAt(spread).plusSeconds(17)));
+        assertThat(outcome).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
+        assertThat(state(spread)).isEqualTo("WASHED:" + LiveBetWindow.GAME_ENDED_AROUND_LOCK);
+
+        // In the break before overtime: no new bets without overtime; with it, overtime decides, so it's open.
+        showLive(4, "Q4 0:00", 100, 100, Instant.now());
+        mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, withoutOvertime))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Regulation is over in that game, so turn on Overtime counts to bet on it."));
+        mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
+                withoutOvertime.replace("\"includesOvertime\":false", "\"includesOvertime\":true")))
+                .andExpect(status().isCreated());
+        // Overtime ends with one side ahead: decided before Final, closed to every bet.
+        showLive(5, "OT 0:00", 108, 104, Instant.now());
+        mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
+                withoutOvertime.replace("\"includesOvertime\":false", "\"includesOvertime\":true")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("That game's result is already decided, so it can't take new bets."));
     }
 
     @Test
