@@ -6,3 +6,5 @@
 /dev/sports/samples/
 # macOS folder metadata.
 .DS_Store
+
+__pycache__/
