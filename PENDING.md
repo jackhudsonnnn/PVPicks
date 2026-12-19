@@ -13,14 +13,20 @@ favors portable parts, transferable accounts, usage metrics and runbooks.
 **Where things stand.** All work is on `prod-prep`; `main` is untouched.
 Phases 1 to 4 are built and documented (the bet box: `reference/domain-rules.md`,
 "Bet box"). Phase 4 still needs the owner's smoke test and a decision on
-three blind eval misses.
+three blind eval misses. Also built and documented since (2026-12-19), each
+in its own commit: four leagues (NBA, NFL, Custom, Card games) from
+`GET /modes`; one Points limits section in the host panel; Quick Picks
+removed and moved to the roadmap; the 10-second exit window on pick bets
+(domain rules, "Exit window"); demo games on real rosters, rotating every
+team, with upcoming games, and the bet box's "no game today" note.
 
 **Pushing:** earlier commits (from `ec23712` on) may still be local only. The
 owner pushes from VS Code (Sync, or `git push origin prod-prep`); a push from
 the agent's shell hangs on the credential prompt.
 
 **Next steps, in order:**
-1. Owner: the smoke tests below (the bet box is item 2). Their findings
+1. Owner: the smoke tests below (the bet box is item 2, this session's
+   changes item 3). Their findings
    and the three blind misses (step 2) decide whether Phase 4 needs another
    round before Phase 5.
 2. Blind eval misses (2026-12-19, real models; regression sets 150/151, the
@@ -82,7 +88,23 @@ Do these before the next feature work lands on top:
    - Admin workspace, **Bet log** tab: each message is there with what you
      did next (sent, edited, backed out); mark a few Good or Wrong, filter,
      and Export.
-3. Tell the next session anything that looks off.
+3. **This session's changes** (dev stack):
+   - **Leagues:** the bet box League dropdown lists NBA, NFL, Custom and
+     Card games, and Custom leaves only U2Pick; U2Pick's tags read NBA, NFL
+     and Custom.
+   - **Host panel:** one Points limits section with the table's limit and
+     yours; no Quick Picks anywhere (host panel, About, Guide).
+   - **Exit window:** propose a U2Pick with a 30 s window from one account
+     and pick from two. When the clock hits 0, the ticket and the felt count
+     10 seconds down in red: only your own side is tappable, and tapping it
+     takes you out. The participant count doesn't drop until the bet locks,
+     then picks show.
+   - **Real prompts:** type bets about real players ("Jokic over 26.5
+     points", a nickname, an NFL quarterback). One whose team is on a demo
+     or real game today lands on it; one with no game says "… has no game
+     today, so pick a game." The ticker now also shows the next two demo
+     games per slot.
+4. Tell the next session anything that looks off.
 
 ## Phase 1 to 3 leftovers (need the owner's key or recordings)
 
@@ -241,6 +263,10 @@ versioning process replaces it:
 
 ## Backlog (no phase yet)
 
+- [ ] Demo bots read the split of open picks on a U2Pick to choose a side
+  (`demo/BetBots.java`, `BotMind.pick`; fairness audit 2026-12-19): an
+  information advantage over real players, demo only. Give them only the
+  public count, or pick from the terms alone.
 - [ ] Audience lookups run on every instance even when no member is connected
   there. This only matters with more than one instance.
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the
