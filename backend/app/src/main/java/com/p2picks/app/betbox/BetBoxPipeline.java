@@ -367,6 +367,13 @@ final class BetBoxPipeline {
                     }
                 }
             }
+            if (BetBoxCatalog.SPORTS.contains(mode) && game == null) {
+                String absent = names.absentPlayer(message, slate);
+                if (absent != null) {
+                    notes.add(absent + " has no game today, so pick a game.");
+                    trace.add("no game today: " + absent);
+                }
+            }
             List<BetBoxText.Number> numbers = BetBoxText.numbers(message);
             BetBoxText.Durations durations = BetBoxText.durations(message);
             Map<String, BetBoxModels.Question> questions = questions(mode, game, numbers);

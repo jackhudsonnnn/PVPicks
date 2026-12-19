@@ -63,7 +63,10 @@ public class DemoReset {
             Summary summary = wipeAndSeedWithRetries();
             log.info("Demo world reset: {}", summary);
             // The pro's live score bets need the demo games on the board.
-            games.ifAvailable(DemoGames::tick);
+            games.ifAvailable(demoGames -> {
+                demoGames.forget();
+                demoGames.tick();
+            });
             DemoHistory seeder = history.getIfAvailable();
             if (seeder != null) {
                 try {

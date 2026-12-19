@@ -161,7 +161,14 @@ public class BetBoxService {
         }
         Map<String, Map<String, String>> stats = new LinkedHashMap<>();
         for (League league : League.values()) stats.put(league.name(), SportsSlate.stats(league));
-        return new BetBoxSlate(games, stats);
+        Map<String, List<BetBoxSlate.Player>> elsewhere = new LinkedHashMap<>();
+        for (SportsSlate.Player player : sports.offSlate(sports.games())) {
+            String league = player.id().substring(0, player.id().indexOf('-'));
+            if (!leagues.contains(league)) continue;
+            elsewhere.computeIfAbsent(league, key -> new ArrayList<>())
+                    .add(new BetBoxSlate.Player(player.id(), player.name(), player.team()));
+        }
+        return new BetBoxSlate(games, stats, elsewhere);
     }
 
     private UUID log(UUID user, UUID tableId, String message, BetBoxPipeline.Hints hints,

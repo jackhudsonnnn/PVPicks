@@ -894,7 +894,11 @@ Send, so the Preview or the setup is the check.
   close, the setup opens on the likelier one with a one-row switch to the
   other, both filled in, never the Preview. Card games always land on their
   setup (they have no Preview). There are no follow-up questions: a vague
-  message lands on a setup, and the form is the question.
+  message lands on a setup, and the form is the question. A sports bet that
+  names exactly one player whose team has no game on the slate lands on the
+  setup with "Jayson Tatum has no game today, so pick a game." (owner
+  decision, 2026-12-19): by full name, nickname, or a name part no other
+  player has, never a close spelling (`Names.absentPlayer`).
 - **The table's rules.** Modes and leagues the hosts turned off are never
   offered or read into. A member who can't propose at the table can't type a
   bet either, with the same reason. The terms are checked by the rules a

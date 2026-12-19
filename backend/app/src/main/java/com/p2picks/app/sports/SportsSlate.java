@@ -95,6 +95,25 @@ public class SportsSlate {
         return ranked;
     }
 
+    /**
+     * Active players (NFL: the positions with bet stats) whose team has no game in {@code games}: who a typed bet
+     * can name and still find no game for.
+     */
+    public List<Player> offSlate(List<Game> games) {
+        String[] teams = games.stream().flatMap(game -> java.util.stream.Stream.of(
+                game.league() + ":" + game.home().abbreviation(), game.league() + ":" + game.away().abbreviation()))
+                .toArray(String[]::new);
+        return jdbc.query("""
+                SELECT id, trim(first_name || ' ' || last_name) AS name, team_abbreviation, "position" FROM players
+                WHERE active AND team_abbreviation IS NOT NULL
+                  AND (league = 'NBA' OR "position" = ANY (?::text[]))
+                  AND NOT (league || ':' || team_abbreviation = ANY (?::text[]))
+                ORDER BY id
+                """, (rs, row) -> new Player(rs.getString("id"), rs.getString("name"),
+                        rs.getString("team_abbreviation"), rs.getString("position"), 0),
+                NFL_SKILL.toArray(String[]::new), teams);
+    }
+
     /** The bet stats of a league by key, with their labels ("threes" → "Threes Made"), in the form's order. */
     public static Map<String, String> stats(League league) {
         Map<String, String> out = new LinkedHashMap<>();

@@ -155,15 +155,29 @@ a backend restart or a reset starts them over. Turn them off with
 `demo/DemoGames.java` keeps three games on the board at all times: two NBA
 slots and one NFL slot, staggered. Each slot loops every 100 minutes through
 a 15-minute pregame, 75 minutes live and 10 minutes final, and each loop is a
-new game (`NBA-DEV-demo-nba1-<loop>`) with its own teams and scores. They go
+new game (`NBA-DEV-demo-nba1-<loop>`) with its own teams and scores. Each
+slot also lists its next two loops as scheduled games, so about three hours
+of demo games are always upcoming.
+
+The teams are all 30 NBA and 32 NFL clubs (owner decision, 2026-12-19). A
+league's slots take turns through rounds of every club: each club plays once
+a round in a seeded shuffle, and two demo games at once never share a club.
+A round is 15 NBA games (about 12.5 hours over the two slots) and 16 NFL
+games (about 27 hours). They go
 through the real dev game sync, so score bets on them lock and settle like any
 other, and they're marked DEV. A game's state is a pure function of the clock,
 so there's nothing to save and a restart picks up mid-game. NBA games end
 around 115 a side and NFL around 24, never tied (no overtime in the demo).
 
-Each club has a fixed roster of eight made-up players, and every live or
-finished demo game has a box score built from the same minute-by-minute
-scoring: points (NBA) or touchdowns, field goals and extra points (NFL, the
+The players are the clubs' real rosters, as the sports feed keeps them
+(`demo/DemoRosters.java`), so a bet typed about a real player lands on that
+team's demo game, nicknames included. The best eight by season average start
+and score (NFL: the demo's quarterback, backs, receivers, tight end and
+kicker roles); everyone else is listed as not playing. A pregame demo game
+waits for the real rosters (the feed loads them within minutes of a wipe); a
+game that tips off before then keeps eight made-up players a side to its end.
+Every live or finished demo game has a box score built from the same
+minute-by-minute scoring: points (NBA) or touchdowns, field goals and extra points (NFL, the
 kicker carries the kicks) follow the score, and the other
 stats grow with the clock. So the player modes and Next Score work on demo
 games at any hour.

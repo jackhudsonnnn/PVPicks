@@ -142,6 +142,30 @@ class BetBoxPipelineTest {
     }
 
     @Test
+    void aPlayerWithNoGameTodayGetsANoteOnTheSetup() throws Exception {
+        BetBoxSlate slate = new BetBoxSlate(SLATE.games(), SLATE.stats(), Map.of("NBA", List.of(
+                new BetBoxSlate.Player("NBA-246", "Nikola Jokic", "DEN"),
+                new BetBoxSlate.Player("NBA-20", "Jaylen Brown", "BOS2"),
+                new BetBoxSlate.Player("NBA-21", "Bruce Brown", "TOR"))));
+        Scripted jev = new Scripted((id, q) -> switch (id) {
+            case "intent" -> choice("bet_request", 0.97);
+            case "mode" -> choice("player_props", 0.9);
+            case "game" -> choice("none", 0.9);
+            case "wager" -> choice(number(q, "2"), 0.9);
+            default -> yes(0.05);
+        });
+        BetBoxPipeline.Result result = pipeline(jev).run("Jokic over 26 points, 2 points",
+                new BetBoxPipeline.Context(slate, ALL, BetBoxPipeline.Hints.NONE, null, new Allow()));
+        assertThat(result.landing()).isEqualTo("setup");
+        assertThat(result.fill().needs()).contains("game");
+        assertThat(result.fill().notes()).contains("Nikola Jokic has no game today, so pick a game.");
+        // A name part two players share names neither.
+        BetBoxPipeline.Result shared = pipeline(jev).run("Brown over 20 points, 2 points",
+                new BetBoxPipeline.Context(slate, ALL, BetBoxPipeline.Hints.NONE, null, new Allow()));
+        assertThat(shared.fill().notes()).noneMatch(note -> note.contains("no game today"));
+    }
+
+    @Test
     void noWagerSaidTakesTheLastOneHereWithANote() throws Exception {
         BetBoxPipeline.Result result = pipeline(new Scripted((id, q) -> id.equals("wager") ? choice("none", 0.9)
                 : spreadAnswers(id, q))).run("Lakers -3.5", context(new Allow(), 300L, BetBoxPipeline.Hints.NONE));

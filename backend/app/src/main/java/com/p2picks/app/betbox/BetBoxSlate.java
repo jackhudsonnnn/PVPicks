@@ -9,7 +9,10 @@ import java.util.Map;
  * players who can be picked, and each league's bet stats. Built from the sports slate for a table (or from a fixture
  * in tests and evals).
  */
-record BetBoxSlate(List<Game> games, Map<String, Map<String, String>> stats) {
+/**
+ * {@code elsewhere}: by league, the active players whose team has no game on the slate (a bet naming one gets a note).
+ */
+record BetBoxSlate(List<Game> games, Map<String, Map<String, String>> stats, Map<String, List<Player>> elsewhere) {
     /** A team: abbreviation and full name ("BOS", "Boston Celtics"). */
     record Side(String abbreviation, String name) {}
 
@@ -30,6 +33,12 @@ record BetBoxSlate(List<Game> games, Map<String, Map<String, String>> stats) {
     BetBoxSlate {
         games = List.copyOf(games);
         stats = Map.copyOf(stats);
+        elsewhere = Map.copyOf(elsewhere);
+    }
+
+    /** A slate with no directory of players elsewhere. */
+    BetBoxSlate(List<Game> games, Map<String, Map<String, String>> stats) {
+        this(games, stats, Map.of());
     }
 
     Game game(String id) {
@@ -39,6 +48,7 @@ record BetBoxSlate(List<Game> games, Map<String, Map<String, String>> stats) {
     /** Only that sports league's games; Custom, Card games or no league keeps them all. */
     BetBoxSlate onlyLeague(String league) {
         return league == null || !BetTypes.LEAGUES.contains(league) ? this
-                : new BetBoxSlate(games.stream().filter(game -> game.league().equals(league)).toList(), stats);
+                : new BetBoxSlate(games.stream().filter(game -> game.league().equals(league)).toList(), stats,
+                        elsewhere.containsKey(league) ? Map.of(league, elsewhere.get(league)) : Map.of());
     }
 }

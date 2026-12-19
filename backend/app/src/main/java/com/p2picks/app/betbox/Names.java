@@ -148,6 +148,37 @@ final class Names {
         return false;
     }
 
+    /**
+     * The one player the text names who has no game on the slate, if exactly one: by full name, nickname, or a name
+     * part nobody else (on the slate or off it) has. No close spellings: off the slate is every other player.
+     */
+    String absentPlayer(String text, BetBoxSlate slate) {
+        String t = norm(text);
+        List<BetBoxSlate.Player> absent = slate.elsewhere().values().stream().flatMap(List::stream).toList();
+        Map<String, Integer> owners = new HashMap<>();
+        java.util.function.Consumer<BetBoxSlate.Player> count = player -> {
+            for (String part : new LinkedHashSet<>(List.of(norm(player.name()).split(" ")))) {
+                owners.merge(part, 1, Integer::sum);
+            }
+        };
+        slate.games().forEach(game -> game.players().forEach(count));
+        absent.forEach(count);
+        Set<BetBoxSlate.Player> hits = new LinkedHashSet<>();
+        for (BetBoxSlate.Player player : absent) {
+            boolean named = says(t, norm(player.name()))
+                    || nicknames.player(player.id(), player.name()).stream().anyMatch(alias -> says(t, alias));
+            if (!named) {
+                for (String part : norm(player.name()).split(" ")) {
+                    if (part.length() >= 4 && !BET_WORDS.contains(part) && owners.get(part) == 1 && says(t, part)) {
+                        named = true;
+                    }
+                }
+            }
+            if (named) hits.add(player);
+        }
+        return hits.size() == 1 ? hits.iterator().next().name() : null;
+    }
+
     /** The players of a game the text names: by full name, nickname, a unique name part, or a close spelling. */
     List<BetBoxSlate.Player> playersNamed(String text, BetBoxSlate.Game game) {
         String t = norm(text);
