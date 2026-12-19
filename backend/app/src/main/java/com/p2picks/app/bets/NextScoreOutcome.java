@@ -11,7 +11,8 @@ import java.util.List;
 
 /**
  * Next Score: which team scores next after picks lock, and how (domain rules, "Next Score"; player stats, "Next Score
- * from team totals"). Five choices, away team first: away big, away small, home big, home small, no more scores.
+ * from plays" and "Next Score from team totals"). Plays decide first where the plan has them ({@link #fromPlays});
+ * team totals, below, are the fallback and the only source on plans without play-by-play. Five choices, away team first: away big, away small, home big, home small, no more scores.
  * NFL: touchdown or field goal (safeties and every other 2-point play don't count). NBA: a 3-pointer or a 2-pointer
  * (free throws don't count).
  *
@@ -44,9 +45,100 @@ final class NextScoreOutcome {
         return List.of(away + " " + big, away + " " + small, home + " " + big, home + " " + small, "No more scores");
     }
 
+    /**
+     * Plays first ({@link #fromPlays}) where the league's plan has play-by-play, then team totals: when the plays lag
+     * the score for longer than {@link SportsOutcome#PLAY_LAG}, or don't add up.
+     */
     static SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince, Instant now,
             GameTimeline timeline) {
+        if (timeline.playsOffered() && game != null && bet.lockedAt() != null
+                && SportsOutcome.interruption(game, suspendedSince, now) == null) {
+            SportsOutcome.Result fromPlays = fromPlays(bet, game, now, timeline);
+            if (fromPlays != null) return fromPlays;
+        }
         return decide(bet, game, suspendedSince, now, timeline.scores(), timeline.scoringTotals());
+    }
+
+    /** What a play that moved one team's score counts as. */
+    private enum Kind { BIG, SMALL, SKIPPED }
+
+    /**
+     * Next Score from the play-by-play, which gives the order of scores exactly: null to fall back to team totals.
+     *
+     * <ol>
+     *   <li>Baseline: the score the feed showed by the bet's start, on the scoreboard or in a play seen by then,
+     *       whichever is higher for each team. A score first seen after the start but already in that picture (a
+     *       lagging play) doesn't count.</li>
+     *   <li>The first play after the baseline that moves a score decides it when it's a counted kind: by how much the
+     *       team's score moved (NFL 6 to 8 a touchdown, 3 a field goal; NBA 3 or 2). One-point and two-point plays
+     *       (free throws, extra points, two-point tries, safeties) are skipped, and the next one decides.</li>
+     *   <li>No counted play, the plays caught up with the score, and Final plus the grace period: No more
+     *       scores.</li>
+     *   <li>The score moved and its play hasn't come: wait up to {@link SportsOutcome#PLAY_LAG} from when the
+     *       scoreboard showed it, then fall back. A play that doesn't read as one score (both teams' scores move, a
+     *       score goes down, a jump no single play makes, a play that straddles the baseline) falls back too.</li>
+     * </ol>
+     * A result settles when its play is seen and stands if the provider revises the play later; the host can
+     * override (owner decision, 2026-12-19).
+     */
+    static SportsOutcome.Result fromPlays(SportsBet bet, GameLookup.Game game, Instant now, GameTimeline timeline) {
+        Instant from = bet.lockedAt();
+        List<GameTimeline.Play> plays = timeline.plays().stream()
+                .filter(play -> play.home() != null && play.away() != null).toList();
+        ScoreUpdate atStart = timeline.scoreAt(from);
+        int baseHome = atStart.home();
+        int baseAway = atStart.away();
+        for (GameTimeline.Play play : plays) {
+            if (play.firstSeenAt().isAfter(from)) continue;
+            baseHome = Math.max(baseHome, play.home());
+            baseAway = Math.max(baseAway, play.away());
+        }
+        int home = 0;
+        int away = 0;
+        for (GameTimeline.Play play : plays) {
+            boolean after = play.home() > baseHome || play.away() > baseAway;
+            if (after) {
+                int homeMoved = play.home() - home;
+                int awayMoved = play.away() - away;
+                if (homeMoved < 0 || awayMoved < 0 || (homeMoved > 0 && awayMoved > 0)) return null;
+                boolean forHome = homeMoved > 0;
+                // Part of this play's points were already in the baseline: it can't be read as after the start.
+                if ((forHome ? home : away) < (forHome ? baseHome : baseAway)) return null;
+                Kind kind = kind(game.league(), forHome ? homeMoved : awayMoved);
+                if (kind == null) return null;
+                // In choice order: away big, away small, home big, home small.
+                if (kind != Kind.SKIPPED) return bet.winner((forHome ? 2 : 0) + (kind == Kind.BIG ? 0 : 1));
+            }
+            home = Math.max(home, play.home());
+            away = Math.max(away, play.away());
+        }
+        if (score(game.home()) > home || score(game.away()) > away) {
+            // The scoreboard is ahead of the plays: wait for the play, then let team totals decide.
+            Instant moved = now;
+            for (ScoreUpdate update : timeline.scores()) {
+                if (update.home() > home || update.away() > away) {
+                    moved = update.observedAt();
+                    break;
+                }
+            }
+            return now.isBefore(moved.plus(SportsOutcome.PLAY_LAG)) ? new SportsOutcome.Result.Wait() : null;
+        }
+        return SportsOutcome.settledFinal(game, now) ? bet.winner(4) : new SportsOutcome.Result.Wait();
+    }
+
+    /** What moving one team's score by {@code points} in one play counts as; null when no single play does that. */
+    private static Kind kind(League league, int points) {
+        if (league == League.NFL) {
+            if (points >= 6 && points <= 8) return Kind.BIG;
+            if (points == 3) return Kind.SMALL;
+            return points == 1 || points == 2 ? Kind.SKIPPED : null;
+        }
+        return switch (points) {
+            case 3 -> Kind.BIG;
+            case 2 -> Kind.SMALL;
+            case 1 -> Kind.SKIPPED;
+            default -> null;
+        };
     }
 
     static SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince,

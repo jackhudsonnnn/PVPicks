@@ -7,10 +7,29 @@ import java.util.List;
 
 /**
  * What the feed showed of one game over time, as sports outcomes read it: the score updates, each team's scoring
- * totals, and each player's stat lines with when they changed. Outcomes ask the timeline, never the tables, so a mode
- * decides from one picture of the game ({@link GameTimelines} builds it from the stored snapshots).
+ * totals, each player's stat lines with when they changed, and the play-by-play. Outcomes ask the timeline, never
+ * the tables, so a mode decides from one picture of the game ({@link GameTimelines} builds it from what's stored).
  */
 public interface GameTimeline {
+    /**
+     * One play, in game order ({@code order}), as first seen ({@code firstSeenAt}). Scores are both teams' scores
+     * after the play (null when the provider left them out); {@code scoreValue} is the points it scored when the
+     * provider says (NBA). {@code participants} are player ids ({@code NBA-…}); in an NBA scoring play the first is
+     * the scorer.
+     */
+    record Play(long order, Instant firstSeenAt, Integer period, boolean scoring, Integer scoreValue, Integer home,
+                Integer away, List<String> participants) {
+        public Play {
+            participants = List.copyOf(participants);
+        }
+    }
+
+    /** Whether the league's plan includes play-by-play, so plays are expected for the game. */
+    boolean playsOffered();
+
+    /** The game's plays in game order (empty without play-by-play). */
+    List<Play> plays();
+
     /** Each change of the score, in the order seen. */
     List<ScoreUpdate> scores();
 

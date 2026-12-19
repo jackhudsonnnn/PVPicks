@@ -2,6 +2,7 @@ package com.p2picks.app.bets;
 
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameTimeline;
+import com.p2picks.app.sports.League;
 import com.p2picks.app.sports.PlayerStatsLookup;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -9,6 +10,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.IntUnaryOperator;
 
 /**
  * King Of The Hill: two players, each with their own stat and target; the first to reach theirs wins, else Neither.
@@ -146,7 +149,7 @@ final class KingOfTheHillMode extends PlayerMode {
         Instant first = reached(timeline, racers.get(0), cutoff);
         Instant second = reached(timeline, racers.get(1), cutoff);
         if (first != null || second != null) {
-            if (first != null && first.equals(second)) return new SportsOutcome.Result.Wash(SAME_UPDATE);
+            if (first != null && first.equals(second)) return byPlays(bet, game, now, timeline, racers, cutoff, first);
             boolean firstWins = second == null || (first != null && first.isBefore(second));
             return bet.winner(firstWins ? 0 : 1);
         }
@@ -155,6 +158,54 @@ final class KingOfTheHillMode extends PlayerMode {
             return new SportsOutcome.Result.Wash(DID_NOT_PLAY);
         }
         return bet.winner(2);
+    }
+
+    /** The stats plays can count, by stat: what one scoring play of {@code points} adds (NBA only). */
+    private static final Map<String, IntUnaryOperator> PLAY_STATS = Map.of(
+            "points", points -> points,
+            "threes", points -> points == 3 ? 1 : 0);
+    private static final int REGULATION_PERIODS = 4;
+
+    /**
+     * Both players reached their targets in the same stats update ({@code observed}): the play-by-play tells who got
+     * there first (owner decision, 2026-12-19: NBA points and threes, counted from scoring plays; other stats and the
+     * NFL keep update timing). Each player's count from plays must reach what that update showed, so no basket the
+     * stats saw is missing from the plays; until then the bet waits up to {@link SportsOutcome#PLAY_LAG} from the
+     * update, and then washes as before. With "Overtime counts" off, overtime plays don't count.
+     */
+    private static SportsOutcome.Result byPlays(SportsBet bet, GameLookup.Game game, Instant now,
+            GameTimeline timeline, List<Racer> racers, Instant cutoff, Instant observed) {
+        SportsOutcome.Result wash = new SportsOutcome.Result.Wash(SAME_UPDATE);
+        if (game.league() != League.NBA || !timeline.playsOffered()
+                || racers.stream().anyMatch(racer -> !PLAY_STATS.containsKey(racer.stat()))) {
+            return wash;
+        }
+        int[] counts = new int[racers.size()];
+        Long[] reached = new Long[racers.size()];
+        for (GameTimeline.Play play : timeline.plays()) {
+            if (!play.scoring() || play.scoreValue() == null || play.participants().isEmpty()) continue;
+            if (cutoff != null && play.period() != null && play.period() > REGULATION_PERIODS) continue;
+            String scorer = play.participants().getFirst();
+            for (int i = 0; i < racers.size(); i++) {
+                Racer racer = racers.get(i);
+                if (!racer.player().equals(scorer)) continue;
+                counts[i] += PLAY_STATS.get(racer.stat()).applyAsInt(play.scoreValue());
+                if (reached[i] == null && racer.target().compareTo(BigDecimal.valueOf(counts[i])) <= 0) {
+                    reached[i] = play.order();
+                }
+            }
+        }
+        boolean complete = true;
+        for (int i = 0; i < racers.size(); i++) {
+            Racer racer = racers.get(i);
+            // As the update showed it (the database keeps microseconds).
+            int shown = timeline.valueBefore(racer.player(), racer.stat(), observed.plusNanos(1_000));
+            complete &= reached[i] != null && counts[i] >= shown;
+        }
+        if (!complete) {
+            return now.isBefore(observed.plus(SportsOutcome.PLAY_LAG)) ? new SportsOutcome.Result.Wait() : wash;
+        }
+        return bet.winner(reached[0] < reached[1] ? 0 : 1);
     }
 
     /** When the player reached the target, ignoring a time at or after the overtime cutoff. */

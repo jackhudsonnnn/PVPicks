@@ -16,27 +16,43 @@ import org.springframework.stereotype.Component;
 @Component
 public class GameTimelines {
     private final PlayerStatsLookup stats;
+    private final SportsPlans plans;
 
-    GameTimelines(PlayerStatsLookup stats) {
+    GameTimelines(PlayerStatsLookup stats, SportsPlans plans) {
         this.stats = stats;
+        this.plans = plans;
     }
 
     public GameTimeline of(GameLookup.Game game) {
-        return new Stored(stats, game);
+        return new Stored(stats, game, plans.offers(game.league(), FeedDataset.PLAYS));
     }
 
     private static final class Stored implements GameTimeline {
         private final PlayerStatsLookup stats;
         private final GameLookup.Game game;
+        private final boolean playsOffered;
+        private List<Play> plays;
         private List<ScoreUpdate> scores;
         private List<ScoringTotals> totals;
         private Map<String, GamePlayer> players;
         private Instant overtimeStart;
         private boolean overtimeLoaded;
 
-        Stored(PlayerStatsLookup stats, GameLookup.Game game) {
+        Stored(PlayerStatsLookup stats, GameLookup.Game game, boolean playsOffered) {
             this.stats = stats;
             this.game = game;
+            this.playsOffered = playsOffered;
+        }
+
+        @Override
+        public boolean playsOffered() {
+            return playsOffered;
+        }
+
+        @Override
+        public List<Play> plays() {
+            if (plays == null) plays = playsOffered ? stats.plays(game.id()) : List.of();
+            return plays;
         }
 
         @Override

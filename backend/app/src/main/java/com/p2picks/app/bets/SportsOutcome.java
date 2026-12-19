@@ -19,6 +19,11 @@ final class SportsOutcome {
     /** A bet still without an automatic result this long after its game's scheduled start washes. */
     static final Duration NO_RESULT_LIMIT = Duration.ofHours(48);
     static final String NO_RESULT = "No result from the feed";
+    /**
+     * How long a mode decided on plays waits for a play the score or stats already show, before it falls back to the
+     * snapshots (owner decision, 2026-12-19).
+     */
+    static final Duration PLAY_LAG = Duration.ofMinutes(2);
 
     sealed interface Result {
         /** Not decidable yet; check again later. */

@@ -326,11 +326,19 @@ client code re-derives a sports rule.
   - Done: the five modes are classes in `SportsModes`, and outcomes read a
     `GameTimeline` built from the score and stat snapshots, with no change
     in behaviour. Plays join the timeline in 3.2, along with their first use.
-- [ ] **3.2 Next Score and King Of The Hill on the timeline:** the exact
+- [x] **3.2 Next Score and King Of The Hill on the timeline:** the exact
   order of events, so far fewer "Couldn't tell the scoring play" and
   "same update" washes. Rewrite their edge-case tables in
   `reference/domain-rules.md` (revised plays, plays that lag the score) and
   run the fairness-auditor.
+  - Done: Next Score reads plays first (team totals after two minutes
+    without the play, or for a play that doesn't read as one score), and
+    King Of The Hill's same-update ties go to the earlier play for NBA
+    points and threes. Dev scenarios script the plays. Fairness reviewed by
+    hand (the reviewer agents weren't available): plays seen by the start
+    count as before, as the scoreboard does, so no one gains from a faster
+    picture, and nothing depends on a side or the proposer.
+  - Still open: the exit check on replayed GOAT recordings (owner records).
 - [ ] **3.3 Predict Drive:** finish it on play-by-play (turnovers on downs are
   visible) and remove "Coming soon".
 

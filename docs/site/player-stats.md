@@ -308,19 +308,65 @@ players; two players with the same name are told apart by team.
 | Mode | Choices | Settles | Washes |
 |---|---|---|---|
 | Player Props | Over / Under the line | After Final plus the 20-minute grace | The line must start above the player's number, and passing it before lock washes; push on a whole line; didn't play |
-| King Of The Hill | The two players, then Neither (each with their target when the targets differ, and their stat too when the stats differ) | As soon as someone reaches their own target in their own stat (mid-game); Neither after Final plus the grace | Each target must start above its player's number; reaching it before lock washes; both reaching theirs in the same update; didn't play (for Neither) |
-| Next Score | Away big, away small, home big, home small (NFL touchdown and field goal, NBA 3 and 2), No more scores | When the first such score after the bet's start (a moment after lock) shows in the team totals (and they explain the score); No more scores after Final plus the grace | Two different scores first seen together; stats behind the score at the start while the score moves again; totals that still don't explain the score after the grace (see below) |
+| King Of The Hill | The two players, then Neither (each with their target when the targets differ, and their stat too when the stats differ) | As soon as someone reaches their own target in their own stat (mid-game); Neither after Final plus the grace | Each target must start above its player's number; reaching it before lock washes; both reaching theirs in the same update when the plays can't order them (see below); didn't play (for Neither) |
+| Next Score | Away big, away small, home big, home small (NFL touchdown and field goal, NBA 3 and 2), No more scores | When the first such score after the bet's start (a moment after lock) shows in the plays, or, without a play to read, in the team totals (and they explain the score); No more scores after Final plus the grace | On team totals only: two different scores first seen together; stats behind the score at the start while the score moves again; totals that still don't explain the score after the grace (see below) |
 
 **Overtime counts** off: values are the last observed before the game was
 first seen in overtime, and a target reached in overtime doesn't count.
+
+**King Of The Hill ties** (owner decision, 2026-12-19). When both players
+first reach their targets in the same stats update, the play-by-play tells who
+got there first, for NBA points and threes only: each player's count from
+scoring plays (the scorer is a scoring play's first participant; a play adds
+its points, or 1 to threes when it scored 3), and the earlier play reaching the
+target wins. Each count must reach what that stats update showed, so no basket
+the stats saw is missing from the plays; until then the bet waits up to two
+minutes from the update, then washes ("Both reached it in the same update").
+Other stats, every NFL stat and plans without play-by-play keep update timing.
+With Overtime counts off, overtime plays don't count. Update order alone
+decides when the players reach their targets in different updates.
 
 Code: `bets/PlayerPropsMode`, `bets/KingOfTheHillMode` (shared parts in `bets/PlayerMode`),
 `bets/NextScoreMode` and `bets/NextScoreOutcome`, `bets/PlayerLockRules`, `sports/GameTimeline`,
 `sports/PlayerStatsLookup`.
 
+## Next Score from plays
+
+Implemented (owner decisions, 2026-12-19). Where the league's plan has
+play-by-play (GOAT), Next Score reads the order of scores from the plays,
+each carrying both teams' scores after it. Team totals (next section) are the
+fallback, and the only source on plans without plays.
+
+- **Baseline.** The score the feed showed by the bet's start, on the
+  scoreboard or in a play seen by then, whichever is higher for each team. A
+  play first seen after the start whose points the scoreboard already showed
+  (a lagging play) is part of the baseline, so it doesn't count.
+- **Next score.** The first play after the baseline that moves a score decides
+  it, by how much that team's score moved: NFL 6 to 8 a touchdown (any kind,
+  its extra point or try included or not), 3 a field goal; NBA 3 or 2. Plays
+  moving a score by 1 or 2 (free throws, extra points, two-point tries,
+  safeties) are skipped and the next one decides. Plays never wash for two
+  quick scores: their order is exact.
+- **No more scores** after Final plus the grace period, once the plays have
+  caught up with the score and none counted.
+- **Plays behind the score.** When the scoreboard shows a score the plays don't
+  have yet, the bet waits up to two minutes from when the scoreboard showed it
+  (`SportsOutcome.PLAY_LAG`), then team totals decide. A play that arrives
+  later still decides if team totals haven't.
+- **Plays that don't read as one score** fall back to team totals: both teams'
+  scores moving in one play, a score going down, a jump no single play makes,
+  or a play whose points were partly in the baseline.
+- **Revised plays.** A result settles when its play is seen and stands if the
+  provider later revises the play (a review, a correction); the host can
+  override.
+
+Code: `NextScoreOutcome.fromPlays`, with plays from `GameTimeline.plays()`
+(`sports/PlayerStatsLookup.plays`).
+
 ## Next Score from team totals
 
 Implemented (owner decisions, 2026-11-15; teams and the NBA added 2026-11-21).
+On plans with play-by-play this is the fallback described above.
 Score jumps alone can't tell some plays apart. In the NFL, a safety, a
 two-point conversion and a defensive two-point return all add 2; in the NBA,
 two free throws add 2 like a basket. Two scores between updates are
@@ -368,8 +414,9 @@ team, from team totals of player stats, and uses the score to check them.
   don't explain the score once the grace period has passed. The host can
   override.
   - NBA teams score about every 15 seconds, so two baskets often land between
-    stats updates, and NBA Next Score washes far more often than the NFL's.
-    The owner accepted that (2026-11-21). Short pick windows on live games
+    stats updates, and NBA Next Score on team totals washes far more often
+    than the NFL's. The owner accepted that (2026-11-21); on plans with
+    play-by-play, plays order those baskets instead. Short pick windows on live games
     help.
 
 **Evidence.** In the 2026-11-15 NFL recordings (12 games), each player's

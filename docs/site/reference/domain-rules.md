@@ -190,14 +190,14 @@ points limit at the table) are dropped first. "No guess" isn't a pick.
 |---|---|---|---|
 | Nobody picked the winning option (only possible with 3+ options, since a 2-option bet with both sides picked always has a winner) | All | "Nobody picked the winning choice" | Implemented |
 | Push (the final number lands exactly on a whole-number line) | Totals, Spreads, Player Props | "Push" | Implemented |
-| Both players first reach their targets in the same update | King Of The Hill | "Both reached it in the same update" | Implemented |
+| Both players first reach their targets in the same stats update, and the play-by-play can't order them: a stat other than NBA points or threes, no play-by-play on the league's plan, or plays that still don't cover that update two minutes later | King Of The Hill | "Both reached it in the same update" | Implemented |
 | A player in the bet didn't play | Player Props, King Of The Hill | "A player in the bet didn't play" | Implemented |
 | Game canceled or postponed | Sports | "Game canceled or postponed" | Implemented |
 | Game suspended more than 48 hours | Sports | "Game suspended for more than 48 hours" | Implemented |
 | A tie on a 0-point spread (a moneyline) | Spreads | "Push" | Implemented (the push rule) |
-| Stats behind the score at the bet's start (a moment after lock), and the score moves again before they catch up | Next Score | "Couldn't tell the scoring play" | Implemented |
+| On team totals (no play to read, below): stats behind the score at the bet's start (a moment after lock), and the score moves again before they catch up | Next Score | "Couldn't tell the scoring play" | Implemented |
 | No automatic result 48 hours after the game's scheduled start (game stuck, or player stats never delivered; suspended games keep their own rule) | Sports | "No result from the feed" | Implemented |
-| Team scoring totals from player stats still disagree with the score once the grace period has passed, or two different scores (either team's touchdown or field goal, or 3 or 2) first appear in the same update | Next Score | "Couldn't tell the scoring play" | Implemented |
+| On team totals (no play to read: a score's play still missing two minutes after the scoreboard showed it, a play that doesn't read as one score, or no play-by-play on the league's plan): team scoring totals still disagree with the score once the grace period has passed, or two different scores (either team's touchdown or field goal, or 3 or 2) first appear in the same update | Next Score | "Couldn't tell the scoring play" | Implemented |
 | Nobody called the result 7 days after lock (checked every ten minutes) | U2Pick | "Nobody called the result" | Implemented |
 | The admin deleted a player who proposed or picked in it ([Admin account deletion](#admin-account-deletion)) | All | "A player's account was deleted" | Implemented |
 | Fewer than two players at the deal (after dropping anyone who can't bet here or cover their worst case) | Jackblack | "Not enough players" | Implemented |
@@ -209,8 +209,13 @@ decisions, 2026-11-15). The host can still override any automatic wash.
 Next Score bets on which team scores next and how, away team first: in the
 NFL a touchdown or a field goal (safeties and every other 2-point play don't
 count), in the NBA a 3 or a 2 (free throws don't count), or No more scores.
-It tells them apart from team totals of player stats (see
-[Player stats](/player-stats#next-score-from-team-totals)).
+Where the league's plan has play-by-play, the plays give the exact order of
+scores; a score whose play hasn't come within two minutes, or a play that
+doesn't read as one score, falls back to team totals of player stats, the
+only source on plans without plays (see
+[Player stats](/player-stats#next-score-from-plays)). A result settles when
+its play is seen and stands if the provider later revises the play; the host
+can override (owner decisions, 2026-12-19).
 
 Add any further mode-specific trigger to these tables, at lock or at
 resolution, with its reason and tests.
@@ -1272,7 +1277,9 @@ Sports bet rules (decided 2026-11-14):
   current number in their stat when proposed. The first player to reach their
   own target in their own stat wins. If either player reaches their target before
   picks lock, the bet washes. If both first reach their targets in the same feed
-  update, the bet washes. If neither reaches theirs by the end, Neither wins.
+  update, the play-by-play tells who got there first, for NBA points and threes
+  counted from scoring plays (owner decision, 2026-12-19); otherwise, or when
+  the plays don't cover that update within two minutes, the bet washes. If neither reaches theirs by the end, Neither wins.
   Every picker sees both stats and targets before choosing, so different ones
   give no one an edge.
 - **Lines:** Totals, Spreads and Player Props lines go in steps of 0.5 (the

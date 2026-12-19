@@ -15,6 +15,8 @@ import java.util.Map;
  */
 final class FakeTimeline implements GameTimeline {
     final List<ScoreUpdate> scores = new ArrayList<>();
+    final List<Play> plays = new ArrayList<>();
+    boolean playsOffered;
     final List<ScoringTotals> totals = new ArrayList<>();
     final Map<String, Integer> now = new HashMap<>();
     final Map<String, Integer> before = new HashMap<>();
@@ -28,6 +30,16 @@ final class FakeTimeline implements GameTimeline {
         if (reachedAt != null) reached.put(id, reachedAt);
         played.put(id, true);
         return this;
+    }
+
+    @Override
+    public boolean playsOffered() {
+        return playsOffered;
+    }
+
+    @Override
+    public List<Play> plays() {
+        return plays;
     }
 
     @Override

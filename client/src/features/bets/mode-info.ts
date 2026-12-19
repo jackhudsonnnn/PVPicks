@@ -56,7 +56,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       ...SPORTS_NOTES,
       "A target the live feed shows reached by a few seconds after lock washes: it may have been reached just before lock.",
       "If either player reaches their target before picks lock, it washes.",
-      "If both first reach their targets in the same feed update, it washes.",
+      "If both first reach their targets in the same feed update, the play-by-play shows who got there first (NBA points and threes). Otherwise, or when the plays can't tell within two minutes, it washes.",
     ],
     examples: [
       {
@@ -89,7 +89,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       ...SPORTS_NOTES,
       "The next score counts from a few seconds after lock, once the live feed has caught up, so a score made just before lock doesn't decide it.",
       "Safeties and other 2-point plays (NFL) and free throws (NBA) don't count.",
-      "If two different scores land between feed updates, or the stats can't tell which play scored, it washes.",
+      "The play-by-play gives the exact order of scores. If a score's play is still missing two minutes later, the players' stats decide instead, and if they can't tell which play scored first, it washes.",
     ],
     examples: [
       {
@@ -106,12 +106,11 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
         result: "The free throws are skipped, so BOS 3 is the next score: Eli +1.00, Dee −1.00.",
       },
       {
-        title: "Too close to call",
+        title: "Back-to-back baskets",
         setup: ["NBA, LAL at DEN", "Wager 1.00"],
         story:
-          "A LAL 3 and a DEN 2 land in the same feed update, so there's no telling which came first.",
-        result: "It washes: nobody's points move.",
-        wash: true,
+          "Ann picks LAL 3, Ben picks DEN 2. A LAL 3 and a DEN 2 land seconds apart, in the same feed update. The play-by-play shows the 3 came first.",
+        result: "LAL 3 is the next score: Ann +1.00, Ben −1.00.",
       },
     ],
   },

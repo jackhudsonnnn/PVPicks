@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameStatus;
+import com.p2picks.app.sports.GameTimeline;
 import com.p2picks.app.sports.League;
 import java.time.Duration;
 import java.time.Instant;
@@ -112,6 +113,59 @@ class PlayerModeTest {
         facts.reached.put("b/rebounds@10", early.plusSeconds(60));
         assertThat(Bets.decide(king("30", "10", true, choices, List.of("points", "rebounds")),
                 game(GameStatus.LIVE), null, early, facts)).isEqualTo(new SportsOutcome.Result.Winner(choices.get(0)));
+    }
+
+    /** An NBA scoring play by {@code scorer}, in game order. */
+    private static GameTimeline.Play basket(long order, String scorer, int points, int period) {
+        return new GameTimeline.Play(order, FINAL_AT.minusSeconds(3600 - order), period, true, points, null, null,
+                List.of(scorer));
+    }
+
+    @Test
+    void kingOfTheHillPlaysTellWhoReachedItFirstInTheSameUpdate() {
+        List<String> choices = List.of("A Player", "B Player", "Neither");
+        Instant update = FINAL_AT.minus(Duration.ofMinutes(60));
+        // Both reach 30 in one stats update; the plays show B's last basket came first.
+        FakeTimeline timeline = new FakeTimeline().player("a", 31, 31, update).player("b", 30, 30, update);
+        timeline.playsOffered = true;
+        timeline.plays.addAll(List.of(basket(1, "a", 28, 1), basket(2, "b", 28, 1), basket(3, "b", 2, 2),
+                basket(4, "a", 3, 2)));
+        var bet = king("30", "30", true, choices);
+        assertThat(Bets.decide(bet, game(GameStatus.LIVE), null, update, timeline)).isEqualTo(new SportsOutcome.Result.Winner("B Player"));
+        // Plays missing one of A's baskets: wait for them, then wash after two minutes.
+        timeline.plays.removeLast();
+        assertThat(Bets.decide(bet, game(GameStatus.LIVE), null, update.plusSeconds(119), timeline))
+                .isEqualTo(new SportsOutcome.Result.Wait());
+        assertThat(Bets.decide(bet, game(GameStatus.LIVE), null, update.plusSeconds(120), timeline))
+                .isEqualTo(new SportsOutcome.Result.Wash(KingOfTheHillMode.SAME_UPDATE));
+        // Rebounds aren't in the plays: the same update washes at once.
+        assertThat(Bets.decide(king("30", "30", true, choices, List.of("points", "rebounds")),
+                game(GameStatus.LIVE), null, update, timeline))
+                .isEqualTo(new SportsOutcome.Result.Wash(KingOfTheHillMode.SAME_UPDATE));
+        // Without play-by-play on the plan, as before.
+        timeline.playsOffered = false;
+        assertThat(Bets.decide(bet, game(GameStatus.LIVE), null, update, timeline))
+                .isEqualTo(new SportsOutcome.Result.Wash(KingOfTheHillMode.SAME_UPDATE));
+    }
+
+    @Test
+    void kingOfTheHillPlaysCountThreesAndLeaveOutOvertimeWhenItDoesntCount() {
+        List<String> choices = List.of("A Player", "B Player", "Neither");
+        Instant update = FINAL_AT.minus(Duration.ofMinutes(60));
+        FakeTimeline threes = new FakeTimeline().player("a", 2, 2, update).player("b", 2, 2, update);
+        threes.playsOffered = true;
+        threes.plays.addAll(List.of(basket(1, "a", 3, 1), basket(2, "b", 3, 1), basket(3, "a", 2, 1),
+                basket(4, "b", 3, 1), basket(5, "a", 3, 1)));
+        assertThat(Bets.decide(Bets.king(List.of("a", "b"), List.of("threes", "threes"), List.of(2, 2), true,
+                choices, FINAL_AT.minus(Duration.ofHours(2))), game(GameStatus.LIVE), null, update, threes))
+                .as("a 2 isn't a three").isEqualTo(new SportsOutcome.Result.Winner("B Player"));
+        // Overtime off: A's 30th point came in an overtime play, so the plays can't show A reaching it in regulation.
+        FakeTimeline overtime = new FakeTimeline().player("a", 30, 30, update).player("b", 30, 30, update);
+        overtime.playsOffered = true;
+        overtime.overtime = OT;
+        overtime.plays.addAll(List.of(basket(1, "b", 30, 4), basket(2, "a", 28, 4), basket(3, "a", 2, 5)));
+        assertThat(Bets.decide(king("30", "30", false, choices), game(GameStatus.LIVE), null,
+                update.plusSeconds(120), overtime)).isEqualTo(new SportsOutcome.Result.Wash(KingOfTheHillMode.SAME_UPDATE));
     }
 
     @Test

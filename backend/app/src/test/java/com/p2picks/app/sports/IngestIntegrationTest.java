@@ -29,6 +29,8 @@ class IngestIntegrationTest extends IntegrationTestSupport {
     private FeedStatus feedStatus;
     @Autowired
     private SportsPlans plans;
+    @Autowired
+    private PlayerStatsLookup lookup;
 
     private final String id = "i" + ThreadLocalRandom.current().nextLong(1L << 40);
     private final Instant at = Instant.parse("2026-11-20T01:00:00Z");
@@ -72,6 +74,18 @@ class IngestIntegrationTest extends IntegrationTestSupport {
         assertThat(jumper.get("who")).isEqualTo("{NBA-" + id + "p}");
         assertThat(jdbc.queryForObject("SELECT last_seen_at FROM plays WHERE game_id = ? AND play_order = 1",
                 java.sql.Timestamp.class, game).toInstant()).isEqualTo(at.plusSeconds(20));
+    }
+
+    @Test
+    void outcomesReadStoredPlaysInGameOrderAsFirstSeen() {
+        String game = seedGame(GameStatus.LIVE, at.minusSeconds(600));
+        seedPlayer(id + "p");
+        plays.record(game, List.of(play(1, "Jump ball", null, 0)), at);
+        plays.record(game, List.of(play(1, "Jump ball", null, 0), play(2, "Pat makes a 3-pointer", 3, 3, id + "p")),
+                at.plusSeconds(5));
+        assertThat(lookup.plays(game)).containsExactly(
+                new GameTimeline.Play(1, at, 1, false, null, 0, 0, List.of()),
+                new GameTimeline.Play(2, at.plusSeconds(5), 1, true, 3, 3, 0, List.of("NBA-" + id + "p")));
     }
 
     @Test
