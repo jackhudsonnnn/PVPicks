@@ -768,9 +768,9 @@ function Seat({
   onClick,
 }: {
   /**
-   * The bottom seat (yours, when you're in) keeps nothing under its name, so the felt needs no room there (owner
-   * decisions, 2026-12-09): its chip, pill or tag sit to the left of the picture, and its cards on the felt above it
-   * (`CardsOnFelt`), or to the right of the picture where the felt is too short for them.
+   * The bottom seat (yours, when you're in) puts its cards on the felt above it (`CardsOnFelt`), or to the right of
+   * the picture where the felt is too short for them (owner decisions, 2026-12-09). Its chip, pill and tag sit under
+   * its name like every other seat's (owner decision, 2026-12-19).
    */
   bottom?: "felt" | "beside" | undefined;
   id: string;
@@ -793,6 +793,8 @@ function Seat({
     <CardsLabel className={tier === "compact" ? "max-w-16" : undefined}>{marks.side}</CardsLabel>
   );
   const word = marks.tag ? <CardsLabel>{marks.tag}</CardsLabel> : side;
+  // Cards under the name: every seat but the bottom one, whose cards go on the felt or beside its picture.
+  const cardsUnder = !bottom && !!marks.cards?.under;
   const state = [
     turn && "their move",
     dealer && "dealer",
@@ -843,61 +845,47 @@ function Seat({
           <ResultFloat key={result.key} cents={result.cents} />
         )}
       </span>
-      <span className="relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/75 px-1 py-0.5 text-center text-foreground/85">
+      {/* Faded on every seat, so chips and cards that overlap it stay readable (owner decision, 2026-12-19). An out seat
+          is already faded as a whole, so its name isn't faded twice; its grey picture and "Fold" still say it's out. */}
+      <span
+        className={cn(
+          "relative mt-0.5 w-full rounded-md border border-foreground/10 bg-felt-rim/75 px-1 py-0.5 text-center text-foreground/85",
+          !out && "opacity-45",
+        )}
+      >
         <span className="block truncate text-[10px] font-semibold leading-tight sm:text-[11px]">
           {name}
         </span>
       </span>
-      {bottom ? (
-        <>
-          {bottom === "beside" && marks.cards?.under && (
-            // Right beside the picture (not the name's edge), so a long split still fits a narrow phone.
-            <span
-              className={cn(
-                "pointer-events-none absolute top-0 flex flex-col items-start gap-1",
-                tight ? "left-[calc(50%+18px)]" : "left-[calc(50%+22px)] sm:left-[calc(50%+26px)]",
-              )}
-            >
-              {/* Keyed by bet: switching bets shows their cards, it doesn't deal them. */}
-              <Hands key={focused?.id} cards={marks.cards} fan />
-              {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
-            </span>
+      {bottom === "beside" && marks.cards?.under && (
+        // Right beside the picture (not the name's edge), so a long split still fits a narrow phone.
+        <span
+          className={cn(
+            "pointer-events-none absolute top-0 flex flex-col items-start gap-1",
+            tight ? "left-[calc(50%+18px)]" : "left-[calc(50%+22px)] sm:left-[calc(50%+26px)]",
           )}
-          {(marks.betCents !== undefined || marks.pill) && (
-            <span className="pointer-events-none absolute right-full top-1 mr-1 flex flex-col items-end gap-1">
-              {marks.betCents !== undefined && (
-                <SeatChip key={marks.betCents}>{formatCents(marks.betCents)}</SeatChip>
-              )}
-              {marks.pill && <SeatChip key={marks.pill}>{marks.pill}</SeatChip>}
-            </span>
-          )}
-          {/* The tag (Fold, All in, a split's totals) or a pick's side under the name, as at every other seat. */}
-          {word && (
-            <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2">
-              {word}
-            </span>
-          )}
-        </>
-      ) : (
-        (marks.betCents !== undefined || marks.cards?.under || word || marks.pill) && (
-          // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
-          // here) beside the points they have in, then what the cards make (or the seat's tag).
-          <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
-            <span className="flex items-center gap-1">
-              {marks.cards?.under && <Hands key={focused?.id} cards={marks.cards} />}
-              {marks.betCents !== undefined && (
-                <SeatChip key={marks.betCents}>{formatCents(marks.betCents)}</SeatChip>
-              )}
-              {/* With no cards, the tag (or a pick's side) shares the row (a short felt has no height to spare). */}
-              {!marks.cards?.under && word}
-              {/* Under the name with the totals, not out on the felt (owner decision, 2026-12-09). */}
-              {marks.pill && <SeatChip key={marks.pill}>{marks.pill}</SeatChip>}
-            </span>
-            {marks.cards?.under && marks.cards.label && (
-              <CardsLabel>{marks.cards.label}</CardsLabel>
+        >
+          {/* Keyed by bet: switching bets shows their cards, it doesn't deal them. */}
+          <Hands key={focused?.id} cards={marks.cards} fan />
+          {marks.cards.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
+        </span>
+      )}
+      {(marks.betCents !== undefined || cardsUnder || word || marks.pill) && (
+        // Under the name, out of the seat's layout so the picture stays on the rim: their cards (when the mode puts them
+        // here) beside the points they have in, then what the cards make (or the seat's tag).
+        <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5">
+          <span className="flex items-center gap-1">
+            {cardsUnder && marks.cards && <Hands key={focused?.id} cards={marks.cards} />}
+            {marks.betCents !== undefined && (
+              <SeatChip key={marks.betCents}>{formatCents(marks.betCents)}</SeatChip>
             )}
+            {/* With no cards here, the tag (or a pick's side) shares the row (a short felt has no height to spare). */}
+            {!cardsUnder && word}
+            {/* Under the name with the totals, not out on the felt (owner decision, 2026-12-09). */}
+            {marks.pill && <SeatChip key={marks.pill}>{marks.pill}</SeatChip>}
           </span>
-        )
+          {cardsUnder && marks.cards?.label && <CardsLabel>{marks.cards.label}</CardsLabel>}
+        </span>
       )}
     </button>
   );

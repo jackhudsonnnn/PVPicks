@@ -9,9 +9,3 @@ export const LG_UP = "(min-width: 64rem)";
 
 /** The `nav` breakpoint (1100px): the desktop sidebar instead of the phone header and tab bar. */
 export const NAV_SIDEBAR = "(min-width: 68.75rem)";
-
-/** The one height line, `tall` (790px): a screen tall enough for Home's tickets below the tables. */
-const TALL = "(min-height: 49.375rem)";
-
-/** Where Home shows its Tickets box: beside the tables from `lg`, below them on tall narrower screens. */
-export const HOME_TICKETS = `${LG_UP}, ${TALL}`;

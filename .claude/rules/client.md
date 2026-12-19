@@ -48,7 +48,7 @@ paths:
   phone sizes: the iPhone mini (375×812) is the smallest phone that gets the
   full-size look, and the iPhone SE (375×667) must stay usable.
 - **Sizes.** Lay out only by the named lines (`sm` `md` `lg` `nav` `xl`
-  `split`, height `tall`; JS mirrors in `lib/breakpoints.ts`), never a raw
+  `split`; JS mirrors in `lib/breakpoints.ts`), never a raw
   px media query. Phones are upright only: `phone-sideways` shows the
   Turn your phone upright cover, so don't lay out for phone landscape. The felt sizes itself by its own height (`FeltTier`:
   full, compact, tight) with the `compact:` and `tight:` variants, never by

@@ -46,7 +46,7 @@ export interface SeatMarks {
    * still shows who won).
    */
   side?: string;
-  /** A pill under the seat's name (beside your picture at the bottom seat): Jackblack's "2x" once a double or the split raises the stake. */
+  /** A pill under the seat's name: Jackblack's "2x" once a double or the split raises the stake. */
   pill?: string;
 }
 

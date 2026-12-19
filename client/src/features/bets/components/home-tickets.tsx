@@ -102,8 +102,8 @@ export function HomeTickets() {
         </EmptyState>
       ) : (
         // Beside the tables (from `lg`): a box as tall as the tables box (tables/components/table-cards.tsx)
-        // that scrolls inside. Stacked below them on a tall tablet: the tickets are simply on the page, and the
-        // page scrolls.
+        // that scrolls inside. Below them on narrower screens: the tickets are simply on the page, and the page
+        // scrolls.
         <ScrollContainer
           isVisible={false}
           aria-label="Tickets"

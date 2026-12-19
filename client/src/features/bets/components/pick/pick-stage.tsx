@@ -18,8 +18,8 @@ import { StakeLine } from "@/features/bets/components/widgets/stake-line";
 /**
  * A pick bet live on the felt (U2Pick and the sports modes), under its hero. A sports bet's live numbers (`SportsLive`,
  * its mode's own widget: a player prop's player and bar, Spreads' arrows) show while it's open and once locked, as on
- * its ticket (owner decision, 2026-12-13), except at the felt's tight look while it's open, where the sides need the
- * room. While it's open, its sides as thin buttons (read-only when you can't pick)
+ * its ticket (owner decision, 2026-12-13), except at the felt's tight look while it's open, and whenever the felt's
+ * middle overflows (owner decision, 2026-12-19): the sides need the room, and the ticket still tracks them. While it's open, its sides as thin buttons (read-only when you can't pick)
  * sit inside the pick window's draining border. Once locked the same row stays (owner decision, 2026-12-14), read-only,
  * with how many picked each side, yours outlined, and the winner lit once it's called: the split the seats can't show
  * when most of the table sits in "+N others". Around it: who calls a U2Pick and your stake (`StakeLine`) while it's
@@ -93,7 +93,8 @@ function LockedSides({ bet }: { bet: Bet }) {
 /** A sports bet's live numbers, at the width the felt's middle gives them. */
 function Live({ bet, className }: { bet: Bet; className?: string }) {
   return (
-    <div className={cn("w-full max-w-xs text-left", className)}>
+    // `felt-stats`: the first thing the felt's middle drops when it overflows (FeltCenter).
+    <div className={cn("felt-stats w-full max-w-xs text-left", className)}>
       <SportsLive bet={bet} />
     </div>
   );

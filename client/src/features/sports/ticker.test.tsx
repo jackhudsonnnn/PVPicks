@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScoreTicker } from "./ticker";
+import { nextTickerPosition, TICKER_SPEED } from "./use-ticker-scroll";
 import type { Invalidation } from "@/lib/realtime-connection";
 import { getTicker, tickerStatus, type TickerGame } from "./api";
 
@@ -136,5 +137,14 @@ describe("ticker strip", () => {
     respond(200, { games: [] });
     renderTicker();
     expect(await screen.findByText("No NBA or NFL games today.")).toBeInTheDocument();
+  });
+});
+
+describe("ticker movement", () => {
+  it("moves at half the old speed and wraps after one copy of the games", () => {
+    expect(TICKER_SPEED).toBe(16);
+    expect(nextTickerPosition(0, 1, 500)).toBe(16);
+    expect(nextTickerPosition(495, 1, 500)).toBe(11);
+    expect(nextTickerPosition(40, 1, 0)).toBe(40);
   });
 });

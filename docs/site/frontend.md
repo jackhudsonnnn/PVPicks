@@ -67,10 +67,8 @@ earlier prototype (git tag `prototype-ui`).
     boxes have transparent backgrounds. It lists every bet at your tables: live first,
     then pending, resolved and washed, newest first within each. It loads
     more as you scroll, and "All tickets" opens the Tickets page. Below
-    1024px, screens at least 790px tall show **Tickets** below the table
-    row, as part of the page rather than a box of its own (the page
-    scrolls). Shorter screens use the Tickets page instead
-    (`HOME_TICKETS` in `src/lib/use-media-query.ts`).
+    1024px, **Tickets** sits below the table row, as part of the page
+    rather than a box of its own (the page scrolls).
   - "New table" opens a dialog: a name of up to 14 characters, an icon, and
     people who follow you.
   - A newcomer (no friends, no tables and no tickets, once all three have
@@ -201,11 +199,12 @@ earlier prototype (git tag `prototype-ui`).
   hand's last card (while a split is being played, the hand in play glows
   and the other dims, here, in the middle and on the ticket alike:
   `playingHand`/`splitHandLook`; owner decision, 2026-12-14), and your Hold'em hole cards with your best hand under
-  them. Your chip or "2x" pill sits to the left of your picture, so the felt
-  keeps no room under it. On a felt below the full look (Sizes, below) your
-  cards sit to the right of your picture instead, and everyone's pill sits
-  under their name; that depends on the screen, never the game, so nothing
-  moves mid-hand. Nobody else's Hold'em cards show
+  them. Your chip, "2x" pill and tag sit under your name, as everyone's do
+  (owner decision, 2026-12-19). On a felt below the full look (Sizes, below)
+  your cards sit to the right of your picture instead; that depends on the
+  screen, never the game, so nothing moves mid-hand. Every seat's name pill
+  is faded, so chips and cards that overlap it stay readable; a folded seat's
+  is faded once, with the rest of the seat. Nobody else's Hold'em cards show
   until a showdown, when everyone still in shows under their name; a folded
   seat dims with "Fold" under it, and "All in" marks a seat that's all in.
   Jackblack shows everyone else's totals under their names (a split's two,
@@ -216,8 +215,8 @@ earlier prototype (git tag `prototype-ui`).
   buttons, and the hand's room in the middle stays empty, so the dealer's hand
   never moves (`bets/components/jackblack/jackblack-stage.tsx`, `JackblackStage`). The
   felt is one size in every mode and state (owner decision, 2026-12-08): the
-  rail, the bottom seat's name and the bottom row are always kept, and
-  nothing hangs below the bottom seat's name, so nothing appearing or
+  rail, the bottom seat's name and the bottom row are always kept, and what
+  hangs below a seat's name sits outside its layout, so nothing appearing or
   disappearing moves it. The P2Picks "P2" mark is stitched small into the
   cloth near the top (`components/brand-mark.tsx`, the same glyph as the Home
   tab), and "P2PICKS" in the top left's wordmark type near the bottom (owner
@@ -585,6 +584,10 @@ earlier prototype (git tag `prototype-ui`).
   on a table page it opens that table's proposal sheet on the game
   (`/tables/<id>?game=<id>`), elsewhere it links to the game page, which asks
   which table. It isn't shown on the game page, which lists the same games.
+  It moves on its own at 16px a second and can be scrolled by hand (wheel,
+  swipe or keyboard); after a scroll it waits 5 seconds before moving again,
+  and it holds still while hovered or focused (`sports/use-ticker-scroll.ts`;
+  owner decision, 2026-12-19). With reduced motion it only scrolls.
 - **Page transitions** (`app/page-transitions.ts`, styles under "Page
   transitions" in `styles.css`): the router starts a View Transition on every
   page change, typed by direction. Tabs slide the way the tab bar runs; going
@@ -737,9 +740,6 @@ mirrors for `useMediaQuery` in `src/lib/breakpoints.ts`.
 | `xl` | 1280px | Admin grids get another column |
 | `split` | 1455px | The table page shows the felt and the side panel together |
 
-One height line, `tall` (790px): a screen narrower than `lg` but this tall
-shows Home's tickets below the tables (`HOME_TICKETS`).
-
 Phones are used upright only (owner decision, 2026-12-10). A phone on its
 side (`phone-sideways`: landscape, under 500px tall, touch only) gets a
 "Turn your phone upright" cover over the whole app instead
@@ -761,8 +761,10 @@ for seats overlapping the middle at phone sizes:
 The felt's look decides the seats (`Seat`, `arrangeSeats`) and where your
 cards go; the middle (`FeltCenter`) uses it as `data-felt-tier` for the
 widgets' `compact:` and `tight:` styles (`compact:` applies to the tight look
-too), and goes one look leaner only if its content still overflows (an
-unusually long question, many sides). The middle shows in one piece: it stays
+too). When its content overflows the room (a long question, long sides,
+live stats), it first drops a sports bet's live stats: the sides matter most,
+and the ticket and Details still track the stats (owner decision,
+2026-12-19). Only if it still overflows does it go one look leaner. The middle shows in one piece: it stays
 hidden until the scoreboard and its stage's data have loaded (each mode's
 `useStageLoading`), or for at most 1.5 s, then fades in quickly, so no widget
 arrives late and pushes the rest up. Inside a browser with its toolbars, a

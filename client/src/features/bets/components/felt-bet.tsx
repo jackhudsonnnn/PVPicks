@@ -20,8 +20,10 @@ import { Scoreboard } from "./widgets/scoreboard";
 
 /**
  * The middle of the felt. Spacing is the stack's (`gap-2`, `sm:gap-3`): the hero and the stage bring no outer margins
- * (owner decision, 2026-12-09). Its look is the felt's (`tier`), one leaner if its content still doesn't fit
- * (`useLeanerOnOverflow`), set as `data-felt-tier` for the widgets' `compact:` and `tight:` styles. It shows in one
+ * (owner decision, 2026-12-09). Its look is the felt's (`tier`), set as `data-felt-tier` for the widgets' `compact:`
+ * and `tight:` styles. When its content doesn't fit, a sports bet's live stats go first (`data-felt-stats="hidden"`:
+ * the sides matter most, and the ticket and Details still track the stats; owner decision, 2026-12-19), then the look
+ * gets leaner (`useLeanerOnOverflow`). It shows in one
  * piece (owner decision, 2026-12-10): held hidden until the scoreboard and the stage's data are in (`useHeldUntil`),
  * then faded in quickly, so nothing arrives late and pushes the rest up.
  */
@@ -50,13 +52,14 @@ export function FeltCenter({
   const stageLoading = useStageLoading(bet, user);
   const ready = useHeldUntil(!gameLoading && !stageLoading);
   const reduced = !!useReducedMotionConfig();
-  const { ref, shown } = useLeanerOnOverflow(tier, `${bet.id}:${bet.status}`);
+  const { ref, shown, statsHidden } = useLeanerOnOverflow(tier, `${bet.id}:${bet.status}`);
   const holdem = bet.modeId === "holdem";
   const stackBigBlinds = cardSettingsOf(useProposalOptions(holdem), "holdem")?.stackBigBlinds;
   return (
     <motion.div
       ref={ref}
       data-felt-tier={shown}
+      data-felt-stats={statsHidden ? "hidden" : undefined}
       // Laid out (and fitted) while hidden, so it's already settled when it shows.
       initial={{ opacity: 0 }}
       animate={{ opacity: ready ? 1 : 0 }}
@@ -105,25 +108,36 @@ function useHeldUntil(loaded: boolean) {
 }
 
 /**
- * The look the middle shows: the felt's `tier`, or a leaner one while the content still overflows the room the felt
- * gives it (an unusually long question or many sides). Measured before paint and again as the content changes (live
- * numbers arriving); a new bet or status, or a new felt look, starts over at the felt's.
+ * What the middle drops while its content overflows the room the felt gives it (a long question, long sides, live
+ * stats): first a sports bet's live stats, then one look at a time down to `tight`. Measured before paint and again as
+ * the content changes (live numbers arriving); a new bet or status, or a new felt look, starts over.
  */
 function useLeanerOnOverflow(tier: FeltTier, resetKey: string) {
   const ref = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(tier);
+  const [statsHidden, setStatsHidden] = useState(false);
   const [key, setKey] = useState(`${tier}:${resetKey}`);
   if (key !== `${tier}:${resetKey}`) {
     setKey(`${tier}:${resetKey}`);
     setShown(tier);
+    setStatsHidden(false);
   }
   useLayoutEffect(() => {
     const el = ref.current;
     const box = el?.parentElement;
     if (!el || !box) return;
     const check = () => {
-      // Against the room the felt gives it, not its own box (which may grow with its content).
-      if (el.scrollHeight <= box.clientHeight + 1) return;
+      // Against the room the felt gives it, not its own box (which may grow with its content): taller than the room,
+      // or its last part (the sides) reaching past the room's bottom edge, where the felt clips it.
+      const last = el.lastElementChild;
+      const clipped =
+        last !== null &&
+        last.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1;
+      if (el.scrollHeight <= box.clientHeight + 1 && !clipped) return;
+      if (!statsHidden && el.querySelector(".felt-stats")) {
+        setStatsHidden(true);
+        return;
+      }
       const next = leaner(shown);
       if (next) setShown(next);
     };
@@ -138,8 +152,8 @@ function useLeanerOnOverflow(tier: FeltTier, resetKey: string) {
       resized.disconnect();
       changed.disconnect();
     };
-  }, [shown, key]);
-  return { ref, shown };
+  }, [shown, statsHidden, key]);
+  return { ref, shown, statsHidden };
 }
 
 /**

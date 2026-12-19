@@ -20,6 +20,10 @@
  */
 @custom-variant compact (&:where([data-felt-tier="compact"] *, [data-felt-tier="tight"] *));
 @custom-variant tight (&:where([data-felt-tier="tight"] *));
+/* The felt's middle drops a sports bet's live stats first when its content overflows (FeltCenter). */
+[data-felt-stats="hidden"] .felt-stats {
+  display: none;
+}
 /* A phone on its side: landscape, under 500px tall, touch only (tablets are taller; desktops have a mouse). */
 @custom-variant phone-sideways {
   @media (orientation: landscape) and (max-height: 31.25rem) and (pointer: coarse) {
@@ -42,8 +46,7 @@
 /*
  * Screen widths, the only ones the app uses (docs/site/frontend.md, "Sizes"; JS mirrors in lib/breakpoints.ts):
  * sm 640px (big phone on its side, small tablet), md 768px (tablet), lg 1024px (small laptop), nav 1100px,
- * xl 1280px, split 1455px. Heights: one line, `tall` (790px, HOME_TICKETS). A phone on its side (`phone-sideways`)
- * gets TurnUpright instead of the app. The felt sizes itself (FeltTier).
+ * xl 1280px, split 1455px. A phone on its side (`phone-sideways`) gets TurnUpright instead of the app. The felt sizes itself (FeltTier).
  */
 @theme {
   --breakpoint-2xl: initial;
@@ -562,36 +565,17 @@
   transition: none;
 }
 
-/* Compositor-only ticker: equal, viewport-filling halves; 32px/second. */
-@keyframes ticker-slide {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
+/*
+ * The score ticker: a scrollable strip (scrollbar hidden) that `useTickerScroll` moves on its own; two equal copies of
+ * the games let it wrap without a seam. With reduced motion the copies hide and it only scrolls.
+ */
 .ticker {
-  overflow: hidden;
-}
-.ticker-track {
-  animation: ticker-slide linear infinite;
-  will-change: transform;
-}
-.ticker:hover .ticker-track,
-.ticker:active .ticker-track,
-.ticker:focus-within .ticker-track {
-  animation-play-state: paused;
-}
-.reduce-motion .ticker-track {
-  animation: none;
-  will-change: auto;
-}
-.reduce-motion .ticker {
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
-.reduce-motion .ticker::-webkit-scrollbar {
+.ticker::-webkit-scrollbar {
   display: none;
 }
 .reduce-motion .ticker-dup,

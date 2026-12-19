@@ -1,14 +1,16 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { repeatForTicker } from "./ticker-strip";
 import { useUser } from "@/features/people";
 import { tickerStatus, type TickerGame } from "./api";
 import { useTicker } from "./use-ticker";
+import { useTickerScroll } from "./use-ticker-scroll";
 import { LoadingChips } from "@/components/loading";
 
 /**
  * Sports-only score strip. Refreshes when the realtime ticker feed says scores changed and once a minute as a
- * fallback. Slides on its own (pauses on hover/focus); with reduced motion it stays still and scrolls instead. Each
+ * fallback. Moves on its own and can be scrolled; scrolling it, hovering it or focus inside it pauses the movement
+ * (`useTickerScroll`). With reduced motion it stays still and only scrolls. Each
  * game proposes a bet on it: on a table's page at that table (`/tables/<id>?game=<id>`, the proposal sheet on that
  * game), elsewhere through the game page (`/games?game=<id>`), which asks which table.
  */
@@ -22,6 +24,8 @@ export function ScoreTicker({
   const query = useTicker(user.id);
   const games = useMemo(() => repeatForTicker(query.data ?? []), [query.data]);
   const count = query.data?.length ?? 0;
+  const strip = useRef<HTMLDivElement>(null);
+  useTickerScroll(strip, count > 0);
 
   let notice: string | null = null;
   if (query.isPending) {
@@ -41,11 +45,8 @@ export function ScoreTicker({
           {notice}
         </p>
       ) : (
-        <div className="ticker h-full" tabIndex={0}>
-          <div
-            className="ticker-track flex h-full w-max items-center"
-            style={{ animationDuration: `${games.length * 11}s` }}
-          >
+        <div ref={strip} className="ticker h-full" tabIndex={0}>
+          <div className="flex h-full w-max items-center">
             <TickerItems games={games} sourceCount={count} tableId={tableId} />
             <div aria-hidden className="ticker-dup flex h-full shrink-0 items-center">
               <TickerItems games={games} sourceCount={count} tableId={tableId} />
