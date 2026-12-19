@@ -168,7 +168,7 @@ export function BetBox({
         </Select>
       </div>
 
-      <div className="relative">
+      <div className="flex items-end gap-1.5">
         <Textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -182,32 +182,30 @@ export function BetBox({
           readOnly={busy}
           rows={2}
           enterKeyHint="send"
-          placeholder="Type a bet, like “Celtics -4.5, 2 points”"
+          placeholder="Describe your bet"
           aria-label="Type a bet"
-          className="min-h-16 resize-none bg-surface pr-20 text-base sm:text-sm"
+          className="min-h-16 flex-1 resize-none bg-surface text-base sm:text-sm"
         />
-        <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn("size-8", tips ? "text-primary" : "text-muted-foreground")}
-            onClick={() => setTips((open) => !open)}
-            aria-label="Tips for typing a bet"
-            aria-expanded={tips}
-            aria-controls="bet-box-tips"
-          >
-            <Info />
-          </Button>
-          <Button
-            size="icon"
-            className="size-8"
-            onClick={send}
-            disabled={busy || !text.trim()}
-            aria-label={busy ? "Reading your bet" : "Set it up"}
-          >
-            {busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
-          </Button>
-        </div>
+        <Button
+          size="icon"
+          className="size-9 shrink-0"
+          onClick={send}
+          disabled={busy || !text.trim()}
+          aria-label={busy ? "Reading your bet" : "Set it up"}
+        >
+          {busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn("size-9 shrink-0", tips ? "text-primary" : "text-muted-foreground")}
+          onClick={() => setTips((open) => !open)}
+          aria-label="Tips for typing a bet"
+          aria-expanded={tips}
+          aria-controls="bet-box-tips"
+        >
+          <Info />
+        </Button>
       </div>
 
       <div aria-live="polite" className="space-y-2">

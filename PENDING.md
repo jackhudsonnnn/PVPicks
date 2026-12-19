@@ -278,10 +278,9 @@ keep their tombstone and history.
 
 ## Standing decisions (not in the docs; still guide open work)
 
-Hosting, sign-in, Cloudflare, backups, deploys and the BallDontLie plans are
-in `docs/site/production.md` and ADR 0008.
+Hosting, sign-in, Cloudflare, backups, deploys (GitHub Actions) and the
+BallDontLie plans are in `docs/site/production.md` and ADR 0008.
 
-- **Deploys:** GitHub Actions, no Jenkins.
 - **Premium:** if it ever exists, it's only easier bet creation. Market lines
   are for every player.
 - **Points language:** never book names, odds, prices, links or "Vegas" in
