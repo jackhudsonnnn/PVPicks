@@ -5,6 +5,7 @@ import static com.p2picks.app.common.ApiErrors.error;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,13 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The admin sports explorer: leagues with feed status, the days that have games, a day's games, and one game in
- * full (latest state, per-period scores, every player's stats) with its snapshot history and each player's stat
- * history. Days are New York dates, the same calendar the poller uses. Read-only; {@code /admin/**} is admin-only.
+ * full (latest state, per-period scores, every player's stats) with its snapshot history, each player's stat
+ * history, its play-by-play and its line history. Days are New York dates, the same calendar the poller uses. Read-only; {@code /admin/**} is admin-only.
  */
 @RestController
 class AdminSportsController {
     static final int DAY_LIMIT = 400;
     static final int SNAPSHOT_LIMIT = 5000;
+    static final int PLAY_LIMIT = 2000;
+    static final int LINE_LIMIT = 5000;
 
     record LeagueRow(String league, int games, int live, LocalDate firstDay, LocalDate lastDay, Instant lastSuccessAt,
             Instant lastFailureAt, String lastFailure) {}
@@ -51,6 +54,16 @@ class AdminSportsController {
             Integer homeScore, Integer awayScore, List<Integer> homePeriods, List<Integer> awayPeriods) {}
 
     record StatSnapshot(Instant observedAt, boolean played, JsonNode stats) {}
+
+    record Participant(String id, String name) {}
+
+    record Play(long order, String providerId, Integer period, String clock, String type, String text,
+            boolean scoring, Integer scoreValue, Integer homeScore, Integer awayScore, String team,
+            List<Participant> participants, Instant wallclock, Instant firstSeenAt, Instant lastSeenAt,
+            int revisions) {}
+
+    record LineRow(String market, String playerId, String player, BigDecimal line, int sources,
+            Instant newestSourceAt, Instant observedAt) {}
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
@@ -151,6 +164,50 @@ class AdminSportsController {
                         tree(rs.getString("stats"))), gameId, playerId, SNAPSHOT_LIMIT));
     }
 
+    /** The game's plays in game order (each as last fetched, with how often the feed revised it). */
+    @GetMapping("/admin/sports/games/{gameId}/plays")
+    ResponseEntity<?> plays(@PathVariable String gameId) {
+        if (!exists(gameId)) return error(404, "not_found", "No such game.");
+        return ok(jdbc.query("""
+                SELECT p.*, (SELECT coalesce(json_agg(json_build_object('id', who.id,
+                                 'name', pl.first_name || ' ' || pl.last_name) ORDER BY who.n), '[]')::text
+                             FROM unnest(p.participants) WITH ORDINALITY AS who(id, n)
+                             LEFT JOIN players pl ON pl.id = who.id) AS people
+                FROM plays p WHERE p.game_id = ? ORDER BY p.play_order LIMIT ?
+                """, (rs, row) -> new Play(rs.getLong("play_order"), rs.getString("provider_id"),
+                        (Integer) rs.getObject("period", Integer.class), rs.getString("clock"), rs.getString("type"),
+                        rs.getString("text"), rs.getBoolean("scoring"),
+                        (Integer) rs.getObject("score_value", Integer.class),
+                        (Integer) rs.getObject("home_score", Integer.class),
+                        (Integer) rs.getObject("away_score", Integer.class), rs.getString("team_abbreviation"),
+                        participants(rs.getString("people")), instant(rs, "wallclock"),
+                        instant(rs, "first_seen_at"), instant(rs, "last_seen_at"), rs.getInt("revisions")),
+                gameId, PLAY_LIMIT));
+    }
+
+    /**
+     * The game's line history, oldest first: one row per consensus change of the spread, the total and each
+     * player's prop line ({@code market} is spread, total or the prop's stat key), the latest {@value #LINE_LIMIT}.
+     */
+    @GetMapping("/admin/sports/games/{gameId}/lines")
+    ResponseEntity<?> lines(@PathVariable String gameId) {
+        if (!exists(gameId)) return error(404, "not_found", "No such game.");
+        return ok(jdbc.query("""
+                SELECT * FROM (
+                    SELECT market, NULL AS player_id, NULL AS player, line, sources, newest_source_at, observed_at,
+                           id, 0 AS kind
+                    FROM game_lines WHERE game_id = ?
+                    UNION ALL
+                    SELECT l.stat, l.player_id, p.first_name || ' ' || p.last_name, l.line, l.sources,
+                           l.newest_source_at, l.observed_at, l.id, 1
+                    FROM player_prop_lines l JOIN players p ON p.id = l.player_id WHERE l.game_id = ?
+                    ORDER BY observed_at DESC, kind DESC, id DESC LIMIT ?
+                ) latest ORDER BY observed_at, kind, id
+                """, (rs, row) -> new LineRow(rs.getString("market"), rs.getString("player_id"),
+                        rs.getString("player"), rs.getBigDecimal("line"), rs.getInt("sources"),
+                        instant(rs, "newest_source_at"), instant(rs, "observed_at")), gameId, gameId, LINE_LIMIT));
+    }
+
     private static final String GAME_SELECT = """
             SELECT g.*,
                    (SELECT count(*) FROM game_snapshots s WHERE s.game_id = g.id) AS snapshots,
@@ -184,6 +241,14 @@ class AdminSportsController {
             return json.readTree(text);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Stored stats are not JSON", exception);
+        }
+    }
+
+    private List<Participant> participants(String text) {
+        try {
+            return List.of(json.readValue(text, Participant[].class));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Participants are not JSON", exception);
         }
     }
 

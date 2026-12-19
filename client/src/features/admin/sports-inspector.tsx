@@ -22,15 +22,18 @@ import { modeName, stamp } from "./format";
 import { JsonTree } from "./json-tree";
 import { Chip } from "./players";
 import { Fact, PANEL } from "./panel";
+import { LinesPanel, PlaysPanel } from "./sports-feed";
 import { Hint, StatusChip } from "./sports-parts";
 import { LIVE_MS, periodName } from "./format";
 
-export type SportsPanel = "score" | "timeline" | "players" | "json";
+export type SportsPanel = "score" | "timeline" | "players" | "plays" | "lines" | "json";
 
 const PANELS: { id: SportsPanel; label: string }[] = [
   { id: "score", label: "Score" },
   { id: "timeline", label: "Timeline" },
   { id: "players", label: "Players" },
+  { id: "plays", label: "Plays" },
+  { id: "lines", label: "Lines" },
   { id: "json", label: "JSON" },
 ];
 
@@ -39,7 +42,10 @@ const statValue = (player: SportsPlayer, key: string) => {
   return typeof value === "number" ? value : null;
 };
 
-/** The sports explorer's game inspector: the scoreboard, then the score, timeline, players or raw JSON. */
+/**
+ * The sports explorer's game inspector: the scoreboard, then the score, timeline, players, plays, line history or
+ * raw JSON.
+ */
 
 /** Re-keys its child when `value` changes after the first render, so the highlight animation replays. */
 function Changed({
@@ -123,6 +129,10 @@ export function GameInspector({
         )
       ) : panel === "players" ? (
         <PlayersPanel detail={detail.data} player={player} onPlayer={onPlayer} live={live} />
+      ) : panel === "plays" ? (
+        <PlaysPanel game={game} live={live} />
+      ) : panel === "lines" ? (
+        <LinesPanel game={game} live={live} />
       ) : (
         <JsonTree
           label="game"

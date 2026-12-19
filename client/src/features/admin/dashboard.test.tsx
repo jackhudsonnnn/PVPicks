@@ -11,6 +11,8 @@ import {
   getSportsGame,
   getUserAudit,
   listFeedback,
+  listGameLines,
+  listGamePlays,
   listGameSnapshots,
   listSportsDays,
   listSportsGames,
@@ -41,6 +43,8 @@ vi.mock("./dashboard-api", async (importOriginal) => ({
   listSportsGames: vi.fn(),
   getSportsGame: vi.fn(),
   listGameSnapshots: vi.fn(),
+  listGamePlays: vi.fn(),
+  listGameLines: vi.fn(),
 }));
 
 const admin = { id: "123e4567-e89b-42d3-a456-426614174000", username: "admin", hue: 4 };
@@ -433,5 +437,107 @@ describe("sports explorer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous snapshot" }));
     expect(screen.getByText(/Snapshot 1 of 2/)).toBeInTheDocument();
     expect(screen.getByText("Changed: first snapshot")).toBeInTheDocument();
+  });
+
+  it("shows a game's plays newest first and its line history", async () => {
+    vi.mocked(getSportsGame).mockResolvedValue({
+      game,
+      firstObservedAt: at,
+      players: [],
+      bets: [],
+    });
+    const play = {
+      providerId: "p",
+      period: 1,
+      type: "Jump Shot",
+      wallclock: null,
+      firstSeenAt: at,
+      lastSeenAt: at,
+      team: "BOS",
+      participants: [{ id: "NBA-9", name: "Jay Tee" }],
+    };
+    vi.mocked(listGamePlays).mockResolvedValue([
+      {
+        ...play,
+        order: 1,
+        clock: "11:40",
+        text: "Tee misses",
+        scoring: false,
+        scoreValue: null,
+        homeScore: 0,
+        awayScore: 0,
+        revisions: 0,
+      },
+      {
+        ...play,
+        order: 2,
+        clock: "11:20",
+        text: "Tee makes a jumper",
+        scoring: true,
+        scoreValue: 2,
+        homeScore: 2,
+        awayScore: 0,
+        revisions: 1,
+      },
+    ]);
+    vi.mocked(listGameLines).mockResolvedValue([
+      {
+        market: "spread",
+        playerId: null,
+        player: null,
+        line: -3.5,
+        sources: 4,
+        newestSourceAt: null,
+        observedAt: "2026-11-17T00:00:00Z",
+      },
+      {
+        market: "points",
+        playerId: "NBA-9",
+        player: "Jay Tee",
+        line: 18.5,
+        sources: 3,
+        newestSourceAt: null,
+        observedAt: "2026-11-17T00:01:00Z",
+      },
+      {
+        market: "points",
+        playerId: "NBA-9",
+        player: "Jay Tee",
+        line: 19.5,
+        sources: 3,
+        newestSourceAt: null,
+        observedAt: "2026-11-17T00:02:00Z",
+      },
+    ]);
+    const selection: SportsSelection = {
+      league: "NBA",
+      day: "2026-11-16",
+      game: "NBA-1",
+      panel: "plays",
+      player: null,
+    };
+    const client = testQueryClient();
+    const view = render(
+      <QueryClientProvider client={client}>
+        <SportsTab selection={selection} onSelect={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const made = await screen.findByText("Tee makes a jumper");
+    const rows = screen.getAllByRole("row");
+    expect(rows[1]).toContainElement(made);
+    expect(within(rows[1]!).getByText("revised 1×")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Scoring" }));
+    expect(screen.queryByText("Tee misses")).not.toBeInTheDocument();
+
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <SportsTab selection={{ ...selection, panel: "lines" }} onSelect={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("-3.5")).toBeInTheDocument();
+    const prop = screen.getByRole("button", { name: "Jay Tee" });
+    expect(within(prop.closest("tr")!).getByText("19.5")).toBeInTheDocument();
+    fireEvent.click(prop);
+    expect(screen.getByText(/18\.5 from 3 sources/)).toBeInTheDocument();
   });
 });

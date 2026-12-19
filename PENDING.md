@@ -247,7 +247,7 @@ ADR 0005 already say GOAT is bought and these features are planned.
   `?`, or the stats match if totals routinely disagree mid-game; download
   fresh provider specs (`backend/api/providers/balldontlie/`) and record
   the NFL player-props fixture (ADR 0005 pattern).
-- [ ] **1.7 Admin sports explorer:** read-only plays and line-history tabs
+- [x] **1.7 Admin sports explorer:** read-only plays and line-history tabs
   per game, to check the data before any feature uses it.
 - [ ] **1.8 Docs:** `player-stats.md` (sources, polling, storage, budget),
   `dev-sports-data.md`, `limits-and-events.md` if load changes, ADR 0005

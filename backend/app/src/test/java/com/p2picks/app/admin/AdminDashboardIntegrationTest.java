@@ -320,6 +320,39 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         assertThat(read(get("/admin/sports/games/" + game + "/players/" + player + "/snapshots"), admin))
                 .hasSize(1);
         mvc.perform(get("/admin/sports/games/NBA-missing").cookie(admin)).andExpect(status().isNotFound());
+
+        // Plays in game order with named participants (unknown players keep their id), and line history.
+        jdbc.update("""
+                INSERT INTO plays (game_id, play_order, provider_id, period, clock, type, text, scoring, score_value,
+                                   home_score, away_score, team_abbreviation, participants, first_seen_at,
+                                   last_seen_at, revisions)
+                VALUES (?, 7, 'p7', 2, '5:00', 'Jump Shot', 'Tee makes a jumper', true, 2, 50, 48, 'ZZH',
+                        ARRAY[?, 'NBA-nobody'], now(), now(), 1),
+                       (?, 3, 'p3', 1, '11:40', 'Rebound', 'Defensive rebound', false, NULL, 0, 0, NULL,
+                        '{}', now(), now(), 0)
+                """, game, player, game);
+        jdbc.update("""
+                INSERT INTO game_lines (game_id, market, line, sources, observed_at)
+                VALUES (?, 'spread', -3.5, 4, now() - interval '2 minutes'), (?, 'spread', -4, 5, now())
+                """, game, game);
+        jdbc.update("""
+                INSERT INTO player_prop_lines (game_id, player_id, stat, line, sources, observed_at)
+                VALUES (?, ?, 'points', 18.5, 3, now() - interval '1 minute')
+                """, game, player);
+        JsonNode plays = read(get("/admin/sports/games/" + game + "/plays"), admin);
+        var playSchema = OpenApiSchemas.load("GamePlay");
+        plays.forEach(play -> assertThat(playSchema.validate(play)).isEmpty());
+        assertThat(plays.findValuesAsText("providerId")).containsExactly("p3", "p7");
+        assertThat(plays.at("/1/participants/0/name").asText()).isEqualTo("Jay Tee");
+        assertThat(plays.at("/1/participants/1/name").isNull()).isTrue();
+        assertThat(plays.at("/1/revisions").asInt()).isEqualTo(1);
+        JsonNode lines = read(get("/admin/sports/games/" + game + "/lines"), admin);
+        var lineSchema = OpenApiSchemas.load("GameLineChange");
+        lines.forEach(line -> assertThat(lineSchema.validate(line)).isEmpty());
+        assertThat(lines.findValuesAsText("market")).containsExactly("spread", "points", "spread");
+        assertThat(lines.at("/1/player").asText()).isEqualTo("Jay Tee");
+        assertThat(lines.at("/2/line").decimalValue()).isEqualByComparingTo("-4");
+        mvc.perform(get("/admin/sports/games/NBA-missing/plays").cookie(admin)).andExpect(status().isNotFound());
         mvc.perform(get("/admin/sports/days").param("league", "MLB").cookie(admin))
                 .andExpect(status().isBadRequest());
     }

@@ -132,7 +132,7 @@ chosen game.
   current date.
 - **Games** show score, status, clock or start time, and how many bets use the game.
 
-The inspector shows a scoreboard and four panels:
+The inspector shows a scoreboard and six panels:
 
 - **Score:** the line score by period, when the game starts, first and last change seen, snapshot count, players
   with stats, and bets on the game by mode and status.
@@ -140,6 +140,12 @@ The inspector shows a scoreboard and four panels:
   them. Each step shows the state at that moment, what changed from the step before, and the line score then.
 - **Players:** current stats for every player, sortable by any stat and filterable by team. Picking a player
   shows the history of one stat across their snapshots, and the snapshots themselves as JSON.
+- **Plays:** the stored play-by-play, newest first (the first 2,000 plays): period and clock, team, text, the
+  points of a scoring play, the score after it, the players involved and when it was first seen. Filters show
+  scoring plays or plays the feed revised after first sending them (each marked with how many times).
+- **Lines:** the line history. The spread (for the home team) and the total, one row per change of the consensus
+  line with how many sources it came from, newest first; and each player's prop lines with the first and current
+  line and the number of changes (pick one for its full history). The latest 5,000 changes.
 - **JSON:** the whole game (game, players, bets and snapshots) as a collapsible tree. Click a node to select it;
   the bar shows its path, such as `game.players[3].stats.pts`, with **Copy path** and **Copy value**.
 
@@ -148,9 +154,9 @@ scoreboard shows when it was last read.
 
 On a phone the columns become a drill-down, with the breadcrumb above to step back.
 
-**Historic data.** The explorer shows what the poller has seen since it started. Backfilling older games and
-seasons from the provider is not built yet (see the [roadmap](/roadmap)); that job will be slow, possibly a day
-for a full season.
+**Historic data.** The explorer shows what the feed has stored. A backfill job walks the current season back to
+its start in the scheduler's spare budget (games, then missing stats and plays), so older games fill in over the
+first days; earlier seasons aren't fetched. See [Player stats](/player-stats).
 
 ## Endpoints
 
@@ -167,5 +173,5 @@ All `/admin/**` endpoints are admin-only (`security.SessionSecurity`). Full shap
 | `GET /admin/perf?window=&source=&method=&route=` | `admin` | Stored request performance |
 | `GET /admin/perf/live` | `admin` | Runtime gauges and feed health |
 | `POST /perf` | `admin` | Browser timings (any signed-in account, 10 calls a minute) |
-| `GET /admin/sports/leagues`, `/days`, `/games`, `/games/{id}`, `/games/{id}/snapshots`, `/games/{id}/players/{playerId}/snapshots` | `sports` | The sports explorer |
+| `GET /admin/sports/leagues`, `/days`, `/games`, `/games/{id}`, `/games/{id}/snapshots`, `/games/{id}/players/{playerId}/snapshots`, `/games/{id}/plays`, `/games/{id}/lines` | `sports` | The sports explorer |
 | `GET /admin/reports`, `GET /admin/users/flagged`, and the moderation actions | `moderation` | The moderation queue |

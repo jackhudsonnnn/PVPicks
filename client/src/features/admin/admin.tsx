@@ -20,7 +20,7 @@ const TABS = [
   { id: "sports", label: "Sports", hint: "Stored feed data", icon: Trophy },
 ] as const;
 
-const PANELS: SportsPanel[] = ["score", "timeline", "players", "json"];
+const PANELS: SportsPanel[] = ["score", "timeline", "players", "plays", "lines", "json"];
 const LEAGUES: League[] = ["NBA", "NFL"];
 
 /**

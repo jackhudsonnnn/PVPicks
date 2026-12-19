@@ -158,7 +158,7 @@ export interface paths {
         put?: never;
         /**
          * Propose a bet at a table
-         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) takes no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and the proposer's points limit at the table, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically.
+         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) takes no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed, or its clock has run out on a settled result (the fourth quarter or an overtime over with one side ahead; with includesOvertime false, regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and the proposer's points limit at the table, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically.
          */
         post: operations["proposeBet"];
         delete?: never;
@@ -2184,6 +2184,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sports/games/{gameId}/plays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A game's play-by-play, in game order
+         * @description Admin only. Each play as last fetched, with how many times the feed revised it, the first 2000.
+         */
+        get: operations["listGamePlays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sports/games/{gameId}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A game's line history, oldest first
+         * @description Admin only. One row per change of the consensus spread, total or a player's prop line (market is spread, total or the stat key), the latest 5000.
+         */
+        get: operations["listGameLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3640,6 +3684,44 @@ export interface components {
             awayScore: number | null;
             homePeriods: number[];
             awayPeriods: number[];
+        };
+        GamePlay: {
+            /** Format: int64 */
+            order: number;
+            providerId: string;
+            period: number | null;
+            clock: string | null;
+            type: string | null;
+            text: string | null;
+            scoring: boolean;
+            scoreValue: number | null;
+            homeScore: number | null;
+            awayScore: number | null;
+            team: string | null;
+            participants: {
+                id: string;
+                /** @description Null for a player we don't store. */
+                name: string | null;
+            }[];
+            /** Format: date-time */
+            wallclock: string | null;
+            /** Format: date-time */
+            firstSeenAt: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            revisions: number;
+        };
+        GameLineChange: {
+            /** @description spread (home), total, or a prop line's stat key. */
+            market: string;
+            playerId: string | null;
+            player: string | null;
+            line: number;
+            sources: number;
+            /** Format: date-time */
+            newestSourceAt: string | null;
+            /** Format: date-time */
+            observedAt: string;
         };
     };
     responses: {
@@ -7288,6 +7370,56 @@ export interface operations {
                         played: boolean;
                         stats: Record<string, never>;
                     }[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listGamePlays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plays. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GamePlay"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listGameLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Line changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameLineChange"][];
                 };
             };
             401: components["responses"]["Unauthorized"];

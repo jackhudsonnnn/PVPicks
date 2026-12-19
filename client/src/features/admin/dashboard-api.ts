@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AllParse, ParsesSpec, Spec } from "@/lib/api-spec";
 import { AUDIT_ACTIONS } from "./audit-log";
 import { idSchema, read, request, write } from "@/lib/api-client";
 import { page, withCursor, type AdminPage } from "./api";
@@ -388,6 +389,42 @@ const gameSnapshot = z.object({
 });
 export type GameSnapshot = z.infer<typeof gameSnapshot>;
 const statSnapshot = z.object({ observedAt: at, played: z.boolean(), stats: json });
+const gamePlay = z.object({
+  order: z.number(),
+  providerId: z.string(),
+  period: z.number().nullable(),
+  clock: z.string().nullable(),
+  type: z.string().nullable(),
+  text: z.string().nullable(),
+  scoring: z.boolean(),
+  scoreValue: z.number().nullable(),
+  homeScore: z.number().nullable(),
+  awayScore: z.number().nullable(),
+  team: z.string().nullable(),
+  participants: z.array(z.object({ id: z.string(), name: z.string().nullable() })),
+  wallclock: at.nullable(),
+  firstSeenAt: at,
+  lastSeenAt: at,
+  revisions: z.number(),
+});
+export type GamePlay = z.infer<typeof gamePlay>;
+const gameLineChange = z.object({
+  market: z.string(),
+  playerId: z.string().nullable(),
+  player: z.string().nullable(),
+  line: z.number(),
+  sources: z.number(),
+  newestSourceAt: at.nullable(),
+  observedAt: at,
+});
+export type GameLineChange = z.infer<typeof gameLineChange>;
+
+export type SportsFeedChecks = AllParse<
+  [
+    ParsesSpec<Spec["GamePlay"], typeof gamePlay>,
+    ParsesSpec<Spec["GameLineChange"], typeof gameLineChange>,
+  ]
+>;
 
 export async function listSportsLeagues(signal?: AbortSignal) {
   return read(await request("/admin/sports/leagues", options(signal)), z.array(sportsLeague));
@@ -431,5 +468,19 @@ export async function listPlayerSnapshots(gameId: string, playerId: string, sign
       options(signal),
     ),
     z.array(statSnapshot),
+  );
+}
+
+export async function listGamePlays(gameId: string, signal?: AbortSignal) {
+  return read(
+    await request(`/admin/sports/games/${encodeURIComponent(gameId)}/plays`, options(signal)),
+    z.array(gamePlay),
+  );
+}
+
+export async function listGameLines(gameId: string, signal?: AbortSignal) {
+  return read(
+    await request(`/admin/sports/games/${encodeURIComponent(gameId)}/lines`, options(signal)),
+    z.array(gameLineChange),
   );
 }

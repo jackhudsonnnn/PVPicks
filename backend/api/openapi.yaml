@@ -4055,6 +4055,57 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/sports/games/{gameId}/plays:
+    parameters:
+      - $ref: '#/components/parameters/GameId'
+    get:
+      operationId: listGamePlays
+      summary: A game's play-by-play, in game order
+      description: >-
+        Admin only. Each play as last fetched, with how many times the feed
+        revised it, the first 2000.
+      responses:
+        '200':
+          description: Plays.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 2000
+                items:
+                  $ref: '#/components/schemas/GamePlay'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/sports/games/{gameId}/lines:
+    parameters:
+      - $ref: '#/components/parameters/GameId'
+    get:
+      operationId: listGameLines
+      summary: A game's line history, oldest first
+      description: >-
+        Admin only. One row per change of the consensus spread, total or a
+        player's prop line (market is spread, total or the stat key), the
+        latest 5000.
+      responses:
+        '200':
+          description: Line changes.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 5000
+                items:
+                  $ref: '#/components/schemas/GameLineChange'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     sessionCookie:
@@ -6563,6 +6614,48 @@ components:
         awayPeriods:
           type: array
           items: {type: integer}
+    GamePlay:
+      type: object
+      additionalProperties: false
+      required: [order, providerId, period, clock, type, text, scoring, scoreValue, homeScore, awayScore, team,
+                 participants, wallclock, firstSeenAt, lastSeenAt, revisions]
+      properties:
+        order: {type: integer, format: int64}
+        providerId: {type: string}
+        period: {type: [integer, 'null']}
+        clock: {type: [string, 'null']}
+        type: {type: [string, 'null']}
+        text: {type: [string, 'null'], maxLength: 1000}
+        scoring: {type: boolean}
+        scoreValue: {type: [integer, 'null']}
+        homeScore: {type: [integer, 'null']}
+        awayScore: {type: [integer, 'null']}
+        team: {type: [string, 'null']}
+        participants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: {type: string}
+              name: {type: [string, 'null'], description: Null for a player we don't store.}
+        wallclock: {type: [string, 'null'], format: date-time}
+        firstSeenAt: {type: string, format: date-time}
+        lastSeenAt: {type: string, format: date-time}
+        revisions: {type: integer, minimum: 0}
+    GameLineChange:
+      type: object
+      additionalProperties: false
+      required: [market, playerId, player, line, sources, newestSourceAt, observedAt]
+      properties:
+        market: {type: string, description: 'spread (home), total, or a prop line''s stat key.'}
+        playerId: {type: [string, 'null']}
+        player: {type: [string, 'null']}
+        line: {type: number}
+        sources: {type: integer, minimum: 1}
+        newestSourceAt: {type: [string, 'null'], format: date-time}
+        observedAt: {type: string, format: date-time}
   responses:
     BadRequest:
       description: Invalid request.
