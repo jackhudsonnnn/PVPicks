@@ -23,14 +23,18 @@ pages. The policy is generated for each build (`client/scripts/csp-header.mjs`):
 router scripts are allowed by their hashes, and every other script must be a same-origin file. The hashes are taken
 over the text as the browser parses it (the router's data holds a NUL character, which the browser reads as U+FFFD).
 The admin's `/docs` gets a fixed policy that allows VitePress's inline scripts but nothing from other sites.
-`/api/actuator` is closed from outside. Certificates come from Let's Encrypt over HTTP, so DNS stays a plain record on Cloudflare
-(DNS only, no proxy).
+`/api/actuator` is closed from outside. Request bodies are capped at 128 KiB, and slow clients get deadlines: 10 s for
+a request's headers and 30 s for its body however they trickle in, and 2 minutes idle between requests (open
+WebSockets aren't affected). Caddy takes in a request's whole body before passing it to the backend, so a body that
+never finishes waits in Caddy, which costs almost nothing, and never holds one of the backend's 200 request threads.
+Certificates come from Let's Encrypt over HTTP, so DNS stays a plain record on Cloudflare (DNS only, no proxy).
 
 **The backend trusts the visitor's address only from Caddy.** Caddy replaces any `X-Forwarded-For` a client sends,
 and Tomcat reads that header only from `10.250.0.10` (`server.tomcat.remoteip.internal-proxies`). Without this,
 every request would come from Caddy's address and per-address limits would count the whole internet as one
 visitor. Caddy listens on IPv4 only, and DNS has no AAAA record: over IPv6, Docker would pass every visitor on from
-one address, so they'd share one set of limits.
+one address, so they'd share one set of limits. If Caddy ever sits behind another proxy (Cloudflare's, say) and gets
+`trusted_proxies`, check again that a client can't choose its own address.
 
 **Database roles.** The `postgres` superuser is only for setup and restores. On first start
 (`infra/postgres/02-roles.sh`), the stack creates `p2picks`, which owns the app's database and nothing else (Flyway

@@ -5,9 +5,11 @@ games, custom questions, Jackblack and Hold'em. Everything is settled in
 **points with no cash value**. React (TanStack) client + Spring Boot modular
 monolith, PostgreSQL, run with Docker Compose.
 
-Stage: pre-MVP. The next milestone is the MVP
-(security hardening, UI cleanup, production on one Lightsail server with
-Google sign-in, ADR 0008), then Traction (usage metrics, onboarding).
+Stage: pre-MVP, in a short beta (from 2026-12-20): production runs on
+p2picks.com for invited friends, to watch how people play. The beta is still
+pre-MVP: the rules below hold, and its data may be reset once when it ends.
+Then the MVP (clean V1, security hardening, UI cleanup, ADR 0008), then
+Traction (usage metrics, onboarding).
 
 ## Commands
 

@@ -7,6 +7,17 @@
 {
 	# No admin API: config changes mean a restart.
 	admin off
+	# Caddy sets no deadlines of its own, so a client that sends its headers or body slowly (or never) held its
+	# connection forever: a few thousand pinned Caddy at its memory limit (security audit, 2026-12-19). Each deadline
+	# is for the whole header or body, however it trickles in: 30 s still carries the largest body (128 KiB, below)
+	# at 4 KB/s. idle closes a kept-alive connection between requests. None of them touches an open WebSocket.
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 2m
+		}
+	}
 }
 
 # www goes to the bare name, keeping the path.
@@ -54,7 +65,13 @@ www.{$PVPICKS_SITE_HOST} {
 	handle_path /api/* {
 		# Caddy replaces any X-Forwarded-For a client sends with the address it sees, and the backend trusts that
 		# header only from Caddy's fixed address (application-prod.yml), so rate limits count each visitor.
-		reverse_proxy backend:8080
+		reverse_proxy backend:8080 {
+			# The whole body (at most 128 KiB, above) arrives here before the backend sees the request. Streamed,
+			# a body that never finishes held one of the backend's 200 request threads: three signed-in accounts
+			# stalling 100 uploads each stopped the API for everyone (security audit, 2026-12-19). Waiting here
+			# costs Caddy almost nothing, and read_body bounds it.
+			request_buffers 128KiB
+		}
 	}
 
 	# The client. Its Content-Security-Policy is generated for each build (client/scripts/csp-header.mjs): the shell

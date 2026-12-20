@@ -5,11 +5,13 @@ Where the project is and what's left, grouped by milestone. See
 dependencies allow. No milestone has a date.
 
 1. **LAN watch party:** done, then retired.
-2. **MVP: production:** people play from anywhere, over weeks, and their data
+2. **Beta:** production runs for a few days with invited friends, to see how
+   people play. Still pre-MVP: data may be reset once at the end.
+3. **MVP: production:** people play from anywhere, over weeks, and their data
    must last. Security hardening and UI cleanup come first.
-3. **Traction:** measure how the app is used, improve onboarding and
+4. **Traction:** measure how the app is used, improve onboarding and
    retention, and keep it ready for a new operator to take over.
-4. **Later:** everything else.
+5. **Later:** everything else.
 
 ## Milestone 1: LAN watch party (done, retired)
 
@@ -18,7 +20,25 @@ ran (owner, 2026-11-21). The LAN mode, its sign-in codes and its party table
 were then removed (owner decision, 2026-12-17): a group at a party makes its
 own table, and one way to sign in (Google) keeps the code base small.
 
-## Milestone 2: MVP: production
+## Milestone 2: Beta
+
+Production runs on `p2picks.com` (from 2026-12-20, owner decision) for a few
+days with invited friends, to watch how people actually play before the MVP
+is locked in. It is still pre-MVP:
+
+- the no-backwards-compatibility rule holds: the V1 schema is still edited in
+  place;
+- players are told up front that points and history may be reset once, when
+  the beta ends (an encrypted dump is kept first);
+- the Terms and Privacy pages are still drafts (marked as such);
+- deploys are manual, from a pre-release tag (`v1.0.0-beta.N`), and the
+  backup bucket, release workflow and hosted monitoring can land during the
+  beta (Lightsail's daily snapshots cover the data meanwhile).
+
+The beta ends when the owner decides. Then come the clean V1 pass, a wipe,
+and version `1.0.0` (Milestone 3).
+
+## Milestone 3: MVP: production
 
 People play from anywhere, over weeks. Data is kept and backed up. The
 richer sports data and the features built on it ship before launch, so the
@@ -48,6 +68,14 @@ bucket aren't set up yet:
   creates the account, so anyone can join, and table invite links bring
   friends in;
 - sessions last 30 days and renew while used.
+- optional, last in security hardening (not yet implemented), from the
+  attack test of the production stack (2026-12-19): a whole-app daily cap
+  on bet-box calls (today each account has its own, so many accounts could
+  drive up the wording model's cost; a credit limit on the provider key does
+  the same with no code); refused realtime subscriptions logged as warnings,
+  not errors, so nobody can flood the error log; and the app's own
+  `{code, message}` errors (not the framework's) for paths the firewall
+  rejects (`;`, `%2e`, `%5c`), without Caddy's `Via` header.
 - a final clean pass before launch (not yet implemented): dead code and
   old names removed, one fresh V1 schema and version `1.0.0`; from the first
   production deploy on, schema changes are forward-only migrations and
@@ -56,7 +84,7 @@ bucket aren't set up yet:
 The working list, with the owner's open decisions, is `PENDING.md` in the
 repository root until the MVP ships.
 
-## Milestone 3: Traction
+## Milestone 4: Traction
 
 Not started. Learn how the app is used and make it easy to grow and to
 hand over.

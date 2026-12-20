@@ -130,11 +130,14 @@ These close the exit checks of the built phases:
 ### 5.1 Security hardening
 
 - [ ] The owner's security list (to come: ask for it).
-- [ ] Finish the security review of the production profile: headers,
-  cookies, origins, secrets and exposed routes (re-check the forwarded-address
-  test if Caddy ever gets `trusted_proxies`).
 - [ ] Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
   Caddy's IPv6 address trusted as well).
+- [ ] Optional, last (roadmap, Milestone 3): a whole-app daily bet-box cap
+  (or a credit limit on the OpenRouter key: no code); refused realtime
+  subscriptions logged at WARN, not ERROR
+  (`StompSubProtocolHandler` "Failed to send message", one per refusal);
+  `{code, message}` errors for firewall-rejected paths (`;`, `%2e`, `%5c`
+  get Spring's default JSON, `%5c` Tomcat's HTML page) and no `Via` header.
 
 ### 5.2 UI cleanup
 
@@ -180,6 +183,27 @@ These close the exit checks of the built phases:
 - [ ] **Human smoke test** on the production server before launch: sign up
   with Google on a phone, join a table, propose and settle one bet of each
   kind, sign out of other devices, and check the Terms and Privacy pages.
+
+## Beta (from 2026-12-20; still pre-MVP)
+
+Owner decision (2026-12-20): production goes live for a few days with invited
+friends, to watch how people play. The pre-MVP rules hold (V1 edited in
+place, no backwards compatibility), and points and history may be reset once
+when the beta ends (tell players up front; keep an encrypted dump first).
+Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
+
+- [ ] Launch (before the 1 PM games): the server steps in docs, "Production",
+  Set up the server, minus the backup bucket. Lightsail's automatic snapshots
+  on. Deploy by hand from tag `v1.0.0-beta.1`.
+- [ ] While prod runs, the dev stack doesn't poll BallDontLie (stop it, or
+  run it without the key): both would share one key's request budget.
+- [ ] Phone smoke test on prod: Google sign-in, join a table, propose and
+  settle one bet.
+- [ ] During the beta: the backup bucket and encrypted dumps, then the
+  release workflow and hosted monitoring (5.3).
+- [ ] Watch: the admin Bet log, Perf and Sports tabs; note what players do and
+  where they get stuck.
+- [ ] End of beta (owner decides): encrypted dump, Phase 6, wipe, `v1.0.0`.
 
 ## Phase 6: Clean V1 and launch (last before the MVP)
 
