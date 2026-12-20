@@ -1,8 +1,8 @@
 # Production
 
-The production stack is built and runs locally. The server doesn't exist yet: the Lightsail instance, DNS records,
-Google OAuth client and backup bucket are not yet set up, and deploys are manual until the GitHub Actions release
-workflow is built ([ADR 0008](/adr/0008-production-hosting-and-sign-in), `PENDING.md`).
+Production runs on https://p2picks.com for the beta (roadmap, Milestone 2). The backup bucket is not yet set up
+(dumps stay on the server, and Lightsail's snapshots cover the disk), and deploys are manual until the GitHub
+Actions release workflow is built ([ADR 0008](/adr/0008-production-hosting-and-sign-in), `PENDING.md`).
 
 ## The stack
 
@@ -80,7 +80,8 @@ Placeholder Google values let it start; signing in needs a real OAuth client wit
 
 ## Set up the server
 
-Not yet done. In order:
+Done for the beta, except step 5. The server is the Lightsail instance `Ubuntu-1` in us-east-2, static IP
+`p2picks-ip`; the release lives in `~/p2picks` with its version in `~/p2picks/RELEASE`. The steps, in order:
 
 1. **Lightsail** (AWS Settings: confirm the project's Region): a Linux instance on the $12 plan (2 GB), Ubuntu LTS,
    with a static IP attached. Firewall: 22 (SSH, your address only), 80, 443 TCP and 443 UDP. Turn on automatic
@@ -102,12 +103,21 @@ Not yet done. In order:
 
 ## Deploy
 
-Until the release workflow exists, deploy by building on the server from a checkout of a tagged commit:
+Until the release workflow exists, deploy from the Mac: tag the commit, copy that tag's files to the server (the
+server has no Git checkout; `.env.prod` is git-ignored, so the copy leaves it alone), and build there:
 
 ```sh
-git fetch --tags && git checkout v<version>
-docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod up -d --build --wait
+git tag -a v<version> -m "<what changed>"
+git archive v<version> | gzip | ssh -i ~/.ssh/p2picks-prod.pem ubuntu@<static IP> \
+  'tar -xz -C ~/p2picks && echo v<version> > ~/p2picks/RELEASE'
+# On the server, in ~/p2picks (the alias is for this page only):
+alias prod='docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod'
+prod up -d --build --wait            # everything that changed
+prod build caddy && prod up -d --no-deps --wait caddy   # client-only change: about 20 s, a 2 s blip
 ```
+
+A client-only release rebuilds only the web image (Caddy serves the client), so the backend, database and
+sessions are untouched. Build before or after live games when you can: the build uses the server's CPU.
 
 Planned (not yet implemented): a version tag builds the images in GitHub Actions and pushes them to GitHub's
 container registry (`PVPICKS_REGISTRY`, `PVPICKS_VERSION`); the server then runs `pull` and `up -d --wait`.
