@@ -192,11 +192,13 @@ place, no backwards compatibility), and points and history may be reset once
 when the beta ends (tell players up front; keep an encrypted dump first).
 Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
 
-- [ ] Launch (before the 1 PM games): the server steps in docs, "Production",
-  Set up the server, minus the backup bucket. Lightsail's automatic snapshots
-  on. Deploy by hand from tag `v1.0.0-beta.1`.
-- [ ] While prod runs, the dev stack doesn't poll BallDontLie (stop it, or
-  run it without the key): both would share one key's request budget.
+- [x] Launch: live on https://p2picks.com since 2026-12-20, from tag
+  `v1.0.0-beta.1`, minus the backup bucket. Lightsail "Ubuntu-1", us-east-2,
+  static IP 3.130.189.19; Let's Encrypt certificates for both names; Google
+  sign-in in production.
+- [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
+  key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
+  or run it without the key.
 - [ ] Phone smoke test on prod: Google sign-in, join a table, propose and
   settle one bet.
 - [ ] During the beta: the backup bucket and encrypted dumps, then the
