@@ -50,10 +50,9 @@ class BetBoxController {
         if (!hints.isMissingNode() && !hints.isNull() && !hints.isObject()) return ApiErrors.unreadable();
         String league = text(hints.path("league"));
         String mode = text(hints.path("mode"));
-        Integer window = hints.path("windowSec").canConvertToInt() && hints.path("windowSec").isIntegralNumber()
-                ? hints.path("windowSec").intValue() : null;
+        String game = text(hints.path("gameId"));
         return ResponseEntity.ok(service.read(jwt, tableId, message.textValue(),
-                new BetBoxPipeline.Hints(league, mode, window)));
+                new BetBoxPipeline.Hints(league, mode, game)));
     }
 
     @PostMapping("/tables/{tableId}/bet-box/{entryId}/next-step")

@@ -279,13 +279,22 @@ class BetBoxPipelineTest {
     }
 
     @Test
-    void theDropdownsModeWinsAndItsWindowOverridesTheMessage() throws Exception {
-        BetBoxPipeline.Result result = pipeline(new Scripted(BetBoxPipelineTest::spreadAnswers))
+    void theDropdownsModeWinsOverTheRouting() throws Exception {
+        BetBoxPipeline.Result result = pipeline(new Scripted((id, q) -> id.equals("mode")
+                ? choice("totals", 0.9) : spreadAnswers(id, q)))
                 .run("Lakers -3.5, 2 points, 5 minute window", context(new Allow(), null,
-                        new BetBoxPipeline.Hints(null, "spreads", 30)));
+                        new BetBoxPipeline.Hints(null, "spreads", null)));
         assertThat(result.fill().mode()).isEqualTo("spreads");
-        assertThat(result.fill().seed().durationSec()).isEqualTo(30);
-        assertThat(result.fill().notes()).contains("Pick window: using the 30s you chose (the message said 5m).");
+        assertThat(result.fill().seed().durationSec()).isEqualTo(300);
+    }
+
+    @Test
+    void theDropdownsGameIsUsedAndNotAskedAbout() throws Exception {
+        Scripted jev = new Scripted((id, q) -> id.equals("game") ? choice("none", 0.9) : spreadAnswers(id, q));
+        BetBoxPipeline.Result result = pipeline(jev).run("-3.5 for the Lakers, 2 points",
+                context(new Allow(), null, new BetBoxPipeline.Hints("NBA", null, "NBA-1")));
+        assertThat(result.fill().seed().gameId()).isEqualTo("NBA-1");
+        assertThat(jev.asked.getFirst()).doesNotContainKey("game");
     }
 
     @Test

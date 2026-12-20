@@ -928,9 +928,12 @@ Send, so the Preview or the setup is the check.
   Ambiguous names and cities ("Brown", "LA") take the likeliest.
 - **Steering.** Three dropdowns above the box, each "any" by default: the
   [league](#leagues) (only the modes in it, and for NBA or NFL only its
-  games), the mode (wins over the reading and over a league it isn't in; the
-  guard still runs) and the pick window (wins over the message). They list
-  only what the table offers.
+  games), the game (one of today's games that can take bets; it sets its
+  league, wins over a game the message names, and is off for Custom, Card
+  games or a mode that isn't a sports one) and the mode (wins over the
+  reading and over a league it isn't in; the guard still runs). They list
+  only what the table offers. The pick window comes from the message, or the
+  default.
 - **Refusals.** Prompt injection, abuse and off-topic messages are refused
   with a one-line message under the box; the mode list still works. English
   only; at most 1,000 characters.

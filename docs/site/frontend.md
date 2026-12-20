@@ -412,10 +412,12 @@ earlier prototype (git tag `prototype-ui`).
   hidden when `GET /bet-box` says typing isn't available, and when the sheet
   opens for a game) in a card like the mode cards below it (an outline of the
   same size holds its place while `GET /bet-box` loads, so the modes don't
-  jump): league, mode and window dropdowns (each "any", shown closed as just
-  its name, listing only what the table offers), a one-line text box that
-  grows as you type (Enter sends), with Send and the (i) beside it,
-  the (i) opening the server's five tips, "Reading your bet…" while the server
+  jump): a borderless (i) in the card's top-right corner that opens the
+  server's five tips, league, game and mode dropdowns (each "any", shown
+  closed as just its name, listing only what the table offers; the game,
+  from the ticker's games that can take bets, sets its league and is off for
+  Custom, Card games or a mode that isn't a sports one), a one-line
+  text box that grows as you type (Enter sends) with Send beside it, "Reading your bet…" while the server
   works, and its refusal under the box. A reading fills the form through a
   `ProposalSeed` (`proposal-seed.ts`, shared with Resend) and lands where the
   server says: the preview, or the setup with the fields to look at marked

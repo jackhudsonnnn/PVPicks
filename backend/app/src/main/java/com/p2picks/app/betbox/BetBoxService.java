@@ -89,13 +89,14 @@ public class BetBoxService {
             if (BetBoxCatalog.SPORTS.contains(mode) && in.isEmpty()) continue;
             offered.put(mode, in);
         }
-        BetBoxPipeline.Hints checked = check(hints, offered);
+        BetBoxSlate slate = slate(sportsLeagues);
+        BetBoxPipeline.Hints checked = check(hints, offered, slate);
         // A league leaves only its modes.
         Set<String> modes = new LinkedHashSet<>();
         offered.forEach((mode, in) -> {
             if (checked.league() == null || in.contains(checked.league())) modes.add(mode);
         });
-        BetBoxPipeline.Context context = new BetBoxPipeline.Context(slate(sportsLeagues), modes, checked,
+        BetBoxPipeline.Context context = new BetBoxPipeline.Context(slate, modes, checked,
                 drafts.lastWager(tableId, user).orElse(null), new Rules());
         BetBoxPipeline.Result result;
         try {
@@ -133,18 +134,27 @@ public class BetBoxService {
     }
 
     /**
-     * The dropdowns' hints the table can honor: a mode it offers, a league one of those modes is in, an offered window.
-     * A mode outside the league wins over it, as the mode wins over the reading.
+     * The dropdowns' hints the table can honor: a mode it offers, a league one of those modes is in, and a game on the
+     * slate that a sports mode offered here can be about. A mode outside the league wins over it, as the mode wins over
+     * the reading; a game sets its league, and a mode or league it isn't in drops it.
      */
-    private static BetBoxPipeline.Hints check(BetBoxPipeline.Hints hints, Map<String, Set<String>> offered) {
+    private static BetBoxPipeline.Hints check(BetBoxPipeline.Hints hints, Map<String, Set<String>> offered,
+            BetBoxSlate slate) {
         if (hints == null) return BetBoxPipeline.Hints.NONE;
         String mode = hints.mode() != null && offered.containsKey(hints.mode()) ? hints.mode() : null;
         String league = hints.league() != null
                 && offered.values().stream().anyMatch(in -> in.contains(hints.league())) ? hints.league() : null;
         if (mode != null && league != null && !offered.get(mode).contains(league)) league = null;
-        Integer window = hints.window() != null && ProposalDrafts.LIMITS.windowChoices().contains(hints.window())
-                ? hints.window() : null;
-        return new BetBoxPipeline.Hints(league, mode, window);
+        BetBoxSlate.Game game = hints.game() == null ? null : slate.game(hints.game());
+        if (game != null) {
+            String in = game.league();
+            boolean sportsHere = mode != null ? BetBoxCatalog.SPORTS.contains(mode) && offered.get(mode).contains(in)
+                    : offered.entrySet().stream().anyMatch(e -> BetBoxCatalog.SPORTS.contains(e.getKey())
+                            && e.getValue().contains(in));
+            if (!sportsHere || (league != null && !league.equals(in))) game = null;
+            else league = in;
+        }
+        return new BetBoxPipeline.Hints(league, mode, game == null ? null : game.id());
     }
 
     private BetBoxSlate slate(Set<String> leagues) {
@@ -177,7 +187,7 @@ public class BetBoxService {
         Map<String, Object> hinted = new LinkedHashMap<>();
         if (hints.league() != null) hinted.put("league", hints.league());
         if (hints.mode() != null) hinted.put("mode", hints.mode());
-        if (hints.window() != null) hinted.put("window", hints.window());
+        if (hints.game() != null) hinted.put("game", hints.game());
         Map<String, Object> logged = new LinkedHashMap<>();
         logged.put("message", result.message());
         logged.put("fill", result.fill());

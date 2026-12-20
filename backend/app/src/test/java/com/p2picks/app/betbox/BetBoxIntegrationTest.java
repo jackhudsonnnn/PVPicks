@@ -243,6 +243,26 @@ class BetBoxIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aGameSetsItsLeagueAndIsntAskedAbout() throws Exception {
+        seed("bbg");
+        // A game sets its league and isn't asked about; Card games, a non-sports mode or an unknown game drop it.
+        Scripted picked = new Scripted(this::spread);
+        BetBoxService.Reading onGame = service(picked).read(jwt(member), table, "Celtics -3.5, 2 points",
+                new BetBoxPipeline.Hints(null, null, gameId));
+        assertThat(picked.asked.getFirst()).doesNotContainKey("game");
+        assertThat(picked.asked.getFirst().get("mode").criteria()).doesNotContainKeys("jackblack", "predict_drive");
+        assertThat(jdbc.queryForObject("SELECT hints::text FROM bet_box_entries WHERE id = ?", String.class,
+                onGame.entryId())).isEqualTo("{\"game\": \"" + gameId + "\", \"league\": \"NBA\"}");
+        for (BetBoxPipeline.Hints dropped : List.of(new BetBoxPipeline.Hints("CARD_GAMES", null, gameId),
+                new BetBoxPipeline.Hints(null, "u2pick", gameId), new BetBoxPipeline.Hints(null, null, "NBA-0"))) {
+            BetBoxService.Reading reading = service(new Scripted(this::spread)).read(jwt(member), table,
+                    "Celtics -3.5, 2 points", dropped);
+            assertThat(jdbc.queryForObject("SELECT hints::text FROM bet_box_entries WHERE id = ?", String.class,
+                    reading.entryId())).doesNotContain("game");
+        }
+    }
+
+    @Test
     void outsidersNoKeyAndTheLimitsAreRefusedBeforeAnyModelCall() throws Exception {
         seed("bbr");
         Scripted jev = new Scripted(this::spread);

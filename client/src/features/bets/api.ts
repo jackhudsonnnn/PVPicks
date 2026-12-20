@@ -416,7 +416,7 @@ const betBoxReadingSchema = z.object({
 export type BetBoxReading = z.infer<typeof betBoxReadingSchema>;
 
 /** The hints from the box's dropdowns; each one left out is "any". */
-export type BetBoxHints = { league?: string; mode?: string; windowSec?: number };
+export type BetBoxHints = { league?: string; mode?: string; gameId?: string };
 
 /** A typed bet read into the propose form's terms (never a bet: nothing is proposed). */
 export async function readBetBox(

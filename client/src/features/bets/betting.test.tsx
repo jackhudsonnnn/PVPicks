@@ -1716,7 +1716,7 @@ describe("Typing a bet", () => {
     expect(reportBetBoxStep).toHaveBeenCalledExactlyOnceWith(table.id, entryId, "sent");
   }, 15_000);
 
-  it("steers the reading with the dropdowns; a league hides the card games", async () => {
+  it("steers the reading with the dropdowns; a league hides the card games and turns off the game", async () => {
     vi.mocked(readBetBox).mockResolvedValue({
       entryId,
       landing: "refused",
@@ -1735,8 +1735,9 @@ describe("Typing a bet", () => {
     expect(screen.queryByRole("option", { name: "Predict Drive" })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "U2Pick" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("option", { name: "Spreads" }));
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Pick window" }), { key: "Enter" });
-    fireEvent.click(await screen.findByRole("option", { name: "5m" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Game" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: /NYK @ BOS/ }));
+    expect(screen.getByRole("combobox", { name: "Game" })).toHaveTextContent("NYK @ BOS");
     const box = screen.getByLabelText("Type a bet");
     fireEvent.change(box, { target: { value: "Celtics -4.5" } });
     fireEvent.keyDown(box, { key: "Enter" });
@@ -1744,7 +1745,7 @@ describe("Typing a bet", () => {
       expect(readBetBox).toHaveBeenCalledWith(table.id, "Celtics -4.5", {
         league: "NBA",
         mode: "spreads",
-        windowSec: 300,
+        gameId: liveGame.id,
       }),
     );
     // A refusal shows the server's words under the box; the mode list stays.
@@ -1757,6 +1758,9 @@ describe("Typing a bet", () => {
     expect(screen.getByRole("option", { name: "Custom" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("option", { name: "Card games" }));
     expect(screen.getByRole("combobox", { name: "Mode" })).toHaveTextContent("Mode");
+    // Card games have no game: the Game dropdown is off and back to any.
+    expect(screen.getByRole("combobox", { name: "Game" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Game" })).toHaveTextContent("Game");
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Mode" }), { key: "Enter" });
     expect(screen.queryByRole("option", { name: "U2Pick" })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("option", { name: "Jackblack" }));

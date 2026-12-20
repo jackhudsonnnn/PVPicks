@@ -4251,7 +4251,8 @@ export interface operations {
                         /** @description A league leaves only the modes in it; a mode outside it wins over it. */
                         league?: components["schemas"]["BetLeague"] | null;
                         mode?: string | null;
-                        windowSec?: number | null;
+                        /** @description One of today's games that can take bets, for a sports bet. It sets the league; a league or mode it isn't in drops it, and it wins over a game the message names. */
+                        gameId?: string | null;
                     };
                 };
             };

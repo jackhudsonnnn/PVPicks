@@ -76,8 +76,8 @@ final class BetBoxPipeline {
 
     record SportsCheck(List<Problem> problems, boolean suggested) {}
 
-    /** The player's dropdowns above the box; null is "any". */
-    record Hints(String league, String mode, Integer window) {
+    /** The player's dropdowns above the box; null is "any". {@code game}: a game id on the slate (sports bets). */
+    record Hints(String league, String mode, String game) {
         static final Hints NONE = new Hints(null, null, null);
     }
 
@@ -143,7 +143,8 @@ final class BetBoxPipeline {
                 + "Sports modes only cover these games: " + slateLine(slate, message)
                 + ". Anything else is a custom question (u2pick).", modeCriteria));
         Map<String, String> gameCriteria = gameCriteria(slate, message);
-        if (anySports && !slate.games().isEmpty()) {
+        // A game chosen in the dropdown isn't asked about.
+        if (anySports && !slate.games().isEmpty() && hints.game() == null) {
             asked.put("game", BetBoxModels.Question.choice("Which game is the user's bet about? Team names, cities, "
                     + "nicknames or players count.", gameCriteria));
         }
@@ -164,7 +165,13 @@ final class BetBoxPipeline {
             trace.add("input guard: blocked " + blocked);
             return Result.refused(REFUSALS.get(blocked), trace);
         }
-        String game = pickGame(gameAnswer, gameCriteria, message, slate, trace);
+        String game;
+        if (hints.game() != null) {
+            game = hints.game();
+            trace.add("game: " + game + " (chosen in the dropdown)");
+        } else {
+            game = pickGame(gameAnswer, gameCriteria, message, slate, trace);
+        }
         Filler filler = new Filler(message, state, context, slate, game, trace);
 
         // The dropdown's mode wins over routing (the guard above still applies).
@@ -359,7 +366,8 @@ final class BetBoxPipeline {
             BetBoxSlate.Game game = null;
             if (BetBoxCatalog.SPORTS.contains(mode)) {
                 game = gameId == null ? null : slate.game(gameId);
-                if (game != null) {
+                // The dropdown's game wins over a team the message pairs it with.
+                if (game != null && context.hints().game() == null) {
                     String wrong = names.wrongOpponent(message, game, slate.games());
                     if (wrong != null) {
                         notes.add(wrong);
@@ -409,16 +417,9 @@ final class BetBoxPipeline {
                 }
             }
 
-            // The window: the dropdown's wins; one said that isn't a tab snaps to the nearest and opens the setup.
+            // The window said; one that isn't a tab snaps to the nearest and opens the setup.
             Integer window = durations.window();
-            Integer chosen = context.hints().window();
-            if (chosen != null) {
-                if (window != null && !window.equals(chosen)) {
-                    notes.add("Pick window: using the " + duration(chosen) + " you chose (the message said "
-                            + duration(window) + ").");
-                }
-                window = chosen;
-            } else if (window != null) {
+            if (window != null) {
                 Optional<String> problem = context.rules().windowProblem(window);
                 if (problem.isPresent()) {
                     notes.add(problem.get());

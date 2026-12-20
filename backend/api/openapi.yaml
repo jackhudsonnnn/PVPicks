@@ -357,7 +357,11 @@ paths:
                         - $ref: '#/components/schemas/BetLeague'
                         - type: 'null'
                     mode: {type: [string, 'null']}
-                    windowSec: {type: [integer, 'null']}
+                    gameId:
+                      description: >-
+                        One of today's games that can take bets, for a sports bet. It sets the league; a league or
+                        mode it isn't in drops it, and it wins over a game the message names.
+                      type: [string, 'null']
       responses:
         '200':
           description: The reading.

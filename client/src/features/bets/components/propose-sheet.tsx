@@ -496,9 +496,7 @@ export function ProposeBetSheet({
           ) : !mode ? (
             <div className="space-y-5">
               {/* Opened for a game, the sheet only sets up bets on it: no typing. */}
-              {!forGame && (
-                <BetBox table={table} offer={offer} windowLabel={windowLabel} onReading={land} />
-              )}
+              {!forGame && <BetBox table={table} offer={offer} onReading={land} />}
               <ModeGrid
                 modes={forGame ? gameModes : MODES}
                 table={table}
