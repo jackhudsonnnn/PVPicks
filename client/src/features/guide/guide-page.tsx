@@ -1,19 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Flag, ArrowRight, Heart, HeartHandshake } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useEffect, useState } from "react";
+import { Flag, ArrowRight } from "lucide-react";
+import { useEffect } from "react";
 import { MODES, ModeInfoButton, STATUS_ORDER, STATUSES, StatusBadge } from "@/features/bets";
 import { ScrollContainer } from "@/components/scroll-container";
 import { cn } from "@/lib/utils";
 
-import { SECTIONS, POINTS_FACTS, SOCIAL_POINTS, SETTLE_POINTS, SAFETY_POINTS } from "./constants";
+import { SECTIONS, SOCIAL_POINTS, SETTLE_POINTS, SAFETY_POINTS } from "./constants";
 
 function ModesSection() {
   return (
@@ -140,8 +132,6 @@ export function HowToPlay({ feedback }: { feedback: React.ReactNode }) {
       <SafetySection />
 
       {feedback}
-
-      <SupportSection />
     </div>
   );
 }
@@ -263,79 +253,6 @@ function IconCards({
         </div>
       ))}
     </CardRow>
-  );
-}
-
-function SupportSection() {
-  const [patreonOpen, setPatreonOpen] = useState(false);
-  return (
-    <section id="support" className="scroll-mt-20 space-y-5">
-      <div>
-        <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-primary">
-          Profit-free
-        </p>
-        <h2 className="mt-1 text-4xl font-black uppercase leading-none">
-          How P2Picks keeps running
-        </h2>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          P2Picks is free, and points are only a score. It's kept running by people who choose to
-          chip in.
-        </p>
-        <p className="mt-3 max-w-2xl rounded-lg border-l-2 border-primary bg-surface px-4 py-3 text-sm font-semibold leading-relaxed">
-          Our promise: we'll never sell points, take a cut of anything or charge for anything inside
-          a ticket. Hold us to that.
-        </p>
-      </div>
-
-      <CardRow label="About points">
-        {POINTS_FACTS.map(({ icon: Icon, title, text }) => (
-          <div key={title} className={cn(CARD, "rounded-xl border bg-surface p-5")}>
-            <div className="flex items-center gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
-                <Icon className="size-4" />
-              </span>
-              <h3 className="text-2xl font-extrabold uppercase leading-none">{title}</h3>
-            </div>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{text}</p>
-          </div>
-        ))}
-      </CardRow>
-
-      <div className="flex flex-col gap-4 rounded-xl border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="text-2xl font-extrabold uppercase leading-none">Support P2Picks</h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Like it? You can help cover hosting costs. Any supporter perks will only ever be extras
-            outside of betting. Nobody, us included, ever gets an edge on a ticket.
-          </p>
-        </div>
-        {/* TODO: link to the Patreon page once it exists (replace this popup with an external link). */}
-        <Button type="button" onClick={() => setPatreonOpen(true)} className="shrink-0">
-          <Heart className="size-4" />
-          Support on Patreon
-        </Button>
-      </div>
-
-      <div className="flex gap-4 rounded-xl border border-dashed p-5">
-        <HeartHandshake className="size-5 shrink-0 text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">
-          Points are only a score and can't be bought, sold or redeemed. Play with people you trust,
-          and take a break when it stops being fun.
-        </p>
-      </div>
-
-      <Dialog open={patreonOpen} onOpenChange={setPatreonOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Coming soon</DialogTitle>
-            <DialogDescription>Patreon for your support coming soon.</DialogDescription>
-          </DialogHeader>
-          <Button type="button" variant="secondary" onClick={() => setPatreonOpen(false)}>
-            Got it
-          </Button>
-        </DialogContent>
-      </Dialog>
-    </section>
   );
 }
 

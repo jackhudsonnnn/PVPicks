@@ -1,5 +1,4 @@
 import {
-  Trophy,
   Scale,
   ShieldCheck,
   Users,
@@ -20,25 +19,6 @@ export const SECTIONS = [
   { id: "settling-up", label: "Settling up" },
   { id: "safety", label: "Safety and reports" },
   { id: "feedback", label: "Feedback" },
-  { id: "support", label: "How P2Picks keeps running" },
-];
-
-export const POINTS_FACTS = [
-  {
-    icon: Trophy,
-    title: "Free to play",
-    text: "No sign-up fee and no subscription. Points are a scorecard for bragging rights: they can't be bought, sold, redeemed or traded for anything.",
-  },
-  {
-    icon: Ban,
-    title: "Just a score",
-    text: "Points only keep score here and don't stand for anything else. Don't use P2Picks to track bets made outside the app. Settle-ups only clear points.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Set your limit",
-    text: "A points limit in Preferences caps how far down you can go. Take a break when it stops being fun.",
-  },
 ];
 
 export const SOCIAL_POINTS = [
