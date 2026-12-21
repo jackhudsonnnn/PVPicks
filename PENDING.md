@@ -121,29 +121,15 @@ place, no backwards compatibility), and points and history may be reset once
 when the beta ends (tell players up front; keep an encrypted dump first).
 Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
 
-- [x] Launch: live on https://p2picks.com since 2026-12-20, from tag
-  `v1.0.0-beta.1`, minus the backup bucket. Lightsail "Ubuntu-1", us-east-2,
-  static IP 3.130.189.19; Let's Encrypt certificates for both names; Google
-  sign-in in production.
-- [x] `v1.0.0-beta.4` live since 2026-12-21 10:22 ET (`deploy-beta` skill,
-  from a phone hotspot): Predict Drive edge cases (owner decisions,
-  2026-12-21): kickoffs are the only drive boundary (playoff overtime needs
-  no rule), unreadable endings wash instead of a guessed Turnover, the
-  drive's line in Live stats and under the game on the proposal form, the
-  pregame and halftime explanation in the mode's (i). Before it, beta.3
-  (same day): lines fix, 4 s feed rounds, retention, Caddy log masking, the
-  Suggested line row, the bet box rebuild, demo bot fairness, Propose sheet
-  fixes. No migration; backend healthy in 11 s. **Owner:** push the tags
-  (`git push origin prod-prep --tags`).
+**Live:** `v1.0.0-beta.5` (2026-12-21) on https://p2picks.com: Lightsail
+"Ubuntu-1", us-east-2, static IP 3.130.189.19; daily encrypted backups to S3
+(Production, "Backups"). Deploys with the `deploy-beta` skill.
+
 - [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
   key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
   or run it without the key.
 - [ ] Phone smoke test on prod: Google sign-in, join a table, propose and
   settle one bet.
-- [x] Backups to S3 (2026-12-20 night, docs: Production, step 5): bucket
-  `p2picks-backups-594532712203` (versioned, 30-day lifecycle, TLS only),
-  upload-only key on the server; the first dump was downloaded, decrypted
-  and listed (49 tables) as a check.
 - [ ] **Owner, first thing:** move `~/p2picks-backup-age-key.txt` (the
   backups' private key, readable only by you) into your password manager,
   then delete the file. Without it no backup can be restored.
