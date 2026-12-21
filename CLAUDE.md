@@ -79,7 +79,7 @@ npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
 - `.claude/rules/`: `client.md` and `backend.md` load when you work in those
   folders, and `aws.md` holds the AWS account constraints (always loaded).
 - `.claude/skills/`: procedures (backend-tests, verify-done, new-bet-mode,
-  schema-change, commit).
+  schema-change, commit, deploy-beta, bet-box-evals).
 - `.claude/agents/`: read-only reviewers (fairness-auditor, copy-reviewer,
   security-auditor, docs-sync). Use them on diffs that touch their area.
 - `.mcp.json`: `pvpicks-dev-db`, a read-only SQL server for the **dev** database
