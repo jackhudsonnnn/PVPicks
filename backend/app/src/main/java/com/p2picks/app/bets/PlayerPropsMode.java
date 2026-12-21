@@ -73,6 +73,14 @@ final class PlayerPropsMode extends PlayerMode {
     }
 
     @Override
+    public Optional<BigDecimal> marketLine(SportsBet bet, GameLookup.Game game, MarketLookup lines) {
+        String stat = bet.config().path("stat").asText(null);
+        String player = bet.config().path("players").path(0).asText(null);
+        if (stat == null || player == null) return Optional.empty();
+        return lines.propLine(game, player, stat).map(SportsDraftService::toStep);
+    }
+
+    @Override
     public SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince, Instant now,
             GameTimeline timeline) {
         SportsOutcome.Result interrupted = SportsOutcome.interruption(game, suspendedSince, now);

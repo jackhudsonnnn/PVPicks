@@ -452,8 +452,9 @@ earlier prototype (git tag `prototype-ui`).
   The Hill, the season average; the value carries a "Suggested" or "Season
   avg" tag while you follow it). Without a suggestion the line reads "Set a
   line" and the slider waits at the server's `start` until you move it.
-  Details show a bet's "Projected line" (`config.projectedLine`) when it has
-  one. The form keeps no copy of those rules (`sports-model.ts`
+  Details' Live stats end with the server's "Suggested line" row
+  (`liveStats.suggestedLine`: proposed, at lock, now or result; `signed` puts
+  a + on a spread's) in the same three columns as the stats above it. The form keeps no copy of those rules (`sports-model.ts`
   only lists the games and snaps a slider value to the server's step). A line
   or target you haven't moved follows the suggestion; it can't be set at or
   below what's already happened (the Min is just above the players' current

@@ -157,8 +157,6 @@ public class SportsProposalService {
             if (!proposal.players().isEmpty()) config.set("players", json.valueToTree(proposal.players()));
             if (!proposal.targets().isEmpty()) config.set("targets", json.valueToTree(proposal.targets()));
             if (!proposal.stats().isEmpty()) config.set("stats", json.valueToTree(proposal.stats()));
-            // The suggested line from sportsbook lines when it was proposed, for the bet's details only.
-            if (draft.projectedLine() != null) config.put("projectedLine", draft.projectedLine());
             boolean overtime = mode.overtimeSetting() && proposal.includesOvertime();
             return new BetProposalWriter.NewBet(proposal.mode(), game.id(), write(config), terms.question(),
                     write(json.valueToTree(terms.choices())), proposal.wagerCents(),

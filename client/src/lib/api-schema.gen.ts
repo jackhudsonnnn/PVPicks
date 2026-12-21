@@ -2806,8 +2806,6 @@ export interface components {
             targets: components["schemas"]["DraftNumber"][];
             playerCount: number;
             liveStats: components["schemas"]["BetLiveStats"] | null;
-            /** @description The suggested line when it came from sportsbook lines (the median, fresh); the bet stores it as config.projectedLine, shown only in its details. Null otherwise. */
-            projectedLine: number | null;
         };
         /** @description Allowed values are min, min + step, … up to max. */
         DraftNumber: {
@@ -2850,6 +2848,19 @@ export interface components {
                 target: number | null;
                 targetLabel: string | null;
             }[];
+            /** @description Spreads, Totals and Player Props: the suggested line (the fresh median sportsbook line, on the bet's 0.5 grid; a spread's is the home team's) when proposed, at lock and now. Once closed, current is the last line recorded when the bet was called. Null for other modes, or when no line was ever recorded. Plays no part in the result. */
+            suggestedLine: null | {
+                /** @description "Suggested line". */
+                label: string;
+                /** @description e.g. "BOS spread" (whose spread it is). */
+                detail: string | null;
+                /** @description A spread's line, shown with a + when positive. */
+                signed: boolean;
+                proposed: number | null;
+                locked: number | null;
+                /** @description Null when no line is fresh now. */
+                current: number | null;
+            };
         };
         LiveTeam: {
             abbreviation: string;

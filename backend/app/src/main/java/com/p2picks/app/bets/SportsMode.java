@@ -70,6 +70,26 @@ interface SportsMode {
     }
 
     /**
+     * The sportsbook line the bet's own line follows (Live stats' "Suggested line"), as {@code lines} finds it, on
+     * the bet's 0.5 grid; a spread's is the home team's. Empty for modes without one.
+     */
+    default Optional<BigDecimal> marketLine(SportsBet bet, GameLookup.Game game, MarketLookup lines) {
+        return Optional.empty();
+    }
+
+    /** The Suggested line row's detail: which side a spread is (then shown signed); null for none. */
+    default String marketLineDetail(GameLookup.Game game) {
+        return null;
+    }
+
+    /** Sportsbook lines (the median), as the form or the live stats read them. */
+    interface MarketLookup {
+        Optional<BigDecimal> gameLine(GameLookup.Game game, String market);
+
+        Optional<BigDecimal> propLine(GameLookup.Game game, String playerId, String stat);
+    }
+
+    /**
      * Proposal fields: how many players, whether it takes a line, one stat for the bet ({@code stat}) or one per
      * player ({@code stats}), and one target per player ({@code targets}).
      */
@@ -90,11 +110,7 @@ interface SportsMode {
     }
 
     /** What the form needs from the server to word and check a mode's terms. */
-    interface Drafting {
-        Optional<BigDecimal> gameLine(GameLookup.Game game, String market);
-
-        Optional<BigDecimal> propLine(GameLookup.Game game, String playerId, String stat);
-
+    interface Drafting extends MarketLookup {
         Optional<PlayerStatsLookup.GamePlayer> player(String gameId, String playerId);
 
         Map<String, Map<String, Double>> seasonAverages(List<String> playerIds);

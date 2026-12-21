@@ -285,10 +285,7 @@ export function useSportsDraft(
     if (!sportsMode || !game || !current || !draft.question) return null;
     return {
       modeId: sportsMode,
-      config: {
-        ...(scoreMode ? { line } : {}),
-        ...(draft.projectedLine !== null ? { projectedLine: draft.projectedLine } : {}),
-      },
+      config: scoreMode ? { line } : {},
       gameId: game.id,
       ...(sportsMode === "next_score" || sportsMode === "predict_drive"
         ? {}

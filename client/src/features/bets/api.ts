@@ -283,6 +283,18 @@ const liveStatsSchema = z.object({
       targetLabel: z.string().nullable(),
     }),
   ),
+  /** Spreads, Totals, Player Props: the suggested line when proposed, at lock and now (closed: when called). */
+  suggestedLine: z
+    .object({
+      label: z.string(),
+      detail: z.string().nullable(),
+      /** A spread's: shown with a + when positive. */
+      signed: z.boolean(),
+      proposed: z.number().nullable(),
+      locked: z.number().nullable(),
+      current: z.number().nullable(),
+    })
+    .nullable(),
 });
 
 /** What a sports bet follows (a score, a margin, a player's stat), when proposed, at lock and now. */
@@ -334,8 +346,6 @@ const sportsDraftSchema = z.object({
   targets: z.array(draftNumberSchema),
   playerCount: z.number().int(),
   liveStats: liveStatsSchema.nullable(),
-  /** The suggested line when it came from sportsbook lines; the bet stores it (shown only in its details). */
-  projectedLine: z.number().nullable(),
 });
 /** A sports proposal's terms as the server works them out (`GET /modes/{mode}/draft`). */
 export type SportsDraftResult = z.infer<typeof sportsDraftSchema>;

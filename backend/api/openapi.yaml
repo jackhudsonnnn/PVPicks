@@ -5211,7 +5211,7 @@ components:
     SportsDraft:
       type: object
       additionalProperties: false
-      required: [mode, gameId, question, choices, problems, line, targets, playerCount, liveStats, projectedLine]
+      required: [mode, gameId, question, choices, problems, line, targets, playerCount, liveStats]
       properties:
         mode: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score, predict_drive]}
         gameId: {type: [string, 'null']}
@@ -5244,12 +5244,6 @@ components:
           oneOf:
             - $ref: '#/components/schemas/BetLiveStats'
             - type: 'null'
-        projectedLine:
-          type: [number, 'null']
-          description: >-
-            The suggested line when it came from sportsbook lines (the median,
-            fresh); the bet stores it as config.projectedLine, shown only in
-            its details. Null otherwise.
     DraftNumber:
       type: object
       additionalProperties: false
@@ -5274,7 +5268,7 @@ components:
     BetLiveStats:
       type: object
       additionalProperties: false
-      required: [gameId, league, status, period, clock, away, home, rows, closed]
+      required: [gameId, league, status, period, clock, away, home, rows, suggestedLine, closed]
       properties:
         closed:
           type: boolean
@@ -5323,6 +5317,36 @@ components:
                 description: The line or target this number is measured against, if the mode has one.
               targetLabel:
                 type: [string, 'null']
+        suggestedLine:
+          description: >-
+            Spreads, Totals and Player Props: the suggested line (the fresh
+            median sportsbook line, on the bet's 0.5 grid; a spread's is the
+            home team's) when proposed, at lock and now. Once closed, current
+            is the last line recorded when the bet was called. Null for other
+            modes, or when no line was ever recorded. Plays no part in the
+            result.
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [label, detail, signed, proposed, locked, current]
+              properties:
+                label:
+                  type: string
+                  description: '"Suggested line".'
+                detail:
+                  type: [string, 'null']
+                  description: e.g. "BOS spread" (whose spread it is).
+                signed:
+                  type: boolean
+                  description: A spread's line, shown with a + when positive.
+                proposed:
+                  type: [number, 'null']
+                locked:
+                  type: [number, 'null']
+                current:
+                  type: [number, 'null']
+                  description: Null when no line is fresh now.
     LiveTeam:
       type: object
       additionalProperties: false

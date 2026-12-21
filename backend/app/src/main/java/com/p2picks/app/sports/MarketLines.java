@@ -46,6 +46,20 @@ public class MarketLines {
         return found.stream().findFirst();
     }
 
+    /** The newest game line however old: a finished game's last one (Live stats' Result column). */
+    public Optional<BigDecimal> latestGameLine(String gameId, String market) {
+        return jdbc.queryForList("SELECT line FROM game_lines WHERE game_id = ? AND market = ? ORDER BY id DESC LIMIT 1",
+                BigDecimal.class, gameId, market).stream().findFirst();
+    }
+
+    /** The newest prop line however old. */
+    public Optional<BigDecimal> latestPropLine(String gameId, String playerId, String stat) {
+        return jdbc.queryForList("""
+                SELECT line FROM player_prop_lines WHERE game_id = ? AND player_id = ? AND stat = ?
+                ORDER BY id DESC LIMIT 1
+                """, BigDecimal.class, gameId, playerId, stat).stream().findFirst();
+    }
+
     private static Timestamp freshSince(boolean live, Instant now) {
         return Timestamp.from(now.minus(live ? LIVE_MAX_AGE : PREGAME_MAX_AGE));
     }

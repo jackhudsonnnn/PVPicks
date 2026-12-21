@@ -28,6 +28,7 @@ import {
   reportBetBoxStep,
   type Bet,
   type BetBoxFill,
+  type BetLiveStats,
   type DraftNumber,
   type SportsDraftResult,
   type SportsDraftTerms,
@@ -252,7 +253,6 @@ async function fakeSportsDraft(mode: string, terms: SportsDraftTerms): Promise<S
     targets: [],
     playerCount: 0,
     liveStats: null,
-    projectedLine: null,
   } satisfies SportsDraftResult;
   if (!game) return { ...base, problems: [{ field: "game", message: "Pick a game." }] };
   // Lines step by a half point, targets by one.
@@ -279,7 +279,40 @@ async function fakeSportsDraft(mode: string, terms: SportsDraftTerms): Promise<S
       mode === "totals"
         ? `${game.away.abbreviation} + ${game.home.abbreviation} combined: over or under ${line}?`
         : `${game.home.abbreviation} ${line} vs ${game.away.abbreviation}?`;
-    return { ...base, question, line: rule, projectedLine: suggested };
+    // Details' live stats end with the Suggested line when there is one.
+    const liveStats: BetLiveStats | null =
+      suggested === null
+        ? null
+        : {
+            gameId: game.id,
+            league: game.league,
+            status: "LIVE",
+            period: 2,
+            clock: "Q2 5:00",
+            away: { abbreviation: game.away.abbreviation, score: 50 },
+            home: { abbreviation: game.home.abbreviation, score: 50 },
+            closed: false,
+            rows: [
+              {
+                label: "Combined score",
+                detail: null,
+                proposed: 100,
+                locked: null,
+                current: 100,
+                target: line,
+                targetLabel: "Line",
+              },
+            ],
+            suggestedLine: {
+              label: "Suggested line",
+              detail: mode === "spreads" ? `${game.home.abbreviation} spread` : null,
+              signed: mode === "spreads",
+              proposed: suggested,
+              locked: null,
+              current: suggested,
+            },
+          };
+    return { ...base, question, line: rule, liveStats };
   }
   const roster = await getGamePlayers(game.id);
   const picked = (terms.players ?? []).map((id) => roster.players.find((p) => p.id === id)!);
@@ -901,8 +934,10 @@ describe("U2Pick betting", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Overtime counts" }));
     await previewOnceChecked();
     expect(await screen.findByText("NYK + BOS combined: over or under 225?")).toBeInTheDocument();
-    // Details keep the suggested line as the projected line.
-    expect(screen.getByText("Projected line").parentElement).toHaveTextContent("224.5");
+    // Details' live stats end with the suggested line, whatever line was picked.
+    expect(screen.getByText("Suggested line").parentElement).toHaveTextContent(
+      "Proposed224.5At lock–Now224.5",
+    );
     fireEvent.click(screen.getByRole("button", { name: /Send 1.00 pts/ }));
     await waitFor(() =>
       expect(mutationRequest).toHaveBeenCalledWith(
@@ -937,7 +972,7 @@ describe("U2Pick betting", () => {
     expect(screen.getByLabelText("Total points line")).toHaveTextContent(/^225$/);
     await previewOnceChecked();
     expect(await screen.findByText("NYK + BOS combined: over or under 225?")).toBeInTheDocument();
-    expect(screen.queryByText("Projected line")).not.toBeInTheDocument();
+    expect(screen.queryByText("Suggested line")).not.toBeInTheDocument();
   });
 
   it("sets Jackblack up from the server's setup and worst case; a refused quote says why", async () => {
@@ -987,6 +1022,7 @@ describe("U2Pick betting", () => {
       away: { abbreviation: "BUF", score: 17 },
       home: { abbreviation: "NE", score: 21 },
       closed: false,
+      suggestedLine: null,
       rows: [
         {
           label: "Drake Maye passing yards",
@@ -1032,6 +1068,7 @@ describe("U2Pick betting", () => {
       away: { abbreviation: "BUF", score: 24 },
       home: { abbreviation: "NE", score: 21 },
       closed: true,
+      suggestedLine: null,
       rows: [
         {
           label: "Drake Maye passing yards",
@@ -1074,6 +1111,7 @@ describe("U2Pick betting", () => {
       away: { abbreviation: "BUF", score: 17 },
       home: { abbreviation: "NE", score: 21 },
       closed: false,
+      suggestedLine: null,
       rows: [
         {
           label: "Drake Maye passing yards",

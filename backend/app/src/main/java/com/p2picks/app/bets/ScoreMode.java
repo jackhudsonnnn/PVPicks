@@ -52,6 +52,11 @@ abstract class ScoreMode implements SportsMode {
      */
     abstract int compare(int home, int away, BigDecimal line);
 
+    @Override
+    public Optional<BigDecimal> marketLine(SportsBet bet, GameLookup.Game game, MarketLookup lines) {
+        return lines.gameLine(game, market()).map(SportsDraftService::toStep);
+    }
+
     static BigDecimal line(SportsBet bet) {
         return bet.config().path("line").decimalValue();
     }

@@ -50,9 +50,6 @@ function BetFacts({ bet, table, onNavigate }: Props & { onNavigate?: (() => void
     return <JackblackFacts bet={bet} table={table} onNavigate={onNavigate} />;
   }
   const pot = bet.potCents ?? null;
-  // The suggested line from sportsbook lines when it was proposed (the server stores it); never on the ticket itself.
-  const projected =
-    typeof bet.config["projectedLine"] === "number" ? bet.config["projectedLine"] : null;
   const windowSec = Math.round((Date.parse(bet.locksAt) - Date.parse(bet.createdAt)) / 1000);
   return (
     <FactSection title="Bet">
@@ -83,11 +80,6 @@ function BetFacts({ bet, table, onNavigate }: Props & { onNavigate?: (() => void
       {pot !== null && !bet.forFun && <FactRow label="Pot">{formatCents(pot)} pts</FactRow>}
       <FactRow label="Called by">{SETTLER[bet.settledBy ?? "hosts"]}</FactRow>
       <FactRow label="Choices">{bet.choices.join(", ")}</FactRow>
-      {projected !== null && (
-        <FactRow label="Projected line">
-          {bet.modeId === "spreads" && projected > 0 ? `+${projected}` : projected}
-        </FactRow>
-      )}
       {bet.winningChoice && <FactRow label="Outcome">{bet.winningChoice}</FactRow>}
       {bet.calledBy && (
         <FactRow label="Called">
@@ -288,8 +280,9 @@ export function BetDetailsBody({
 /**
  * "Live stats", or "Result" once the ticket is resolved or washed (the server freezes the numbers then, and this
  * stops refreshing): what the bet's mode follows (the combined score, the home margin, each player's stat, each team's
- * touchdowns and field goals) when it was proposed, when picks locked, and now, against its line or target. Mounted
- * only while Details is open, so it fetches on demand.
+ * touchdowns and field goals) when it was proposed, when picks locked, and now, against its line or target; last,
+ * the Suggested line at the same points (Spreads, Totals, Player Props). Mounted only while Details is open, so it
+ * fetches on demand.
  */
 function LiveStats({ betId }: { betId: string }) {
   const live = useBetLiveStats(betId);
@@ -299,7 +292,7 @@ function LiveStats({ betId }: { betId: string }) {
 
 function LiveStatsView({ live }: { live: BetLiveStats }) {
   if (live.rows.length === 0) return null;
-  const { away, home, status, clock, closed } = live;
+  const { away, home, status, clock, closed, suggestedLine: line } = live;
   const when =
     closed && status === "LIVE"
       ? `called ${clock ? `at ${clock}` : "live"}`
@@ -334,33 +327,51 @@ function LiveStatsView({ live }: { live: BetLiveStats }) {
                 </span>
               )}
             </div>
-            <dl className="mt-1.5 grid grid-cols-3 gap-2 text-center">
-              {(
-                [
-                  ["Proposed", row.proposed],
-                  ["At lock", row.locked],
-                  [closed ? "Result" : "Now", row.current],
-                ] as const
-              ).map(([label, value]) => (
-                <div key={label} className="rounded-md bg-muted/50 py-1">
-                  <dt className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                    {label}
-                  </dt>
-                  <dd
-                    className={cn(
-                      "scoreboard text-lg",
-                      (label === "Now" || label === "Result") && "text-primary",
-                    )}
-                    aria-label={`${label}: ${value ?? "not recorded"}`}
-                  >
-                    {value ?? "–"}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <Moments
+              closed={closed}
+              values={[row.proposed, row.locked, row.current].map((v) =>
+                v === null ? null : String(v),
+              )}
+            />
           </div>
         ))}
+        {line && (
+          <div className="py-2 text-sm">
+            <span className="block font-semibold">{line.label}</span>
+            {line.detail && (
+              <span className="block text-xs text-muted-foreground">{line.detail}</span>
+            )}
+            <Moments
+              closed={closed}
+              values={[line.proposed, line.locked, line.current].map((v) =>
+                v === null ? null : line.signed && v > 0 ? `+${v}` : String(v),
+              )}
+            />
+          </div>
+        )}
       </div>
     </section>
+  );
+}
+
+/** A tracked number when proposed, at lock and now (or at the result), with "–" for none recorded. */
+function Moments({ closed, values }: { closed: boolean; values: (string | null)[] }) {
+  const labels = ["Proposed", "At lock", closed ? "Result" : "Now"];
+  return (
+    <dl className="mt-1.5 grid grid-cols-3 gap-2 text-center">
+      {labels.map((label, i) => (
+        <div key={label} className="rounded-md bg-muted/50 py-1">
+          <dt className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+            {label}
+          </dt>
+          <dd
+            className={cn("scoreboard text-lg", i === 2 && "text-primary")}
+            aria-label={`${label}: ${values[i] ?? "not recorded"}`}
+          >
+            {values[i] ?? "–"}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

@@ -260,7 +260,6 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(unset.at("/line/source").isNull()).isTrue();
         assertThat(unset.at("/problems/0/message").asText()).isEqualTo("Set a line.");
         assertThat(unset.path("question").isNull()).isTrue();
-        assertThat(unset.path("projectedLine").isNull()).isTrue();
         JsonNode totals = draft(session, "totals", "gameId=" + gameId + "&line=224.5");
         assertThat(totals.path("question").asText()).isEqualTo("NYK + BOS combined: over or under 224.5?");
         assertThat(totals.path("problems").size()).isZero();
@@ -268,22 +267,27 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         // A line whose newest source is over 2 minutes old in a live game is no line.
         gameLine("total", "230.25", Instant.now().minusSeconds(300));
         assertThat(draft(session, "totals", "gameId=" + gameId).at("/line/suggested").isNull()).isTrue();
-        // A fresh one is the suggestion, on the 0.5 grid (halfway goes to the .5), and the projected line.
+        // A fresh one is the suggestion, on the 0.5 grid (halfway goes to the .5), and the preview's Suggested line.
         gameLine("total", "230.25", Instant.now().minusSeconds(30));
         JsonNode suggested = draft(session, "totals", "gameId=" + gameId);
         assertThat(suggested.at("/line/suggested").decimalValue()).isEqualByComparingTo("230.5");
         assertThat(suggested.at("/line/source").asText()).isEqualTo("lines");
-        assertThat(suggested.path("projectedLine").decimalValue()).isEqualByComparingTo("230.5");
+        assertThat(suggested.at("/liveStats/suggestedLine/label").asText()).isEqualTo("Suggested line");
+        assertThat(suggested.at("/liveStats/suggestedLine/proposed").decimalValue()).isEqualByComparingTo("230.5");
+        assertThat(suggested.at("/liveStats/suggestedLine/current").decimalValue()).isEqualByComparingTo("230.5");
         assertThat(suggested.path("question").asText()).isEqualTo("NYK + BOS combined: over or under 230.5?");
         gameLine("spread", "-3", Instant.now().minusSeconds(30));
         assertThat(draft(session, "spreads", "gameId=" + gameId).at("/line/suggested").decimalValue())
                 .isEqualByComparingTo("-3");
-        // The bet keeps the projected line in its config, whatever line it was proposed at.
+        // The bet records the Suggested line as proposed, whatever line it was proposed at.
         UUID total = propose(session, csrf(), "totals", "{\"line\":231}", 201);
         JsonNode stored = json.readTree(jdbc.queryForObject("SELECT config::text FROM bets WHERE id = ?", String.class,
                 total));
         assertThat(stored.path("line").decimalValue()).isEqualByComparingTo("231");
-        assertThat(stored.path("projectedLine").decimalValue()).isEqualByComparingTo("230.5");
+        assertThat(stored.has("projectedLine")).isFalse();
+        JsonNode baseline = json.readTree(jdbc.queryForObject("SELECT baseline::text FROM bets WHERE id = ?",
+                String.class, total));
+        assertThat(baseline.at("/proposed/suggestedLine").decimalValue()).isEqualByComparingTo("230.5");
         JsonNode passed = draft(session, "totals", "gameId=" + gameId + "&line=117.5");
         assertThat(passed.at("/problems/0/message").asText())
                 .isEqualTo("The line must be above the current combined score.");
@@ -307,7 +311,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(prop.at("/line/min").decimalValue()).isEqualByComparingTo("20.5");
         assertThat(prop.at("/line/suggested").decimalValue()).isEqualByComparingTo("26.5");
         assertThat(prop.at("/line/source").asText()).isEqualTo("average");
-        assertThat(prop.path("projectedLine").isNull()).isTrue();
+        assertThat(prop.at("/liveStats/suggestedLine").isNull()).isTrue();
         assertThat(prop.path("question").asText()).isEqualTo("Ann Archer points scored: over or under 26.5?");
         // A fresh prop line wins over the average; without either, the proposer sets it.
         jdbc.update("""
@@ -317,7 +321,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         JsonNode market = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1");
         assertThat(market.at("/line/suggested").decimalValue()).isEqualByComparingTo("24.5");
         assertThat(market.at("/line/source").asText()).isEqualTo("lines");
-        assertThat(market.path("projectedLine").decimalValue()).isEqualByComparingTo("24.5");
+        assertThat(market.at("/liveStats/suggestedLine/current").decimalValue()).isEqualByComparingTo("24.5");
         JsonNode none = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr2");
         assertThat(none.at("/line/suggested").isNull()).isTrue();
         assertThat(none.at("/line/start").decimalValue()).isEqualByComparingTo("10.5");
@@ -494,6 +498,13 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     }
 
     /** The game as a scoreboard fetch at {@code at} would store a change: current row, snapshot and the fetch. */
+    private void propLine(String playerId, String line) {
+        jdbc.update("""
+                INSERT INTO player_prop_lines (game_id, player_id, stat, line, sources, newest_source_at, observed_at)
+                VALUES (?, ?, 'points', ?::numeric, 3, now(), now())
+                """, gameId, playerId, line);
+    }
+
     private void showLive(int period, String clock, int home, int away, Instant at) {
         jdbc.update("""
                 UPDATE games SET status = 'LIVE', period = ?, clock = ?, home_score = ?, away_score = ? WHERE id = ?
@@ -676,12 +687,14 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE tables SET leagues_off = '{NFL}' WHERE id = ?", table);
         // Player Props: the line must start above the player's number; crossing it before lock washes.
         propose(aliceSession, csrf, "player_props", "{\"line\":15.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}", 409);
+        propLine("NBA-pm1", "23.5");
         UUID prop = propose(aliceSession, csrf, "player_props",
                 "{\"line\":24.5,\"stat\":\"points\",\"players\":[\"NBA-pm1\"]}", 201);
         assertThat(jdbc.queryForObject("SELECT question FROM bets WHERE id = ?", String.class, prop))
                 .isEqualTo("Ann Archer points scored: over or under 24.5?");
         picks(prop, "Over", "Under");
         points("NBA-pm1", 25, Instant.now().minusSeconds(60));
+        propLine("NBA-pm1", "26.25");
         locks.lock(prop);
         assertThat(state(prop)).isEqualTo("WASHED:" + PlayerLockRules.LINE_REACHED);
         // Resending it on the same terms is a new proposal, checked the same way: he's past 24.5 now.
@@ -700,6 +713,18 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(row.path("target").decimalValue()).isEqualByComparingTo("24.5");
         assertThat(row.path("targetLabel").asText()).isEqualTo("Line");
         assertThat(live.path("home").path("abbreviation").asText()).isNotBlank();
+        // Last, the Suggested line at the same points: the fresh median on the 0.5 grid when proposed and at lock;
+        // the bet is called (washed), so its Result is the last line recorded then, and a later line doesn't move it.
+        JsonNode line = live.path("suggestedLine");
+        assertThat(line.path("label").asText()).isEqualTo("Suggested line");
+        assertThat(line.path("signed").asBoolean()).isFalse();
+        assertThat(line.path("proposed").decimalValue()).isEqualByComparingTo("23.5");
+        assertThat(line.path("locked").decimalValue()).isEqualByComparingTo("26.5");
+        assertThat(line.path("current").decimalValue()).isEqualByComparingTo("26.5");
+        propLine("NBA-pm1", "28.5");
+        JsonNode later = json.readTree(mvc.perform(get("/bets/" + prop + "/live").cookie(aliceSession))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(later.at("/suggestedLine/current").decimalValue()).isEqualByComparingTo("26.5");
         mvc.perform(get("/bets/" + prop + "/live")).andExpect(status().isUnauthorized());
 
         // King Of The Hill: each player has their own stat and target, above their number now; a line or one shared

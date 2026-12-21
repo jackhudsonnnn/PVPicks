@@ -1438,10 +1438,13 @@ Sports bet rules (decided 2026-11-14):
   live line below what's already happened is raised to the lowest allowed.
   Without a suggestion the proposer sets the line ("Set a line"; the slider
   waits at a typical line for the league). The form tags a followed
-  suggestion "Suggested" (sportsbook lines) or "Season avg". A line from
-  sportsbook lines is stored with the bet as `config.projectedLine` and shown
-  only in its Details, as "Projected line", never on game cards or tickets. It
-  plays no part in the result. User-facing text never names a book or shows
+  suggestion "Suggested" (sportsbook lines) or "Season avg". For Spreads,
+  Totals and Player Props, the bet's Live stats end with a "Suggested line"
+  row: the fresh median line when proposed, at lock and now (stored beside the
+  live-stats numbers in `bets.baseline` as `suggestedLine`; "–" when none is
+  fresh). Once the bet is called, its Result is the last line recorded then,
+  however old. A spread's is the home team's. It shows only in Details, never
+  on game cards or tickets, and plays no part in the result. User-facing text never names a book or shows
   odds, prices or links. King Of The Hill targets keep the season average.
 - **One check for the form and the proposal.** `bets.SportsDraftService` works
   out a sports proposal's terms: the question and choices, every problem (one

@@ -27,8 +27,8 @@ import org.springframework.stereotype.Service;
  * rules, "Sports bet rules"). A line or target starts above what's already happened: a live total above the combined
  * score, a player's line or target above their current number (domain rules, "Wash triggers").
  *
- * <p>The suggested line is the median sportsbook line while it's fresh ({@link MarketLines}), and that one is also
- * stored with the bet as its projected line. Without one, a total or spread has no suggestion (the proposer sets it;
+ * <p>The suggested line is the median sportsbook line while it's fresh ({@link MarketLines}); the bet's live stats
+ * follow it from proposal to result ({@link BetLiveStats}, "Suggested line"). Without one, a total or spread has no suggestion (the proposer sets it;
  * the slider waits at a typical line for the league), and Player Props falls back to the season average. King Of The
  * Hill targets come from season averages (owner decisions, 2026-12-18 and 2026-12-19).
  */
@@ -104,12 +104,10 @@ public class SportsDraftService implements SportsMode.Drafting {
     /**
      * The draft. {@code question} and {@code choices} are empty until the terms are complete enough to word them;
      * {@code line} is the score modes' and Player Props' rule, {@code targets} King Of The Hill's (one per picked
-     * player); {@code playerCount} is how many players the mode takes. {@code projectedLine} is the suggested line
-     * when it came from sportsbook lines, which the bet stores (shown in its details); null otherwise.
+     * player); {@code playerCount} is how many players the mode takes.
      */
     public record Draft(String mode, String gameId, String question, List<String> choices, List<Problem> problems,
-                        NumberRule line, List<NumberRule> targets, int playerCount, BetLiveStats.Live liveStats,
-                        BigDecimal projectedLine) {}
+                        NumberRule line, List<NumberRule> targets, int playerCount, BetLiveStats.Live liveStats) {}
 
     static final String FROM_LINES = "lines";
     static final String FROM_AVERAGE = "average";
@@ -141,8 +139,7 @@ public class SportsDraftService implements SportsMode.Drafting {
         Optional<GameLookup.Game> found = terms.gameId() == null ? Optional.empty() : games.find(terms.gameId());
         if (found.isEmpty()) {
             problems.add(new Problem("game", "Pick a game."));
-            return new Draft(mode, terms.gameId(), null, List.of(), problems, null, List.of(), playerCount, null,
-                    null);
+            return new Draft(mode, terms.gameId(), null, List.of(), problems, null, List.of(), playerCount, null);
         }
         GameLookup.Game game = found.get();
         gameProblem(definition, terms.includesOvertime(), game).ifPresent(problems::add);
@@ -151,9 +148,8 @@ public class SportsDraftService implements SportsMode.Drafting {
                 .preview(mode, game.id(), worded.config(), definition.overtimeSetting() && terms.includesOvertime())
                 .orElse(null);
         NumberRule line = worded.line();
-        BigDecimal projected = line != null && FROM_LINES.equals(line.source()) ? line.suggested() : null;
         return new Draft(mode, game.id(), worded.question(), worded.choices(), List.copyOf(problems), line,
-                worded.targets(), playerCount, preview, projected);
+                worded.targets(), playerCount, preview);
     }
 
     @Override

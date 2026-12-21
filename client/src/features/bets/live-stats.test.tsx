@@ -26,6 +26,7 @@ const stats: BetLiveStats = {
   away: { abbreviation: "NYK", score: 68 },
   home: { abbreviation: "BOS", score: 71 },
   closed: false,
+  suggestedLine: null,
   rows: [],
 };
 

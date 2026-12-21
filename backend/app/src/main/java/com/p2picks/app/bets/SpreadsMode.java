@@ -20,6 +20,11 @@ final class SpreadsMode extends ScoreMode {
     }
 
     @Override
+    public String marketLineDetail(GameLookup.Game game) {
+        return game.home().abbreviation() + " spread";
+    }
+
+    @Override
     String market() {
         return "spread";
     }

@@ -4,9 +4,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.sports.GameLookup;
+import com.p2picks.app.sports.GameStatus;
 import com.p2picks.app.sports.GameTimelines;
+import com.p2picks.app.sports.MarketLines;
 import com.p2picks.app.sports.PlayerStatsLookup;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +28,11 @@ import org.springframework.stereotype.Component;
  * proposal and lock transactions. Once the bet is resolved or washed, "now" stops: it's the {@code result} snapshot
  * (with the score and clock in {@code resultGame}), written when the outcome is applied, and the read is
  * {@code closed}.
+ *
+ * <p>A bet whose mode follows a sportsbook line (Spreads, Totals, Player Props) also gets a "Suggested line" row: the
+ * fresh median line ({@link MarketLines}) when proposed, at lock and now, stored beside the numbers as
+ * {@code suggestedLine}. Its Result is the last line recorded before the bet was called, however old (a finished game
+ * has no fresh line). It plays no part in the result.
  */
 @Component
 public class BetLiveStats {
@@ -31,11 +40,24 @@ public class BetLiveStats {
     public record Row(String label, String detail, Integer proposed, Integer locked, Integer current,
             BigDecimal target, String targetLabel) {}
 
+    /**
+     * The Suggested line at each point; any may be null (no fresh line then). {@code signed}: a spread's, shown with
+     * a + when positive.
+     */
+    public record LineRow(String label, String detail, boolean signed, BigDecimal proposed, BigDecimal locked,
+            BigDecimal current) {}
+
     public record Team(String abbreviation, Integer score) {}
 
-    /** {@code closed}: the bet is resolved or washed, so the numbers (and the score and clock) are as of then. */
+    /**
+     * {@code closed}: the bet is resolved or washed, so the numbers (and the score and clock) are as of then.
+     * {@code suggestedLine}: null for a mode without one, or when no line was ever recorded.
+     */
     public record Live(String gameId, String league, String status, Integer period, String clock, Team away,
-            Team home, List<Row> rows, boolean closed) {}
+            Team home, List<Row> rows, LineRow suggestedLine, boolean closed) {}
+
+    static final String LINE = "suggestedLine";
+    static final String LINE_LABEL = "Suggested line";
 
     private record Bet(String mode, String gameId, JsonNode config, boolean includesOvertime, JsonNode baseline,
             String status) {
@@ -54,10 +76,14 @@ public class BetLiveStats {
     private final PlayerStatsLookup stats;
     private final ObjectMapper json;
     private final GameTimelines timelines;
+    private final MarketLines lines;
+    private final Clock clock;
 
     BetLiveStats(JdbcTemplate jdbc, GameLookup games, PlayerStatsLookup stats, ObjectMapper json,
-            GameTimelines timelines) {
+            GameTimelines timelines, MarketLines lines, Clock clock) {
         this.timelines = timelines;
+        this.lines = lines;
+        this.clock = clock;
         this.jdbc = jdbc;
         this.games = games;
         this.stats = stats;
@@ -68,7 +94,8 @@ public class BetLiveStats {
     public void capture(UUID betId, String phase) {
         Optional<Bet> bet = bet(betId);
         if (bet.isEmpty() || bet.get().gameId() == null) return;
-        Map<String, Integer> values = values(bet.get());
+        Map<String, Object> values = new LinkedHashMap<>(values(bet.get()));
+        marketLine(bet.get(), fresh()).ifPresent(line -> values.put(LINE, line));
         if (values.isEmpty()) return;
         try {
             jdbc.update("""
@@ -97,12 +124,14 @@ public class BetLiveStats {
         game.put("clock", clock.get("clock"));
         game.put("awayScore", g.away().score());
         game.put("homeScore", g.home().score());
+        Map<String, Object> result = new LinkedHashMap<>(values(bet.get()));
+        marketLine(bet.get(), latest()).ifPresent(line -> result.put(LINE, line));
         try {
             jdbc.update("""
                     UPDATE bets SET baseline = COALESCE(baseline, '{}'::jsonb)
                         || jsonb_build_object('result', ?::jsonb, 'resultGame', ?::jsonb)
                     WHERE id = ?
-                    """, json.writeValueAsString(values(bet.get())), json.writeValueAsString(game), betId);
+                    """, json.writeValueAsString(result), json.writeValueAsString(game), betId);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot write live stats", exception);
         }
@@ -127,17 +156,19 @@ public class BetLiveStats {
             rows.add(new Row(tracked.label(), tracked.detail(), number(proposed, tracked.key()),
                     number(locked, tracked.key()), now, tracked.target(), tracked.targetLabel()));
         }
+        BigDecimal lineNow = result == null ? marketLine(bet, fresh()).orElse(null) : decimal(result, LINE);
+        LineRow line = lineRow(bet, g, decimal(proposed, LINE), decimal(locked, LINE), lineNow);
         Team away = new Team(g.away().abbreviation(), g.away().score());
         Team home = new Team(g.home().abbreviation(), g.home().score());
         if (at != null) {
             return Optional.of(new Live(g.id(), g.league().name(), at.path("status").asText(),
                     number(at, "period"), at.hasNonNull("clock") ? at.get("clock").asText() : null,
                     new Team(away.abbreviation(), number(at, "awayScore")),
-                    new Team(home.abbreviation(), number(at, "homeScore")), List.copyOf(rows), true));
+                    new Team(home.abbreviation(), number(at, "homeScore")), List.copyOf(rows), line, true));
         }
         Map<String, Object> clock = jdbc.queryForMap("SELECT period, clock FROM games WHERE id = ?", bet.gameId());
         return Optional.of(new Live(g.id(), g.league().name(), g.status().name(), (Integer) clock.get("period"),
-                (String) clock.get("clock"), away, home, List.copyOf(rows), bet.closed()));
+                (String) clock.get("clock"), away, home, List.copyOf(rows), line, bet.closed()));
     }
 
     /**
@@ -156,10 +187,12 @@ public class BetLiveStats {
             rows.add(new Row(tracked.label(), tracked.detail(), value, null, value, tracked.target(),
                     tracked.targetLabel()));
         }
+        BigDecimal lineNow = marketLine(bet, fresh()).orElse(null);
         Map<String, Object> clock = jdbc.queryForMap("SELECT period, clock FROM games WHERE id = ?", gameId);
         return Optional.of(new Live(g.id(), g.league().name(), g.status().name(), (Integer) clock.get("period"),
                 (String) clock.get("clock"), new Team(g.away().abbreviation(), g.away().score()),
-                new Team(g.home().abbreviation(), g.home().score()), List.copyOf(rows), false));
+                new Team(g.home().abbreviation(), g.home().score()), List.copyOf(rows),
+                lineRow(bet, g, lineNow, null, lineNow), false));
     }
 
     /** What the bet's mode follows, in display order (none for a mode that isn't a sports mode). */
@@ -174,6 +207,53 @@ public class BetLiveStats {
         if (found.isEmpty() || !SportsModes.has(bet.mode())) return Map.of();
         GameLookup.Game game = found.get();
         return SportsModes.of(bet.mode()).values(bet.sports(), game, timelines.of(game));
+    }
+
+    /** The row, or null when the mode has no line or none was ever recorded. */
+    private static LineRow lineRow(Bet bet, GameLookup.Game game, BigDecimal proposed, BigDecimal locked,
+            BigDecimal current) {
+        if (proposed == null && locked == null && current == null) return null;
+        SportsMode mode = SportsModes.of(bet.mode());
+        return new LineRow(LINE_LABEL, mode.marketLineDetail(game), mode.marketLineDetail(game) != null, proposed,
+                locked, current);
+    }
+
+    /** The sportsbook line the bet's line follows, by {@code lookup}; empty for modes without one. */
+    private Optional<BigDecimal> marketLine(Bet bet, SportsMode.MarketLookup lookup) {
+        if (!SportsModes.has(bet.mode())) return Optional.empty();
+        return games.find(bet.gameId()).flatMap(game -> SportsModes.of(bet.mode()).marketLine(bet.sports(), game,
+                lookup));
+    }
+
+    /** Fresh lines only, as the form suggests them. */
+    private SportsMode.MarketLookup fresh() {
+        Instant now = clock.instant();
+        return new SportsMode.MarketLookup() {
+            @Override
+            public Optional<BigDecimal> gameLine(GameLookup.Game game, String market) {
+                return lines.gameLine(game.id(), market, game.status() == GameStatus.LIVE, now);
+            }
+
+            @Override
+            public Optional<BigDecimal> propLine(GameLookup.Game game, String playerId, String stat) {
+                return lines.propLine(game.id(), playerId, stat, game.status() == GameStatus.LIVE, now);
+            }
+        };
+    }
+
+    /** The last line recorded, however old. */
+    private SportsMode.MarketLookup latest() {
+        return new SportsMode.MarketLookup() {
+            @Override
+            public Optional<BigDecimal> gameLine(GameLookup.Game game, String market) {
+                return lines.latestGameLine(game.id(), market);
+            }
+
+            @Override
+            public Optional<BigDecimal> propLine(GameLookup.Game game, String playerId, String stat) {
+                return lines.latestPropLine(game.id(), playerId, stat);
+            }
+        };
     }
 
     private Optional<Bet> bet(UUID betId) {
@@ -193,6 +273,10 @@ public class BetLiveStats {
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot read bet", exception);
         }
+    }
+
+    private static BigDecimal decimal(JsonNode values, String key) {
+        return values == null || !values.hasNonNull(key) ? null : values.get(key).decimalValue();
     }
 
     private static Integer number(JsonNode values, String key) {
