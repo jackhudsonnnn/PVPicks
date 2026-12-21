@@ -7,7 +7,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -20,23 +19,22 @@ class BotMindTest {
     @Test
     void pickStylesChooseSidesTheWayTheirNamesSay() {
         BigDecimal homeFavored = new BigDecimal("-3.5");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "spreads", homeFavored, SPREAD, Map.of()))
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "spreads", homeFavored, SPREAD))
                 .isEqualTo("DET");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.UNDERDOG, "spreads", homeFavored, SPREAD, Map.of()))
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.UNDERDOG, "spreads", homeFavored, SPREAD))
                 .isEqualTo("GB");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "spreads", new BigDecimal("2.5"),
-                List.of("DET", "GB"), Map.of())).as("away favored").isEqualTo("GB");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.HOME, "spreads", homeFavored, SPREAD, Map.of()))
+                List.of("DET", "GB"))).as("away favored").isEqualTo("GB");
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.HOME, "spreads", homeFavored, SPREAD))
                 .isEqualTo("DET");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "totals", null, TOTAL, Map.of()))
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "totals", null, TOTAL))
                 .isEqualTo("Over");
+        // A U2Pick from its terms alone (bots never see the open picks): first option, last option.
         List<String> u2pick = List.of("Yes", "No", "Maybe");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.CONTRARIAN, "u2pick", null, u2pick,
-                Map.of("Yes", 3, "No", 1, "Maybe", 2))).isEqualTo("No");
-        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "u2pick", null, u2pick,
-                Map.of("Yes", 3, "No", 1))).as("follows the table").isEqualTo("Yes");
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "u2pick", null, u2pick)).isEqualTo("Yes");
+        assertThat(BotMind.pick(random, DemoProfile.PickStyle.UNDERDOG, "u2pick", null, u2pick)).isEqualTo("Maybe");
         for (int i = 0; i < 20; i++) {
-            assertThat(BotMind.pick(random, DemoProfile.PickStyle.RANDOM, "u2pick", null, u2pick, Map.of())).isIn(u2pick);
+            assertThat(BotMind.pick(random, DemoProfile.PickStyle.RANDOM, "u2pick", null, u2pick)).isIn(u2pick);
         }
     }
 

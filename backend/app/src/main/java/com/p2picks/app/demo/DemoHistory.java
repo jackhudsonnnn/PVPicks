@@ -298,7 +298,6 @@ public class DemoHistory {
             } catch (com.fasterxml.jackson.core.JsonProcessingException unreadable) {
                 throw new IllegalStateException(unreadable);
             }
-            Map<String, Integer> counts = new HashMap<>();
             List<UUID> pickers = new ArrayList<>(List.of(user));
             for (UUID member : members) {
                 if (member.equals(user)) continue;
@@ -309,11 +308,9 @@ public class DemoHistory {
             for (UUID picker : pickers) {
                 DemoUser bot = bots.get(picker);
                 String choice = BotMind.pick(random, bot == null ? DemoProfile.PickStyle.RANDOM
-                        : bot.profile().pickStyle(), mode, line, choices, counts);
+                        : bot.profile().pickStyle(), mode, line, choices);
                 try {
-                    if (picks.change(as(picker), bet, choice, key()) == WriteOutcome.DONE) {
-                        counts.merge(choice, 1, Integer::sum);
-                    }
+                    picks.change(as(picker), bet, choice, key());
                 } catch (RuntimeException refused) {
                     log.debug("Demo history pick refused: {}", refused.toString());
                 }

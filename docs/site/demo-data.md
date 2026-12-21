@@ -68,7 +68,7 @@ variation from a fixed seed, so a reset rebuilds the same world.
 | Betting | `joinBetChance` | 0.5 | Picks on an open bet they can see. |
 | | `proposalsPerHour` | 0.3 | Proposes a bet in one of their tables. |
 | | `modes`, `leagues` | all | Modes and leagues they propose (`u2pick`, `totals`, `spreads`). |
-| | `pickStyle` | `RANDOM` | `FAVORITE`, `UNDERDOG`, `HOME`, `RANDOM` or `CONTRARIAN` (against the table). |
+| | `pickStyle` | `RANDOM` | `FAVORITE`, `UNDERDOG`, `HOME` or `RANDOM`, from the bet's terms alone (a U2Pick's favorite is its first option, its underdog the last): bots never see open picks. |
 | | `wager` | 1–5 pts | Wager range when they propose (the bet rule caps it at 10). |
 | | `reactionSeconds` | 10–120 | Delay before acting, so nothing happens instantly. |
 | Chat | `messagesPerHour` | 0.5 | Messages in each of their tables while online. |

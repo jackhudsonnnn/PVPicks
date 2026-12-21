@@ -81,11 +81,8 @@ final class BetBots extends BotPlanner {
                 if (random().nextDouble() >= bot.profile().joinBetChance()) continue;
                 Duration delay = BotMind.delay(random(), bot.profile(), Duration.between(now, bet.locksAt().minus(LOCK_MARGIN)));
                 plan(now.plus(delay), "pick", () -> {
-                    Map<String, Integer> counts = new HashMap<>();
-                    jdbc.query("SELECT choice, count(*) AS n FROM picks WHERE bet_id = ? GROUP BY choice",
-                            rs -> { counts.put(rs.getString("choice"), rs.getInt("n")); }, bet.id());
                     String choice = BotMind.pick(random(), bot.profile().pickStyle(), bet.mode(), bet.line(),
-                            bet.choices(), counts);
+                            bet.choices());
                     return act(bot.id(), jwt -> picks.change(jwt, bet.id(), choice, key()).name());
                 });
             }

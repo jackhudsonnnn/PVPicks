@@ -138,9 +138,14 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
   or run it without the key.
 - [ ] Phone smoke test on prod: Google sign-in, join a table, propose and
   settle one bet.
-- [ ] During the beta: the backup bucket and encrypted dumps (started
-  2026-12-20 night, docs: Production, step 5), then the release workflow and
-  hosted monitoring (5.3).
+- [x] Backups to S3 (2026-12-20 night, docs: Production, step 5): bucket
+  `p2picks-backups-594532712203` (versioned, 30-day lifecycle, TLS only),
+  upload-only key on the server; the first dump was downloaded, decrypted
+  and listed (49 tables) as a check.
+- [ ] **Owner, first thing:** move `~/p2picks-backup-age-key.txt` (the
+  backups' private key, readable only by you) into your password manager,
+  then delete the file. Without it no backup can be restored.
+- [ ] During the beta: the release workflow and hosted monitoring (5.3).
 - [ ] Watch: the admin Bet log, Perf and Sports tabs; note what players do and
   where they get stuck.
 - [ ] End of beta (owner decides): encrypted dump, Phase 6, wipe, `v1.0.0`.
@@ -195,10 +200,6 @@ versioning process replaces it:
 
 ## Backlog (no phase yet)
 
-- [ ] Demo bots read the split of open picks on a U2Pick to choose a side
-  (`demo/BetBots.java`, `BotMind.pick`; fairness audit 2026-12-19): an
-  information advantage over real players, demo only. Give them only the
-  public count, or pick from the terms alone.
 - [ ] Audience lookups run on every instance even when no member is connected
   there. This only matters with more than one instance.
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the

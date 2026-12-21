@@ -5,10 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 
@@ -50,45 +47,27 @@ final class BotMind {
     }
 
     /**
-     * Which choice they pick. Score modes list "over" or the home side first ({@code ScoreMode#wording}).
+     * Which choice they pick, from the bet's terms alone: like any player, a bot never sees how others picked before
+     * lock (fairness rule). Score modes list "over" or the home side first ({@code ScoreMode#wording}); a U2Pick's
+     * favorite is its first option and its underdog the last.
      *
      * @param mode the bet's mode id
      * @param line the score line ({@code null} for U2Pick)
-     * @param counts picks so far per choice (for contrarians and favorites in U2Pick)
      */
-    static String pick(Random random, DemoProfile.PickStyle style, String mode, BigDecimal line, List<String> choices,
-            Map<String, Integer> counts) {
+    static String pick(Random random, DemoProfile.PickStyle style, String mode, BigDecimal line, List<String> choices) {
         boolean spread = mode.equals("spreads");
         // Over/under modes list "over" first; it plays as the favorite.
         boolean total = mode.equals("totals") || mode.equals("player_props");
         // Spread: the home side is the favorite when its line is negative. Total: "over" plays as the favorite.
-        String favorite = spread ? choices.get(line != null && line.signum() < 0 ? 0 : 1)
-                : total ? choices.get(0) : mostPicked(random, choices, counts);
+        String favorite = spread ? choices.get(line != null && line.signum() < 0 ? 0 : 1) : choices.getFirst();
         String underdog = spread ? choices.get(line != null && line.signum() < 0 ? 1 : 0)
-                : total ? choices.get(1) : leastPicked(random, choices, counts);
+                : total ? choices.get(1) : choices.getLast();
         return switch (style) {
             case FAVORITE -> favorite;
             case UNDERDOG -> underdog;
             case HOME -> spread || !total ? choices.get(0) : choices.get(random.nextInt(choices.size()));
-            case CONTRARIAN -> leastPicked(random, choices, counts);
             case RANDOM -> choices.get(random.nextInt(choices.size()));
         };
-    }
-
-    private static String mostPicked(Random random, List<String> choices, Map<String, Integer> counts) {
-        return ranked(random, choices, counts).getLast();
-    }
-
-    private static String leastPicked(Random random, List<String> choices, Map<String, Integer> counts) {
-        return ranked(random, choices, counts).getFirst();
-    }
-
-    /** Fewest picks first; ties in random order. */
-    private static List<String> ranked(Random random, List<String> choices, Map<String, Integer> counts) {
-        List<String> shuffled = new ArrayList<>(choices);
-        java.util.Collections.shuffle(shuffled, random);
-        shuffled.sort(Comparator.comparingInt(choice -> counts.getOrDefault(choice, 0)));
-        return shuffled;
     }
 
     /** A wager in their range, in whole quarter-points. */

@@ -60,7 +60,7 @@ public record DemoProfile(
         LocalTime activeUntil,
         double onlineChance) {
 
-    public enum PickStyle { FAVORITE, UNDERDOG, HOME, RANDOM, CONTRARIAN }
+    public enum PickStyle { FAVORITE, UNDERDOG, HOME, RANDOM }
 
     public enum SettleStyle { PROMPT, SLOW, LENIENT, REJECTS }
 
