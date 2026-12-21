@@ -70,6 +70,9 @@ Build and test against the fixtures in
 - [ ] The owner's UI list (to come: ask for it).
 - [ ] The app-wide toasts (bottom right, 7 s) can cover the Propose sheet's
   Send button on a phone while a bet box reading's notes show.
+- [ ] A 0-point spread (the moneyline) still shows Spreads' description on
+  the Preview ("A point handicap is applied to the home team…") under the
+  title "Who wins, TEN or TB?".
 
 ### 5.3 Production setup
 
@@ -126,14 +129,18 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
     real data every punt read as a turnover);
   - retention jobs (archived chat after a year; sports history before the
     previous season compacted) and the Privacy page's periods;
-  - Caddy's logs drop visitors' addresses and headers.
+  - Caddy's logs drop visitors' addresses and headers;
+  - live stats end with the Suggested line row (proposed, at lock, now);
+  - the bet box reading rebuilt around the owner's principles (a name typed
+    alone is a bet, phrases over the suggested line, words over dropdowns).
 - [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
   key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
   or run it without the key.
 - [ ] Phone smoke test on prod: Google sign-in, join a table, propose and
   settle one bet.
-- [ ] During the beta: the backup bucket and encrypted dumps, then the
-  release workflow and hosted monitoring (5.3).
+- [ ] During the beta: the backup bucket and encrypted dumps (started
+  2026-12-20 night, docs: Production, step 5), then the release workflow and
+  hosted monitoring (5.3).
 - [ ] Watch: the admin Bet log, Perf and Sports tabs; note what players do and
   where they get stuck.
 - [ ] End of beta (owner decides): encrypted dump, Phase 6, wipe, `v1.0.0`.
