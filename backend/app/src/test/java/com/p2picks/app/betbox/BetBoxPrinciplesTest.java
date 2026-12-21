@@ -150,6 +150,20 @@ class BetBoxPrinciplesTest {
     }
 
     @Test
+    void textCodeCantReadGoesToTheModelsGuard() throws Exception {
+        // Cyrillic or emoji vanish from the words; they must not let a name skip the guard.
+        for (String message : List.of("Lakers привет", "Lakers 🤬")) {
+            BetBoxPipeline.Result result = run(new BetBoxPipelineTest.Scripted((id, q) -> switch (id) {
+                case "intent" -> choice("abusive", 0.95);
+                default -> choice("spreads", 0.9);
+            }), message);
+            assertThat(result.landing()).as(message).isEqualTo("refused");
+        }
+        // Curly quotes are only punctuation: still read by code alone.
+        assertThat(run(noModel(), "Lakers’ moneyline").fill().mode()).isEqualTo("spreads");
+    }
+
+    @Test
     void numbersDontChangeWhatTheWordsMean() throws Exception {
         // Code read every word but the numbers: "under" with two teams is the total, whatever the model leans to.
         BetBoxPipeline.Result result = run(new BetBoxPipelineTest.Scripted((id, q) -> switch (id) {

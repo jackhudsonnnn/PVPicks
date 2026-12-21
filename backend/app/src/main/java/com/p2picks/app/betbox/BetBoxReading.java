@@ -89,7 +89,10 @@ record BetBoxReading(List<Named> players, Set<String> teams, Set<String> teamsBy
         List<Phrases.Hit> hits = phrases.find(words, taken);
         for (Phrases.Hit hit : hits) for (int i = hit.start(); i < hit.end(); i++) taken[i] = true;
         List<BetBoxText.Number> numbers = BetBoxText.numbers(message);
-        boolean anything = !players.isEmpty() || !teams.isEmpty() || !hits.isEmpty();
+        // Text code can't read (another script, emoji, accents) drops out of the words, so it never counts as read:
+        // "Lakers" beside it would otherwise skip the model's guard. Curly quotes and dashes are only punctuation.
+        boolean plain = message.codePoints().allMatch(c -> c < 128 || punctuationOrSpace(c));
+        boolean anything = plain && (!players.isEmpty() || !teams.isEmpty() || !hits.isEmpty());
         boolean all = anything;
         boolean exceptNumbers = anything;
         for (int i = 0; i < words.size(); i++) {
@@ -219,5 +222,14 @@ record BetBoxReading(List<Named> players, Set<String> teams, Set<String> teamsBy
         if (!numbers.isEmpty()) parts.add("numbers=" + numbers.size());
         parts.add(allRead ? "all read" : "not all read");
         return String.join(", ", parts);
+    }
+
+    private static boolean punctuationOrSpace(int c) {
+        return switch (Character.getType(c)) {
+            case Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION,
+                    Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
+                    Character.OTHER_PUNCTUATION, Character.SPACE_SEPARATOR -> true;
+            default -> false;
+        };
     }
 }

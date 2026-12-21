@@ -65,17 +65,18 @@ final class BetBots extends BotPlanner {
     void planPicks(World world, Instant now) {
         List<OpenBet> open = openBets(world.tables().keySet(), now);
         if (open.isEmpty()) return;
-        Map<UUID, Map<UUID, String>> picked = new HashMap<>();
-        jdbc.query("SELECT bet_id, user_id, choice FROM picks WHERE bet_id = ANY (?::uuid[])", rs -> {
-            picked.computeIfAbsent(rs.getObject("bet_id", UUID.class), id -> new HashMap<>())
-                    .put(rs.getObject("user_id", UUID.class), rs.getString("choice"));
+        // Who's in only (public): a bot never reads which side anyone took before lock.
+        Map<UUID, Set<UUID>> picked = new HashMap<>();
+        jdbc.query("SELECT bet_id, user_id FROM picks WHERE bet_id = ANY (?::uuid[])", rs -> {
+            picked.computeIfAbsent(rs.getObject("bet_id", UUID.class), id -> new HashSet<>())
+                    .add(rs.getObject("user_id", UUID.class));
         }, array(open.stream().map(OpenBet::id).toList()));
         for (OpenBet bet : open) {
             // The card games are played at the table (planJackblack, planHoldem), not picked.
             if (bet.mode().equals(JackblackService.MODE) || bet.mode().equals(HoldemService.MODE)) continue;
-            Map<UUID, String> betPicks = picked.getOrDefault(bet.id(), Map.of());
+            Set<UUID> betPicks = picked.getOrDefault(bet.id(), Set.of());
             for (Member member : world.botsIn(bet.table(), bots)) {
-                if (!member.canBet() || betPicks.containsKey(member.user())) continue;
+                if (!member.canBet() || betPicks.contains(member.user())) continue;
                 DemoUser bot = bots.get(member.user());
                 if (!BotMind.online(bot.id(), bot.profile(), now) || !decide("pick", bet.id(), bot.id())) continue;
                 if (random().nextDouble() >= bot.profile().joinBetChance()) continue;

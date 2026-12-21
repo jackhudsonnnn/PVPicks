@@ -59,6 +59,8 @@ Build and test against the fixtures in
 ### 5.1 Security hardening
 
 - [ ] The owner's security list (to come: ask for it).
+- [ ] Optional (security audit 2026-12-21): pin the CI workflow's actions to
+  commit SHAs and add `gradle/actions/wrapper-validation` before Gradle runs.
 - [ ] Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
   Caddy's IPv6 address trusted as well).
 - [ ] Optional, last (roadmap, Milestone 3): a whole-app daily bet-box cap
