@@ -32,7 +32,8 @@ class PrivacyPromisesTest {
         assertThat(PrivacyPage.text()).contains("Server logs don't record your IP address or email.");
         String caddy = PrivacyPage.read("infra/caddy/Caddyfile");
         assertThat(caddy).as("Caddy's warnings and errors drop the visitor's address and headers")
-                .contains("request>remote_ip delete", "request>client_ip delete", "request>headers delete");
+                .contains("request>remote_ip delete", "request>client_ip delete", "request>headers delete",
+                        "error regexp", "msg regexp");
         assertThat(caddy.lines().map(String::strip).filter(line -> line.startsWith("log") && !line.startsWith("log default")))
                 .as("no access log").isEmpty();
         // The backend's own log lines never name an address or an email.
