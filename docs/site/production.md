@@ -1,7 +1,7 @@
 # Production
 
-Production runs on https://p2picks.com for the beta (roadmap, Milestone 2). The backup bucket is not yet set up
-(dumps stay on the server, and Lightsail's snapshots cover the disk), and deploys are manual until the GitHub
+Production runs on https://p2picks.com for the beta (roadmap, Milestone 2). Nightly encrypted dumps go to an S3
+bucket and Lightsail's snapshots cover the disk ([Backups](#backups)); deploys are manual until the GitHub
 Actions release workflow is built ([ADR 0008](/adr/0008-production-hosting-and-sign-in), `PENDING.md`).
 
 ## The stack
@@ -82,7 +82,7 @@ Placeholder Google values let it start; signing in needs a real OAuth client wit
 
 ## Set up the server
 
-Done for the beta, except step 5. The server is the Lightsail instance `Ubuntu-1` in us-east-2, static IP
+Done for the beta (step 5 on 2026-12-20: bucket `p2picks-backups-594532712203`, upload-only IAM user `p2picks-backup-uploader`; the first encrypted dump was restored from S3 as a check). The server is the Lightsail instance `Ubuntu-1` in us-east-2, static IP
 `p2picks-ip`; the release lives in `~/p2picks` with its version in `~/p2picks/RELEASE`. The steps, in order:
 
 1. **Lightsail** (AWS Settings: confirm the project's Region): a Linux instance on the $12 plan (2 GB), Ubuntu LTS,
@@ -134,7 +134,8 @@ Schema changes apply on start (Flyway). Take a backup first (below) when a relea
   to `s3://<bucket>/daily/<name>.dump.age`. With a bucket but no public key, it refuses to run: dumps hold every
   player's email. The server's key can only upload, and S3 deletes each copy after 30 days (a replaced version is
   kept 30 days more), so even a compromised server can't read or destroy the off-site copies. Only the private key
-  in your password manager can decrypt them. The last 3 dumps also stay, unencrypted, in the server's `backups`
+  in your password manager can decrypt them; it's a post-quantum age key (`age1pq…`), so decrypt with age 1.3 or
+  newer (the backup image has it). The last 3 dumps also stay, unencrypted, in the server's `backups`
   volume. The container turns unhealthy when the last good backup is over 26 hours old.
 - **Snapshots.** Lightsail's automatic daily snapshots of the whole disk (the last 7 are kept). The server holds no
   AWS account credentials, so it can't delete them either.
