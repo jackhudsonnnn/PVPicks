@@ -14,6 +14,13 @@ container, started once per run; they do not target the shared
 development database. Test classes live in the same package as the code they
 cover.
 
+On GitHub, `.github/workflows/test.yml` runs on every push and pull request:
+client lint, types and tests; the docs build; and the backend suite (with the
+built docs, `-PdocsPrebuilt=true`). A failed backend run uploads its test
+reports. The Privacy page's numbers are pinned by `*PrivacyTest` and
+`PrivacyPromisesTest`, so a retention or logging change that skips the page
+fails there.
+
 - Feature integration tests extend `IntegrationTestSupport`, which owns the
   container, the single shared Spring context and common helpers
   (`loginAs`, `csrf`, request builders, and `committedEvents()`,

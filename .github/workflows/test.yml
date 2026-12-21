@@ -1,0 +1,73 @@
+# Tests on every push and pull request: client (lint, types, tests), docs build, backend suite (Testcontainers on
+# the runner's Docker, with the docs built once and passed in). The same checks as CLAUDE.md's Commands.
+name: Test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci --prefix client
+      - run: npm --prefix client run lint
+      - run: npx tsc --noEmit
+        working-directory: client
+      - run: npm --prefix client test
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci --prefix docs
+      - run: npm --prefix docs run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs-dist
+          path: docs/site/.vitepress/dist
+          retention-days: 1
+
+  backend:
+    needs: docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-dist
+          path: docs/site/.vitepress/dist
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: ./gradlew test -PdocsPrebuilt=true --continue
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: backend-test-reports
+          path: backend/*/build/reports/tests/test
+          retention-days: 7

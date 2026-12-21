@@ -71,9 +71,9 @@ Build and test against the fixtures in
 
 ### 5.3 Production setup
 
-- [ ] GitHub Actions: a test workflow on pushes and pull requests (backend
-  suite with Docker, client tests, lint, types, docs build), and a release
-  workflow on version tags (build for the server's CPU, push to GitHub's
+- [ ] GitHub Actions: the test workflow is in (`.github/workflows/test.yml`;
+  check its first run after the push). Still to do: a release workflow on
+  version tags (build for the server's CPU, push to GitHub's
   container registry, deploy). The web image needs
   `--build-context caddy=infra/caddy` (the Compose file passes it). Prune old
   images (private storage is limited on the free plan).
