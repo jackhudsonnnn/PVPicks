@@ -126,16 +126,16 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
   `v1.0.0-beta.1`, minus the backup bucket. Lightsail "Ubuntu-1", us-east-2,
   static IP 3.130.189.19; Let's Encrypt certificates for both names; Google
   sign-in in production.
-- [x] `v1.0.0-beta.3` live since 2026-12-21 09:35 ET (`deploy-beta` skill,
-  from a phone hotspot): lines fix, 4 s feed rounds, Predict Drive fixes,
-  retention, Caddy log masking, the Suggested line row, the bet box rebuild,
-  demo bot fairness, Propose sheet fixes. No migration; backend healthy in
-  11 s. **Owner:** push the tag (`git push origin prod-prep --tags`).
-- [ ] Next beta deploy (backend and web image; no migration): Predict Drive
-  edge cases (owner decisions, 2026-12-21): kickoffs are the only drive
-  boundary (playoff overtime needs no rule), the drive's line in Live stats
-  and under the game on the form, the pregame and halftime explanation in the
-  mode's (i).
+- [x] `v1.0.0-beta.4` live since 2026-12-21 10:22 ET (`deploy-beta` skill,
+  from a phone hotspot): Predict Drive edge cases (owner decisions,
+  2026-12-21): kickoffs are the only drive boundary (playoff overtime needs
+  no rule), unreadable endings wash instead of a guessed Turnover, the
+  drive's line in Live stats and under the game on the proposal form, the
+  pregame and halftime explanation in the mode's (i). Before it, beta.3
+  (same day): lines fix, 4 s feed rounds, retention, Caddy log masking, the
+  Suggested line row, the bet box rebuild, demo bot fairness, Propose sheet
+  fixes. No migration; backend healthy in 11 s. **Owner:** push the tags
+  (`git push origin prod-prep --tags`).
 - [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
   key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
   or run it without the key.

@@ -61,13 +61,15 @@ credentials.
 ```sh
 prod 'for i in backend web backup; do docker tag pvpicks/$i:local pvpicks/$i:rollback; done'
 git archive v1.0.0-beta.N | gzip | prod 'tar -xz -C ~/p2picks && echo v1.0.0-beta.N > ~/p2picks/RELEASE'
-prod "cd p2picks && nohup sh -c \"$P build && echo BUILD-OK && $P up -d --wait && echo UP-OK\" \
-  > ~/deploy.log 2>&1 < /dev/null &"
+prod "cd p2picks && { nohup sh -c \"$P build && echo BUILD-OK && $P up -d --wait && echo UP-OK\" \
+  > ~/deploy.log 2>&1 < /dev/null & }"
 ```
 
 The build takes about 5 minutes of the server's CPU; the restart is the `up`.
-It runs under `nohup`, so a dropped connection doesn't stop it: follow
-`~/deploy.log` until `UP-OK`.
+It runs under `nohup`, so a dropped connection doesn't stop it, and the braces
+background only the build, so the SSH call returns at once (without them it
+holds the connection until the build ends). Follow `~/deploy.log` until
+`UP-OK`.
 
 ## 4. Check
 
