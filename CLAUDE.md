@@ -73,6 +73,16 @@ npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
   and keys transferable (ADR 0008).
 - Before calling work done, run the relevant tests and lint, and check UI
   changes in the browser.
+- When a message lists several items, end the reply with one line per item:
+  done, skipped (and why) or needs the owner.
+- Name things the way the app and docs do. No internal shorthand (letters for
+  options, class names, "the owner's key") unless the owner asked about code.
+- Check AWS, the server and other consoles yourself (CLI, SSH, read-only
+  SQL) instead of asking for screenshots. Ask the owner only for sign-in
+  clicks and for secrets, which they paste into the file themselves.
+- When the owner is away overnight: update `PENDING.md`, ask one last round,
+  then work alone; leave open questions as written Q&A (trade-offs, a
+  recommendation) in its "Nightly findings" section.
 
 ## Claude setup
 

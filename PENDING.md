@@ -12,7 +12,8 @@ favors portable parts, transferable accounts, usage metrics and runbooks.
 
 **Where things stand.** All work is on `prod-prep`; `main` is untouched.
 Phases 1 to 4 are built and documented. Production runs the beta on
-p2picks.com (Beta, below); deploys are by hand (docs, Production, Deploy).
+p2picks.com (Beta, below); deploys are by hand with the `deploy-beta` skill
+until the release workflow (owner, 2026-12-21).
 
 **Pushing:** the owner pushes from VS Code (Sync, or `git push origin
 prod-prep`); a push from the agent's shell has no GitHub credentials.
@@ -31,73 +32,6 @@ Build and test against the fixtures in
 `backend/app/src/test/resources/fixtures/balldontlie/`. Test runs use the
 `dev` profile, so both leagues are on GOAT there.
 
-## Nightly findings (2026-12-20 night)
-
-Written while the owner slept: what was done, then the questions as written
-Q&A (my pick first, marked). Answer with the item's letter and option
-("B1, D2"), or "all recommended". Delete this section once it's handled.
-
-**Done tonight** (each its own commit on `prod-prep`, tests green):
-
-- Backups live: S3 bucket, upload-only key, encryption keys; a dump was
-  downloaded, decrypted and listed as a check. **Your one task:** move
-  `~/p2picks-backup-age-key.txt` into your password manager, then delete it.
-- Bet box rebuild committed (all 17 of your marks pass).
-- Demo bots no longer read the open picks (fairness backlog item).
-- The flaky sports test fixed (database vs JVM clock; it wasn't a worker).
-- Moneyline Preview text fits a 0 spread; toasts stay above Send.
-- New skills: `deploy-beta` (live-game preflight, rollback from the previous
-  images) and `bet-box-evals` (run, judge misses, build a set from marks).
-
-**Not done tonight:**
-
-- **The beta.3 deploy.** The last game ended after midnight, then the usage
-  limit paused the session until morning. Everything is committed and green
-  (backend 1,248 tests, client 398, lint and types clean). Next session:
-  "deploy" runs the `deploy-beta` skill (about 10 minutes, no games live).
-- **The security and fairness audits** of the beta.3 diff stopped at the
-  usage limit with no results; rerun both before the deploy.
-- **Browser check** of tonight's two UI fixes (toasts above Send, Spreads
-  text): tests pass, not yet looked at on a phone. Smoke test: type
-  "Packers" in the bet box on a phone; the notes sit above Send.
-
-**Questions** (none block anything; the recommended option is what happens if
-you say nothing):
-
-- **A. GitHub push access for Claude.** Today you push from VS Code.
-  1. *(Recommended)* A fine-grained token for this repo only (contents: write)
-     in the agent's shell, plus branch protection on `main`. Overnight work
-     reaches GitHub (and CI) without you; a leaked token can push branches,
-     never to `main`.
-  2. Keep pushing yourself. Safest, but tags and CI results wait for you.
-- **B. How deploys happen during the beta.**
-  1. *(Recommended)* The `deploy-beta` skill by hand, as tonight, until Phase
-     5.3's release workflow. Works now; needs an agent session.
-  2. Build the tag-triggered GitHub Actions release now. Deploys from your
-     phone by pushing a tag, but needs A1 or your push, registry setup and
-     secrets in GitHub.
-- **C. Replies to many-item messages.** Your messages often list 3 to 7
-  changes, and once an item was missed (2026-11-26).
-  1. *(Recommended)* End such replies with one line per item: done, skipped
-     (why) or needs you. Add it to CLAUDE.md "Working with the owner".
-  2. Leave it to the commit list.
-- **D. Plain words in replies.** Internal shorthand slipped into replies ("J
-  and A", "owner's key").
-  1. *(Recommended)* A CLAUDE.md line: name things the way the app or docs do,
-     never by an internal letter or class name, unless you asked for code.
-  2. No rule; ask when unclear.
-- **E. Console steps.** Setup asked you for screenshots of AWS and Google
-  console pages.
-  1. *(Recommended)* Now that `aws login` works, Claude checks AWS by CLI and
-     asks you only for sign-in clicks and secrets. Fewer round trips.
-  2. Keep screenshots. You see every page, at the cost of your time.
-- **F. Bet box loop.** Your marks are the best signal the reading has.
-  1. *(Recommended)* Every few beta days: you mark, Export, and say "new eval
-     set"; Claude builds it with that day's slate (`bet-box-evals` skill),
-     runs it blind once, then proposes fixes with the score before and after.
-  2. Fix as marks come in. Faster, but every fix tunes on the data that
-     should judge it.
-
 ## Phase 3 leftover (needs recordings)
 
 - [ ] **Phase 3 exit check:** record a GOAT game night locally (the dev
@@ -110,7 +44,9 @@ you say nothing):
 ## Phase 4: Bet box (built; closing)
 
 - [ ] **Owner:** keep marking the beta's typed bets Good or Wrong in the
-  admin Bet log. The reading was rebuilt on 2026-12-20 around the owner's
+  admin Bet log. Every few beta days (owner, 2026-12-21): Export, and Claude
+  builds a new set with that day's slate (`bet-box-evals` skill), runs it
+  blind once, then proposes fixes with the score before and after. The reading was rebuilt on 2026-12-20 around the owner's
   principles, from the 17 marked that day (the `beta1` eval set, all
   passing; [Bet box](/reference/domain-rules#bet-box)). Turn the next days'
   marks into a new blind eval set nobody tunes on, and decide further fixes
@@ -137,6 +73,14 @@ you say nothing):
 - [ ] The owner's UI list (to come: ask for it).
 
 ### 5.3 Production setup
+
+- [ ] **Owner:** GitHub push access for Claude (owner, 2026-12-21). Create a
+  fine-grained token (GitHub, Settings, Developer settings, Fine-grained
+  tokens): only this repository, Contents read and write, Administration
+  read and write (for the next step), 90-day expiry. In this Mac's terminal,
+  run `gh auth login --with-token` and paste it there (never in chat). Then
+  Claude protects `main` (no direct pushes, no force pushes, no deletion)
+  and pushes `prod-prep` and tags itself.
 
 - [ ] GitHub Actions: the test workflow is in (`.github/workflows/test.yml`;
   check its first run after the push). Still to do: a release workflow on
