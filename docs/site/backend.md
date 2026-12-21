@@ -311,6 +311,14 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   (the shared context blanks the key); `BetBoxEvalTest` runs the eval sets
   against them on request (`backend/app/src/test/resources/betbox/evals/`).
   Bet entry log rows older than 90 days are deleted daily (`BetBoxRetention`).
+- Retention jobs (daily, idempotent, on every instance): an archived table's
+  chat, read positions, invites and member snapshot go a year after archiving
+  (`tables/ArchiveRetention`; its members, bets and points records stay), and
+  finished games from before the previous season are compacted to their final
+  score, final stats, last scoreboard snapshot and closing lines
+  (`sports/SportsHistoryCompaction`, 500 games a run). The Privacy page states
+  these periods; `*PrivacyTest` and `PrivacyPromisesTest` fail when code and
+  page disagree.
 - The sports feed calls BallDontLie only when `PVPICKS_BALLDONTLIE_API_KEY` is
   set (keep it in the ignored `infra/compose/.env` or the shell, never in
   source). Each league's plan (`PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL`:

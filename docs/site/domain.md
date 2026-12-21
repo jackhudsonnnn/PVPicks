@@ -86,8 +86,10 @@ ids in the paths are discarded and nothing is tied to the account.
   settlement; the host can adjust a member's permissions instead. Records and
   receipts remain; chat read positions are retained.
 - Table deletion has the same unsettled-bet gate. Members at deletion can find
-  their read-only chat archive for 90 days; afterward it is hidden but its
-  data remains pending a separate deletion policy. Open receipts continue
+  their read-only chat archive for 90 days; afterward it is hidden, and a year
+  after archiving its chat, read positions, invites and member snapshot are
+  deleted (`ArchiveRetention`); its members, bets and points records stay. Open
+  receipts continue
   counting toward points down and can still be settled.
 - Betting switches affect future proposals, not existing bets.
 - Text/GIF messages from authors blocked by the caller are hidden; bet cards

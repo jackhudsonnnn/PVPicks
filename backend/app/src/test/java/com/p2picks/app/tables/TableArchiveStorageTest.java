@@ -3,6 +3,7 @@ package com.p2picks.app.tables;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -70,6 +71,37 @@ class TableArchiveStorageTest {
         })).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tables WHERE id = ? AND archived_at IS NULL",
                 Integer.class, table)).isEqualTo(1);
+    }
+
+    @Test
+    void chatOfATableArchivedOverAYearAgoIsDeletedAndPointsRecordsStay() {
+        UUID user = user();
+        UUID old = table("CDEFGH");
+        UUID recent = table("DEFGHI");
+        for (UUID table : List.of(old, recent)) {
+            jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, user);
+            jdbc.update("INSERT INTO table_archive_members (table_id, user_id) VALUES (?, ?)", table, user);
+            jdbc.update("""
+                    INSERT INTO chat_messages (id, table_id, message_order, kind, author_id, text)
+                    VALUES (?, ?, 1, 'text', ?, 'gg')
+                    """, UUID.randomUUID(), table, user);
+            jdbc.update("""
+                    INSERT INTO chat_read_positions (table_id, user_id, last_read_order) VALUES (?, ?, 1)
+                    """, table, user);
+        }
+        jdbc.update("UPDATE tables SET archived_at = now() - interval '366 days' WHERE id = ?", old);
+        jdbc.update("UPDATE tables SET archived_at = now() - interval '364 days' WHERE id = ?", recent);
+
+        assertThat(new ArchiveRetention(jdbc).deleteOlderThan(ArchiveRetention.RETENTION)).isEqualTo(1);
+
+        for (String sql : List.of("SELECT count(*) FROM chat_messages WHERE table_id = ?",
+                "SELECT count(*) FROM chat_read_positions WHERE table_id = ?",
+                "SELECT count(*) FROM table_archive_members WHERE table_id = ?")) {
+            assertThat(jdbc.queryForObject(sql, Integer.class, old)).as(sql).isZero();
+            assertThat(jdbc.queryForObject(sql, Integer.class, recent)).as("under a year: " + sql).isEqualTo(1);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ?", Integer.class, old))
+                .as("membership stays with the points records").isEqualTo(1);
     }
 
     private static UUID user() {

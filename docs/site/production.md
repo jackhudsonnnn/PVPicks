@@ -15,7 +15,9 @@ One server runs `infra/compose/docker-compose.prod.yml` (Compose project `pvpick
 | `postgres` | PostgreSQL 16 with `pg_stat_statements`. 512 MB limit. Separate roles for the app and the backup job (below). | `data` only: no route to the internet |
 | `backup` | Nightly dumps with a restore check, encrypted and uploaded to an S3 bucket it can only write to. Image: `infra/backup/`. | `data`, `outbound` |
 
-Every container restarts unless stopped, and its logs rotate (Docker's `local` driver, 5 files of 10 MB).
+Every container restarts unless stopped, and its logs rotate (Docker's `local` driver, 5 files of 10 MB). Caddy keeps
+no access log, and its warnings and errors drop the visitor's address and request headers (the Privacy page says
+server logs don't record IP addresses).
 
 **Caddy** (`infra/caddy/Caddyfile`, baked into the image) sends `www.` to the bare name, HSTS for a year with
 `includeSubDomains` (not preloaded: that's hard to undo), and an enforced Content-Security-Policy on the app's
