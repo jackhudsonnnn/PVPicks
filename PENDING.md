@@ -84,6 +84,9 @@ Build and test against the fixtures in
   Claude protects `main` (no direct pushes, no force pushes, no deletion)
   and pushes `prod-prep` and tags itself.
 
+- [ ] A standard release process that enforces the release cadence
+  (Production, "Release cadence": ideas listed there). Today it's a written
+  rule only (owner, 2026-12-21).
 - [ ] GitHub Actions: the test workflow is in (`.github/workflows/test.yml`;
   check its first run after the push). Still to do: a release workflow on
   version tags (build for the server's CPU, push to GitHub's

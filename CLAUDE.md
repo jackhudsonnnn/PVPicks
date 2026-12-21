@@ -73,6 +73,10 @@ npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
   and keys transferable (ADR 0008).
 - Before calling work done, run the relevant tests and lint, and check UI
   changes in the browser.
+- Releases follow the cadence in the docs (Production, "Release cadence"):
+  small and frequent during the beta; after it, at most one a day, maturing
+  to about one a month, with owner-approved off-cycle releases for critical
+  fixes only.
 - When a message lists several items, end the reply with one line per item:
   done, skipped (and why) or needs the owner.
 - Name things the way the app and docs do. No internal shorthand (letters for

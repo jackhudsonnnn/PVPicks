@@ -103,6 +103,33 @@ Done for the beta (step 5 on 2026-12-20: bucket `p2picks-backups-594532712203`, 
 6. **Settings:** copy `docker-compose.prod.yml` and a filled-in `.env.prod` to the server, then `up -d --wait`.
    Caddy gets the certificates on first start.
 
+## Release cadence
+
+Owner decision, 2026-12-21:
+
+- **During the beta:** small releases whenever they're ready (several a day is
+  fine), never while a game is live.
+- **After the beta:** at most one release a day at first, maturing to about
+  one a month.
+- **Off-cycle releases** are only for critical fixes: security, lost or wrong
+  data, or wrong bet results or washes. The owner approves each one, and its
+  tag message says why.
+
+Today this is a written rule (here and in `CLAUDE.md`), followed by whoever
+deploys. Not yet implemented: a standard process that enforces it. Ideas:
+
+- A `release-policy.json` holding the minimum days between releases (raised
+  as the cadence matures), so the rule has one home with its history in git.
+- A check in the `deploy-beta` preflight that compares the last release tag's
+  date with that policy and stops when it's too soon.
+- A gate in the release workflow (GitHub Actions, PENDING 5.3) that refuses
+  an early tag unless it's marked as a hotfix, with the owner's approval as a
+  protected deployment environment.
+- A local hook that refuses `git tag v*` inside the window, until CI enforces
+  it.
+- A release train: work merges when ready, and a scheduled job opens each
+  cycle's release with notes drafted from the commits.
+
 ## Deploy
 
 Until the release workflow exists, deploy from the Mac: tag the commit, copy that tag's files to the server (the
