@@ -30,7 +30,8 @@ class BallDontLieLines implements LineFeed {
         List<JsonNode> rows = client.rows(league, "odds", league == League.NBA ? "/nba/v2/odds" : "/nfl/v1/odds",
                 uri -> {
                     uri.queryParam("per_page", 100);
-                    for (String id : providerGameIds) uri.queryParam("game_ids", id);
+                    // game_ids[] even for one game: a bare game_ids is a 400 ("must be an array").
+                    for (String id : providerGameIds) uri.queryParam("game_ids[]", id);
                 });
         return parse(league, rows);
     }

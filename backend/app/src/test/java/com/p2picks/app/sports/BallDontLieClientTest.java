@@ -97,6 +97,25 @@ class BallDontLieClientTest {
     }
 
     @Test
+    void linesForOneGameAskForAGameIdsArray() throws Exception {
+        // Like BallDontLie: a bare game_ids (one value) is a 400; only game_ids[] is read as the list.
+        AtomicReference<String> query = new AtomicReference<>();
+        server.createContext("/nfl/v1/odds", exchange -> {
+            query.set(URLDecoder.decode(exchange.getRequestURI().getQuery(), StandardCharsets.UTF_8));
+            boolean array = Arrays.stream(query.get().split("&")).anyMatch(p -> p.startsWith("game_ids[]="));
+            respond(exchange, array ? 200 : 400, array ? """
+                    {"data": [], "meta": {"next_cursor": null}}
+                    """ : """
+                    {"errors": [{"param": "game_ids", "error": "game_ids must be an array"}]}
+                    """);
+        });
+        BallDontLieLines lines = new BallDontLieLines(client("test-key", ""));
+
+        assertThat(lines.lines(League.NFL, List.of("1392438"))).isEmpty();
+        assertThat(query.get()).contains("game_ids[]=1392438").doesNotContain("game_ids=");
+    }
+
+    @Test
     void withoutAKeyEveryDatasetIsUnavailableWithoutARequest() {
         server.createContext("/", exchange -> {
             throw new AssertionError("no request expected");
