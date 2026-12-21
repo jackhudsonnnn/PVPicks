@@ -191,11 +191,16 @@ class PredictDriveTest {
     }
 
     @Test
-    void theScoreboardAheadOfThePlaysWaitsThenWashes() {
-        Feed feed = opening().board(40, 0, 7);
-        assertThat(feed.live(100)).isEqualTo(WAIT);
-        assertThat(feed.live(161)).isEqualTo(wash(PredictDriveMode.UNCLEAR));
-        assertThat(feed.play(150, "Passing Touchdown", "GB", 0, 6).live(161)).as("the play came in time")
+    void theScoreboardAheadOfThePlaysWaitsForThemLikeAnyEnding() {
+        // Late plays treat every ending alike: a scoring drive the scoreboard already shows waits, as an unscored
+        // punt drive does, however long (the no-result limit is the backstop), and past Final's grace too.
+        Feed scored = opening().board(40, 0, 7);
+        assertThat(scored.live(100)).isEqualTo(WAIT);
+        assertThat(scored.live(3000)).isEqualTo(WAIT);
+        assertThat(scored.decide(GameStatus.FINAL, FINAL_AT.plusSeconds(1500))).as("Final, plays still behind")
+                .isEqualTo(WAIT);
+        assertThat(opening().live(3000)).as("a punt drive the plays haven't shown").isEqualTo(WAIT);
+        assertThat(scored.play(2900, "Passing Touchdown", "GB", 0, 7).live(3000)).as("the play came late")
                 .isEqualTo(winner("Touchdown"));
     }
 

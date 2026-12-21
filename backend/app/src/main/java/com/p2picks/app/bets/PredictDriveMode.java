@@ -120,20 +120,18 @@ final class PredictDriveMode implements SportsMode {
                         ? new SportsOutcome.Result.Wait() : new SportsOutcome.Result.Wash(UNCLEAR);
             };
         }
-        // Still open, or not started: the plays may be behind a score the scoreboard already shows.
-        Instant behindSince = scoreboardAhead(plays, timeline);
-        if (behindSince != null) {
-            return now.isBefore(behindSince.plus(SportsOutcome.PLAY_LAG)) ? new SportsOutcome.Result.Wait()
-                    : new SportsOutcome.Result.Wash(UNCLEAR);
-        }
+        // Still open, or not started. The plays may be behind a score the scoreboard already shows: wait for them,
+        // however long. Only a scoring ending moves the scoreboard, so washing here would cancel only Touchdown and
+        // Field goal wins (owner decision, 2026-12-21). A feed that never catches up washes at the no-result limit.
+        if (scoreboardAhead(plays, timeline)) return new SportsOutcome.Result.Wait();
         if (SportsOutcome.settledFinal(game, now)) {
             return new SportsOutcome.Result.Wash(covered == null ? GAME_ENDED : HALF_ENDED);
         }
         return new SportsOutcome.Result.Wait();
     }
 
-    /** When the scoreboard first showed a score no play has shown, or null when the plays have caught up. */
-    private static Instant scoreboardAhead(List<GameTimeline.Play> plays, GameTimeline timeline) {
+    /** Whether the scoreboard shows a score no play has shown yet. */
+    private static boolean scoreboardAhead(List<GameTimeline.Play> plays, GameTimeline timeline) {
         int home = 0;
         int away = 0;
         for (GameTimeline.Play play : plays) {
@@ -141,9 +139,9 @@ final class PredictDriveMode implements SportsMode {
             if (play.away() != null) away = Math.max(away, play.away());
         }
         for (PlayerStatsLookup.ScoreUpdate update : timeline.scores()) {
-            if (update.home() > home || update.away() > away) return update.observedAt();
+            if (update.home() > home || update.away() > away) return true;
         }
-        return null;
+        return false;
     }
 
     enum Ending { TOUCHDOWN, FIELD_GOAL, PUNT, TURNOVER, HALF, UNCLEAR }
