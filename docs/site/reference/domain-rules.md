@@ -229,10 +229,10 @@ Predict Drive (NFL only, on plans with play-by-play) bets on how the next
 drive ends: Touchdown, Field goal, Punt or Turnover. Before kickoff or between
 drives it's the next drive to start; during a drive, the one after. Drives and
 their endings come only from the plays: a punt is Punt even if blocked or returned for a
-score (owner decision, 2026-12-19); the other team scoring, or having the ball next without an ending
-first (an interception, a lost fumble, a missed field goal, a turnover on
-downs), is Turnover; an onside kick the kicking team recovers makes it their
-drive (see [Player stats](/player-stats#predict-drive-from-plays); owner
+score (owner decision, 2026-12-19); the other team scoring, or a play that
+leaves them with the ball (an interception, a lost fumble, a missed or blocked
+field goal, a turnover on downs), is Turnover; an onside kick the kicking team
+recovers makes it their drive (see [Player stats](/player-stats#predict-drive-from-plays); owner
 decisions, 2026-12-19).
 
 Add any further mode-specific trigger to these tables, at lock or at
@@ -671,7 +671,9 @@ contain no picks; settlement projections contain only static parties and
 amounts. Reactions from deleted users are hidden; blocked users' reactions on
 otherwise visible messages remain visible. Archive
 members can read these windows for 90 days after deletion; last-read endpoints
-remain restricted to active tables.
+remain restricted to active tables. A year after archiving, the table's chat
+is deleted (`ArchiveRetention`, owner decision 2026-12-20); its points records
+stay.
 
 Dev reaction PUT replaces the caller's single reaction on a visible text, GIF
 or bet message; DELETE removes it if present. A current, non-archived table

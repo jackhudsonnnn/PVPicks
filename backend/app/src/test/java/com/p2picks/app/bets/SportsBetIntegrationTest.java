@@ -838,7 +838,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         nflPlays(nfl, start.plusSeconds(70), new Object[] {8, "Extra Point Good", "DET", 7, 7},
                 new Object[] {9, "Kickoff", "GB", 7, 7});
         nflPlays(nfl, start.plusSeconds(120), new Object[] {10, "Sack", "GB", 7, 7},
-                new Object[] {11, "Punt", "GB", 7, 7});
+                new Object[] {11, "Punt", "DET", 7, 7});
         assertThat(resolve.apply(start.plusSeconds(121))).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(state(bet)).isEqualTo("SETTLED:Punt");
         assertThat(delta(bet, alice)).isPositive();

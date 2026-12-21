@@ -16,7 +16,10 @@ import org.springframework.stereotype.Component;
 /**
  * Spends each league's request budget on its most overdue feed work. Every tick, per league: the jobs whose
  * dataset the plan includes list their due work, the scheduler sorts it by lateness ({@link FeedJob.Due}) and runs
- * it while the league's {@link FeedBudget} has a token. Outcomes go to {@link FeedStatus}: a success clears the
+ * it while the league's {@link FeedBudget} has a token, starting nothing new after {@link #ROUND_LIMIT}: requests go
+ * one at a time, so on a busy slate (one request per live game for plays and props) a round that ran everything
+ * would take minutes and hold the scoreboard and stats back that long (2026-12-20). Cut short, the next round ranks
+ * again, and the scoreboard and stats, due every few seconds, come first. Outcomes go to {@link FeedStatus}: a success clears the
  * dataset's backoff; a failure backs the dataset off exponentially from its interval (at least a minute when rate
  * limited, at most {@link #MAX_BACKOFF}; a plan without the endpoint waits {@link #NOT_IN_PLAN}), and other datasets
  * and leagues keep going. A rate-limited response also pauses the whole league for a minute. Runs on one instance at
@@ -28,6 +31,8 @@ class FeedScheduler {
     static final Duration MAX_BACKOFF = Duration.ofMinutes(10);
     static final Duration RATE_LIMIT_PAUSE = Duration.ofMinutes(1);
     static final Duration NOT_IN_PLAN = Duration.ofHours(6);
+    /** How long a league's round keeps starting work; what's left waits for the next round, ranked again. */
+    static final Duration ROUND_LIMIT = Duration.ofSeconds(4);
 
     private final List<FeedJob> jobs;
     private final SportsPlans plans;
@@ -73,11 +78,17 @@ class FeedScheduler {
         pending.removeAll(spare);
         Set<FeedDataset> failed = EnumSet.noneOf(FeedDataset.class);
         for (Pending item : pending) {
-            if (!budget.available(league)) return;
+            if (!budget.available(league) || roundOver(now)) return;
             run(league, item, failed, now);
         }
         // Only what's left over: one spare unit a round, so live work never waits behind it.
-        if (!spare.isEmpty() && budget.available(league)) run(league, spare.getFirst(), failed, now);
+        if (!spare.isEmpty() && budget.available(league) && !roundOver(now)) {
+            run(league, spare.getFirst(), failed, now);
+        }
+    }
+
+    private boolean roundOver(Instant started) {
+        return Duration.between(started, clock.instant()).compareTo(ROUND_LIMIT) >= 0;
     }
 
     private void run(League league, Pending item, Set<FeedDataset> failed, Instant now) {

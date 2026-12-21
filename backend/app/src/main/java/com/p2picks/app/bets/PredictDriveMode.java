@@ -18,18 +18,21 @@ import java.util.Set;
  * only from the play-by-play, so only a plan with plays offers it (owner decision, 2026-12-19: no team-totals
  * fallback). "Overtime counts" doesn't apply.
  *
- * <p>Drives come from the plays in game order ({@link #drives}). The team a play lists has the ball as it starts; a
- * kickoff lists the receiving team and starts its drive. Only scrimmage plays and kicks count for possession
- * (penalties, timeouts and period ends don't), and tries after a touchdown are skipped. A drive ends:
+ * <p>Drives come from the plays in game order ({@link #drives}). The team a play lists has the ball after it (as
+ * BallDontLie sends it: a kickoff or a punt lists the receiver, a takeaway the team that took the ball, a score the
+ * scorer), so a play belongs to the drive of the team that had the ball before it, and a kickoff starts the drive of
+ * the team it lists. Only scrimmage plays and kicks count for possession (penalties, timeouts and period ends don't),
+ * and tries after a touchdown are skipped. A score below one already seen is read as missing (a provider glitch).
+ * A drive ends:
  * <ul>
  *   <li>Touchdown: the drive's team scores 6 to 8 in one play (a kickoff returned for a touchdown included).</li>
  *   <li>Field goal: the drive's team scores 3.</li>
  *   <li>Punt: a punt play (blocked or returned for a score too).</li>
- *   <li>Turnover: the other team scores (a pick-six, a fumble return, a safety), or the next play is theirs without
- *       an ending first: an interception, a lost fumble, a missed field goal, or a turnover on downs.</li>
+ *   <li>Turnover: the other team scores (a pick-six, a fumble return, a safety), or a play hands them the ball: an
+ *       interception, a lost fumble, a missed or blocked field goal, or a turnover on downs.</li>
  * </ul>
- * A possession change right after a kickoff (an onside kick, a muffed return) restarts that drive for whoever has the
- * ball (owner decision, 2026-12-19).
+ * After an onside kick or a muffed return, the drive is whoever has the ball (owner decision, 2026-12-19): the
+ * kickoff lists the team that recovered it.
  *
  * <p>The bet covers the first drive whose first play wasn't seen by its start: pregame or between drives, the next
  * one; mid-drive, the one after (owner decision, 2026-12-19). It washes when the half or the game ends during the
@@ -150,18 +153,16 @@ final class PredictDriveMode implements SportsMode {
      * when that was first seen.
      */
     static final class Drive {
-        String team;
+        final String team;
         final Instant startSeen;
         final int startPeriod;
-        boolean onlyKickoff;
         Ending ending;
         Instant endSeen;
 
-        Drive(String team, Instant startSeen, int startPeriod, boolean kickoff) {
+        Drive(String team, Instant startSeen, int startPeriod) {
             this.team = team;
             this.startSeen = startSeen;
             this.startPeriod = startPeriod;
-            this.onlyKickoff = kickoff;
         }
 
         void end(Ending how, Instant seen) {
@@ -175,45 +176,44 @@ final class PredictDriveMode implements SportsMode {
     static List<Drive> drives(List<GameTimeline.Play> plays, String homeTeam) {
         List<Drive> drives = new ArrayList<>();
         Drive current = null;
+        String possession = null;
         int home = 0;
         int away = 0;
         for (GameTimeline.Play play : plays) {
             String type = play.type() == null ? "" : play.type().toLowerCase(Locale.ROOT);
             int period = play.period() == null ? (current == null ? 1 : current.startPeriod) : play.period();
-            int homeMoved = play.home() == null ? 0 : play.home() - home;
-            int awayMoved = play.away() == null ? 0 : play.away() - away;
-            if (play.home() != null) home = play.home();
-            if (play.away() != null) away = play.away();
+            // A score below one already seen is a provider glitch (a stray 0-0 mid-game), read as missing: an
+            // overturned score is corrected on its own play, not on the plays after it.
+            int homeMoved = play.home() == null ? 0 : Math.max(0, play.home() - home);
+            int awayMoved = play.away() == null ? 0 : Math.max(0, play.away() - away);
+            home += homeMoved;
+            away += awayMoved;
             if (isTry(type) || play.team() == null) continue;
             boolean kickoff = type.contains("kickoff");
             if (!kickoff && !isScrimmage(type)) continue;
+            // The play's offense: whoever had the ball before it. The team it lists has the ball after it.
+            String offense = kickoff || possession == null ? play.team() : possession;
+            String after = play.team();
+            possession = after;
             if (current != null && current.ending == null && crossesHalf(current.startPeriod, period)) {
                 current.end(Ending.HALF, play.firstSeenAt());
             }
             if (kickoff) {
                 // A kick ends a drive with no ending yet (one the plays never showed ending).
                 if (current != null) current.end(Ending.UNCLEAR, play.firstSeenAt());
-                current = new Drive(play.team(), play.firstSeenAt(), period, true);
+                current = new Drive(offense, play.firstSeenAt(), period);
                 drives.add(current);
-            } else if (current == null) {
-                current = new Drive(play.team(), play.firstSeenAt(), period, false);
-                drives.add(current);
-            } else if (!play.team().equals(current.team)) {
-                if (current.onlyKickoff && current.ending == null) {
-                    // An onside kick or a muffed return: the drive is whoever's ball it is now.
-                    current.team = play.team();
-                } else {
-                    current.end(Ending.TURNOVER, play.firstSeenAt());
-                    current = new Drive(play.team(), play.firstSeenAt(), period, false);
-                    drives.add(current);
-                }
-            } else if (current.ending != null) {
-                // The same team has the ball again after its drive ended (a punt it recovered).
-                current = new Drive(play.team(), play.firstSeenAt(), period, false);
+            } else if (current == null || (current.ending != null || !offense.equals(current.team))) {
+                // A new drive: the first one seen, the same team again after its drive ended (a punt it recovered),
+                // or the other team after an ending the plays didn't show.
+                if (current != null) current.end(Ending.TURNOVER, play.firstSeenAt());
+                current = new Drive(offense, play.firstSeenAt(), period);
                 drives.add(current);
             }
-            if (!kickoff) current.onlyKickoff = false;
             Ending ending = ending(type, current.team.equals(homeTeam), homeMoved, awayMoved);
+            if (ending == null && !kickoff && !after.equals(current.team)) {
+                ending = type.contains("punt") ? Ending.PUNT : Ending.TURNOVER;
+            }
             if (ending != null) current.end(ending, play.firstSeenAt());
         }
         return drives;
@@ -221,7 +221,7 @@ final class PredictDriveMode implements SportsMode {
 
     /** How a play ends the drive of {@code driveTeam}, or null when it doesn't. */
     private static Ending ending(String type, boolean driveIsHome, int homeMoved, int awayMoved) {
-        if (homeMoved < 0 || awayMoved < 0 || (homeMoved > 0 && awayMoved > 0)) return Ending.UNCLEAR;
+        if (homeMoved > 0 && awayMoved > 0) return Ending.UNCLEAR;
         if (homeMoved == 0 && awayMoved == 0) return type.contains("punt") ? Ending.PUNT : null;
         boolean forDrive = (homeMoved > 0) == driveIsHome;
         int points = Math.max(homeMoved, awayMoved);

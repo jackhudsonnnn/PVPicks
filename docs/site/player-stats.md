@@ -125,9 +125,14 @@ the 300 a minute each league's budget allows. When work exceeds the budget,
 the most late units go first.
 
 The scheduler serves the most late work first, lateness being how many of its
-intervals a unit is past due, and stops when the league's budget is spent. So
-live stats come before a players refresh, and a refresh that has waited a
-whole interval competes as an equal. A failure backs its dataset off
+intervals a unit is past due, and stops when the league's budget is spent or
+the league's round has run 4 seconds (`ROUND_LIMIT`). So live stats come
+before a players refresh, and a refresh that has waited a whole interval
+competes as an equal. Requests go one at a time, so on a busy slate (one
+plays and one props request per live game) a round that ran everything took
+2 to 4 minutes on 2026-12-20, holding the scoreboard and stats back that long;
+cut short, the next round ranks again and the scoreboard and stats come
+first. A failure backs its dataset off
 exponentially from its interval (at most 10 minutes; a plan without the
 endpoint waits 6 hours) while other datasets go on; a rate-limited response
 also pauses the league for a minute. Backoff, cursors and last runs are kept
@@ -452,13 +457,17 @@ team-totals fallback, because team totals can't show a turnover on downs.
   the score could put a drive already under way after lock. None within two
   minutes washes ("Plays didn't match the score around lock").
 
-**Drives.** Plays are read in game order. The team a play lists has the ball
-as it starts; a kickoff lists the receiving team and starts its drive. Only
-scrimmage plays and kicks count for possession (rush, pass, sack, punt, field
-goal, fumble, interception, touchdown, safety, kickoff); penalties, timeouts
-and period ends don't. Tries after a touchdown (extra point, two-point
-conversion) are skipped. A possession change right after a kickoff (an onside
-kick, a muffed return) makes it the recovering team's drive.
+**Drives.** Plays are read in game order. The team a play lists is the team
+with the ball after it, as BallDontLie sends it: a kickoff or a punt lists the
+receiver, an interception or a lost fumble the team that took the ball, a
+score the scorer. So a play belongs to the drive of the team that had the ball
+before it, and a kickoff starts the drive of the team it lists (after an
+onside kick or a muffed return, the team that recovered). Only scrimmage plays
+and kicks count for possession (rush, pass, sack, punt, field goal, fumble,
+interception, touchdown, safety, kickoff); penalties, timeouts and period ends
+don't. Tries after a touchdown (extra point, two-point conversion) are
+skipped. Checked against every play of the eleven NFL games of 2026-12-20
+(`PredictDriveRealGamesTest`).
 
 | The drive ends with | Outcome |
 |---|---|
@@ -466,7 +475,7 @@ kick, a muffed return) makes it the recovering team's drive.
 | The drive's team scoring 3 | Field goal |
 | A punt play (blocked or returned for a score too) | Punt |
 | The other team scoring (a pick-six, a fumble return, a safety) | Turnover |
-| The other team's next play without an ending first (an interception, a lost fumble, a missed field goal, a turnover on downs) | Turnover |
+| A play that leaves the other team with the ball (an interception, a lost fumble, a missed or blocked field goal, a turnover on downs), or the other team with the ball without such a play | Turnover |
 
 **Washes.**
 - The half or the game ends during the drive ("The half or game ended

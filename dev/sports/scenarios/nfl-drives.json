@@ -1,6 +1,6 @@
 {
   "title": "NFL: drive by drive",
-  "description": "Q2, DEN 7 KC 3, DEN with the ball. DEN punts at 45 s; KC drives for a touchdown at 135 s (KC 10-7) and kicks off; DEN throws an interception at 240 s and KC runs a play at 255 s (a turnover); KC's next drive is still going when the half ends at 330 s; Final at 420 s. Use it for Predict Drive: proposed at Start with a 30 s window, the bet covers KC's touchdown drive.",
+  "description": "Q2, DEN 7 KC 3, DEN with the ball. DEN punts at 45 s; KC drives for a touchdown at 135 s (KC 10-7) and kicks off; DEN throws an interception at 240 s (a turnover) and KC runs a play at 255 s; KC's next drive is still going when the half ends at 330 s; Final at 420 s. Use it for Predict Drive: proposed at Start with a 30 s window, the bet covers KC's touchdown drive.",
   "league": "NFL",
   "games": [
     {
@@ -61,7 +61,7 @@
       "games": [{ "id": "g1", "clock": "6:50" }],
       "plays": [
         { "id": "p3", "game": "g1", "order": 3, "period": 2, "clock": "7:20", "type": "Pass Incompletion", "text": "Pass incomplete", "home": 7, "away": 3, "team": "DEN", "players": [] },
-        { "id": "p4", "game": "g1", "order": 4, "period": 2, "clock": "6:55", "type": "Punt", "text": "Dev Footer punts 48 yards; fair catch", "home": 7, "away": 3, "team": "DEN", "players": [] }
+        { "id": "p4", "game": "g1", "order": 4, "period": 2, "clock": "6:55", "type": "Punt", "text": "Dev Footer punts 48 yards; fair catch", "home": 7, "away": 3, "team": "KC", "players": [] }
       ]
     },
     {
@@ -102,7 +102,7 @@
       "afterSeconds": 240,
       "games": [{ "id": "g1", "clock": "2:30" }],
       "plays": [
-        { "id": "p12", "game": "g1", "order": 12, "period": 2, "clock": "2:35", "type": "Interception Return", "text": "Pass intercepted, returned 8 yards", "home": 7, "away": 10, "team": "DEN", "players": [] }
+        { "id": "p12", "game": "g1", "order": 12, "period": 2, "clock": "2:35", "type": "Interception Return", "text": "Pass intercepted, returned 8 yards", "home": 7, "away": 10, "team": "KC", "players": [] }
       ]
     },
     {

@@ -100,23 +100,32 @@ class PredictDriveTest {
 
     @Test
     void aPuntEvenWhenReturnedForAScore() {
-        assertThat(opening().play(40, "Punt", "GB").live()).isEqualTo(winner("Punt"));
-        assertThat(opening().play(40, "Punt Return Touchdown", "GB", 6, 0).live()).isEqualTo(winner("Punt"));
+        // A punt lists the receiving team (the team with the ball after it).
+        assertThat(opening().play(40, "Punt", "DET").live()).isEqualTo(winner("Punt"));
+        assertThat(opening().play(40, "Punt Return Touchdown", "DET", 6, 0).live()).isEqualTo(winner("Punt"));
+        assertThat(opening().play(40, "Muffed Punt Recovery (Opponent)", "GB").live()).as("the kicking team recovers")
+                .isEqualTo(winner("Punt"));
     }
 
     @Test
     void theOtherTeamWithTheBallIsATurnover() {
-        // A turnover on downs (or an interception, a lost fumble, a missed field goal): DET runs the next play.
+        // A play that leaves DET with the ball: a turnover on downs, an interception, a lost fumble, a missed field
+        // goal. The play lists DET, the team with the ball after it.
         Feed feed = opening().play(40, "Pass Incompletion", "GB").play(45, "Penalty", "DET").play(48, "Timeout", "DET");
         assertThat(feed.live()).as("penalties and timeouts don't change who has the ball").isEqualTo(WAIT);
-        assertThat(feed.play(60, "Rush", "DET").live()).isEqualTo(winner("Turnover"));
-        assertThat(opening().play(40, "Field Goal Missed", "GB").play(60, "Rush", "DET").live())
-                .isEqualTo(winner("Turnover"));
+        assertThat(feed.play(50, "Pass Incompletion", "DET").live()).as("fourth down").isEqualTo(winner("Turnover"));
+        assertThat(opening().play(40, "Pass Interception Return", "DET").live()).isEqualTo(winner("Turnover"));
+        assertThat(opening().play(40, "Sack Opp Fumble Recovery", "DET").live()).isEqualTo(winner("Turnover"));
+        assertThat(opening().play(40, "Field Goal Missed", "DET").live()).isEqualTo(winner("Turnover"));
+        assertThat(opening().play(40, "Blocked Field Goal", "DET").live()).isEqualTo(winner("Turnover"));
+        assertThat(opening().play(40, "Fumble Recovery (Own)", "GB").live()).as("GB kept it").isEqualTo(WAIT);
+        assertThat(opening().play(40, "Pass Incompletion", "GB").play(60, "Rush", "DET").live())
+                .as("DET with the ball without a play that showed the change").isEqualTo(winner("Turnover"));
     }
 
     @Test
     void pointsForTheOtherTeamAreATurnover() {
-        assertThat(opening().play(40, "Interception Return Touchdown", "GB", 6, 0).live())
+        assertThat(opening().play(40, "Interception Return Touchdown", "DET", 6, 0).live())
                 .isEqualTo(winner("Turnover"));
         assertThat(opening().play(40, "Safety", "GB", 2, 0).live()).isEqualTo(winner("Turnover"));
     }
@@ -129,13 +138,14 @@ class PredictDriveTest {
 
     @Test
     void anOnsideRecoveryIsTheKickingTeamsDrive() {
-        Feed feed = new Feed().play(10, "Kickoff", "GB").play(20, "Rush", "DET").play(30, "Punt", "DET");
+        // The kickoff lists the team that recovered it.
+        Feed feed = new Feed().play(10, "Kickoff", "DET").play(20, "Rush", "DET").play(30, "Punt", "GB");
         assertThat(feed.live()).isEqualTo(winner("Punt"));
     }
 
     @Test
     void midDriveTheBetCoversTheNextDrive() {
-        Feed feed = new Feed().play(-30, "Kickoff", "GB").play(-20, "Rush", "GB").play(40, "Punt", "GB");
+        Feed feed = new Feed().play(-30, "Kickoff", "GB").play(-20, "Rush", "GB").play(40, "Punt", "DET");
         assertThat(feed.live()).as("GB's punt ends the drive under way at the start").isEqualTo(WAIT);
         assertThat(feed.play(60, "Rush", "DET").play(70, "Rushing Touchdown", "DET", 6, 0).live())
                 .isEqualTo(winner("Touchdown"));
@@ -144,7 +154,7 @@ class PredictDriveTest {
     @Test
     void betweenDrivesTheBetCoversTheNextOne() {
         // GB punted before the start; DET's first play comes after it.
-        Feed feed = new Feed().play(-30, "Kickoff", "GB").play(-20, "Punt", "GB").play(30, "Sack", "DET")
+        Feed feed = new Feed().play(-30, "Kickoff", "GB").play(-20, "Punt", "DET").play(30, "Sack", "DET")
                 .play(40, "Field Goal Good", "DET", 3, 0);
         assertThat(feed.live()).isEqualTo(winner("Field goal"));
     }
@@ -192,8 +202,8 @@ class PredictDriveTest {
     @Test
     void aPlaySeenAtTheStartCountsAsBefore() {
         // The kickoff seen by the start's own fetch: that drive was under way, so the bet covers the next one.
-        Feed feed = new Feed().play(0, "Kickoff", "GB").play(20, "Punt", "GB").play(30, "Rush", "DET")
-                .play(40, "Punt", "DET");
+        Feed feed = new Feed().play(0, "Kickoff", "GB").play(20, "Punt", "DET").play(30, "Rush", "DET")
+                .play(40, "Punt", "GB");
         assertThat(feed.live()).isEqualTo(winner("Punt"));
         assertThat(new Feed().play(0, "Kickoff", "GB").play(20, "Field Goal Good", "GB", 0, 3).play(30, "Kickoff",
                 "DET").play(40, "Rushing Touchdown", "DET", 6, 3).live()).isEqualTo(winner("Touchdown"));

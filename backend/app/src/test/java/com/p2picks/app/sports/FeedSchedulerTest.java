@@ -105,6 +105,26 @@ class FeedSchedulerTest {
     }
 
     @Test
+    void aSlowRoundStopsStartingWorkAfterTheRoundLimit() {
+        // Each plays request takes 1.5 s. The scoreboard, the latest for its 5 s interval, goes first; plays start
+        // until the round has run 4 s, and the rest waits for the next round (ranked again, scoreboard first).
+        FakeJob plays = new FakeJob(FeedDataset.PLAYS, due(Duration.ofSeconds(30), Duration.ofSeconds(10), "g1"),
+                due(Duration.ofSeconds(29), Duration.ofSeconds(10), "g2"),
+                due(Duration.ofSeconds(28), Duration.ofSeconds(10), "g3"),
+                due(Duration.ofSeconds(27), Duration.ofSeconds(10), "g4")) {
+            @Override
+            public void run(League league, Due due, Instant now) throws FeedUnavailable {
+                super.run(league, due, now);
+                clock.advance(Duration.ofMillis(1500));
+            }
+        };
+        FakeJob games = new FakeJob(FeedDataset.GAMES, due(Duration.ofSeconds(20), Duration.ofSeconds(5), "board"));
+        scheduler(new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 0), plays, games).tick();
+        assertThat(ran).as("g3 starts at 3 s; g4 would start at 4.5 s")
+                .containsExactly("games:board", "plays:g1", "plays:g2", "plays:g3");
+    }
+
+    @Test
     void workStopsWhenTheLeaguesBudgetRunsOut() {
         // 12 a minute is 0.2 a second, so the bucket holds one token and refills it in 5 seconds.
         SportsPlans plans = new SportsPlans(SportsPlan.GOAT, SportsPlan.GOAT, 12);
