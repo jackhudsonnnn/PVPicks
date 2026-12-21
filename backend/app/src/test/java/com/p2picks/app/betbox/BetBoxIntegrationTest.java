@@ -40,6 +40,12 @@ class BetBoxIntegrationTest extends IntegrationTestSupport {
     private Nicknames nicknames;
 
     @Autowired
+    private Phrases phrases;
+
+    @Autowired
+    private HeadlineStats headlines;
+
+    @Autowired
     private ProposalDrafts drafts;
 
     @Autowired
@@ -125,7 +131,7 @@ class BetBoxIntegrationTest extends IntegrationTestSupport {
     }
 
     private BetBoxService service(BetBoxModels models) {
-        return new BetBoxService(models, nicknames, drafts, slate, limiter, jdbc, json);
+        return new BetBoxService(models, nicknames, phrases, headlines, drafts, slate, limiter, jdbc, json);
     }
 
     private static Jwt jwt(UUID user) {

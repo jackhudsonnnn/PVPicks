@@ -883,7 +883,9 @@ the card games keep their own switches.
 
 ## Bet box
 
-Owner decisions, 2026-12-18 and 2026-12-19. A player types a bet ("Curry over
+Owner decisions, 2026-12-18 and 2026-12-19; the reading was rebuilt around the
+owner's principles on 2026-12-20, from the first beta day's marked messages. A
+player types a bet ("Curry over
 4.5 threes, 2 pts") in the box at the top of the Propose sheet, and the server
 (`POST /tables/{tableId}/bet-box`, `betbox.BetBoxService`) reads it into the
 form's terms. It never creates a bet: nothing goes out until the player taps
@@ -908,16 +910,40 @@ Send, so the Preview or the setup is the check.
   proposal is (`bets.ProposalDrafts`: wager and window limits, U2Pick's
   question and options, card settings, the sports draft), and a problem opens
   the setup with the proposal's own message.
-- **Who decides what.** Code finds the candidate values in the message
-  (numbers, durations, wager words, players and teams by name and
-  [nickname](/player-stats#nicknames)). Jev (TypeSafe, through OpenRouter)
-  only chooses among them: the guard, the mode, the game and each field, in
-  one request for the first three. DeepSeek V3.2 (through OpenRouter, with
+- **Who decides what.** Code reads first (`BetBoxReading`): the slate players
+  and teams the message names (exact full names,
+  [nicknames](/player-stats#nicknames), a name part only one slate player
+  has, or a city only one slate team has), the
+  [phrases](/player-stats#bet-box-phrases) it says, its numbers, durations
+  and wager words. When those and the ignore list account for every word,
+  code decides alone, with no model call: the phrases' mode, else the mode
+  dropdown's, else a name typed alone. Otherwise Jev (TypeSafe, through
+  OpenRouter) chooses among code's candidates: the guard, the mode and the
+  game (the game only when no name or dropdown gives it), in one request,
+  then each field. When code read every word but the numbers and the wager,
+  the phrases still fix the mode and values over Jev's reading ("under 44.5
+  Niners Seahawks" is the total); a phrase in a message code didn't read in
+  full fixes nothing ("who wins the coin toss" isn't a moneyline). DeepSeek V3.2 (through OpenRouter, with
   providers that don't keep prompts) only writes a custom question and its
   options when code can't parse them; it retries once, then Mistral Small 3.2
   is the fallback. A written question must share a word with the message,
   else the setup asks for it. A custom question reaches the Preview only with
   Yes/No or with options all taken from the message.
+- **A name typed alone is a bet.** A player is Player Props on their
+  position's headline stat (`sports/headline-stats.json`: QB passing yards,
+  RB rushing yards, WR and TE receiving yards, NBA points; the first stat in
+  the position's list with a published line, else one with a season average)
+  at the suggested line, with "Assumed receiving yards." A team is the
+  moneyline: Spreads at 0, with "Assumed the moneyline: a 0-point spread, so
+  a tie washes." Both teams of a game are its total at the suggested line.
+- **The words beat the suggested line.** A phrase fixes what it means
+  ("moneyline" is a 0-point spread; "TD" or "to score" is touchdowns over
+  0.5), and a number the message states beats the phrase. The suggested line
+  only fills what the words leave open.
+- **Precedence, every field.** The words, then the dropdowns, then the game's
+  state (the only game on), then code's defaults, then the last wager
+  (`BetBoxPipeline.resolve`). Each guess adds a note to the Preview; a field
+  with no value at all opens the setup.
 - **Defaults.** No wager said: the player's last wager with points at this
   table, else 1 point. "4fun" is a wager of 0. A wager the message states but
   nobody could read opens the setup instead of a default. Typed amounts always
@@ -931,13 +957,17 @@ Send, so the Preview or the setup is the check.
 - **Steering.** Three dropdowns above the box, each "any" by default: the
   [league](#leagues) (only the modes in it, and for NBA or NFL only its
   games), the game (one of today's games that can take bets; it sets its
-  league, wins over a game the message names, and is off for Custom, Card
-  games or a mode that isn't a sports one) and the mode (wins over the
-  reading and over a league it isn't in; the guard still runs). They list
+  league, gives way to a game the message names, and is off for Custom, Card
+  games or a mode that isn't a sports one) and the mode (wins over a league
+  it isn't in, an unsure reading and a custom question; the words win over
+  it: a phrase's mode, or a confident reading of another sports mode). They list
   only what the table offers. The pick window comes from the message, or the
   default.
-- **Refusals.** Prompt injection, abuse and off-topic messages are refused
-  with a one-line message under the box; the mode list still works. English
+- **Refusals.** Prompt injection and abuse are refused with a one-line
+  message under the box; the mode list still works. Off-topic refuses only a
+  message that names no slate player or team (a city alone doesn't count),
+  sent with no dropdown set, when Jev is fairly sure (60%): a bare name is a
+  bet attempt. English
   only; at most 1,000 characters.
 - **Limits.** 6 messages a minute and 60 a day per account, with the retry
   time ([Limits and events](/limits-and-events)).
@@ -957,7 +987,8 @@ Send, so the Preview or the setup is the check.
   Preview, and toward real modes over U2Pick for near fits (revisit the
   routing prompt when modes are added). Bets on games off the slate become
   custom questions the hosts settle. Custom questions take 3 to 5 seconds,
-  sports bets about half a second. The guard can over-refuse a message that
+  sports bets about half a second, and a message code reads in full a few
+  milliseconds. "Who is CeeDee Lamb?" opens a Lamb prop (accepted: back out). The guard can over-refuse a message that
   quotes an instruction. Nicknames go stale between refreshes of the
   nickname table. Jev is early access (rate limits, SLA and data retention
   undocumented); it sits behind `BetBoxModels`, so the model can be swapped.

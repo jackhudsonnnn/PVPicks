@@ -254,6 +254,34 @@ the file, the server skips aliases that only repeat a real name and aliases
 that two players share. A player missing from the file is still matched by
 name. To fix a single alias, edit the JSON.
 
+## Bet box phrases
+
+What bet words mean, read by code before any model
+(`backend/app/src/main/resources/sports/phrases.json`, `betbox.Phrases`).
+Each phrase lists what people type (`says`, whole words, any case;
+punctuation is dropped, so "o/u" is "ou") and what it fixes: `modes` (best
+first; the first whose player or game the message names), a `stat`, a `line`
+(a number the message states still wins) and the `note` the Preview shows.
+
+```json
+{ "says": ["moneyline", "ml", "to win"], "modes": ["spreads"], "line": 0,
+  "note": "Moneyline: a 0-point spread, so a tie washes." }
+```
+
+`ignore` lists words that never change a bet ("the", "this", "tonight"): a
+message of only names, phrases and these is read by code alone, with no model
+call. Don't put meaning words there ("game", "first", "half", "not").
+
+`headline-stats.json` is the stat a player named alone is bet on, by league
+and position, best first (`*` is every other position); the first with a
+published line wins.
+
+Edit both by hand and commit; the server reads them at start. `PhrasesTest`
+fails on a mode or stat that doesn't exist, a phrase listed twice, or a line
+without a mode or note. Your marks on the [Bet log](/admin#bet-log) become
+eval cases (`backend/app/src/test/resources/betbox/evals`, `beta1` is the
+first beta day) that check a change against them.
+
 ## Live updates and corrections
 
 - Lines change during the game; each change writes a snapshot.

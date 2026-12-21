@@ -1,0 +1,46 @@
+{
+  "_note": "What bet words mean, read by code before any model (docs: Player stats, \"Bet box phrases\"). Each phrase: 'says' (whole words, any case; punctuation is dropped, so 'o/u' is 'ou'), and what it fixes: 'modes' (in order; the first whose players or game the message names), 'stat', 'line' (a stated number still wins), and 'note' (shown on the Preview). 'ignore': words that never change a bet, so a message of only names, phrases and these is read by code alone. Edit freely; PhrasesTest checks every entry.",
+  "ignore": [
+    "a", "an", "the", "this", "that", "these", "those", "his", "her", "their", "its",
+    "in", "on", "at", "of", "for", "to", "with", "vs", "versus", "and", "or",
+    "is", "are", "be", "will", "would", "does", "do", "did", "can", "gonna", "going",
+    "what", "how", "who", "happens", "happen", "end", "ends", "result", "results",
+    "bet", "tonight", "today", "now", "pick", "picks", "please", "pls"
+  ],
+  "phrases": [
+    {
+      "says": ["moneyline", "money line", "ml", "to win", "win", "wins", "straight up", "outright"],
+      "modes": ["spreads"],
+      "line": 0,
+      "note": "Moneyline: a 0-point spread, so a tie washes."
+    },
+    {
+      "says": ["spread", "spreads", "cover", "covers", "ats"],
+      "modes": ["spreads"]
+    },
+    {
+      "says": ["td", "a td", "a touchdown", "to score", "score a td", "scores a td", "score a touchdown",
+        "scores a touchdown", "anytime td", "anytime touchdown", "any time td", "td scorer"],
+      "modes": ["player_props"],
+      "stat": "touchdowns",
+      "line": 0.5,
+      "note": "Scoring means at least one touchdown: over or under 0.5."
+    },
+    { "says": ["tds", "touchdowns"], "modes": ["player_props"], "stat": "touchdowns" },
+    { "says": ["receiving yards", "rec yards", "rec yds", "receiving"], "modes": ["player_props"], "stat": "receiving_yards" },
+    { "says": ["rushing yards", "rush yards", "rush yds", "rushing"], "modes": ["player_props"], "stat": "rushing_yards" },
+    { "says": ["passing yards", "pass yards", "pass yds", "passing"], "modes": ["player_props"], "stat": "passing_yards" },
+    { "says": ["receptions", "catches", "recs"], "modes": ["player_props"], "stat": "receptions" },
+    { "says": ["rebounds", "boards", "rebs"], "modes": ["player_props"], "stat": "rebounds" },
+    { "says": ["assists", "dimes", "asts"], "modes": ["player_props"], "stat": "assists" },
+    { "says": ["threes", "3s", "three pointers", "3 pointers", "triples"], "modes": ["player_props"], "stat": "threes" },
+    { "says": ["stocks", "steals and blocks", "steals plus blocks"], "modes": ["player_props"], "stat": "stocks" },
+    { "says": ["drive", "drives", "drive result", "next drive"], "modes": ["predict_drive"] },
+    {
+      "says": ["next score", "scores next", "next to score", "next bucket", "next basket", "next td",
+        "next touchdown", "next fg", "next field goal"],
+      "modes": ["next_score"]
+    },
+    { "says": ["over under", "ou", "over", "under", "total"], "modes": ["player_props", "totals"] }
+  ]
+}

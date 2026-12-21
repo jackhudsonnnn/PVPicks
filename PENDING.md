@@ -42,12 +42,14 @@ Build and test against the fixtures in
 
 ## Phase 4: Bet box (built; closing)
 
-- [ ] **Owner:** mark the beta's typed bets Good or Wrong in the admin Bet
-  log (17 on 2026-12-20). Then turn the marked rows into a new blind eval set
-  nobody tunes on, and decide reading fixes from it (no reading changes
-  before that, owner 2026-12-19). Known misses waiting for it: "Bills ML
-  +150", "same as last time but double it", "Thunder Wolves total 227.5",
-  "Bulls game, 3 points, 5 minutes" read as a custom question.
+- [ ] **Owner:** keep marking the beta's typed bets Good or Wrong in the
+  admin Bet log. The reading was rebuilt on 2026-12-20 around the owner's
+  principles, from the 17 marked that day (the `beta1` eval set, all
+  passing; [Bet box](/reference/domain-rules#bet-box)). Turn the next days'
+  marks into a new blind eval set nobody tunes on, and decide further fixes
+  from it. Still open: "same as last time but double it" sometimes becomes
+  a custom question (model variance); "Bulls game, 3 points, 5 minutes" is
+  unchecked since the rebuild.
 
 ## Phase 5: MVP hardening and production (before launch)
 

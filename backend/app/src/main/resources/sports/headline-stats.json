@@ -1,0 +1,14 @@
+{
+  "_note": "The stat a typed bet assumes for a player named without one (docs: Player stats, \"Bet box phrases\"), by league and position, best first. The first stat with a sportsbook line wins, else the first with any suggestion (the season average), else the first. '*' is every other position. Edit freely; HeadlineStatsTest checks every stat exists.",
+  "NFL": {
+    "QB": ["passing_yards", "rushing_yards", "touchdowns"],
+    "RB": ["rushing_yards", "receiving_yards", "receptions", "touchdowns"],
+    "FB": ["rushing_yards", "receiving_yards", "touchdowns"],
+    "WR": ["receiving_yards", "receptions", "touchdowns"],
+    "TE": ["receiving_yards", "receptions", "touchdowns"],
+    "*": ["receiving_yards", "rushing_yards", "passing_yards"]
+  },
+  "NBA": {
+    "*": ["points", "rebounds", "assists", "threes", "stocks"]
+  }
+}

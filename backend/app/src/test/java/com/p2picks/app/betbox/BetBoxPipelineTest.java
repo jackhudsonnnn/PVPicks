@@ -29,7 +29,7 @@ class BetBoxPipelineTest {
     private static final Set<String> ALL = Set.copyOf(BetBoxCatalog.MODES);
 
     /** Jev scripted by question id: each answer is a choice with its probability, or a yes probability. */
-    private static final class Scripted implements BetBoxModels {
+    static final class Scripted implements BetBoxModels {
         final List<Map<String, Question>> asked = new ArrayList<>();
         final BiFunction<String, Question, Answer> answers;
         Optional<Wording> wording = Optional.empty();
@@ -59,24 +59,26 @@ class BetBoxPipelineTest {
         }
     }
 
-    private static BetBoxModels.Answer choice(String key, double p) {
+    static BetBoxModels.Answer choice(String key, double p) {
         return new BetBoxModels.Answer(key, Map.of(key, p), p, 0, false);
     }
 
-    private static BetBoxModels.Answer yes(double p) {
+    static BetBoxModels.Answer yes(double p) {
         return new BetBoxModels.Answer(null, Map.of(), 0, p, false);
     }
 
     /** A number candidate by its value in the message. */
-    private static String number(BetBoxModels.Question question, String raw) {
+    static String number(BetBoxModels.Question question, String raw) {
         return question.criteria().entrySet().stream().filter(e -> e.getValue().startsWith(raw + " "))
                 .map(Map.Entry::getKey).findFirst().orElseThrow();
     }
 
     /** The real checks stood in for: everything allowed, sports lines suggested. */
-    private static final class Allow implements BetBoxPipeline.Rules {
+    static final class Allow implements BetBoxPipeline.Rules {
         List<BetBoxPipeline.Problem> sportsProblems = List.of();
         BetBoxPipeline.Seed checked;
+        /** Which player stats have a sportsbook line (a line or a stat with none is still suggested). */
+        java.util.function.Predicate<String> linesFor = stat -> true;
 
         @Override public long wagerDefault() { return 100; }
         @Override public List<Integer> windowChoices() { return List.of(30, 60, 120, 300, 600); }
@@ -92,12 +94,18 @@ class BetBoxPipelineTest {
         @Override public Optional<String> cardRulesProblem(String mode, Map<String, Object> rules) { return Optional.empty(); }
         @Override public BetBoxPipeline.SportsCheck sports(BetBoxPipeline.Seed seed) {
             checked = seed;
-            return new BetBoxPipeline.SportsCheck(sportsProblems, true);
+            Object stat = seed.config() == null ? null : seed.config().get("stat");
+            return new BetBoxPipeline.SportsCheck(sportsProblems, true, stat == null || linesFor.test((String) stat));
         }
     }
 
-    private static BetBoxPipeline pipeline(BetBoxModels models) {
-        return new BetBoxPipeline(models, new Names(new Nicknames(new ObjectMapper().createObjectNode())));
+    static BetBoxPipeline pipeline(BetBoxModels models) {
+        try {
+            return new BetBoxPipeline(models, new Names(new Nicknames(new ObjectMapper().createObjectNode())),
+                    new Phrases(new ObjectMapper()), new HeadlineStats(new ObjectMapper()));
+        } catch (java.io.IOException unreadable) {
+            throw new IllegalStateException(unreadable);
+        }
     }
 
     private static BetBoxPipeline.Context context(Allow rules, Long lastWager, BetBoxPipeline.Hints hints) {
@@ -136,9 +144,13 @@ class BetBoxPipelineTest {
     @Test
     void theGuardRoutingAndGamePickAreOneRequest() throws Exception {
         Scripted jev = new Scripted(BetBoxPipelineTest::spreadAnswers);
-        pipeline(jev).run("Lakers -3.5, 2 points", context(new Allow(), null, BetBoxPipeline.Hints.NONE));
+        pipeline(jev).run("-3.5 for the purple team, 2 points", context(new Allow(), null, BetBoxPipeline.Hints.NONE));
         assertThat(jev.asked.getFirst()).containsOnlyKeys("intent", "mode", "game");
         assertThat(jev.asked).hasSize(2);
+        // A game the words name isn't asked about: code read it.
+        Scripted named = new Scripted(BetBoxPipelineTest::spreadAnswers);
+        pipeline(named).run("Lakers -3.5, 2 points", context(new Allow(), null, BetBoxPipeline.Hints.NONE));
+        assertThat(named.asked.getFirst()).containsOnlyKeys("intent", "mode");
     }
 
     @Test
@@ -279,13 +291,21 @@ class BetBoxPipelineTest {
     }
 
     @Test
-    void theDropdownsModeWinsOverTheRouting() throws Exception {
+    void theWordsWinOverTheDropdownsModeAndTheDropdownOverAnUnsureReading() throws Exception {
+        // Words over the dropdown (owner decision, 2026-12-20): a confident reading of another tracked mode wins.
         BetBoxPipeline.Result result = pipeline(new Scripted((id, q) -> id.equals("mode")
                 ? choice("totals", 0.9) : spreadAnswers(id, q)))
                 .run("Lakers -3.5, 2 points, 5 minute window", context(new Allow(), null,
                         new BetBoxPipeline.Hints(null, "spreads", null)));
-        assertThat(result.fill().mode()).isEqualTo("spreads");
-        assertThat(result.fill().seed().durationSec()).isEqualTo(300);
+        assertThat(result.fill().mode()).isEqualTo("totals");
+        assertThat(result.trace()).anyMatch(line -> line.contains("the words, over the dropdown's spreads"));
+        // Unsure, or a custom question: the dropdown's mode.
+        BetBoxPipeline.Result unsure = pipeline(new Scripted((id, q) -> id.equals("mode")
+                ? choice("totals", 0.45) : spreadAnswers(id, q)))
+                .run("Lakers -3.5, 2 points, 5 minute window", context(new Allow(), null,
+                        new BetBoxPipeline.Hints(null, "spreads", null)));
+        assertThat(unsure.fill().mode()).isEqualTo("spreads");
+        assertThat(unsure.fill().seed().durationSec()).isEqualTo(300);
     }
 
     @Test

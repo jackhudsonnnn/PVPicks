@@ -95,7 +95,13 @@ fails there.
   results awaiting points, with `GET /tables/{id}/points-settlement` counting
   all of them).
 - `betbox`: `BetBoxPipelineTest` (landings, notes such as "no game today",
-  the dropdown hints, with scripted model answers), `BetBoxTextTest` (numbers,
+  the dropdown hints, with scripted model answers), `BetBoxPrinciplesTest`
+  (the owner's reading principles on a real-shaped slate: a player, team or
+  game typed alone, phrases over the suggested line, the words over the
+  dropdown, numbers over phrases, the guard's bet-attempt exception, with no
+  model call when code reads every word), `PhrasesTest` (`phrases.json` and
+  `headline-stats.json` name only modes and stats that exist, no phrase twice,
+  no line without a mode and note, longest phrase first), `BetBoxTextTest` (numbers,
   wagers and windows read from text), `NicknamesTest`, and
   `BetBoxIntegrationTest` (the endpoint, limits, the log and leagues; tests
   never reach the real models). `BetBoxEvalTest` runs the eval sets against

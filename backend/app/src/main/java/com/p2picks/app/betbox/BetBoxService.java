@@ -47,10 +47,10 @@ public class BetBoxService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
 
-    BetBoxService(BetBoxModels models, Nicknames nicknames, ProposalDrafts drafts, SportsSlate sports,
-            RateLimiter limiter, JdbcTemplate jdbc, ObjectMapper json) {
+    BetBoxService(BetBoxModels models, Nicknames nicknames, Phrases phrases, HeadlineStats headlines,
+            ProposalDrafts drafts, SportsSlate sports, RateLimiter limiter, JdbcTemplate jdbc, ObjectMapper json) {
         this.models = models;
-        this.pipeline = new BetBoxPipeline(models, new Names(nicknames));
+        this.pipeline = new BetBoxPipeline(models, new Names(nicknames), phrases, headlines);
         this.drafts = drafts;
         this.sports = sports;
         this.limiter = limiter;
@@ -162,7 +162,8 @@ public class BetBoxService {
         for (SportsSlate.Game game : sports.games()) {
             if (!leagues.contains(game.league().name())) continue;
             List<BetBoxSlate.Player> players = sports.roster(game).stream()
-                    .map(player -> new BetBoxSlate.Player(player.id(), player.name(), player.team())).toList();
+                    .map(player -> new BetBoxSlate.Player(player.id(), player.name(), player.team(),
+                            player.position())).toList();
             String date = game.startsAt().atZone(ZoneId.of("America/New_York")).toLocalDate().toString();
             games.add(new BetBoxSlate.Game(game.id(), game.league().name(),
                     game.status() == com.p2picks.app.sports.GameStatus.LIVE, date,
@@ -176,7 +177,7 @@ public class BetBoxService {
             String league = player.id().substring(0, player.id().indexOf('-'));
             if (!leagues.contains(league)) continue;
             elsewhere.computeIfAbsent(league, key -> new ArrayList<>())
-                    .add(new BetBoxSlate.Player(player.id(), player.name(), player.team()));
+                    .add(new BetBoxSlate.Player(player.id(), player.name(), player.team(), player.position()));
         }
         return new BetBoxSlate(games, stats, elsewhere);
     }
@@ -266,6 +267,8 @@ public class BetBoxService {
                 .map(problem -> new BetBoxPipeline.Problem(problem.field(), problem.message())).toList();
         boolean suggested = (draft.line() != null && draft.line().suggested() != null)
                 || (!draft.targets().isEmpty() && draft.targets().stream().allMatch(rule -> rule.suggested() != null));
-        return new BetBoxPipeline.SportsCheck(problems, suggested);
+        boolean fromLines = draft.line() != null && draft.line().suggested() != null
+                && SportsDraftService.FROM_LINES.equals(draft.line().source());
+        return new BetBoxPipeline.SportsCheck(problems, suggested, fromLines);
     }
 }

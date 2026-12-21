@@ -109,7 +109,7 @@ public class SportsDraftService implements SportsMode.Drafting {
     public record Draft(String mode, String gameId, String question, List<String> choices, List<Problem> problems,
                         NumberRule line, List<NumberRule> targets, int playerCount, BetLiveStats.Live liveStats) {}
 
-    static final String FROM_LINES = "lines";
+    public static final String FROM_LINES = "lines";
     static final String FROM_AVERAGE = "average";
 
     private final GameLookup games;

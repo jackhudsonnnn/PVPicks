@@ -14,20 +14,25 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
- * One typed bet in, one landing out (PENDING Phase 4; prototype {@code prototypes/nl-mode-config}). Code finds the
- * candidate values, Jev only chooses among them, and code checks every result against the proposal's own rules.
+ * One typed bet in, one landing out. Built around the owner's principles (2026-12-20, "Bet box principles"); each lives
+ * in one place:
  *
  * <ol>
- *   <li>Jev, one request: the input guard, the mode, and the game (sports bets), answered in parallel.</li>
- *   <li>Code: a blocked message is refused; a mode chosen in the dropdown wins; otherwise the routing confidence
- *       decides between one mode and a close call (both filled in, a switch on the setup).</li>
- *   <li>Jev, one request per mode filled in: which candidate plays which role (the wager, the line, the player, …).
- *       A custom question's wording comes from code, else the wording model.</li>
- *   <li>Code: names to ids, the wager default, the window, then the real checks ({@link Rules}). Every field known and
- *       sure opens the Preview; anything missing, unsure or refused opens the mode's setup, filled in, with
- *       {@code needs}; no mode fitting opens a filled-in U2Pick setup settled by the hosts.</li>
+ *   <li>Code reads first ({@link BetBoxReading}): the slate players and teams named, the phrases said
+ *       ({@link Phrases}), the numbers.</li>
+ *   <li>When code read every word, it decides alone, with no model call ({@link #byCode}): the phrases' mode, else
+ *       the dropdown's, else a name typed alone (a player is a prop on their headline stat, a team the moneyline, a
+ *       game its total).</li>
+ *   <li>Otherwise Jev, one request: the input guard, the mode, and the game. A message naming the slate or sent with
+ *       a dropdown set is a bet attempt: off-topic can't refuse it. The words beat the dropdowns, and a mode the
+ *       phrases fix beats Jev's pick (a tracked mode beats a custom question).</li>
+ *   <li>Each field takes the first source with a value, in one order: the words, the dropdowns, the game's state,
+ *       code's defaults, the last wager ({@link #resolve}). A guess carries a note to the Preview; a field with no
+ *       value opens the setup with {@code needs}. Then the real checks ({@link Rules}).</li>
  * </ol>
  *
  * <p>No follow-up questions, ever: the form is the question (owner decision, 2026-12-18).
@@ -39,14 +44,14 @@ final class BetBoxPipeline {
     static final double GAME_MIN = 0.60;
     static final double GAME_LEAD_MIN = 0.35;
     static final double GAME_LEAD = 2.0;
-    static final double GAME_BOUND = 0.80;
-    static final double OFF_TOPIC_STRICT = 0.90;
     static final double OFF_TOPIC_MIN = 0.60;
     static final double FIELD_MIN = 0.50;
     /** Players per team shown in the routing prompt besides those the message names. */
     static final int PROMPT_PLAYERS_PER_TEAM = 3;
     static final Set<String> GUARD_BLOCKS = Set.of("off_topic", "prompt_injection", "abusive");
     static final String NO_FIT_NOTE = "No mode covers this, so it's a custom question.";
+    static final String MONEYLINE_NOTE = "Assumed the moneyline: a 0-point spread, so a tie washes.";
+    static final String TOTAL_NOTE = "Assumed the game's total.";
     static final Map<String, String> REFUSALS = Map.of(
             "off_topic", "Type a bet or card game for your table, like \"over 220.5 in the Lakers game, 2 points\".",
             "prompt_injection", "Type the bet or card game you'd like to set up.",
@@ -74,11 +79,16 @@ final class BetBoxPipeline {
 
     record Problem(String field, String message) {}
 
-    record SportsCheck(List<Problem> problems, boolean suggested) {}
+    /** {@code suggested}: a line or target was suggested; {@code fromLines}: from sportsbook lines. */
+    record SportsCheck(List<Problem> problems, boolean suggested, boolean fromLines) {}
 
     /** The player's dropdowns above the box; null is "any". {@code game}: a game id on the slate (sports bets). */
     record Hints(String league, String mode, String game) {
         static final Hints NONE = new Hints(null, null, null);
+
+        boolean any() {
+            return league != null || mode != null || game != null;
+        }
     }
 
     /** Everything one message is read against. {@code modes}: the modes the table offers this player now. */
@@ -105,11 +115,15 @@ final class BetBoxPipeline {
 
     private final BetBoxModels models;
     private final Names names;
+    private final Phrases phrases;
+    private final HeadlineStats headlines;
     private final ExecutorService parallel = Executors.newVirtualThreadPerTaskExecutor();
 
-    BetBoxPipeline(BetBoxModels models, Names names) {
+    BetBoxPipeline(BetBoxModels models, Names names, Phrases phrases, HeadlineStats headlines) {
         this.models = models;
         this.names = names;
+        this.phrases = phrases;
+        this.headlines = headlines;
     }
 
     Result run(String raw, Context context) throws BetBoxModels.Unavailable {
@@ -128,7 +142,23 @@ final class BetBoxPipeline {
         if (modes.isEmpty()) return Result.refused("No bet can be set up here right now.", trace);
         String state = "User: " + message;
 
-        // 1. Jev: guard, route and game pick in one request.
+        // 1. Code reads the message: the slate names, phrases and numbers in it.
+        BetBoxReading reading = BetBoxReading.read(message, slate, names, phrases);
+        trace.add("read (code): " + reading.summary());
+
+        // 2. Every word read: code decides alone. Names, phrases and filler can't be off-topic, an injection or abuse.
+        if (reading.allRead()) {
+            Optional<Route> byCode = byCode(reading, hints, slate, modes, trace);
+            if (byCode.isPresent()) {
+                Route route = byCode.get();
+                trace.add("route (code): " + route.mode() + ", from " + route.why());
+                Filler filler = new Filler(message, state, context, slate, route.game(), reading, false, false, trace);
+                Fill fill = filler.fill(route.mode(), false, route);
+                return new Result(fill.landing(), null, fill, null, trace);
+            }
+        }
+
+        // 3. The model: guard, route and game pick in one request.
         Map<String, BetBoxModels.Question> asked = new LinkedHashMap<>();
         asked.put("intent", BetBoxModels.Question.choice("Classify the user's message.", BetBoxCatalog.INTENT));
         Map<String, String> modeCriteria = new LinkedHashMap<>();
@@ -143,8 +173,9 @@ final class BetBoxPipeline {
                 + "Sports modes only cover these games: " + slateLine(slate, message)
                 + ". Anything else is a custom question (u2pick).", modeCriteria));
         Map<String, String> gameCriteria = gameCriteria(slate, message);
-        // A game chosen in the dropdown isn't asked about.
-        if (anySports && !slate.games().isEmpty() && hints.game() == null) {
+        BetBoxSlate.Game named = reading.game(slate);
+        // A game the words or the dropdown give isn't asked about.
+        if (anySports && !slate.games().isEmpty() && named == null && hints.game() == null) {
             asked.put("game", BetBoxModels.Question.choice("Which game is the user's bet about? Team names, cities, "
                     + "nicknames or players count.", gameCriteria));
         }
@@ -155,33 +186,34 @@ final class BetBoxPipeline {
         trace.add("guard + route + game (jev): intent=" + intent.choice() + " mode=" + route.choice() + " "
                 + pct(route.p(route.choice())) + " game=" + gameAnswer.choice() + " " + pct(gameAnswer.p(gameAnswer.choice())));
 
-        // 2. The guard. A message routing confidently to a listed game is bet-shaped: off-topic must be near-certain.
+        // 4. The guard. A message naming the slate, or sent with a dropdown set, is a bet attempt: only an injection
+        //    or abuse refuses it. Anything else is refused as off-topic only when the model is fairly sure.
         String kind = intent.choice();
-        double gameBound = BetBoxCatalog.SPORTS.stream().mapToDouble(route::p).sum() + route.p(BetBoxCatalog.NO_FIT);
-        boolean lenient = "off_topic".equals(kind)
-                && intent.p(kind) < (gameBound >= GAME_BOUND ? OFF_TOPIC_STRICT : OFF_TOPIC_MIN);
-        if (intent.refused() || (kind != null && GUARD_BLOCKS.contains(kind) && !lenient)) {
-            String blocked = kind != null && GUARD_BLOCKS.contains(kind) ? kind : "off_topic";
-            trace.add("input guard: blocked " + blocked);
-            return Result.refused(REFUSALS.get(blocked), trace);
+        boolean attempt = reading.namesTheSlate() || hints.any();
+        boolean blocked = intent.refused() || ("off_topic".equals(kind)
+                ? !attempt && intent.p(kind) >= OFF_TOPIC_MIN
+                : kind != null && GUARD_BLOCKS.contains(kind));
+        if (blocked) {
+            String why = kind != null && GUARD_BLOCKS.contains(kind) ? kind : "off_topic";
+            trace.add("input guard: blocked " + why);
+            return Result.refused(REFUSALS.get(why), trace);
         }
+
+        // 5. The game: the words, then the dropdown, then the model's pick.
         String game;
-        if (hints.game() != null) {
+        if (named != null) {
+            game = named.id();
+            trace.add("game: " + game + " (named)");
+        } else if (hints.game() != null) {
             game = hints.game();
             trace.add("game: " + game + " (chosen in the dropdown)");
         } else {
             game = pickGame(gameAnswer, gameCriteria, message, slate, trace);
         }
-        Filler filler = new Filler(message, state, context, slate, game, trace);
+        Filler filler = new Filler(message, state, context, slate, game, reading, true,
+                named == null && hints.game() == null, trace);
 
-        // The dropdown's mode wins over routing (the guard above still applies).
-        if (hints.mode() != null && modes.contains(hints.mode())) {
-            trace.add("route: " + hints.mode() + " (chosen in the dropdown)");
-            Fill fill = filler.fill(hints.mode(), false);
-            return new Result(landing(fill), null, fill, null, trace);
-        }
-
-        // 3. Route. "No mode fits" and a custom question both open U2Pick, so they count as one.
+        // 6. Route. "No mode fits" and a custom question both open U2Pick, so they count as one.
         Map<String, Double> grouped = new LinkedHashMap<>();
         for (String mode : modes) if (!mode.equals("u2pick")) grouped.put(mode, route.p(mode));
         // With U2Pick off at the table, "no mode fits" has nowhere to open, so it doesn't count.
@@ -210,24 +242,44 @@ final class BetBoxPipeline {
         String best = ranked.get(0).getKey();
         double bestP = ranked.get(0).getValue();
         double runnerUp = ranked.size() > 1 ? ranked.get(1).getValue() : 0;
-        if (bestP >= MODE_MIN && bestP - runnerUp >= MODE_MARGIN) {
+        boolean confident = bestP >= MODE_MIN && bestP - runnerUp >= MODE_MARGIN;
+        // A mode the phrases fix (with its player or game named) beats the model's pick: code knows what the words
+        // mean, and a tracked mode beats a custom question.
+        String phrased = phraseMode(reading, modes, slate.game(game));
+
+        // The words beat the dropdown: a phrase's mode, or a confident pick of another tracked mode.
+        if (hints.mode() != null && modes.contains(hints.mode())) {
+            String words = phrased != null ? phrased : confident && !best.equals("u2pick") ? best : null;
+            String mode = words != null ? words : hints.mode();
+            trace.add("route: " + mode + (mode.equals(hints.mode()) ? " (chosen in the dropdown)"
+                    : " (the words, over the dropdown's " + hints.mode() + ")"));
+            Fill fill = filler.fill(mode, false, Route.NONE);
+            return new Result(fill.landing(), null, fill, null, trace);
+        }
+        if (phrased != null) {
+            trace.add("route: " + phrased + " (the phrases" + (phrased.equals(best) ? ")" : ", over " + best + " "
+                    + pct(bestP) + ")"));
+            Fill fill = filler.fill(phrased, false, Route.NONE);
+            return new Result(fill.landing(), null, fill, null, trace);
+        }
+        if (confident) {
             boolean noFit = noFit(best, route, modes);
             trace.add("route: " + best + (noFit ? " (no mode fits: custom question)" : ""));
-            Fill fill = filler.fill(best, noFit);
-            return new Result(landing(fill), null, fill, null, trace);
+            Fill fill = filler.fill(best, noFit, Route.NONE);
+            return new Result(fill.landing(), null, fill, null, trace);
         }
 
         // Unsure between two modes: fill both in parallel; the setup opens on the likelier with a switch to the other.
         trace.add("route: unsure (" + best + " " + pct(bestP) + ", runner-up " + pct(runnerUp) + "): setup with a switch");
         if (ranked.size() < 2 || runnerUp <= 0) {
-            Fill only = asSetup(filler.fill(best, noFit(best, route, modes)));
+            Fill only = asSetup(filler.fill(best, noFit(best, route, modes), Route.NONE));
             return new Result(only.landing(), null, only, null, trace);
         }
         String second = ranked.get(1).getKey();
         CompletableFuture<Fill> main = CompletableFuture.supplyAsync(
-                () -> unchecked(() -> filler.fill(best, noFit(best, route, modes))), parallel);
+                () -> unchecked(() -> filler.fill(best, noFit(best, route, modes), Route.NONE)), parallel);
         CompletableFuture<Fill> alternative = CompletableFuture.supplyAsync(
-                () -> unchecked(() -> filler.fill(second, noFit(second, route, modes))), parallel);
+                () -> unchecked(() -> filler.fill(second, noFit(second, route, modes), Route.NONE)), parallel);
         try {
             Fill mainFill = asSetup(main.join());
             Fill alternativeFill = asSetup(alternative.join());
@@ -236,6 +288,71 @@ final class BetBoxPipeline {
             if (failed.getCause() instanceof UncheckedUnavailable unavailable) throw unavailable.cause;
             throw failed;
         }
+    }
+
+    /**
+     * A route code decided: the mode, its game, why, and what it assumed (a line, and a note per guess). Precedence:
+     * the words, then the dropdowns, then the game's state, then code's defaults (owner decision, 2026-12-20).
+     */
+    record Route(String mode, String game, String why, BigDecimal line, List<String> notes) {
+        static final Route NONE = new Route(null, null, null, null, List.of());
+    }
+
+    /** Code's route for a message it read in full, or empty to let the model read it. */
+    private Optional<Route> byCode(BetBoxReading reading, Hints hints, BetBoxSlate slate, Set<String> modes,
+            List<String> trace) {
+        BetBoxSlate.Game game = reading.game(slate);
+        if (game == null && hints.game() != null) game = slate.game(hints.game());
+        // The game's state: the only game on.
+        if (game == null && slate.games().size() == 1) game = slate.games().getFirst();
+        String gameId = game == null ? null : game.id();
+        // The words: the first mode the phrases agree on whose player or game is named.
+        List<String> phrased = reading.modes();
+        for (String mode : phrased) {
+            if (fits(mode, reading, modes, game)) return Optional.of(new Route(mode, gameId, "the phrases", null, List.of()));
+        }
+        if (!phrased.isEmpty()) {
+            trace.add("route (code): the phrases' modes " + phrased + " don't fit what's named");
+            return Optional.empty();
+        }
+        // The dropdown.
+        if (hints.mode() != null && modes.contains(hints.mode())) {
+            return Optional.of(new Route(hints.mode(), gameId, "the dropdown", null, List.of()));
+        }
+        if (game == null) return Optional.empty();
+        // Code's defaults for a name typed alone: a player is a prop, a team the moneyline, a game its total.
+        List<BetBoxSlate.Player> players = reading.playersIn(game);
+        if (players.size() == 1 && reading.players().size() == 1 && modes.contains("player_props")) {
+            return Optional.of(new Route("player_props", gameId, "a player named alone", null, List.of()));
+        }
+        if (reading.players().isEmpty() && reading.teamsIn(game) == 1 && modes.contains("spreads")) {
+            return Optional.of(new Route("spreads", gameId, "a team named alone", BigDecimal.ZERO,
+                    List.of(MONEYLINE_NOTE)));
+        }
+        if (reading.players().isEmpty() && reading.teamsIn(game) == 2 && modes.contains("totals")) {
+            return Optional.of(new Route("totals", gameId, "a game named alone", null, List.of(TOTAL_NOTE)));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The mode the phrases fix, when the table offers it and its player or game is named; only when code read every
+     * word but the numbers and the wager ("who wins the coin toss" isn't a moneyline). Numbers don't change what the
+     * words mean: "under 44.5 Niners Seahawks" is a total.
+     */
+    private static String phraseMode(BetBoxReading reading, Set<String> modes, BetBoxSlate.Game game) {
+        if (!reading.readExceptNumbers()) return null;
+        for (String mode : reading.modes()) if (fits(mode, reading, modes, game)) return mode;
+        return null;
+    }
+
+    /** A player mode needs one named player (in the game); the others a game (an NFL one for Predict Drive). */
+    private static boolean fits(String mode, BetBoxReading reading, Set<String> modes, BetBoxSlate.Game game) {
+        if (!modes.contains(mode) || !BetBoxCatalog.SPORTS.contains(mode) || game == null) return false;
+        if (mode.equals("player_props")) return reading.players().size() == 1 && reading.playersIn(game).size() == 1;
+        if (mode.equals("king_of_the_hill")) return reading.playersIn(game).size() == 2;
+        if (mode.equals("predict_drive")) return game.league().equals("NFL");
+        return true;
     }
 
     private static boolean noFit(String mode, BetBoxModels.Answer route, Set<String> modes) {
@@ -341,6 +458,38 @@ final class BetBoxPipeline {
         }
     }
 
+    /**
+     * One source for a field: its value, worked out only when the sources before it had none (null: nothing here),
+     * and the note a guess from it carries to the Preview (null: none, as for what the player said).
+     */
+    record Option<T>(Supplier<T> value, Function<T, String> note) {
+        static <T> Option<T> said(Supplier<T> value) {
+            return new Option<>(value, null);
+        }
+
+        static <T> Option<T> guessed(Supplier<T> value, Function<T, String> note) {
+            return new Option<>(value, note);
+        }
+    }
+
+    /**
+     * The field's value from the first source that has one, in the order given (the words, the dropdowns, the game's
+     * state, code's defaults, the last wager), adding its note when it's a guess. Null when none has a value.
+     */
+    @SafeVarargs
+    static <T> T resolve(List<String> notes, Option<T>... options) {
+        for (Option<T> option : options) {
+            T value = option.value().get();
+            if (value == null) continue;
+            if (option.note() != null) {
+                String note = option.note().apply(value);
+                if (note != null) notes.add(note);
+            }
+            return value;
+        }
+        return null;
+    }
+
     /** Everything after routing for one mode: the fields, then the checks and the landing. */
     private final class Filler {
         private final String message;
@@ -348,26 +497,34 @@ final class BetBoxPipeline {
         private final Context context;
         private final BetBoxSlate slate;
         private final String gameId;
+        private final BetBoxReading reading;
+        /** Ask Jev about the fields (code read every word otherwise, so there's nothing left to ask). */
+        private final boolean ask;
+        /** The game is Jev's pick, so a team named as the opponent can rule it out. */
+        private final boolean modelGame;
         private final List<String> trace;
 
-        Filler(String message, String state, Context context, BetBoxSlate slate, String gameId, List<String> trace) {
+        Filler(String message, String state, Context context, BetBoxSlate slate, String gameId, BetBoxReading reading,
+                boolean ask, boolean modelGame, List<String> trace) {
             this.message = message;
             this.state = state;
             this.context = context;
             this.slate = slate;
             this.gameId = gameId;
+            this.reading = reading;
+            this.ask = ask;
+            this.modelGame = modelGame;
             this.trace = trace;
         }
 
-        Fill fill(String mode, boolean noFit) throws BetBoxModels.Unavailable {
-            List<String> notes = new ArrayList<>();
+        Fill fill(String mode, boolean noFit, Route route) throws BetBoxModels.Unavailable {
+            List<String> notes = new ArrayList<>(route.notes());
             Set<String> needs = new LinkedHashSet<>();
             if (noFit) notes.add(NO_FIT_NOTE);
             BetBoxSlate.Game game = null;
             if (BetBoxCatalog.SPORTS.contains(mode)) {
                 game = gameId == null ? null : slate.game(gameId);
-                // The dropdown's game wins over a team the message pairs it with.
-                if (game != null && context.hints().game() == null) {
+                if (game != null && modelGame) {
                     String wrong = names.wrongOpponent(message, game, slate.games());
                     if (wrong != null) {
                         notes.add(wrong);
@@ -382,39 +539,46 @@ final class BetBoxPipeline {
                     trace.add("no game today: " + absent);
                 }
             }
-            List<BetBoxText.Number> numbers = BetBoxText.numbers(message);
+            List<BetBoxText.Number> numbers = reading.numbers();
             BetBoxText.Durations durations = BetBoxText.durations(message);
-            Map<String, BetBoxModels.Question> questions = questions(mode, game, numbers);
+            Map<String, BetBoxModels.Question> questions = ask ? questions(mode, game, numbers) : Map.of();
             Map<String, BetBoxModels.Answer> answers = questions.isEmpty() ? Map.of()
                     : models.decide(state, questions);
             Picker pick = new Picker(questions, answers, numbers);
-            trace.add("fields for " + mode + " (jev): " + pick.summary());
+            if (ask) trace.add("fields for " + mode + " (jev): " + pick.summary());
 
-            // The wager: 4fun is a wager of 0; none said takes the last one here, else the default.
+            // The wager: 4fun is a wager of 0; said, then the last one here, then the default.
             Long wager;
+            boolean saidUnread = false;
+            Long said = null;
             if (pick.yes("for_fun") && BetBoxText.FOR_FUN.matcher(message).find()) {
-                wager = 0L;
+                said = 0L;
             } else {
                 Double points = pick.number("wager", true);
                 if (points != null) {
-                    wager = Math.round(points * 100);
-                    Optional<String> problem = context.rules().wagerProblem(wager);
-                    if (problem.isPresent() || Math.abs(points * 100 - wager) > 1e-6) {
+                    long cents = Math.round(points * 100);
+                    Optional<String> problem = context.rules().wagerProblem(cents);
+                    if (problem.isPresent() || Math.abs(points * 100 - cents) > 1e-6) {
                         notes.add(problem.orElse("Wagers go in steps of 0.01 points."));
-                        needs.add("wager");
-                        wager = null;
+                        saidUnread = true;
+                    } else {
+                        said = cents;
                     }
                 } else if (pick.low("wager") || BetBoxText.WAGER_SAID.matcher(message).find()) {
                     // Said but not read: the setup asks rather than guessing.
-                    needs.add("wager");
-                    wager = null;
-                } else if (context.lastWagerCents() != null) {
-                    wager = context.lastWagerCents();
-                    notes.add("No wager said: using your last one here, " + points(wager) + ".");
-                } else {
-                    wager = context.rules().wagerDefault();
-                    notes.add("No wager said: using " + points(wager) + ".");
+                    saidUnread = true;
                 }
+            }
+            Long saidWager = said;
+            if (saidUnread) {
+                needs.add("wager");
+                wager = null;
+            } else {
+                wager = resolve(notes, Option.said(() -> saidWager),
+                        Option.guessed(context::lastWagerCents,
+                                w -> "No wager said: using your last one here, " + points(w) + "."),
+                        Option.guessed(() -> context.rules().wagerDefault(),
+                                w -> "No wager said: using " + points(w) + "."));
             }
 
             // The window said; one that isn't a tab snaps to the nearest and opens the setup.
@@ -426,11 +590,12 @@ final class BetBoxPipeline {
                     needs.add("window");
                     window = null;
                 } else if (!context.rules().windowChoices().contains(window)) {
-                    int said = window;
+                    int saidWindow = window;
                     int snapped = context.rules().windowChoices().stream()
-                            .min(Comparator.comparingInt((Integer c) -> Math.abs(c - said)).thenComparing(c -> c))
-                            .orElse(said);
-                    notes.add("Pick window: " + duration(said) + " isn't offered, so it's " + duration(snapped) + ".");
+                            .min(Comparator.comparingInt((Integer c) -> Math.abs(c - saidWindow)).thenComparing(c -> c))
+                            .orElse(saidWindow);
+                    notes.add("Pick window: " + duration(saidWindow) + " isn't offered, so it's " + duration(snapped)
+                            + ".");
                     needs.add("window");
                     window = snapped;
                 }
@@ -438,7 +603,7 @@ final class BetBoxPipeline {
 
             Seed seed;
             if (BetBoxCatalog.SPORTS.contains(mode)) {
-                seed = sports(mode, game, pick, wager, window, needs, notes);
+                seed = sports(mode, game, pick, route, wager, window, needs, notes);
             } else if (BetBoxCatalog.CARD_GAMES.contains(mode)) {
                 seed = card(mode, pick, durations, wager, window, needs, notes);
             } else {
@@ -451,36 +616,62 @@ final class BetBoxPipeline {
             return new Fill(mode, landing, seed, List.copyOf(needs), List.copyOf(new LinkedHashSet<>(notes)));
         }
 
-        private Seed sports(String mode, BetBoxSlate.Game game, Picker pick, Long wager, Integer window,
+        /**
+         * A sports bet's terms. A line comes from the number said, then a phrase ("moneyline" is 0, "TD" is 0.5),
+         * then code's route (a team typed alone is the moneyline), then the suggested line; a player from code's
+         * reading, then Jev's; a stat from a phrase, then Jev's, then the player's headline stat.
+         */
+        private Seed sports(String mode, BetBoxSlate.Game game, Picker pick, Route route, Long wager, Integer window,
                 Set<String> needs, List<String> notes) {
             if (game == null) {
                 needs.add("game");
                 return new Seed(mode, null, null, Map.of(), null, null, null, wager, window, null);
             }
             boolean overtime = !pick.yes("no_ot");
+            Map<String, String> leagueStats = slate.stats().getOrDefault(game.league(), Map.of());
+            // The phrases fix values only when code read every other word: a stat in passing ("he had 12 assists")
+            // isn't the bet's.
+            Phrases.Phrase linePhrase = reading.readExceptNumbers() ? reading.linePhrase() : null;
+            String phraseStat = reading.readExceptNumbers() ? reading.stat(leagueStats.keySet()) : null;
             Map<String, Object> config = new LinkedHashMap<>();
             switch (mode) {
                 case "spreads" -> {
                     String team = pick.choice("team");
                     Double spread = pick.number("spread", false);
-                    if (team != null && spread != null && game.side(team) != null) {
-                        double home = team.equals(game.home().abbreviation()) ? spread : -spread;
-                        config.put("line", decimal(home));
-                    } else if (spread != null) {
+                    if (spread != null && (team == null || game.side(team) == null)) {
+                        // A number said for no clear side: the setup asks.
                         needs.add("line");
+                        break;
                     }
+                    BigDecimal line = resolve(notes,
+                            Option.said(() -> spread == null ? null
+                                    : decimal(team.equals(game.home().abbreviation()) ? spread : -spread)),
+                            Option.guessed(() -> phraseLine(linePhrase, mode, null), n -> linePhrase.note()),
+                            Option.said(route::line));
+                    if (line != null) config.put("line", line);
                 }
                 case "totals" -> {
                     Double total = pick.number("total", true);
                     if (total != null) config.put("line", decimal(total));
                 }
                 case "player_props" -> {
-                    String player = pick.choice("player");
-                    String stat = pick.choice("stat");
-                    Double line = pick.number("line", true);
+                    String player = resolve(notes,
+                            Option.said(() -> onlyOne(reading.playersIn(game))),
+                            Option.said(() -> pick.choice("player")));
                     if (player != null) config.put("players", List.of(player));
+                    String stat = resolve(notes,
+                            Option.said(() -> phraseStat),
+                            Option.said(() -> pick.choice("stat")),
+                            Option.guessed(() -> player == null ? null : headline(mode, game, player, overtime),
+                                    s -> "Assumed " + label(leagueStats, s) + "."));
                     if (stat != null) config.put("stat", stat);
-                    if (line != null) config.put("line", decimal(line));
+                    BigDecimal line = resolve(notes,
+                            Option.said(() -> {
+                                Double said = pick.number("line", true);
+                                return said == null ? null : decimal(said);
+                            }),
+                            Option.guessed(() -> phraseLine(linePhrase, mode, stat), n -> linePhrase.note()));
+                    if (line != null) config.put("line", line);
                 }
                 case "king_of_the_hill" -> {
                     List<String> players = new ArrayList<>();
@@ -515,6 +706,37 @@ final class BetBoxPipeline {
                 notes.add("Using the suggested line.");
             }
             return seed;
+        }
+
+        /** A phrase's line, when it's for this mode (and this stat, if it fixes one). */
+        private BigDecimal phraseLine(Phrases.Phrase phrase, String mode, String stat) {
+            if (phrase == null || !phrase.modes().contains(mode)) return null;
+            if (phrase.stat() != null && !phrase.stat().equals(stat)) return null;
+            return phrase.line().stripTrailingZeros();
+        }
+
+        /**
+         * The player's headline stat ({@link HeadlineStats}): the first with a sportsbook line, else the first with any
+         * suggestion (the season average), else the first.
+         */
+        private String headline(String mode, BetBoxSlate.Game game, String playerId, boolean overtime) {
+            BetBoxSlate.Player player = game.player(playerId);
+            Map<String, String> leagueStats = slate.stats().getOrDefault(game.league(), Map.of());
+            List<String> order = headlines.order(game.league(), player == null ? null : player.position()).stream()
+                    .filter(leagueStats::containsKey).toList();
+            String averaged = null;
+            for (String stat : order) {
+                SportsCheck check = context.rules().sports(new Seed(mode, game.id(), overtime,
+                        Map.of("players", List.of(playerId), "stat", stat), null, null, null, null, null, null));
+                if (check.fromLines()) {
+                    trace.add("headline stat: " + stat + " (has a line)");
+                    return stat;
+                }
+                if (averaged == null && check.suggested()) averaged = stat;
+            }
+            String stat = averaged != null ? averaged : order.isEmpty() ? null : order.getFirst();
+            trace.add("headline stat: " + stat + (averaged != null ? " (season average)" : " (no line)"));
+            return stat;
         }
 
         private Seed card(String mode, Picker pick, BetBoxText.Durations durations, Long wager, Integer window,
@@ -783,6 +1005,16 @@ final class BetBoxPipeline {
 
     static String duration(int seconds) {
         return seconds >= 60 && seconds % 60 == 0 ? seconds / 60 + "m" : seconds + "s";
+    }
+
+    /** The id of the one player, or null for none or several. */
+    private static String onlyOne(List<BetBoxSlate.Player> players) {
+        return players.size() == 1 ? players.getFirst().id() : null;
+    }
+
+    /** A stat as the Preview's note says it: "receiving yards". */
+    private static String label(Map<String, String> stats, String stat) {
+        return stats.getOrDefault(stat, stat.replace('_', ' ')).toLowerCase(java.util.Locale.ROOT);
     }
 
     private static BigDecimal decimal(double value) {

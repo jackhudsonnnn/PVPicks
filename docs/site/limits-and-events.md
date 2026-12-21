@@ -241,7 +241,7 @@ limits directly.
 | Reactions | `PUT`/`DELETE /messages/*/reaction` | 60 a minute |
 | Bet proposals | `POST /tables/*/bets` | 10 a minute |
 | Sports bet drafts | `GET /modes/*/draft` | 300 a minute (the propose form asks once its setup has stayed still for 0.3 s, and every 15 s on a live game) |
-| Typed bets (the bet box) | `POST /tables/*/bet-box` | 6 a minute and 60 a day per account, kept in `BetBoxService` (each message calls outside AI models, which cost the operator per message). Over it: 429 "You've typed a lot of bets. Pick a mode below for now. Try again in …" |
+| Typed bets (the bet box) | `POST /tables/*/bet-box` | 6 a minute and 60 a day per account, kept in `BetBoxService` (a message code can't read in full calls outside AI models, which cost the operator per message; every message counts, so the limit stays simple). Over it: 429 "You've typed a lot of bets. Pick a mode below for now. Try again in …" |
 | Picks | `PUT`/`DELETE /bets/*/pick` | 30 a minute |
 | Card-game seats (Jackblack, Hold'em) | `PUT`/`DELETE /bets/*/game/seat` | 30 a minute |
 | Card-game moves | `POST /bets/*/game/actions` | 120 a minute |

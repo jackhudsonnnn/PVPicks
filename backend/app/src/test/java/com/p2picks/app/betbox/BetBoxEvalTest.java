@@ -41,7 +41,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 @EnabledIfEnvironmentVariable(named = "PVPICKS_BET_BOX_EVALS", matches = ".+")
 class BetBoxEvalTest extends IntegrationTestSupport {
     private static final List<String> SETS = List.of("cases", "modes", "fallback", "holdout", "holdout2", "noisy",
-            "blind", "blind2");
+            "blind", "blind2", "beta1");
     /** Frozen sets: they measure accuracy and never fail the run (a fix judged on them would be tuning on them). */
     private static final Set<String> BLIND = Set.of("blind", "blind2");
     /** The viewer's last wager at the table, as the prototype's runs had it (2 points). */
@@ -63,17 +63,23 @@ class BetBoxEvalTest extends IntegrationTestSupport {
         String chosen = System.getenv("PVPICKS_BET_BOX_EVALS").trim();
         List<String> sets = chosen.equals("all") ? SETS : List.of(chosen.split("\\s*,\\s*"));
 
-        fixture = resource("slate.json");
-        BetBoxSlate slate = slate(fixture);
+        JsonNode defaultFixture = resource("slate.json");
         BetBoxPipeline pipeline = new BetBoxPipeline(new OpenRouterModels(key, "https://openrouter.ai/api/v1",
                 "typesafe/jev-1.14", "deepseek/deepseek-v3.2", "mistralai/mistral-small-3.2-24b-instruct", json),
-                new Names(new Nicknames(resource("slate-nicknames.json"))));
-        BetBoxPipeline.Context context = new BetBoxPipeline.Context(slate, new LinkedHashSet<>(BetBoxCatalog.MODES),
-                BetBoxPipeline.Hints.NONE, LAST_WAGER, new Rules());
-
+                new Names(new Nicknames(resource("slate-nicknames.json"))), new Phrases(json),
+                new HeadlineStats(json));
         List<Outcome> outcomes = new ArrayList<>();
         for (String set : sets) {
+            // A set may bring its own slate ({set}.slate.json), like beta1's real day.
+            fixture = getClass().getResource("/betbox/evals/" + set + ".slate.json") != null
+                    ? resource(set + ".slate.json") : defaultFixture;
+            BetBoxSlate slate = slate(fixture);
             for (JsonNode c : resource(set + ".json")) {
+                // A case may set the dropdowns: {"hints": {"league", "mode", "game"}}.
+                JsonNode h = c.path("hints");
+                BetBoxPipeline.Context context = new BetBoxPipeline.Context(slate,
+                        new LinkedHashSet<>(BetBoxCatalog.MODES), new BetBoxPipeline.Hints(h.path("league").asText(null),
+                        h.path("mode").asText(null), h.path("game").asText(null)), LAST_WAGER, new Rules());
                 long started = System.nanoTime();
                 ObjectNode r = json.createObjectNode();
                 try {
@@ -127,7 +133,7 @@ class BetBoxEvalTest extends IntegrationTestSupport {
             List<BetBoxSlate.Player> players = new ArrayList<>();
             for (JsonNode p : g.path("players")) {
                 players.add(new BetBoxSlate.Player(p.path("id").asText(), p.path("name").asText(),
-                        p.path("team").asText()));
+                        p.path("team").asText(), p.path("position").asText(null)));
             }
             games.add(new BetBoxSlate.Game(g.path("id").asText(), g.path("league").asText(),
                     g.path("status").asText().equals("in_progress"), g.path("startsAt").asText().substring(0, 10),
@@ -197,7 +203,7 @@ class BetBoxEvalTest extends IntegrationTestSupport {
         JsonNode game = null;
         for (JsonNode g : fixture.path("games")) if (g.path("id").asText().equals(seed.gameId())) game = g;
         if (game == null) return new BetBoxPipeline.SportsCheck(List.of(new BetBoxPipeline.Problem("game",
-                "Pick a game.")), true);
+                "Pick a game.")), true, false);
         String mode = seed.modeId();
         if (mode.equals("predict_drive") && !game.path("league").asText().equals("NFL")) {
             problems.add(new BetBoxPipeline.Problem("game", "Predict Drive is for NFL games."));
@@ -239,7 +245,7 @@ class BetBoxEvalTest extends IntegrationTestSupport {
             default -> {
             }
         }
-        return new BetBoxPipeline.SportsCheck(problems, true);
+        return new BetBoxPipeline.SportsCheck(problems, true, true);
     }
 
     private static Optional<BetBoxPipeline.Problem> lineProblem(double line, double min, double max) {

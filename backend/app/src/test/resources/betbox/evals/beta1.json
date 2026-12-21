@@ -1,0 +1,252 @@
+[
+ {
+  "id": "beta1-packers-moneyline",
+  "message": "packers moneyline",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "spreads",
+    "gameId": "NFL-1392427",
+    "config": {
+     "line": 0
+    }
+   }
+  }
+ },
+ {
+  "id": "beta1-julius-chestnut",
+  "message": "Julius chestnut",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "gameId": "NFL-1392428",
+    "config": {
+     "players": [
+      "NFL-2568"
+     ],
+     "stat": "rushing_yards"
+    }
+   }
+  }
+ },
+ {
+  "id": "beta1-lamb-receiving-yards",
+  "message": "Ceedee lamb receiving yards",
+  "hints": {
+   "league": "NFL",
+   "game": "NFL-1392437"
+  },
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "gameId": "NFL-1392437",
+    "config": {
+     "players": [
+      "NFL-575"
+     ],
+     "stat": "receiving_yards"
+    }
+   }
+  }
+ },
+ {
+  "id": "beta1-ceedee-lamb",
+  "message": "Ceedee lamb",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "gameId": "NFL-1392437",
+    "config": {
+     "players": [
+      "NFL-575"
+     ],
+     "stat": "receiving_yards"
+    }
+   }
+  }
+ },
+ {
+  "id": "beta1-lamb",
+  "message": "Lamb",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "gameId": "NFL-1392437",
+    "config": {
+     "players": [
+      "NFL-575"
+     ],
+     "stat": "receiving_yards"
+    }
+   }
+  }
+ },
+ {
+  "id": "beta1-lamb-td",
+  "message": "Lamb TD",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "gameId": "NFL-1392437",
+    "config": {
+     "players": [
+      "NFL-575"
+     ],
+     "stat": "touchdowns",
+     "line": 0.5
+    }
+   }
+  }
+ },
+ {
+  "id": "beta1-lamb-ou-tds",
+  "message": "Lamb over under TDs",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "gameId": "NFL-1392437",
+    "config": {
+     "players": [
+      "NFL-575"
+     ],
+     "stat": "touchdowns"
+    }
+   }
+  }
+ },
+ {
+  "id": "beta1-celtics-spread-typo",
+  "message": "Celtics spresd",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "spreads",
+    "gameId": "NBA-21718318"
+   }
+  }
+ },
+ {
+  "id": "beta1-celtics-spread",
+  "message": "Celtics spread",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "spreads",
+    "gameId": "NBA-21718318"
+   }
+  }
+ },
+ {
+  "id": "beta1-custom-over-under",
+  "message": "Morgan farts over under 2.5",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "u2pick"
+   }
+  }
+ },
+ {
+  "id": "beta1-raiders-spread",
+  "message": "Raiders spread",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "spreads",
+    "gameId": "NFL-1392436"
+   }
+  }
+ },
+ {
+  "id": "beta1-baltimore-drive-question",
+  "message": "What happens in this Baltimore drive",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "predict_drive",
+    "gameId": "NFL-1392430"
+   }
+  }
+ },
+ {
+  "id": "beta1-baltimore-drive-question-dropdown",
+  "message": "What happens in this Baltimore drive",
+  "hints": {
+   "mode": "predict_drive"
+  },
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "predict_drive",
+    "gameId": "NFL-1392430"
+   }
+  }
+ },
+ {
+  "id": "beta1-baltimore-dropdown",
+  "message": "Baltimore",
+  "hints": {
+   "mode": "predict_drive"
+  },
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "predict_drive",
+    "gameId": "NFL-1392430"
+   }
+  }
+ },
+ {
+  "id": "beta1-baltimore-drive-result",
+  "message": "Baltimore drive result",
+  "hints": {
+   "mode": "predict_drive"
+  },
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "predict_drive",
+    "gameId": "NFL-1392430"
+   }
+  }
+ },
+ {
+  "id": "beta1-baltimore-drive-end",
+  "message": "How does the Baltimore drive end?",
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "predict_drive",
+    "gameId": "NFL-1392430"
+   }
+  }
+ },
+ {
+  "id": "beta1-breece-hall-dropdowns",
+  "message": "Breece hall",
+  "hints": {
+   "league": "NFL",
+   "mode": "player_props",
+   "game": "NFL-1392435"
+  },
+  "expect": {
+   "landing": "preview",
+   "proposal": {
+    "modeId": "player_props",
+    "gameId": "NFL-1392435",
+    "config": {
+     "players": [
+      "NFL-473"
+     ],
+     "stat": "rushing_yards"
+    }
+   }
+  }
+ }
+]

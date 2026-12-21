@@ -16,8 +16,12 @@ record BetBoxSlate(List<Game> games, Map<String, Map<String, String>> stats, Map
     /** A team: abbreviation and full name ("BOS", "Boston Celtics"). */
     record Side(String abbreviation, String name) {}
 
-    /** A pickable player, best-ranked first within each team. */
-    record Player(String id, String name, String team) {}
+    /** A pickable player, best-ranked first within each team. {@code position}: "WR", "G", …; null when unknown. */
+    record Player(String id, String name, String team, String position) {
+        Player(String id, String name, String team) {
+            this(id, name, team, null);
+        }
+    }
 
     record Game(String id, String league, boolean live, String date, Side away, Side home, List<Player> players) {
         Side side(String abbreviation) {

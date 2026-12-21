@@ -63,8 +63,10 @@ Everything here runs in dev, and in the production stack locally; the production
 - U2Pick: propose, pick, lock after the deadline and its 10-second exit
   window (the lock worker), call the result or wash.
 - The bet box: type a bet at the top of the Propose sheet and it lands on the
-  Preview or the mode's setup, filled in, read by Jev and DeepSeek through
-  OpenRouter with the server checking every result ([Bet box](/reference/domain-rules#bet-box)).
+  Preview or the mode's setup, filled in. Code reads it first (names, bet
+  phrases, numbers; a name typed alone is a bet), and Jev and DeepSeek
+  through OpenRouter read what code can't, with the server checking every
+  result ([Bet box](/reference/domain-rules#bet-box)).
   Every typed bet goes to the bet entry log, which admins mark and export as
   eval cases.
 - Sports modes on NBA and NFL games, before or during a game: the score modes
