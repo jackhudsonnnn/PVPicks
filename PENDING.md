@@ -8,21 +8,14 @@ sports data). Long-term product ideas live in `docs/site/roadmap.md`, "Later".
 **Goal (owner, 2026-12-17):** grow traction, then possibly sell the app. That
 favors portable parts, transferable accounts, usage metrics and runbooks.
 
-## Handoff (2026-12-19 evening, for the next session)
+## Handoff (for the next session)
 
 **Where things stand.** All work is on `prod-prep`; `main` is untouched.
-Phases 1 to 4 are built and documented; Phase 4 (the bet box) needs only the
-owner's smoke test.
+Phases 1 to 4 are built and documented. Production runs the beta on
+p2picks.com (Beta, below); deploys are by hand (docs, Production, Deploy).
 
 **Pushing:** the owner pushes from VS Code (Sync, or `git push origin
 prod-prep`); a push from the agent's shell has no GitHub credentials.
-
-**Next steps, in order:**
-1. Owner: the smoke tests below.
-2. UI note for the owner: the app-wide toasts (bottom right, 7 s) can cover
-   the Propose sheet's Send button on a phone while a bet box reading's notes
-   show (a newer reading clears them).
-3. Then Phase 5.
 
 **How to work** (the rest is in `CLAUDE.md`): work on `prod-prep` only and
 never push to `main`; commit each item on its own with its tests; no pull
@@ -38,92 +31,23 @@ Build and test against the fixtures in
 `backend/app/src/test/resources/fixtures/balldontlie/`. Test runs use the
 `dev` profile, so both leagues are on GOAT there.
 
-## Human smoke tests (owner)
+## Phase 3 leftover (needs recordings)
 
-Do these before the next feature work lands on top:
-
-1. On your phone and a desktop browser:
-   - **Predict Drive:** start the `nfl-drives` scenario (Dev data, the
-     flask icon beside the logo), propose Predict Drive on its game with a 30 s window, pick, and
-     watch it settle "Touchdown" about two minutes in. Check the mode's (i)
-     page reads well.
-   - **Propose sheet:** an NFL-only mode (Predict Drive) opens on an NFL game.
-     Totals and Spreads show "Suggested" lines where a fresh line exists, and
-     "Set a line" otherwise; Player Props shows "Suggested" or "Season avg".
-   - **Injury tags** in the player picker; **whole-number lines** (a total of
-     exactly the line washes as a push).
-   - **Live tickets** move within seconds of a score in a dev scenario.
-   - **Next Score and King Of The Hill** on `nba-total-on-the-line` and
-     `nfl-late-touchdown`.
-   - **Sign out of other devices** (Preferences, Account): signed in on two
-     browsers, the other one is signed out and this one stays.
-   - **Fonts** look as before (they now come from our own server).
-2. **Bet box** (dev stack with the OpenRouter key; any table, "+ New Bet"):
-   - On the phone, type a dozen real-sounding bets: a prop, a spread, a
-     total, a nickname ("Ant over 26.5"), a custom question, one in slang,
-     one with a pick window ("5 minutes"), and one vague one. Each should
-     land on the Preview when everything is clear, or on the setup with the
-     fields to check marked, never on a wrong Preview.
-   - Try the three dropdowns (league, mode, window) and the (i) tips.
-   - A close call shows the switch row on the setup; switching keeps both
-     filled in.
-   - Admin workspace, **Bet log** tab: each message is there with what you
-     did next (sent, edited, backed out); mark a few Good or Wrong, filter,
-     and Export.
-3. **Leagues, host panel, exit window, real prompts** (dev stack):
-   - **Leagues:** the bet box League dropdown lists NBA, NFL, Custom and
-     Card games, and Custom leaves only U2Pick; U2Pick's tags read NBA, NFL
-     and Custom.
-   - **Host panel:** one Points limits section with the table's limit and
-     yours; no Quick Picks anywhere (host panel, About, Guide).
-   - **Exit window:** propose a U2Pick with a 30 s window from one account
-     and pick from two. When the clock hits 0, the ticket and the felt count
-     10 seconds down in red: only your own side is tappable, and tapping it
-     takes you out. The participant count doesn't drop until the bet locks,
-     then picks show.
-   - **Real prompts:** type bets about real players ("Jokic over 26.5
-     points", a nickname, an NFL quarterback). One whose team is on a demo
-     or real game today lands on it; one with no game says "… has no game
-     today, so pick a game." The ticker now also shows the next two demo
-     games per slot.
-4. Tell the next session anything that looks off.
-
-## Phase 1 to 3 leftovers (need the BallDontLie key or recordings)
-
-The BallDontLie API key (`PVPICKS_BALLDONTLIE_API_KEY`, GOAT plan) is only in
-the owner's local `infra/compose/.env`, so a cloud session can't fetch live
-games; these run on the owner's machine.
-
-These close the exit checks of the built phases:
-
-- **Phase 1 exit check:** with the prod config, a full NBA night and an NFL
-  Sunday are stored (plays, lines, injuries, 5 s stats) within the budget,
-  and the admin sports explorer shows them.
-- **On a live NBA night and NFL Sunday** (leave the dev stack running with
-  the key; it records to `recordings/sports/`): run
-  `scripts/check-feed-recordings.py --date <day>`. Fix
-  `GameLookup.Moment.endOfPeriod` if a label shows `?`, and the stats mapping
-  if player totals routinely disagree with the scoreboard mid-game (NBA must
-  match exactly; NFL may be short by 2s).
-- **Phase 2 exit check:** once on a real live game, a proposal opens with a
-  fresh suggested line and tickets move within seconds of the feed.
-- **Phase 3 exit check:** record a GOAT game night locally and cut chunks
+- [ ] **Phase 3 exit check:** record a GOAT game night locally (the dev
+  backend with the key, while prod isn't polling) and cut chunks
   (`scripts/cut-sports-chunk.py`). Replayed, they should resolve every Next
   Score and King Of The Hill bet that washed under the old snapshot logic,
-  except true ties. Use the same recordings to confirm Predict Drive's NFL
-  play-type words (rush, pass, sack, punt, field goal, kickoff, fumble,
-  interception, touchdown, safety; tries: extra point, two-point,
-  conversion), which are checked against five fixture plays only.
+  except true ties. (Predict Drive's play words are checked against every
+  play of the eleven NFL games of 2026-12-20: `PredictDriveRealGamesTest`.)
 
 ## Phase 4: Bet box (built; closing)
 
-- [ ] **Owner's smoke test** (Human smoke tests, item 2).
-- [ ] No more reading changes until there's human data (owner, 2026-12-19):
-  once the Bet log has real messages, export the marked rows, turn them into
-  a new blind eval set nobody tunes on, and decide fixes from those. The
-  known misses wait for that: "Bills ML +150", "same as last time but
-  double it", "Thunder Wolves total 227.5", and "Bulls game, 3 points, 5
-  minutes" read as a custom question.
+- [ ] **Owner:** mark the beta's typed bets Good or Wrong in the admin Bet
+  log (17 on 2026-12-20). Then turn the marked rows into a new blind eval set
+  nobody tunes on, and decide reading fixes from it (no reading changes
+  before that, owner 2026-12-19). Known misses waiting for it: "Bills ML
+  +150", "same as last time but double it", "Thunder Wolves total 227.5",
+  "Bulls game, 3 points, 5 minutes" read as a custom question.
 
 ## Phase 5: MVP hardening and production (before launch)
 
@@ -142,6 +66,8 @@ These close the exit checks of the built phases:
 ### 5.2 UI cleanup
 
 - [ ] The owner's UI list (to come: ask for it).
+- [ ] The app-wide toasts (bottom right, 7 s) can cover the Propose sheet's
+  Send button on a phone while a bet box reading's notes show.
 
 ### 5.3 Production setup
 
@@ -151,28 +77,23 @@ These close the exit checks of the built phases:
   container registry, deploy). The web image needs
   `--build-context caddy=infra/caddy` (the Compose file passes it). Prune old
   images (private storage is limited on the free plan).
-- [ ] The server (ADR 0008): one Lightsail 2 GB instance running the Compose
-  stack, HTTPS on `p2picks.com` (`www` redirects), DNS on Cloudflare (DNS
-  only). Runbook: docs, "Production".
-- [ ] **Owner:** create the Google OAuth client in a Google Cloud project that
-  can be transferred (not tied to a personal account). Set the consent
-  screen's app name, the Terms and Privacy URLs, and the redirect URI
-  `https://<domain>/api/auth/oauth2/callback/google`. Add a separate test
-  client for `http://localhost:5173` to try it in dev.
 - [ ] **Owner and a lawyer:** review the Terms and Privacy drafts
-  (`client/src/features/legal/`). Fill in governing law and the retention
-  periods, then set `DRAFT` to false in `legal/operator.ts`.
+  (`client/src/features/legal/`). Fill in the three bracketed placeholders
+  (where P2Picks may be used, governing law, breach notice), then set `DRAFT`
+  to false in `legal/operator.ts`. The Privacy page's retention periods are
+  set and pinned by tests (`*PrivacyTest`, `PrivacyPromisesTest`).
 - [ ] Google sign-in, known limitation: signing in with Google doesn't end the
   browser's earlier session (the return from Google can't see the
   SameSite=Strict cookie). It still expires or ends at sign-out. Fix if it
   matters: revoke it from the welcome or home page's first request.
 - [ ] Before any email beyond account notices (for example re-engagement): an
   unsubscribe setting, and a Privacy Policy line about it.
-- [ ] If production uses TLS to PostgreSQL, set it in the JDBC URL or Hikari's
-  `data-source-properties`. The realtime listener copies those.
 - [ ] Retry-key rotation and recovery. Today, replacing the key makes protected
   writes fail closed and invalidates chat cursors.
-- [ ] Observability: metrics, logs and alarms on a hosted service. Watch:
+- [ ] Uptime check (owner, 2026-12-20): a free external check of
+  `https://p2picks.com` and the health endpoint every 5 minutes, emailing the
+  owner when it's down (owner's account, transferable).
+- [ ] Later, observability: metrics, logs and alarms on a hosted service. Watch:
   - realtime listener reconnects (`RealtimeListener`), also shown on the
     admin Perf tab
   - the feed scheduler's budget use, backoffs and stale datasets per league
@@ -180,10 +101,6 @@ These close the exit checks of the built phases:
   - lock and resolution failures (`BetLockWorker`, `SportsResolutionWorker`)
   - connected sockets (`RealtimeSessions`)
   - limit rejections (`RateLimits`)
-- [ ] **Human smoke test** on the production server before launch: sign up
-  with Google on a phone, join a table, propose and settle one bet of each
-  kind, sign out of other devices, and check the Terms and Privacy pages.
-
 ## Beta (from 2026-12-20; still pre-MVP)
 
 Owner decision (2026-12-20): production goes live for a few days with invited
@@ -196,13 +113,18 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
   `v1.0.0-beta.1`, minus the backup bucket. Lightsail "Ubuntu-1", us-east-2,
   static IP 3.130.189.19; Let's Encrypt certificates for both names; Google
   sign-in in production.
-- [ ] Next beta deploy (backend rebuild): the lines fix, committed and not yet
-  live. BallDontLie wants `game_ids[]`, and a one-game request was a 400, so a
-  lone game's line froze (Sunday night, 2026-12-20).
-- [ ] Ticker 503s under load: three 1–2 minute "Live scores are unavailable"
-  spells during the 2026-12-20 NFL slate, with no feed errors logged. Likely
-  the games feed missed its 3-minute freshness window while other feed work
-  used the league's budget. Give the games feed a reserved share.
+- [ ] Next beta deploy (rebuild the backend and the web image; no games
+  live): everything committed since `v1.0.0-beta.2`, none of it live yet:
+  - lines ask for `game_ids[]` (a one-game request was a 400, so Sunday
+    night's line froze);
+  - feed rounds stop starting work after 4 s (on 2026-12-20 the NFL slate's
+    rounds ran 2 to 4 minutes, freezing scores and stats: the ticker's "Live
+    scores are unavailable" spells and a player prop that washed at lock);
+  - Predict Drive reads a play's team as the team with the ball after it (on
+    real data every punt read as a turnover);
+  - retention jobs (archived chat after a year; sports history before the
+    previous season compacted) and the Privacy page's periods;
+  - Caddy's logs drop visitors' addresses and headers.
 - [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
   key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
   or run it without the key.
@@ -273,6 +195,11 @@ versioning process replaces it:
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the
   queries without a realtime invalidation `staleTime: 0`.
 
+- [ ] Flaky in the full suite (once in three runs, 2026-12-20):
+  `SportsBetIntegrationTest.scoreBetsLockAtTheStartSettleFromTheFeedAndHostsCanOverride`
+  saw RESOLVED inside the grace period (line 137); it passes alone. Likely a
+  background worker in the shared context resolving the bet first.
+
 ## Decisions for the owner
 
 ### 1. Encrypt picks at rest
@@ -286,22 +213,6 @@ open picks.
   little against the operator.
 - **Recommendation:** not for the MVP. Write the operator-access policy down
   instead.
-
-### 2. Data retention
-
-How long to keep archived tables' data and a deleted account's data.
-Archives are hidden after 90 days but never deleted, and deleted accounts
-keep their tombstone and history.
-
-- **For a policy now:** a production privacy baseline, decided once.
-- **Against:** the points ledger must stay zero-sum, so history can be
-  anonymized but not removed.
-- **Sports history:** `game_snapshots`, `player_stat_snapshots`, plays and
-  line history only ever grow, faster at 5-second polling. Recommendation:
-  keep the current and previous season, then delete (or compact to final
-  lines) in the same cleanup job.
-- **Decide:** the periods (for example, remove archive chat after 1 year and
-  anonymize deleted accounts at once), then build the cleanup job.
 
 ## Standing decisions (not in the docs; still guide open work)
 
