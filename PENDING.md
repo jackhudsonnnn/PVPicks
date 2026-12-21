@@ -196,6 +196,13 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
   `v1.0.0-beta.1`, minus the backup bucket. Lightsail "Ubuntu-1", us-east-2,
   static IP 3.130.189.19; Let's Encrypt certificates for both names; Google
   sign-in in production.
+- [ ] Next beta deploy (backend rebuild): the lines fix, committed and not yet
+  live. BallDontLie wants `game_ids[]`, and a one-game request was a 400, so a
+  lone game's line froze (Sunday night, 2026-12-20).
+- [ ] Ticker 503s under load: three 1–2 minute "Live scores are unavailable"
+  spells during the 2026-12-20 NFL slate, with no feed errors logged. Likely
+  the games feed missed its 3-minute freshness window while other feed work
+  used the league's budget. Give the games feed a reserved share.
 - [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
   key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
   or run it without the key.
