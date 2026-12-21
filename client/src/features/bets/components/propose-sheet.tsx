@@ -606,14 +606,14 @@ export function ProposeBetSheet({
         </ScrollContainer>
 
         {mode && about && (
-          <div className="border-t bg-sidebar p-4">
+          <div className="border-t bg-sidebar p-4" data-toast-above>
             <Button variant="outline" size="lg" className="w-full" onClick={() => setAbout(false)}>
               <ArrowLeft /> Back to setup
             </Button>
           </div>
         )}
         {mode && !about && !checking && (
-          <div className="space-y-2 border-t bg-sidebar p-4">
+          <div className="space-y-2 border-t bg-sidebar p-4" data-toast-above>
             {(problem ?? block) && (
               <p className="text-center text-xs text-muted-foreground">{problem ?? block}</p>
             )}

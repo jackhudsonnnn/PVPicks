@@ -592,6 +592,14 @@
     --toast-bottom: 24px;
   }
 }
+/* A sheet's action footer (`data-toast-above`: the Propose sheet's Preview / Send) keeps toasts above it, so a bet
+ * box reading's notes never cover Send: the footer is p-4 around an h-12 button, plus a line when it says why not. */
+:root:has([data-toast-above]) {
+  --toast-bottom: calc(5rem + 12px);
+}
+:root:has([data-toast-above] > p) {
+  --toast-bottom: calc(6.5rem + 12px);
+}
 
 /*
  * Page transitions (app/page-transitions.ts; the router starts them, typed by direction). Only the page moves: the

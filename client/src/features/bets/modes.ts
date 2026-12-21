@@ -41,7 +41,7 @@ export const MODES: ModeDef[] = [
     name: "Spreads",
     tagline: "Who covers the spread?",
     description:
-      "A point handicap is applied to the home team. Pick which side covers, margin matters, not just the winner.",
+      "The home team gets a point handicap: pick the side that covers it. At a 0-point spread it's simply who wins, and a tie washes.",
     icon: Scale,
   },
   {
