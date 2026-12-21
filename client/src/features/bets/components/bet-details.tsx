@@ -291,8 +291,8 @@ function LiveStats({ betId }: { betId: string }) {
 }
 
 function LiveStatsView({ live }: { live: BetLiveStats }) {
-  if (live.rows.length === 0) return null;
-  const { away, home, status, clock, closed, suggestedLine: line } = live;
+  if (live.rows.length === 0 && !live.state) return null;
+  const { away, home, status, clock, closed, suggestedLine: line, state } = live;
   const when =
     closed && status === "LIVE"
       ? `called ${clock ? `at ${clock}` : "live"}`
@@ -312,6 +312,12 @@ function LiveStatsView({ live }: { live: BetLiveStats }) {
         </span>
       </h4>
       <div className="divide-y rounded-lg border bg-surface px-3">
+        {state && (
+          <div className="py-2 text-sm">
+            <span className="block font-semibold">{state.label}</span>
+            <span className="mt-0.5 block text-primary">{state.text}</span>
+          </div>
+        )}
         {live.rows.map((row) => (
           <div key={row.label} className="py-2 text-sm">
             <div className="flex items-baseline justify-between gap-3">

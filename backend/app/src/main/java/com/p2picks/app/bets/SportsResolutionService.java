@@ -96,6 +96,17 @@ public class SportsResolutionService {
         return moment.decided() || (regulationOnly && moment.regulationOver());
     }
 
+    /**
+     * Where a locked bet counts from, as {@link #decide} reads it (for live stats); null before lock, before its
+     * start, or until the feed has shown it.
+     */
+    Instant countingFrom(SportsBet terms, GameLookup.Game game, GameTimeline timeline) {
+        Instant start = window.start(terms.lockedAt(), game.league());
+        if (start == null) return null;
+        Counted count = countedFrom(terms.definition(), game, start, timeline);
+        return count == null ? null : count.from();
+    }
+
     /** Where a bet starts counting, or the wash when that can't be told. */
     private record Counted(Instant from, String wash) {}
 

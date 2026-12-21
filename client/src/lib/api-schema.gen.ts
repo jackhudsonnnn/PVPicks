@@ -2848,6 +2848,12 @@ export interface components {
                 target: number | null;
                 targetLabel: string | null;
             }[];
+            /** @description The mode's line that isn't a number, the same for every viewer: Predict Drive's drive. Before lock, what the bet will cover ("Covers the first drive to start after picks lock. DET has the ball now.", also shown on the proposal form); after it, "Next drive after lock (DET has the ball)", "KC's drive, Q2, 5 plays", "Ended: Punt". Once closed, as it was when the bet was called. Null for other modes. */
+            state: null | {
+                /** @description "Drive". */
+                label: string;
+                text: string;
+            };
             /** @description Spreads, Totals and Player Props: the suggested line (the fresh median sportsbook line, on the bet's 0.5 grid; a spread's is the home team's) when proposed, at lock and now. Once closed, current is the last line recorded when the bet was called. Null for other modes, or when no line was ever recorded. Plays no part in the result. */
             suggestedLine: null | {
                 /** @description "Suggested line". */

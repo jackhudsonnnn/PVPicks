@@ -203,9 +203,9 @@ points limit at the table) are dropped first. "No guess" isn't a pick.
 | On team totals (no play to read, below): stats behind the score at the bet's start (a moment after lock), and the score moves again before they catch up | Next Score | "Couldn't tell the scoring play" | Implemented |
 | No automatic result 48 hours after the game's scheduled start (game stuck, or player stats never delivered; suspended games keep their own rule) | Sports | "No result from the feed" | Implemented |
 | On team totals (no play to read: a score's play still missing two minutes after the scoreboard showed it, a play that doesn't read as one score, or no play-by-play on the league's plan): team scoring totals still disagree with the score once the grace period has passed, or two different scores (either team's touchdown or field goal, or 3 or 2) first appear in the same update | Next Score | "Couldn't tell the scoring play" | Implemented |
-| The half or the game ends during the covered drive (each overtime its own half) | Predict Drive | "The half or game ended mid-drive" | Implemented |
+| A kickoff (the next half or overtime starting) or the game's end comes during the covered drive | Predict Drive | "The half or game ended mid-drive" | Implemented |
 | The game ends before the covered drive starts | Predict Drive | "The game ended before the drive" | Implemented |
-| The drive's ending can't be read from the plays (a play moving both scores or by an amount no ending scores, a kickoff with no ending before it), still two minutes later. Plays behind the scoreboard aren't a wash: the bet waits for them, as it does for an unscored ending (only a scoring ending moves the scoreboard, so washing there would cancel only Touchdown and Field goal wins; owner decision, 2026-12-21), up to the no-result limit | Predict Drive | "Couldn't tell how the drive ended" | Implemented |
+| The drive's ending can't be read from the plays (a play moving both scores or by an amount no ending scores, points on a play that doesn't count for possession or for the kicking team on a kickoff, the other team's play with nothing showing the change), still two minutes later. Plays behind the scoreboard aren't a wash: the bet waits for them, as it does for an unscored ending (only a scoring ending moves the scoreboard, so washing there would cancel only Touchdown and Field goal wins; owner decision, 2026-12-21), up to the no-result limit | Predict Drive | "Couldn't tell how the drive ended" | Implemented |
 | Nobody called the result 7 days after lock (checked every ten minutes) | U2Pick | "Nobody called the result" | Implemented |
 | The admin deleted a player who proposed or picked in it ([Admin account deletion](#admin-account-deletion)) | All | "A player's account was deleted" | Implemented |
 | Fewer than two players at the deal (after dropping anyone who can't bet here or cover their worst case) | Jackblack | "Not enough players" | Implemented |
@@ -226,8 +226,14 @@ its play is seen and stands if the provider later revises the play; the host
 can override (owner decisions, 2026-12-19).
 
 Predict Drive (NFL only, on plans with play-by-play) bets on how the next
-drive ends: Touchdown, Field goal, Punt or Turnover. Before kickoff or between
-drives it's the next drive to start; during a drive, the one after. Drives and
+drive ends: Touchdown, Field goal, Punt or Turnover. It covers the first drive
+to start after lock, whichever team has the ball: before kickoff, the opening
+drive; at halftime, the second half's first; between drives, the next to
+start; during a drive, the one after (owner decision, 2026-12-21). Kickoffs
+are the only boundary: one that comes mid-drive cuts the drive short (wash),
+so halves and every kind of overtime need no rules of their own (owner
+decision, 2026-12-21). Its Live stats are one line on that drive, the same for
+everyone (also on the proposal form). Drives and
 their endings come only from the plays: a punt is Punt even if blocked or returned for a
 score (owner decision, 2026-12-19); the other team scoring, or a play that
 leaves them with the ball (an interception, a lost fumble, a missed or blocked

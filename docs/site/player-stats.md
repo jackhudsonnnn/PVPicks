@@ -469,7 +469,7 @@ That case is what the disagreement wash is for.
 
 ## Predict Drive from plays
 
-Implemented (owner decisions, 2026-11-15, 2026-12-17 and 2026-12-19). **NFL
+Implemented (owner decisions, 2026-11-15, 2026-12-17, 2026-12-19 and 2026-12-21). **NFL
 only**: an NFL drive lasts minutes, long enough to pick on, while NBA
 possessions end faster than the feed updates. Read only from the
 play-by-play, so only a plan with plays (GOAT) offers it; there's no
@@ -478,8 +478,9 @@ team-totals fallback, because team totals can't show a turnover on downs.
 - **Question.** "AWY @ HOM: how does the next drive end?"
 - **Choices.** Touchdown, Field goal, Punt, Turnover.
 - **Which drive.** The first drive whose first play wasn't seen by the bet's
-  start: before kickoff or between drives, the next one to start; during a
-  drive, the one after.
+  start, whichever team has the ball: proposed before kickoff, the opening
+  drive; at halftime, the second half's first; between drives, the next one to
+  start; during a drive, the one after.
 - **Start.** The bet counts from the first plays fetch after its start (lock
   plus the window) whose plays show the scoreboard's score then; plays behind
   the score could put a drive already under way after lock. None within two
@@ -490,12 +491,22 @@ with the ball after it, as BallDontLie sends it: a kickoff or a punt lists the
 receiver, an interception or a lost fumble the team that took the ball, a
 score the scorer. So a play belongs to the drive of the team that had the ball
 before it, and a kickoff starts the drive of the team it lists (after an
-onside kick or a muffed return, the team that recovered). Only scrimmage plays
-and kicks count for possession (rush, pass, sack, punt, field goal, fumble,
-interception, touchdown, safety, kickoff); penalties, timeouts and period ends
-don't. Tries after a touchdown (extra point, two-point conversion) are
-skipped. Checked against every play of the eleven NFL games of 2026-12-20
+onside kick or a muffed return, the team that recovered; after a safety, the
+free kick even when it's a punt). Only scrimmage plays and kicks count for
+possession (rush, pass, sack, punt, field goal, fumble, interception,
+touchdown, safety, kickoff); penalties, timeouts and period ends don't. Tries
+after a touchdown (extra point, two-point conversion) are skipped. Checked
+against every play of the eleven NFL games of 2026-12-20
 (`PredictDriveRealGamesTest`).
+
+**Kickoffs are the only boundary.** A kickoff that comes while a drive is
+still open cuts it short: that's how the NFL starts each half and each
+overtime, so no rule knows which periods make a half, and playoff overtime
+(where a drive goes on from one overtime period into the next) needs no rule
+of its own. The feed's "End of Half", "End of Regulation" and "End of Game"
+plays clear who has the ball, and a play from scrimmage right after one (the
+kickoff missing from the feed) ends the open drive as unreadable, whichever
+team has the ball.
 
 | The drive ends with | Outcome |
 |---|---|
@@ -506,22 +517,36 @@ skipped. Checked against every play of the eleven NFL games of 2026-12-20
 | A play that leaves the other team with the ball (an interception, a lost fumble, a missed or blocked field goal, a turnover on downs), or the other team with the ball without such a play | Turnover |
 
 **Washes.**
-- The half or the game ends during the drive ("The half or game ended
-  mid-drive"); each overtime counts as its own half.
+- A kickoff or the game's end comes during the drive ("The half or game ended
+  mid-drive").
 - The game ends before the drive starts ("The game ended before the drive").
 - The ending can't be read ("Couldn't tell how the drive ended"): a play that
-  moves both scores, or by an amount no ending scores; a kickoff with no ending
-  before it (a missing play); the scoreboard showing a score the plays don't
-  have. Each waits up to two minutes (`SportsOutcome.PLAY_LAG`) for the plays
-  to catch up or be revised first.
+  moves both scores, or by an amount no ending scores; points on a play that
+  doesn't count for possession (a penalty) or for the kicking team on a
+  kickoff (the scoring play went missing); the other team's play while the
+  drive was open with nothing between showing the change, or a play from
+  scrimmage right after a half's end (a missing kickoff).
+  Each waits up to two minutes (`SportsOutcome.PLAY_LAG`) for the plays to be
+  revised first. A scoreboard ahead of the plays isn't a wash: the bet waits
+  for them.
+
+**Live stats.** One line, the same for every viewer, worded by the server
+(`PredictDriveMode.state`; Details, the proposal preview, and the proposal
+form under the game). Before lock: "Covers the first drive to start after
+picks lock. DET has the ball now." After lock: "Next drive after lock (DET has
+the ball)", then "KC's drive, Q2, 5 plays", then "Ended: Punt" (or "Cut
+short: the half or game ended", "Ended: couldn't tell how"). Nobody has the
+ball between a score or a half's end and the kickoff. Once the bet is called,
+the line is frozen with its result.
 
 A result settles when its play is seen and stands if the provider later
 revises the play; the host can override. The play-type words are checked
 against a handful of recorded plays only; a GOAT game night's recordings are
 the exit check (PENDING, Phase 3).
 
-Code: `bets/PredictDriveMode` (`drives`, `decide`), the start in
-`SportsResolutionService.playsFrom`; tests in `PredictDriveTest` and
+Code: `bets/PredictDriveMode` (`read`, `decide`, `state`), the start in
+`SportsResolutionService.playsFrom` (`countingFrom` for live stats); tests in
+`PredictDriveTest`, `PredictDriveRealGamesTest` and
 `SportsBetIntegrationTest`.
 
 ## Testing player behavior

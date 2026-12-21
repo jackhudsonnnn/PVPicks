@@ -83,6 +83,10 @@ export function SportsSetup({ draft }: { draft: SportsDraft }) {
             layout={leagueGames.length >= SCROLL_FROM ? "row" : "stack"}
           />
         )}
+        {/* What the bet would follow that isn't a number, worded by the server (Predict Drive: which drive). */}
+        {game && worked?.gameId === game.id && worked.liveStats?.state && (
+          <p className="text-sm text-muted-foreground">{worked.liveStats.state.text}</p>
+        )}
       </Section>
       {playerMode && game && (
         <PlayerSetup

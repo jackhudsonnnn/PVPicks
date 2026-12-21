@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.p2picks.app.sports.GameLookup;
 import com.p2picks.app.sports.GameStatus;
+import com.p2picks.app.sports.GameTimeline;
 import com.p2picks.app.sports.GameTimelines;
 import com.p2picks.app.sports.MarketLines;
 import com.p2picks.app.sports.PlayerStatsLookup;
@@ -49,25 +50,30 @@ public class BetLiveStats {
 
     public record Team(String abbreviation, Integer score) {}
 
+    /** A line that isn't a number: what it's about and where it stands (Predict Drive: "Drive", "Ended: Punt"). */
+    public record State(String label, String text) {}
+
     /**
      * {@code closed}: the bet is resolved or washed, so the numbers (and the score and clock) are as of then.
-     * {@code suggestedLine}: null for a mode without one, or when no line was ever recorded.
+     * {@code suggestedLine}: null for a mode without one, or when no line was ever recorded. {@code state}: the
+     * mode's line that isn't a number, now or as of the call; null for a mode without one.
      */
     public record Live(String gameId, String league, String status, Integer period, String clock, Team away,
-            Team home, List<Row> rows, LineRow suggestedLine, boolean closed) {}
+            Team home, List<Row> rows, LineRow suggestedLine, State state, boolean closed) {}
 
     static final String LINE = "suggestedLine";
+    static final String STATE = "state";
     static final String LINE_LABEL = "Suggested line";
 
     private record Bet(String mode, String gameId, JsonNode config, boolean includesOvertime, JsonNode baseline,
-            String status) {
+            String status, Instant lockedAt) {
         boolean closed() {
             return status.equals("SETTLED") || status.equals("WASHED");
         }
 
-        /** As its mode reads it; choices and lock don't change what's followed. */
+        /** As its mode reads it; choices don't change what's followed. */
         SportsBet sports() {
-            return new SportsBet(mode, includesOvertime, List.of(), null, config);
+            return new SportsBet(mode, includesOvertime, List.of(), lockedAt, config);
         }
     }
 
@@ -78,9 +84,11 @@ public class BetLiveStats {
     private final GameTimelines timelines;
     private final MarketLines lines;
     private final Clock clock;
+    private final SportsResolutionService resolution;
 
     BetLiveStats(JdbcTemplate jdbc, GameLookup games, PlayerStatsLookup stats, ObjectMapper json,
-            GameTimelines timelines, MarketLines lines, Clock clock) {
+            GameTimelines timelines, MarketLines lines, Clock clock, SportsResolutionService resolution) {
+        this.resolution = resolution;
         this.timelines = timelines;
         this.lines = lines;
         this.clock = clock;
@@ -94,7 +102,9 @@ public class BetLiveStats {
     public void capture(UUID betId, String phase) {
         Optional<Bet> bet = bet(betId);
         if (bet.isEmpty() || bet.get().gameId() == null) return;
-        Map<String, Object> values = new LinkedHashMap<>(values(bet.get()));
+        Optional<GameLookup.Game> game = games.find(bet.get().gameId());
+        if (game.isEmpty()) return;
+        Map<String, Object> values = new LinkedHashMap<>(values(bet.get(), game.get(), timelines.of(game.get())));
         marketLine(bet.get(), fresh()).ifPresent(line -> values.put(LINE, line));
         if (values.isEmpty()) return;
         try {
@@ -124,8 +134,11 @@ public class BetLiveStats {
         game.put("clock", clock.get("clock"));
         game.put("awayScore", g.away().score());
         game.put("homeScore", g.home().score());
-        Map<String, Object> result = new LinkedHashMap<>(values(bet.get()));
+        GameTimeline timeline = timelines.of(g);
+        Map<String, Object> result = new LinkedHashMap<>(values(bet.get(), g, timeline));
         marketLine(bet.get(), latest()).ifPresent(line -> result.put(LINE, line));
+        State state = state(bet.get(), g, timeline);
+        if (state != null) result.put(STATE, state);
         try {
             jdbc.update("""
                     UPDATE bets SET baseline = COALESCE(baseline, '{}'::jsonb)
@@ -149,7 +162,9 @@ public class BetLiveStats {
         JsonNode locked = bet.baseline() == null ? null : bet.baseline().get("locked");
         JsonNode result = bet.closed() && bet.baseline() != null ? bet.baseline().get("result") : null;
         JsonNode at = bet.closed() && bet.baseline() != null ? bet.baseline().get("resultGame") : null;
-        Map<String, Integer> live = result == null ? values(bet) : Map.of();
+        GameTimeline timeline = result == null ? timelines.of(g) : null;
+        Map<String, Integer> live = result == null ? values(bet, g, timeline) : Map.of();
+        State state = result == null ? state(bet, g, timeline) : frozenState(result);
         List<Row> rows = new ArrayList<>();
         for (SportsMode.Tracked tracked : tracked(bet, g)) {
             Integer now = result == null ? live.get(tracked.key()) : number(result, tracked.key());
@@ -164,11 +179,11 @@ public class BetLiveStats {
             return Optional.of(new Live(g.id(), g.league().name(), at.path("status").asText(),
                     number(at, "period"), at.hasNonNull("clock") ? at.get("clock").asText() : null,
                     new Team(away.abbreviation(), number(at, "awayScore")),
-                    new Team(home.abbreviation(), number(at, "homeScore")), List.copyOf(rows), line, true));
+                    new Team(home.abbreviation(), number(at, "homeScore")), List.copyOf(rows), line, state, true));
         }
         Map<String, Object> clock = jdbc.queryForMap("SELECT period, clock FROM games WHERE id = ?", bet.gameId());
         return Optional.of(new Live(g.id(), g.league().name(), g.status().name(), (Integer) clock.get("period"),
-                (String) clock.get("clock"), away, home, List.copyOf(rows), line, bet.closed()));
+                (String) clock.get("clock"), away, home, List.copyOf(rows), line, state, bet.closed()));
     }
 
     /**
@@ -179,8 +194,9 @@ public class BetLiveStats {
         Optional<GameLookup.Game> game = games.find(gameId);
         if (game.isEmpty()) return Optional.empty();
         GameLookup.Game g = game.get();
-        Bet bet = new Bet(mode, gameId, config, includesOvertime, null, "ACTIVE");
-        Map<String, Integer> now = values(bet);
+        Bet bet = new Bet(mode, gameId, config, includesOvertime, null, "ACTIVE", null);
+        GameTimeline timeline = timelines.of(g);
+        Map<String, Integer> now = values(bet, g, timeline);
         List<Row> rows = new ArrayList<>();
         for (SportsMode.Tracked tracked : tracked(bet, g)) {
             Integer value = now.get(tracked.key());
@@ -192,7 +208,7 @@ public class BetLiveStats {
         return Optional.of(new Live(g.id(), g.league().name(), g.status().name(), (Integer) clock.get("period"),
                 (String) clock.get("clock"), new Team(g.away().abbreviation(), g.away().score()),
                 new Team(g.home().abbreviation(), g.home().score()), List.copyOf(rows),
-                lineRow(bet, g, lineNow, null, lineNow), false));
+                lineRow(bet, g, lineNow, null, lineNow), state(bet, g, timeline), false));
     }
 
     /** What the bet's mode follows, in display order (none for a mode that isn't a sports mode). */
@@ -202,11 +218,25 @@ public class BetLiveStats {
     }
 
     /** The mode's tracked numbers right now. Scores before the start count as 0. */
-    private Map<String, Integer> values(Bet bet) {
-        Optional<GameLookup.Game> found = games.find(bet.gameId());
-        if (found.isEmpty() || !SportsModes.has(bet.mode())) return Map.of();
-        GameLookup.Game game = found.get();
-        return SportsModes.of(bet.mode()).values(bet.sports(), game, timelines.of(game));
+    private static Map<String, Integer> values(Bet bet, GameLookup.Game game, GameTimeline timeline) {
+        if (!SportsModes.has(bet.mode())) return Map.of();
+        return SportsModes.of(bet.mode()).values(bet.sports(), game, timeline);
+    }
+
+    /** The mode's line that isn't a number, right now; null for a mode without one. */
+    private State state(Bet bet, GameLookup.Game game, GameTimeline timeline) {
+        if (!SportsModes.has(bet.mode())) return null;
+        SportsBet terms = bet.sports();
+        SportsMode.State state = SportsModes.of(bet.mode()).state(terms,
+                () -> resolution.countingFrom(terms, game, timeline), game, timeline);
+        return state == null ? null : new State(state.label(), state.text());
+    }
+
+    /** The line as frozen at the call; null for a mode without one. */
+    private static State frozenState(JsonNode result) {
+        JsonNode state = result.get(STATE);
+        if (state == null || !state.isObject()) return null;
+        return new State(state.path("label").asText(), state.path("text").asText());
     }
 
     /** The row, or null when the mode has no line or none was ever recorded. */
@@ -258,12 +288,14 @@ public class BetLiveStats {
 
     private Optional<Bet> bet(UUID betId) {
         return jdbc.query("""
-                SELECT mode, game_id, config::text AS config, includes_overtime, baseline::text AS baseline, status
+                SELECT mode, game_id, config::text AS config, includes_overtime, baseline::text AS baseline, status,
+                       locked_at
                 FROM bets WHERE id = ?
                 """, (rs, row) -> new Bet(rs.getString("mode"), rs.getString("game_id"), tree(rs.getString("config")),
                         !Boolean.FALSE.equals(rs.getObject("includes_overtime")),
                         rs.getString("baseline") == null ? null : tree(rs.getString("baseline")),
-                        rs.getString("status")), betId)
+                        rs.getString("status"),
+                        rs.getTimestamp("locked_at") == null ? null : rs.getTimestamp("locked_at").toInstant()), betId)
                 .stream().findFirst();
     }
 

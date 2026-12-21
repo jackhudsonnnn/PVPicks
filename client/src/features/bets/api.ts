@@ -295,6 +295,8 @@ const liveStatsSchema = z.object({
       current: z.number().nullable(),
     })
     .nullable(),
+  /** The mode's line that isn't a number (Predict Drive: its drive), now or as called; null for other modes. */
+  state: z.object({ label: z.string(), text: z.string() }).nullable(),
 });
 
 /** What a sports bet follows (a score, a margin, a player's stat), when proposed, at lock and now. */

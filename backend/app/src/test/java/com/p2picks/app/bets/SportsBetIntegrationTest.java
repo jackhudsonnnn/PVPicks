@@ -842,11 +842,25 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo("GB @ DET: how does the next drive end?");
         // Predict Drive is NFL only.
         propose(aliceSession, csrf, "predict_drive", "{}", 409);
+        java.util.function.Supplier<String> driveLine = () -> {
+            try {
+                JsonNode live = json.readTree(mvc.perform(get("/bets/" + bet + "/live").cookie(aliceSession))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+                assertThat(com.p2picks.app.OpenApiSchemas.load("BetLiveStats").validate(live)).isEmpty();
+                assertThat(live.path("state").path("label").asText()).isEqualTo("Drive");
+                return live.path("state").path("text").asText();
+            } catch (Exception exception) {
+                throw new IllegalStateException(exception);
+            }
+        };
+        assertThat(driveLine.get()).as("before lock, nobody has the ball yet")
+                .isEqualTo("Covers the first drive to start after picks lock.");
         picks(bet, "Punt", "Touchdown");
         locks.lock(bet);
-        Instant start = lockedAt(bet).plusSeconds(15);
+        // The app's own window, so Live stats count from where this service does.
+        Instant start = lockedAt(bet).plus(liveWindow.delay(com.p2picks.app.sports.League.NFL));
         SportsResolutionService service = new SportsResolutionService(jdbc, betLoader, gameLookup, resolutionWriter,
-                timelines, new LiveBetWindow(Duration.ofSeconds(15), 1), sportsPlans);
+                timelines, liveWindow, sportsPlans);
         var inTransaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
         java.util.function.Function<Instant, SportsResolutionService.Outcome> resolve =
                 now -> inTransaction.execute(status -> service.resolve(bet, now));
@@ -862,17 +876,23 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         // and DET's drive, already seen, isn't the one it covers.
         nflPlays(nfl, start.plusSeconds(5), new Object[] {3, "Passing Touchdown", "GB", 0, 6},
                 new Object[] {4, "Extra Point Good", "GB", 0, 7}, new Object[] {5, "Kickoff", "DET", 0, 7});
+        assertThat(driveLine.get()).isEqualTo("Next drive after lock (DET has the ball)");
         nflPlays(nfl, start.plusSeconds(60), new Object[] {6, "Rush", "DET", 0, 7},
                 new Object[] {7, "Passing Touchdown", "DET", 6, 7});
         assertThat(resolve.apply(start.plusSeconds(61))).isEqualTo(SportsResolutionService.Outcome.WAITING);
+        assertThat(driveLine.get()).as("a kickoff comes next").isEqualTo("Next drive after lock");
         // GB's next drive is the covered one: it ends in a punt.
         nflBoard(nfl, 7, 7, start.plusSeconds(70));
         nflPlays(nfl, start.plusSeconds(70), new Object[] {8, "Extra Point Good", "DET", 7, 7},
                 new Object[] {9, "Kickoff", "GB", 7, 7});
+        assertThat(driveLine.get()).as("the drive the bet covers").isEqualTo("GB's drive, Q1, kickoff");
         nflPlays(nfl, start.plusSeconds(120), new Object[] {10, "Sack", "GB", 7, 7},
                 new Object[] {11, "Punt", "DET", 7, 7});
         assertThat(resolve.apply(start.plusSeconds(121))).isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(state(bet)).isEqualTo("SETTLED:Punt");
+        // Frozen with the result, whatever the plays do after.
+        nflPlays(nfl, start.plusSeconds(180), new Object[] {12, "Rush", "DET", 7, 7});
+        assertThat(driveLine.get()).isEqualTo("Ended: Punt");
         assertThat(delta(bet, alice)).isPositive();
     }
 

@@ -35,6 +35,7 @@ const stats = (rows: ReturnType<typeof row>[]) => ({
   home: { abbreviation: "OKC", score: 121 },
   closed: false,
   suggestedLine: null,
+  state: null,
   rows,
 });
 const locked = (modeId: Bet["modeId"]) =>

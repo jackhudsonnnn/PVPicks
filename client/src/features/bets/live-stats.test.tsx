@@ -27,6 +27,7 @@ const stats: BetLiveStats = {
   home: { abbreviation: "BOS", score: 71 },
   closed: false,
   suggestedLine: null,
+  state: null,
   rows: [],
 };
 

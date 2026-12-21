@@ -131,6 +131,11 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
   retention, Caddy log masking, the Suggested line row, the bet box rebuild,
   demo bot fairness, Propose sheet fixes. No migration; backend healthy in
   11 s. **Owner:** push the tag (`git push origin prod-prep --tags`).
+- [ ] Next beta deploy (backend and web image; no migration): Predict Drive
+  edge cases (owner decisions, 2026-12-21): kickoffs are the only drive
+  boundary (playoff overtime needs no rule), the drive's line in Live stats
+  and under the game on the form, the pregame and halftime explanation in the
+  mode's (i).
 - [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
   key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
   or run it without the key.

@@ -5268,7 +5268,7 @@ components:
     BetLiveStats:
       type: object
       additionalProperties: false
-      required: [gameId, league, status, period, clock, away, home, rows, suggestedLine, closed]
+      required: [gameId, league, status, period, clock, away, home, rows, suggestedLine, state, closed]
       properties:
         closed:
           type: boolean
@@ -5317,6 +5317,25 @@ components:
                 description: The line or target this number is measured against, if the mode has one.
               targetLabel:
                 type: [string, 'null']
+        state:
+          description: >-
+            The mode's line that isn't a number, the same for every viewer:
+            Predict Drive's drive. Before lock, what the bet will cover ("Covers
+            the first drive to start after picks lock. DET has the ball now.",
+            also shown on the proposal form); after it, "Next drive after lock
+            (DET has the ball)", "KC's drive, Q2, 5 plays", "Ended: Punt". Once
+            closed, as it was when the bet was called. Null for other modes.
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [label, text]
+              properties:
+                label:
+                  type: string
+                  description: '"Drive".'
+                text:
+                  type: string
         suggestedLine:
           description: >-
             Spreads, Totals and Player Props: the suggested line (the fresh

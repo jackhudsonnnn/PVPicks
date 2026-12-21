@@ -116,13 +116,15 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
   },
   predict_drive: {
     how: [
-      "Pick an NFL game. The choices are how the next drive ends: Touchdown, Field goal, Punt or Turnover. Before kickoff or between drives, that's the next drive to start; during a drive, it's the one after.",
+      "Pick an NFL game. The choices are how the next drive ends: Touchdown, Field goal, Punt or Turnover.",
+      "It's the first drive to start after picks lock, whichever team has the ball. Proposed before kickoff, that's the opening drive; at halftime, the second half's first drive; during a drive, the one after. Details show which drive it is as it goes.",
     ],
     notes: [
       ...SPORTS_NOTES,
       "Turnover covers interceptions, lost fumbles, missed field goals, turnovers on downs and safeties: the ball changing hands without a punt, or the other team scoring.",
       "A punt counts as Punt even if it's blocked or returned for a score. An onside kick the kicking team recovers makes it their drive.",
-      "If the half or the game ends during the drive, or the play-by-play can't show how it ended within two minutes, it washes.",
+      "A kickoff always starts a new drive, so a drive still going when the half, regulation or the game ends washes. Overtime periods in the playoffs don't end a drive by themselves.",
+      "If the play-by-play can't show how the drive ended within two minutes, it washes.",
     ],
     examples: [
       {

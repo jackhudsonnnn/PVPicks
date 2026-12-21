@@ -311,6 +311,7 @@ async function fakeSportsDraft(mode: string, terms: SportsDraftTerms): Promise<S
               locked: null,
               current: suggested,
             },
+            state: null,
           };
     return { ...base, question, line: rule, liveStats };
   }
@@ -1023,6 +1024,7 @@ describe("U2Pick betting", () => {
       home: { abbreviation: "NE", score: 21 },
       closed: false,
       suggestedLine: null,
+      state: null,
       rows: [
         {
           label: "Drake Maye passing yards",
@@ -1058,6 +1060,38 @@ describe("U2Pick betting", () => {
     expect(getBetLiveStats).toHaveBeenCalledWith(locked.id, expect.anything());
   });
 
+  it("shows a Predict Drive bet's drive in Details, as the server words it", async () => {
+    vi.mocked(getBetLiveStats).mockResolvedValue({
+      gameId: liveGame.id,
+      league: "NFL",
+      status: "LIVE",
+      period: 2,
+      clock: "Q2",
+      away: { abbreviation: "BUF", score: 7 },
+      home: { abbreviation: "NE", score: 3 },
+      closed: false,
+      suggestedLine: null,
+      state: { label: "Drive", text: "NE's drive, Q2, 5 plays" },
+      rows: [],
+    });
+    vi.mocked(listTableBets).mockResolvedValue([
+      {
+        ...locked,
+        modeId: "predict_drive",
+        gameId: liveGame.id,
+        question: "Who wins?",
+        choices: ["Touchdown", "Field goal", "Punt", "Turnover"],
+        picks: [{ userId: user.id, choice: "Punt" }],
+      },
+    ]);
+    const ticket = await openTicket("PENDING");
+    fireEvent.click(ticket.getByRole("button", { name: /Details/ }));
+    const details = within(await screen.findByRole("dialog", { name: "Who wins?" }));
+    expect(await details.findByText("NE's drive, Q2, 5 plays")).toBeInTheDocument();
+    expect(details.getByText("Drive")).toBeInTheDocument();
+    expect(details.getByText(/BUF 7 at NE 3, Q2/)).toBeInTheDocument();
+  });
+
   it("shows a called bet's stats as its Result, frozen when it was called", async () => {
     vi.mocked(getBetLiveStats).mockResolvedValue({
       gameId: liveGame.id,
@@ -1069,6 +1103,7 @@ describe("U2Pick betting", () => {
       home: { abbreviation: "NE", score: 21 },
       closed: true,
       suggestedLine: null,
+      state: null,
       rows: [
         {
           label: "Drake Maye passing yards",
@@ -1112,6 +1147,7 @@ describe("U2Pick betting", () => {
       home: { abbreviation: "NE", score: 21 },
       closed: false,
       suggestedLine: null,
+      state: null,
       rows: [
         {
           label: "Drake Maye passing yards",

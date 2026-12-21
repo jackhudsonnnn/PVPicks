@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * One sports mode, as every part of the app sees it (like {@link CardGameMode} for card games): what a proposal
@@ -56,6 +57,16 @@ interface SportsMode {
 
     /** The followed numbers right now, by {@link Tracked#key}. */
     Map<String, Integer> values(SportsBet bet, GameLookup.Game game, GameTimeline timeline);
+
+    /**
+     * One line on what the bet follows that isn't a number (Predict Drive: its drive), the same for every viewer;
+     * null for modes without one. {@code bet.lockedAt()} is null before lock; {@code countingFrom} gives where a
+     * locked bet counts from as its result is decided (null until the feed has shown it), and is asked only by a
+     * mode that needs it.
+     */
+    default State state(SportsBet bet, Supplier<Instant> countingFrom, GameLookup.Game game, GameTimeline timeline) {
+        return null;
+    }
 
     /** The automatic result, counting from {@code bet.lockedAt()} (the bet's start). */
     SportsOutcome.Result decide(SportsBet bet, GameLookup.Game game, Instant suspendedSince, Instant now,
@@ -125,6 +136,9 @@ interface SportsMode {
             return new Worded(null, List.of(), line, List.copyOf(targets), null);
         }
     }
+
+    /** A line of live stats that isn't a number: what it's about ({@code label}) and where it stands. */
+    record State(String label, String text) {}
 
     /** One followed number. {@code target} is the line or target it's measured against, when the mode has one. */
     record Tracked(String key, String label, String detail, BigDecimal target, String targetLabel) {}

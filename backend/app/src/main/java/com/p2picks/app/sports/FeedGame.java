@@ -31,6 +31,11 @@ public record FeedGame(League league, String providerId, GameStatus status, Inst
 
     private static final Pattern TIME = Pattern.compile("\\b\\d{1,2}:\\d{2}\\b");
 
+    /** A period as every reader shows it: "Q3", "OT", "OT2". */
+    public static String quarter(int period) {
+        return period <= 4 ? "Q" + period : period == 5 ? "OT" : "OT" + (period - 4);
+    }
+
     /**
      * The live clock as every reader shows it: the quarter and the time left ("Q3 4:00", "OT 2:10", "OT2 0:45"),
      * "Half" at halftime, "End Q3" between quarters, or the quarter alone when the provider gives no time (the NFL
@@ -43,7 +48,7 @@ public record FeedGame(League league, String providerId, GameStatus status, Inst
         Matcher time = TIME.matcher(text);
         String left = time.find() ? time.group() : null;
         if (left == null && lower.contains("half")) return "Half";
-        String quarter = period == null ? null : period <= 4 ? "Q" + period : period == 5 ? "OT" : "OT" + (period - 4);
+        String quarter = period == null ? null : quarter(period);
         if (quarter == null) return left != null ? left : text.isEmpty() ? null : text;
         if (left == null && lower.startsWith("end")) return "End " + quarter;
         return left == null ? quarter : quarter + " " + left;
