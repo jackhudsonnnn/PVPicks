@@ -11,15 +11,27 @@ live: bets lock and settle from the feed. Confirm the owner asked for this
 deploy in this conversation before step 3.
 
 ```sh
-SSH="ssh -i ~/.ssh/p2picks-prod.pem ubuntu@3.130.189.19"
-# On the server, in ~/p2picks:
+# The agent's shell is zsh, which doesn't split a variable into words: use a function, not SSH="ssh …".
+prod() { ssh -i ~/.ssh/p2picks-prod.pem -o ConnectTimeout=15 ubuntu@3.130.189.19 "$@"; }
+# Compose on the server, in ~/p2picks; "$P" inside a double-quoted prod "…" expands here into the command text:
 P='docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod'
 ```
+
+**Off the home network.** The server takes SSH only from the owner's home
+address (Lightsail firewall). If SSH times out, compare
+`curl -s https://checkip.amazonaws.com` with the port 22 rule. Elsewhere the
+owner switches the Mac to their phone's hotspot (owner, 2026-12-21; a company
+proxy's address is shared, so never that). Save the rules
+(`aws lightsail get-instance-port-states --instance-name Ubuntu-1 --region
+us-east-2`), add the one address (`open-instance-public-ports` with port 22,
+`cidrs=<home>/32,<hotspot>/32`, `cidrListAliases=lightsail-connect`: open
+adds), and after step 4 remove it with `close-instance-public-ports` naming
+only that address, then check the rules match the saved ones.
 
 ## 1. Preflight (stop at the first red)
 
 - `git status --short` is empty, on `prod-prep`. Note the live release:
-  `$SSH cat p2picks/RELEASE`.
+  `prod cat p2picks/RELEASE`.
 - Full checks on the commit being shipped: the `verify-done` checks, with the
   backend's full suite (`backend-tests` skill) and the client's test, lint and
   types.
@@ -29,14 +41,14 @@ P='docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/comp
   echo "SELECT league, status, count(*) FROM games WHERE status = 'LIVE'
         OR (status = 'SCHEDULED' AND starts_at < now() + interval '1 hour'
             AND starts_at > now() - interval '6 hours') GROUP BY 1, 2;" \
-    | $SSH "cd p2picks && $P exec -T postgres psql -U postgres -d p2picks -At"
+    | prod "cd p2picks && $P exec -T postgres psql -U postgres -d p2picks -At"
   ```
 
   Any row: wait. A stale `SCHEDULED` game hours past its start is a feed
   problem, not a reason to deploy into it.
 - Schema changed since the live tag (`git diff <live tag>..HEAD --stat --
   backend/app/src/main/resources/db`)? Take a backup first:
-  `$SSH "cd p2picks && $P exec -T backup /usr/local/bin/backup.sh now"`.
+  `prod "cd p2picks && $P exec -T backup /usr/local/bin/backup.sh now"`.
 
 ## 2. Tag
 
@@ -47,18 +59,21 @@ credentials.
 ## 3. Keep the running images for rollback, then ship
 
 ```sh
-$SSH 'for i in backend web backup; do docker tag pvpicks/$i:local pvpicks/$i:rollback; done'
-git archive v1.0.0-beta.N | gzip | $SSH 'tar -xz -C ~/p2picks && echo v1.0.0-beta.N > ~/p2picks/RELEASE'
-$SSH "cd p2picks && $P build && $P up -d --wait"
+prod 'for i in backend web backup; do docker tag pvpicks/$i:local pvpicks/$i:rollback; done'
+git archive v1.0.0-beta.N | gzip | prod 'tar -xz -C ~/p2picks && echo v1.0.0-beta.N > ~/p2picks/RELEASE'
+prod "cd p2picks && nohup sh -c \"$P build && echo BUILD-OK && $P up -d --wait && echo UP-OK\" \
+  > ~/deploy.log 2>&1 < /dev/null &"
 ```
 
-The build takes a few minutes of the server's CPU; the restart is the `up`.
+The build takes about 5 minutes of the server's CPU; the restart is the `up`.
+It runs under `nohup`, so a dropped connection doesn't stop it: follow
+`~/deploy.log` until `UP-OK`.
 
 ## 4. Check
 
 - `$P ps`: every container healthy.
 - `curl -fsS https://p2picks.com/ -o /dev/null -w '%{http_code}\n'` → 200, and
-  `https://p2picks.com/docs/` → 200.
+  `https://p2picks.com/docs/` → 302 to `/admin` (the docs are admin-only).
 - `$P logs --since 5m backend | grep -E 'ERROR|Exception' | head`: nothing new
   beyond known noise (refused realtime subscriptions).
 - Flyway ran if the schema changed (`$P logs backend | grep -i flyway`).
@@ -66,7 +81,7 @@ The build takes a few minutes of the server's CPU; the restart is the `up`.
 ## 5. Rollback (any red in step 4)
 
 ```sh
-$SSH "cd p2picks && for i in backend web backup; do docker tag pvpicks/\$i:rollback pvpicks/\$i:local; done \
+prod "cd p2picks && for i in backend web backup; do docker tag pvpicks/\$i:rollback pvpicks/\$i:local; done \
   && $P up -d --no-build --wait && echo <previous tag> > RELEASE"
 ```
 

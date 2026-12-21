@@ -126,21 +126,11 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
   `v1.0.0-beta.1`, minus the backup bucket. Lightsail "Ubuntu-1", us-east-2,
   static IP 3.130.189.19; Let's Encrypt certificates for both names; Google
   sign-in in production.
-- [ ] Next beta deploy (rebuild the backend and the web image; no games
-  live): everything committed since `v1.0.0-beta.2`, none of it live yet:
-  - lines ask for `game_ids[]` (a one-game request was a 400, so Sunday
-    night's line froze);
-  - feed rounds stop starting work after 4 s (on 2026-12-20 the NFL slate's
-    rounds ran 2 to 4 minutes, freezing scores and stats: the ticker's "Live
-    scores are unavailable" spells and a player prop that washed at lock);
-  - Predict Drive reads a play's team as the team with the ball after it (on
-    real data every punt read as a turnover);
-  - retention jobs (archived chat after a year; sports history before the
-    previous season compacted) and the Privacy page's periods;
-  - Caddy's logs drop visitors' addresses and headers;
-  - live stats end with the Suggested line row (proposed, at lock, now);
-  - the bet box reading rebuilt around the owner's principles (a name typed
-    alone is a bet, phrases over the suggested line, words over dropdowns).
+- [x] `v1.0.0-beta.3` live since 2026-12-21 09:35 ET (`deploy-beta` skill,
+  from a phone hotspot): lines fix, 4 s feed rounds, Predict Drive fixes,
+  retention, Caddy log masking, the Suggested line row, the bet box rebuild,
+  demo bot fairness, Propose sheet fixes. No migration; backend healthy in
+  11 s. **Owner:** push the tag (`git push origin prod-prep --tags`).
 - [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
   key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
   or run it without the key.
