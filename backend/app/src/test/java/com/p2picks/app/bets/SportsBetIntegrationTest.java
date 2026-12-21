@@ -31,6 +31,9 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private SportsResolutionWorker resolutionWorker;
 
+    @Autowired
+    private LiveBetWindow liveWindow;
+
     private final UUID host = UUID.randomUUID();
     private final UUID alice = UUID.randomUUID();
     private final UUID bob = UUID.randomUUID();
@@ -129,13 +132,17 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", betId);
         assertThat(locks.lock(betId)).isEqualTo(BetLockService.Outcome.LOCKED);
 
-        // Live, then Final but within the grace period: nothing happens.
+        // Live, then Final but within the grace period: nothing happens. The feed's times count from the lock, which
+        // the database's clock stamped: from the JVM's clock, a database a few ms ahead put the live fetch before the
+        // window, so the Final fetch came first and the bet washed as "game ended around lock" (flaky in the suite).
+        Instant live = lockedAt(betId).plus(liveWindow.delay(com.p2picks.app.sports.League.NBA)).plusSeconds(1);
         jdbc.update("UPDATE games SET status = 'LIVE', home_score = 60, away_score = 58 WHERE id = ?", gameId);
-        fetched(Instant.now());
-        assertThat(resolutions.resolve(betId, Instant.now())).isEqualTo(SportsResolutionService.Outcome.WAITING);
-        finishGame(120, 110, Instant.now());
-        assertThat(resolutions.resolve(betId, Instant.now())).isEqualTo(SportsResolutionService.Outcome.WAITING);
-        assertThat(resolutions.resolve(betId, Instant.now().plus(SportsOutcome.GRACE).plusSeconds(1)))
+        fetched(live);
+        assertThat(resolutions.resolve(betId, live)).isEqualTo(SportsResolutionService.Outcome.WAITING);
+        Instant finalAt = live.plusSeconds(1);
+        finishGame(120, 110, finalAt);
+        assertThat(resolutions.resolve(betId, finalAt)).isEqualTo(SportsResolutionService.Outcome.WAITING);
+        assertThat(resolutions.resolve(betId, finalAt.plus(SportsOutcome.GRACE).plusSeconds(1)))
                 .isEqualTo(SportsResolutionService.Outcome.RESOLVED);
         assertThat(jdbc.queryForObject("SELECT status || ':' || winning_choice FROM bets WHERE id = ?", String.class,
                 betId)).isEqualTo("SETTLED:Over");

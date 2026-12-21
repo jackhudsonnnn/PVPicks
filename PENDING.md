@@ -205,11 +205,6 @@ versioning process replaces it:
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the
   queries without a realtime invalidation `staleTime: 0`.
 
-- [ ] Flaky in the full suite (once in three runs, 2026-12-20):
-  `SportsBetIntegrationTest.scoreBetsLockAtTheStartSettleFromTheFeedAndHostsCanOverride`
-  saw RESOLVED inside the grace period (line 137); it passes alone. Likely a
-  background worker in the shared context resolving the bet first.
-
 ## Decisions for the owner
 
 ### 1. Encrypt picks at rest
