@@ -29,7 +29,8 @@ class GoogleAccounts {
 
     /** What a Google sign-in led to. */
     sealed interface Outcome {
-        record SignedIn(Sessions.Issued session) implements Outcome {}
+        /** A returning account, signed in once {@code /welcome} finishes it ({@link #finishSignIn}). */
+        record SignIn(GoogleCookies.Pending.SignIn pending) implements Outcome {}
 
         record SignUp(GoogleCookies.Pending.SignUp pending) implements Outcome {}
 
@@ -46,9 +47,14 @@ class GoogleAccounts {
         this.settings = settings;
     }
 
-    /** Signs in the account linked to this Google id, or starts a sign-up when there's none. */
+    /**
+     * The account linked to this Google id, to sign in from {@code /welcome}, or a sign-up when there's none. The
+     * session isn't issued here: the return from Google is a navigation from Google's site, so the browser holds back
+     * its SameSite=Strict session cookie, and the earlier session couldn't be ended. {@link #finishSignIn} runs on the
+     * app's own request, which carries it.
+     */
     @Transactional
-    Outcome signIn(String googleSub, String email, boolean emailVerified, String previousToken) {
+    Outcome signIn(String googleSub, String email, boolean emailVerified) {
         String verified = emailVerified ? email : null;
         List<Account> linked = jdbc.query("""
                 SELECT id, role, status FROM users WHERE google_sub = ? AND status IN ('ACTIVE', 'FROZEN') FOR UPDATE
@@ -66,7 +72,20 @@ class GoogleAccounts {
             jdbc.update("UPDATE users SET email = ? WHERE id = ? AND email IS DISTINCT FROM ?::citext", verified,
                     account.id(), verified);
         }
-        return new Outcome.SignedIn(sessions.signInWithGoogle(account.id(), admin, previousToken));
+        return new Outcome.SignIn(new GoogleCookies.Pending.SignIn(account.id(), UUID.randomUUID().toString()));
+    }
+
+    /**
+     * Signs in the account Google vouched for a moment ago, ending the browser's earlier session ({@code previousToken},
+     * whoever's it was). Refused if the account was frozen or deleted since.
+     */
+    @Transactional
+    Sessions.Issued finishSignIn(GoogleCookies.Pending.SignIn pending, String previousToken) {
+        List<String> roles = jdbc.queryForList("""
+                SELECT role FROM users WHERE id = ? AND status = 'ACTIVE' AND google_sub IS NOT NULL FOR UPDATE
+                """, String.class, pending.accountId());
+        if (roles.isEmpty()) throw new Refusal(410, "sign_in_expired", GoogleSignUpController.EXPIRED);
+        return sessions.signInWithGoogle(pending.accountId(), roles.getFirst().equals("ADMIN"), previousToken);
     }
 
     /**

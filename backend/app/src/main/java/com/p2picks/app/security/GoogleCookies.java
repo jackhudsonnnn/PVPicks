@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -34,8 +35,9 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>{@code google_request}: the sign-in in progress (state, nonce, PKCE verifier), from the start until Google
  *   sends the browser back; SameSite=Lax, because that return is a navigation from Google's site. 10 minutes.</li>
- *   <li>{@code google_pending}: what the app shows at {@code /welcome} after Google: a new account's sign-up (the
- *   Google id and email the server vouches for) or why sign-in failed. SameSite=Strict. 10 minutes.</li>
+ *   <li>{@code google_pending}: what the app finishes at {@code /welcome} after Google: a returning account's
+ *   sign-in, a new account's sign-up (the Google id and email the server vouches for), or why sign-in failed.
+ *   SameSite=Strict. 10 minutes.</li>
  * </ul>
  */
 @Component
@@ -45,8 +47,11 @@ class GoogleCookies {
     private static final Duration REQUEST_LIFETIME = Duration.ofMinutes(10);
     private static final Duration PENDING_LIFETIME = Duration.ofMinutes(10);
 
-    /** What {@code /welcome} shows: a new account to name, or why sign-in failed. */
+    /** What {@code /welcome} finishes: a returning account's sign-in, a new account to name, or why sign-in failed. */
     sealed interface Pending {
+        /** {@code id}: this cookie's own, so it signs in once ({@code GoogleSignUpController}). */
+        record SignIn(UUID accountId, String id) implements Pending {}
+
         record SignUp(String googleSub, String email, boolean admin) implements Pending {}
 
         record Failed(String message) implements Pending {}
@@ -109,6 +114,8 @@ class GoogleCookies {
     String pending(Pending pending) {
         JwtClaimsSet.Builder claims = claims(pendingIssuer, PENDING_LIFETIME);
         switch (pending) {
+            case Pending.SignIn signIn -> claims.claim("kind", "signIn").claim("sub", signIn.accountId().toString())
+                    .id(signIn.id());
             case Pending.SignUp signUp -> {
                 claims.claim("kind", "signUp").claim("sub", signUp.googleSub()).claim("admin", signUp.admin());
                 if (signUp.email() != null) claims.claim("email", signUp.email());
@@ -119,10 +126,12 @@ class GoogleCookies {
     }
 
     Optional<Pending> pending(HttpServletRequest request) {
-        return read(request, PENDING, pendings).map(jwt -> "signUp".equals(jwt.getClaimAsString("kind"))
-                ? new Pending.SignUp(jwt.getSubject(), jwt.getClaimAsString("email"),
-                        Boolean.TRUE.equals(jwt.getClaimAsBoolean("admin")))
-                : new Pending.Failed(jwt.getClaimAsString("message")));
+        return read(request, PENDING, pendings).map(jwt -> switch (String.valueOf(jwt.getClaimAsString("kind"))) {
+            case "signIn" -> new Pending.SignIn(UUID.fromString(jwt.getSubject()), jwt.getId());
+            case "signUp" -> new Pending.SignUp(jwt.getSubject(), jwt.getClaimAsString("email"),
+                    Boolean.TRUE.equals(jwt.getClaimAsBoolean("admin")));
+            default -> new Pending.Failed(jwt.getClaimAsString("message"));
+        });
     }
 
     String clearPending() {

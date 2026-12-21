@@ -3,10 +3,12 @@ package com.p2picks.app.security;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.p2picks.app.common.Counters;
 import com.p2picks.app.common.JsonBodies;
 import com.p2picks.app.common.Refusal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
@@ -17,13 +19,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * After Google sends the browser back, the app's {@code /welcome} page asks what's pending ({@link GoogleCookies}): a
- * new account to name, or why sign-in failed. A sign-up then creates the account and signs it in.
+ * returning account to sign in, a new account to name, or why sign-in failed. Either way the session is issued on the
+ * app's own request, which carries the browser's earlier session cookie, so that session ends.
  */
 @RestController
 class GoogleSignUpController {
     static final String EXPIRED = "Your Google sign-in timed out. Continue with Google again.";
 
-    /** A new account's details for the form, or why sign-in failed. */
+    /** A returning account to sign in, a new account's details for the form, or why sign-in failed. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record PendingView(String kind, String email, String suggestedUsername, Boolean admin, String message) {}
 
@@ -34,9 +37,11 @@ class GoogleSignUpController {
     private final GoogleAccounts accounts;
     private final SessionCookies sessionCookies;
     private final CsrfTokenRepository csrfTokens;
+    private final Counters counters;
 
     GoogleSignUpController(GoogleSettings settings, GoogleCookies cookies, GoogleAccounts accounts,
-            SessionCookies sessionCookies, CsrfTokenRepository csrfTokens) {
+            SessionCookies sessionCookies, CsrfTokenRepository csrfTokens, Counters counters) {
+        this.counters = counters;
         this.settings = settings;
         this.cookies = cookies;
         this.accounts = accounts;
@@ -51,12 +56,33 @@ class GoogleSignUpController {
         var pending = cookies.pending(request)
                 .orElseThrow(() -> Refusal.notFound("Nothing is waiting. Continue with Google to sign in."));
         return switch (pending) {
+            case GoogleCookies.Pending.SignIn signIn -> ResponseEntity.ok(new PendingView("signIn", null, null, null,
+                    null));
             case GoogleCookies.Pending.SignUp signUp -> ResponseEntity.ok(new PendingView("signUp", signUp.email(),
                     accounts.suggestion(signUp.email()), signUp.admin(), null));
             case GoogleCookies.Pending.Failed failed -> ResponseEntity.ok()
                     .header(HttpHeaders.SET_COOKIE, cookies.clearPending())
                     .body(new PendingView("failed", null, null, null, failed.message()));
         };
+    }
+
+    /** Signs in the returning account Google vouched for, ending the browser's earlier session. */
+    @PostMapping("/auth/google/sign-in")
+    ResponseEntity<Void> signIn(HttpServletRequest request, HttpServletResponse response) {
+        if (!settings.enabled()) throw Refusal.notFound("Google sign-in isn't available here.");
+        if (!(cookies.pending(request).orElse(null) instanceof GoogleCookies.Pending.SignIn pending)) {
+            throw new Refusal(410, "sign_in_expired", EXPIRED);
+        }
+        // Once only: a copied cookie can't mint more sessions, even after the account signs out. Kept for the
+        // cookie's whole life (counters are shared by every instance).
+        if (pending.id() == null || counters.hit("google-sign-in:" + pending.id(), Duration.ofMinutes(10)).count() > 1) {
+            throw new Refusal(410, "sign_in_expired", EXPIRED);
+        }
+        Sessions.Issued session = accounts.finishSignIn(pending, sessionCookies.sessionToken(request));
+        response.addHeader(HttpHeaders.SET_COOKIE, sessionCookies.session(session.token(), session.maxAge()));
+        response.addHeader(HttpHeaders.SET_COOKIE, cookies.clearPending());
+        csrfTokens.saveToken(null, request, response);
+        return ResponseEntity.noContent().build();
     }
 
     /** Creates the new account with its username, after the 18+ and terms confirmation, and signs it in. */

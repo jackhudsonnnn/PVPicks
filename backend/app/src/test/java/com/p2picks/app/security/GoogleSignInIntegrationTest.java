@@ -74,6 +74,14 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
                 .header("X-CSRF-TOKEN", csrf.token()).contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
+    /** {@code /welcome} finishing a returning account's sign-in, with the browser's earlier session if any. */
+    private MockHttpServletRequestBuilder finishSignIn(Cookie pending, Cookie earlier) throws Exception {
+        Csrf csrf = csrf();
+        var request = post("/auth/google/sign-in").cookie(pending, csrf.cookie())
+                .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token());
+        return earlier == null ? request : request.cookie(earlier);
+    }
+
     private JsonNode me(Cookie session) throws Exception {
         return json.readTree(mvc.perform(get("/me").cookie(session)).andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString());
@@ -133,10 +141,25 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE google_sub = ?", Integer.class, sub))
                 .isOne();
 
-        // Next time, Google signs straight in, and a changed email follows.
+        // Next time, Google signs straight in from /welcome, and a changed email follows. The return sets no session:
+        // the browser holds back its SameSite=Strict session cookie there, so the earlier one couldn't be ended.
         Returned again = signInWithGoogle(sub, "casey@example.org", true);
-        assertThat(again.location()).isEqualTo("http://127.0.0.1:8080/");
-        assertThat(me(again.cookie("session")).path("username").asText()).isEqualTo(username);
+        assertThat(again.location()).isEqualTo("http://127.0.0.1:8080/welcome");
+        assertThat(again.cookie("session")).isNull();
+        Cookie returning = again.cookie("google_pending");
+        assertThat(pending(returning).path("kind").asText()).isEqualTo("signIn");
+        MockHttpServletResponse finished = mvc.perform(finishSignIn(returning, session)).andExpect(status().isNoContent())
+                .andReturn().getResponse();
+        assertThat(finished.getCookie("google_pending").getMaxAge()).isZero();
+        Cookie second = finished.getCookie("session");
+        assertThat(me(second).path("username").asText()).isEqualTo(username);
+        // Once only: the same cookie again (a double tap, or a copy) signs nobody in.
+        mvc.perform(finishSignIn(returning, null)).andExpect(status().isGone());
+        // The app's own request carried the earlier session cookie, so that session ended.
+        mvc.perform(get("/me").cookie(session)).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("""
+                SELECT revoked_at IS NOT NULL FROM auth_sessions WHERE id = ?::uuid
+                """, Boolean.class, decoder.decode(session.getValue()).getId())).isTrue();
         assertThat(jdbc.queryForObject("SELECT email::text FROM users WHERE google_sub = ?", String.class, sub))
                 .isEqualTo("casey@example.org");
     }
@@ -223,6 +246,20 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
         mvc.perform(get("/auth/google/pending")).andExpect(status().isNotFound());
         mvc.perform(signUp(new Cookie("google_pending", "forged"), "{\"username\":\"gnope\",\"agreed\":true}"))
                 .andExpect(status().isGone());
+        mvc.perform(finishSignIn(new Cookie("google_pending", "forged"), null)).andExpect(status().isGone());
+        // A sign-up's cookie doesn't sign anyone in.
+        mvc.perform(finishSignIn(signingUp, null)).andExpect(status().isGone());
+
+        // Frozen between Google's return and the finish: refused.
+        UUID later = UUID.randomUUID();
+        String laterSub = "google-" + UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, role, status, google_sub, terms_accepted_at)
+                VALUES (?, ?, 1, 'PLAYER', 'ACTIVE', ?, now())
+                """, later, "gl" + Math.abs(UUID.randomUUID().hashCode() % 1000000), laterSub);
+        Cookie toFinish = signInWithGoogle(laterSub, "later@example.com", true).cookie("google_pending");
+        jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", later);
+        mvc.perform(finishSignIn(toFinish, null)).andExpect(status().isGone());
     }
 
     @Test

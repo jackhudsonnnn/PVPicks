@@ -252,8 +252,13 @@ OAuth 2 code flow with PKCE through Spring Security's client
    signature, issuer, audience, expiry and nonce. Only the token's `sub`,
    `email` and `email_verified` are used; Google's access token is dropped.
 3. `security.GoogleAccounts` looks the account up by Google subject id (never by
-   email). An active one is signed in and lands on `/`. A new person lands on
-   `/welcome` with a signed, 10-minute `google_pending` cookie; there they pick
+   email). Every return lands on `/welcome` with a signed, 10-minute
+   `google_pending` cookie. An active account is signed in from there
+   (`POST /auth/google/sign-in`): the session is issued on the app's own
+   request rather than on the return from Google, because only that request
+   carries the browser's SameSite=Strict session cookie, so the earlier session
+   (whoever's it was) ends. The cookie signs in once: its id is recorded in
+   `counters` for its 10 minutes, so a copy can't mint more sessions. A new person picks
    a username and tick "I'm 18 or older and agree to the Terms and Privacy
    Policy" (`POST /auth/google/sign-up`), which creates the account with its
    Google id, verified email and `terms_accepted_at`. A repeat of that call
@@ -267,9 +272,7 @@ Admins are the Google accounts whose verified email is in
 removing an email stops that admin's next sign-in, and at startup, which ends
 the sessions of admins no longer listed. An admin is pinned to the first Google
 account that claimed the email: another Google account showing the same email
-is refused (409 `admin_taken`). Signing in with Google doesn't end the
-browser's earlier session (the return from Google can't see the SameSite=Strict
-session cookie); it stays valid until it expires or is signed out. Deleting an account clears
+is refused (409 `admin_taken`). Deleting an account clears
 its Google id and email. Google's console needs
 `<origin>/api/auth/oauth2/callback/google` as the redirect URI.
 

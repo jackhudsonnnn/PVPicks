@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,15 +9,16 @@ import { LoadingScreen, Spinner } from "@/components/loading";
 import { backendErrorMessage } from "@/lib/api-client";
 import { useFormRules } from "@/lib/app-mode";
 import { textProblem } from "@/lib/form-rules";
-import { continueWithGoogle, pendingGoogleSignIn, signUpWithGoogle } from "./api";
+import { continueWithGoogle, pendingGoogleSignIn, signInWithGoogle, signUpWithGoogle } from "./api";
 import { GoogleButton } from "./google-button";
 
 type User = Awaited<ReturnType<typeof signUpWithGoogle>>;
 
 /**
- * `/welcome`, where Google sends a browser back when it isn't simply signed in: a new person picks a username and
+ * `/welcome`, where Google sends every browser back: a returning account is signed in straight away (from here, so the
+ * request carries the browser's earlier session cookie and the server ends it), a new person picks a username and
  * confirms they're 18 or older and agree to the Terms and Privacy Policy, or the page says why sign-in failed (the
- * server's words). Either way, Continue with Google is there to try again.
+ * server's words). Continue with Google is there to try again.
  */
 export function GoogleWelcome({ onDone }: { onDone: (user: User) => Promise<void> }) {
   // Read once: a failure is shown once, so a refetch would only find nothing waiting.
@@ -30,6 +31,7 @@ export function GoogleWelcome({ onDone }: { onDone: (user: User) => Promise<void
   });
 
   if (pending.isPending) return <LoadingScreen label="Checking your Google sign-in" />;
+  if (pending.data?.kind === "signIn") return <FinishSignIn onDone={onDone} />;
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
@@ -53,6 +55,36 @@ export function GoogleWelcome({ onDone }: { onDone: (user: User) => Promise<void
             <GoogleButton busy={false} onClick={continueWithGoogle} />
           </div>
         )}
+        <LegalLinks />
+      </div>
+    </main>
+  );
+}
+
+/** Signs a returning account in once, then hands over to the app; on a refusal, says why. */
+function FinishSignIn({ onDone }: { onDone: (user: User) => Promise<void> }) {
+  const [error, setError] = useState<string | null>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    signInWithGoogle()
+      .then(onDone)
+      .catch((failure: unknown) => setError(backendErrorMessage(failure)));
+  }, [onDone]);
+
+  if (!error) return <LoadingScreen label="Signing you in" />;
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
+      <div className="w-full max-w-sm space-y-6">
+        <Logo asLink={false} className="justify-center" />
+        <div className="space-y-4 rounded-2xl border bg-surface p-5">
+          <h1 className="font-display text-2xl font-extrabold uppercase">Sign in</h1>
+          <p role="alert" className="text-sm">
+            {error}
+          </p>
+          <GoogleButton busy={false} onClick={continueWithGoogle} />
+        </div>
         <LegalLinks />
       </div>
     </main>

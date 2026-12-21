@@ -159,7 +159,7 @@ there's no failed-sign-in throttle. What's left to limit is the round trip.
 `security.GoogleSignIn` counts starts and returns from Google (60 a minute
 per address) as a security filter, before the rate-limit interceptor,
 because each return calls Google; over it, `/welcome` says when to retry.
-`POST /auth/google/sign-up` (30 an hour) and `GET /auth/google/pending`
+`POST /auth/google/sign-up` (30 an hour), `POST /auth/google/sign-in` (60 an hour) and `GET /auth/google/pending`
 (60 a minute) are ordinary `RateLimits` rules. The numbers are in the table
 in [item 4](#_4-rate-limits-on-public-and-chatty-endpoints-built).
 
@@ -254,6 +254,7 @@ limits directly.
 | Reports | `POST /reports` | 10 an hour |
 | Browser timings | `POST /perf` | 10 a minute |
 | New accounts after Google sign-in | `POST /auth/google/sign-up` | 30 an hour per address (a whole group on one Wi-Fi fits) |
+| Finishing a returning Google sign-in | `POST /auth/google/sign-in` | 60 an hour per address (everyone at a party, more than once) |
 | What's waiting after Google sign-in | `GET /auth/google/pending` | 60 a minute per address (one or two reads per sign-in) |
 | Google sign-in starts and returns | `/auth/oauth2/**` (a security filter, `GoogleSignIn`, before the interceptor; each return calls Google) | 60 a minute per address; over it, `/welcome` says when to retry |
 | New tables | `POST /tables` | 10 an hour |

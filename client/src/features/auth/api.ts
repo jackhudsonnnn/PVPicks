@@ -29,8 +29,8 @@ export async function signInAs(userId?: string): Promise<CurrentUser> {
 }
 
 /**
- * Where Continue with Google goes: the backend sends the browser to Google, and Google sends it back to the app
- * (signed in, or at `/welcome`). A full page load, not a request.
+ * Where Continue with Google goes: the backend sends the browser to Google, and Google sends it back to the app's
+ * `/welcome`, which finishes the sign-in. A full page load, not a request.
  */
 export const GOOGLE_SIGN_IN_PATH = "/api/auth/oauth2/google";
 
@@ -39,6 +39,7 @@ export function continueWithGoogle() {
 }
 
 const pendingSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("signIn") }),
   z.object({
     kind: z.literal("signUp"),
     email: z.string().optional(),
@@ -48,7 +49,10 @@ const pendingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("failed"), message: z.string() }),
 ]);
 
-/** What's waiting after Google: a new account to name, or why sign-in failed (shown once). */
+/**
+ * What's waiting after Google: a returning account to sign in, a new account to name, or why sign-in failed (shown
+ * once).
+ */
 export type PendingGoogleSignIn = z.infer<typeof pendingSchema>;
 
 export type AuthChecks = AllParse<
@@ -61,6 +65,15 @@ export async function pendingGoogleSignIn(signal?: AbortSignal): Promise<Pending
     await request("/auth/google/pending", signal ? { signal } : undefined),
     pendingSchema,
   );
+}
+
+/**
+ * Finishes a returning account's Google sign-in. It's a request from the app, so it carries the earlier session
+ * cookie, which the server ends.
+ */
+export async function signInWithGoogle(): Promise<CurrentUser> {
+  await write("/auth/google/sign-in", "POST");
+  return signedIn();
 }
 
 /** Creates the account after a first Google sign-in, once the person agreed to the terms, and signs it in. */

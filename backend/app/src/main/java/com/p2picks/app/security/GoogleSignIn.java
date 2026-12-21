@@ -24,7 +24,6 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
-import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UrlPathHelper;
@@ -54,17 +53,12 @@ class GoogleSignIn {
     private final GoogleSettings settings;
     private final GoogleCookies cookies;
     private final GoogleAccounts accounts;
-    private final SessionCookies sessionCookies;
-    private final CsrfTokenRepository csrfTokens;
     private final RateLimiter limiter;
 
-    GoogleSignIn(GoogleSettings settings, GoogleCookies cookies, GoogleAccounts accounts, SessionCookies sessionCookies,
-            CsrfTokenRepository csrfTokens, RateLimiter limiter) {
+    GoogleSignIn(GoogleSettings settings, GoogleCookies cookies, GoogleAccounts accounts, RateLimiter limiter) {
         this.settings = settings;
         this.cookies = cookies;
         this.accounts = accounts;
-        this.sessionCookies = sessionCookies;
-        this.csrfTokens = csrfTokens;
         this.limiter = limiter;
     }
 
@@ -112,15 +106,12 @@ class GoogleSignIn {
     private void succeeded(HttpServletRequest request, HttpServletResponse response, Authentication authentication)
             throws IOException {
         OidcUser user = (OidcUser) authentication.getPrincipal();
-        var outcome = accounts.signIn(user.getSubject(), user.getEmail(), Boolean.TRUE.equals(user.getEmailVerified()),
-                sessionCookies.sessionToken(request));
+        var outcome = accounts.signIn(user.getSubject(), user.getEmail(), Boolean.TRUE.equals(user.getEmailVerified()));
         switch (outcome) {
-            case GoogleAccounts.Outcome.SignedIn signedIn -> {
-                response.addHeader(HttpHeaders.SET_COOKIE,
-                        sessionCookies.session(signedIn.session().token(), signedIn.session().maxAge()));
-                response.addHeader(HttpHeaders.SET_COOKIE, cookies.clearPending());
-                csrfTokens.saveToken(null, request, response);
-                response.sendRedirect(settings.app("/"));
+            case GoogleAccounts.Outcome.SignIn signIn -> {
+                // Finished from /welcome, whose request carries the earlier session cookie so it can be ended.
+                response.addHeader(HttpHeaders.SET_COOKIE, cookies.pending(signIn.pending()));
+                response.sendRedirect(settings.app("/welcome"));
             }
             case GoogleAccounts.Outcome.SignUp signUp -> {
                 response.addHeader(HttpHeaders.SET_COOKIE, cookies.pending(signUp.pending()));
@@ -137,8 +128,10 @@ class GoogleSignIn {
     private void fail(HttpServletRequest request, HttpServletResponse response, String message, boolean own)
             throws IOException {
         response.addHeader(HttpHeaders.SET_COOKIE, cookies.clearRequest());
-        boolean signingUp = cookies.pending(request).orElse(null) instanceof GoogleCookies.Pending.SignUp;
-        if (own || !signingUp) {
+        var waiting = cookies.pending(request).orElse(null);
+        boolean inProgress = waiting instanceof GoogleCookies.Pending.SignUp
+                || waiting instanceof GoogleCookies.Pending.SignIn;
+        if (own || !inProgress) {
             response.addHeader(HttpHeaders.SET_COOKIE, cookies.pending(new GoogleCookies.Pending.Failed(message)));
         }
         response.sendRedirect(settings.app("/welcome"));

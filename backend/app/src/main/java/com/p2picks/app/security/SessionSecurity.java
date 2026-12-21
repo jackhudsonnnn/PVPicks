@@ -135,10 +135,11 @@ class SessionSecurity {
                                 .requestMatchers(HttpMethod.HEAD, "/docs", "/docs/**").hasRole("ADMIN")
                                 .requestMatchers("/docs", "/docs/**", "/dev/**").denyAll();
                     }
-                    // Google sign-in's start and return, and the sign-up after it (GoogleSignIn); each refuses when
+                    // Google sign-in's start and return, and the sign-in or sign-up that finishes it (GoogleSignIn); each refuses when
                     // Google sign-in is off.
                     authorize.requestMatchers(HttpMethod.GET, "/auth/oauth2/**", "/auth/google/pending").permitAll()
-                            .requestMatchers(HttpMethod.POST, "/auth/google/sign-up").permitAll();
+                            .requestMatchers(HttpMethod.POST, "/auth/google/sign-in", "/auth/google/sign-up")
+                            .permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/auth/csrf", "/actuator/health", "/config").permitAll()
                             .requestMatchers(HttpMethod.GET, "/me").authenticated()
                             .requestMatchers(HttpMethod.HEAD, "/me").authenticated()

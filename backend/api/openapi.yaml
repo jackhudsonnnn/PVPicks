@@ -99,12 +99,12 @@ paths:
         Google sign-in is a browser redirect, not an API call: the app links
         to /auth/oauth2/google (served by the security filters, so not listed
         here), which sends the browser to Google; Google sends it back to
-        /auth/oauth2/callback/google. A linked, active account then gets its
-        session cookie and lands on /. Anything else lands on /welcome with a
-        short-lived signed cookie, which this reads: a new account to name
-        (`signUp`, with the email Google verified, a suggested username if
-        one is free, and whether it will be an admin) or why sign-in failed
-        (`failed`, shown once: reading it clears it). 404 when nothing is
+        /auth/oauth2/callback/google, which lands on /welcome with a
+        short-lived signed cookie, which this reads: a linked, active account
+        to sign in (`signIn`, finished with POST /auth/google/sign-in), a new
+        account to name (`signUp`, with the email Google verified, a
+        suggested username if one is free, and whether it will be an admin)
+        or why sign-in failed (`failed`, shown once: reading it clears it). 404 when nothing is
         waiting or Google sign-in is off. 60 per minute per address. Players
         get 30-day sessions, renewed each day they're used, up to 90 days
         from sign-in; admins (verified emails on the server's list) get 12
@@ -116,6 +116,13 @@ paths:
             application/json:
               schema:
                 oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [kind]
+                    properties:
+                      kind:
+                        type: string
+                        enum: [signIn]
                   - type: object
                     additionalProperties: false
                     required: [kind, suggestedUsername, admin]
@@ -202,6 +209,44 @@ paths:
                 $ref: '#/components/schemas/Error'
         '410':
           description: Nothing is pending, or it expired (code `sign_up_expired`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/google/sign-in:
+    post:
+      operationId: signInWithGoogle
+      security: []
+      summary: Finish a returning account's Google sign-in
+      description: >-
+        Needs the pending sign-in cookie from Google sign-in, once (410
+        `sign_in_expired` without it, used again, after 10 minutes, or if the
+        account was frozen or deleted since). Issued here rather than on the return from
+        Google, because this request is the app's own and carries the
+        browser's earlier session cookie, which it ends (whoever's it was).
+        60 per hour per address.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Signed in; the server sets the session cookie.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        '403':
+          description: >-
+            Origin or CSRF rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: Nothing is pending, it expired, or the account can't sign in any more (code `sign_in_expired`).
           content:
             application/json:
               schema:

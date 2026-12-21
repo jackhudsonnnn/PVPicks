@@ -95,10 +95,6 @@ Build and test against the fixtures in
   (where P2Picks may be used, governing law, breach notice), then set `DRAFT`
   to false in `legal/operator.ts`. The Privacy page's retention periods are
   set and pinned by tests (`*PrivacyTest`, `PrivacyPromisesTest`).
-- [ ] Google sign-in, known limitation: signing in with Google doesn't end the
-  browser's earlier session (the return from Google can't see the
-  SameSite=Strict cookie). It still expires or ends at sign-out. Fix if it
-  matters: revoke it from the welcome or home page's first request.
 - [ ] Before any email beyond account notices (for example re-engagement): an
   unsubscribe setting, and a Privacy Policy line about it.
 - [ ] Retry-key rotation and recovery. Today, replacing the key makes protected
