@@ -592,6 +592,13 @@
     --toast-bottom: 24px;
   }
 }
+/* Toasts take taps even while a sheet or dialog is open (a modal turns pointer events off outside itself), so their
+ * buttons (Undo) work instead of a tap falling through to whatever is under the toast. `keepOpenForToasts` keeps the
+ * modal open for those taps. */
+[data-sonner-toaster] [data-sonner-toast] {
+  pointer-events: auto;
+}
+
 /* A sheet's action footer (`data-toast-above`: the Propose sheet's Preview / Send) keeps toasts above it, so a bet
  * box reading's notes never cover Send: the footer is p-4 around an h-12 button, plus a line when it says why not. */
 :root:has([data-toast-above]) {

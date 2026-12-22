@@ -745,7 +745,10 @@ an action is still being sent, so the page doesn't jump on every action.
 What you're told about an action is a toast, not text on the page. Wherever
 the tab bar shows, toasts sit just above it, never over it (`--toast-bottom` in
 `styles.css`). Each toast stays 7 seconds and has an x in its top-right
-corner to close it sooner (`components/ui/sonner.tsx`). Errors show
+corner to close it sooner (`components/ui/sonner.tsx`). Toasts take taps even
+over an open sheet or dialog, and a tap on one doesn't close it
+(`components/ui/toast-outside.ts`, used by `sheet.tsx` and `dialog.tsx`), so a
+toast's Undo works there. Errors show
 as toasts, worded by the server: the toast is the error's `message` as is
 (`backendErrorMessage`), and the client keeps no error wording of its own
 beyond "couldn't reach the server"; successes are silent (the screen updating is the confirmation)
