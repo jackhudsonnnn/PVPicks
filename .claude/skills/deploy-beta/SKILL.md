@@ -21,7 +21,10 @@ P='docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/comp
 address (Lightsail firewall). If SSH times out, compare
 `curl -s https://checkip.amazonaws.com` with the port 22 rule. Elsewhere the
 owner switches the Mac to their phone's hotspot (owner, 2026-12-21; a company
-proxy's address is shared, so never that). Save the rules
+proxy's address is shared, so never that). The carrier rotates between a few
+public addresses: run `checkip` several times and add each one seen. If
+`checkip` shows 136.226.72.173, the Mac is back on the company proxy: stop and
+ask the owner to switch to the hotspot again; never add that address. Save the rules
 (`aws lightsail get-instance-port-states --instance-name Ubuntu-1 --region
 us-east-2`), add the one address (`open-instance-public-ports` with port 22,
 `cidrs=<home>/32,<hotspot>/32`, `cidrListAliases=lightsail-connect`: open
