@@ -133,6 +133,22 @@ public class DemoHistory {
     /** Past any window after lock (bets.LiveBetWindow: well under a minute on real plans). */
     private static final Duration FETCH_AFTER_LOCK = Duration.ofMinutes(5);
 
+    /**
+     * The longest an evening's story runs from its start: an NFL game's final (tip-off half an hour before the evening,
+     * 190 minutes long) and the 20-minute wait before score bets settle, or a custom question closing up to three hours
+     * after a late lock. With a margin, six hours.
+     */
+    static final Duration STORY_LENGTH = Duration.ofHours(6);
+
+    /**
+     * Whether an evening's story is over by {@code now}, so its bets can be resolved as of now. Just after midnight in
+     * New York, yesterday's late games aren't: that evening is left out until morning (it would leave its score bets
+     * pending).
+     */
+    static boolean storyOver(Instant evening, Instant now) {
+        return !evening.plus(STORY_LENGTH).isAfter(now);
+    }
+
     /** One seeding run: its random source, sessions, and what to backdate at the end. */
     private final class Run {
         private final Instant now;
@@ -194,6 +210,7 @@ public class DemoHistory {
             int made = 0;
             for (int daysAgo = days; daysAgo >= 1 && made < limit; daysAgo--) {
                 Instant evening = evening(daysAgo);
+                if (!storyOver(evening, now)) continue;
                 List<TableInfo> open = tables.stream().filter(t -> t.createdAt().isBefore(evening)).toList();
                 int count = perDay >= 1 ? (int) Math.floor(perDay) + (random.nextDouble() < perDay % 1 ? 1 : 0)
                         : random.nextDouble() < perDay ? 1 : 0;

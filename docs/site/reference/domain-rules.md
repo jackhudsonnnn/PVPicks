@@ -1029,17 +1029,24 @@ The server builds, filters and orders the suggestions
   newest 30 bets that aren't card games, or for a card game its newest 30 of
   that game; the window snapped to the offered choices; else the starting
   values) and change with the form's own controls and limits
-  (`GET /modes`).
+  (`GET /modes`). A pencil beside the arrow (**Edit bet**) opens the bet's
+  mode on its setup, filled in from the ticket (its chips' wager and window
+  too), then the usual Preview and Send; Back returns to For you at that
+  ticket.
 - **Sending.** The arrow sends the ticket as shown, after 5 seconds with
   "Sent to {table}." and Undo in a toast; the ticket shrinks to a line with
   Undo meanwhile. The bet is then proposed like any other
   (`POST /tables/{tableId}/bets` with `suggestionId`), by the sender, under
   every proposal rule (points limits, Bet types, the game's state). The
-  server refuses a suggestion from another table or viewer, one sent with
-  terms other than the ones it was served with (only the wager and window
-  may change), and one already sent ("That suggested bet was
+  server refuses a suggestion from another table or viewer, one sent in
+  another mode, and one already sent ("That suggested bet was
   already sent to this table."); a refused send's ticket comes back with
-  the server's message. Sends carry on after the sheet closes.
+  the server's message. Sends carry on after the sheet closes. A bet sent
+  from an edited ticket's setup stays linked to its suggestion when it keeps
+  the mode (owner decision, 2026-12-22), and the server marks the suggestion
+  edited when the game, line, players, stats, targets, card rules or
+  overtime changed (`suggestions.edited`; the wager and window are the
+  chips, not edits); another mode set up from All modes isn't linked.
 - **Order.** Hand-set starting weights score each suggestion on what the
   table did lately (its newest 200 bets, fading with each newer one): the
   modes, teams, players and leagues it bets on, a shift in its recent modes,
@@ -1068,8 +1075,8 @@ The server builds, filters and orders the suggestions
 - **Fairness.** Suggestions use the same suggested lines anyone sees in the
   form, the sender proposes like anyone else, and nothing about other
   players' picks goes into them.
-- **Limits.** 30 feed pages a minute and 500 a day, and 60 seen reports a
-  minute, per account ([Limits and events](/limits-and-events)); sends count
+- **Limits.** 30 feed pages a minute, 200 an hour and 500 a day, and 60
+  seen reports a minute, per account ([Limits and events](/limits-and-events)); sends count
   as proposals.
 
 ## Settle-ups
@@ -1555,7 +1562,14 @@ Sports bet rules (decided 2026-11-14):
   fresh). Once the bet is called, its Result is the last line recorded then,
   however old. A spread's is the home team's. It shows only in Details, never
   on game cards or tickets, and plays no part in the result. User-facing text never names a book or shows
-  odds, prices or links. King Of The Hill targets keep the season average.
+  odds, prices or links. King Of The Hill targets keep the season average,
+  rounded, but the suggestion never goes below a floor per stat (owner,
+  2026-12-22), so an early-game or bench pick isn't "First to 1 point": NBA
+  points 10, rebounds 5, assists 5, threes 2, steals + blocks 2; NFL passing
+  yards 150, rushing and receiving yards 40, receptions 3, touchdowns 1
+  (`KingOfTheHillMode.TARGET_FLOORS`). It's tagged "Season avg" only when the
+  average set it. The proposer can still set any target above the current
+  number.
 - **One check for the form and the proposal.** `bets.SportsDraftService` works
   out a sports proposal's terms: the question and choices, every problem (one
   sentence each, with its field), each number's range and step, and the

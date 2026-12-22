@@ -32,7 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * session (a session is one opening of the feed, named by the client), ranked for this table ({@link Features},
  * {@link HandWeights}, {@link Ranker}), and records them with what ranked them. The client reports how long each ticket
  * was on screen ({@link #seen}), which the next page reads for live skips. Each page stores up to a page of rows, so
- * pages are capped at {@link #PAGES_PER_DAY} a day per account, as well as the per-minute limit (`RateLimits`).
+ * pages are capped at {@link #PAGES_PER_HOUR} an hour and {@link #PAGES_PER_DAY} a day per account, as well as the
+ * per-minute limit (`RateLimits`).
  */
 @Service
 public class SuggestionService {
@@ -44,7 +45,10 @@ public class SuggestionService {
     static final int MAX_SEEN_BATCH = 50;
     static final int MAX_SEEN_MS = 600_000;
     /** About ten times a very heavy player's day (50 openings of Propose, a few pages each). */
+    static final int PAGES_PER_HOUR = 200;
     static final int PAGES_PER_DAY = 500;
+    static final String TOO_MANY_THIS_HOUR =
+            "You've loaded a lot of suggested bets this hour. Pick a mode in All modes for now.";
     static final String TOO_MANY = "You've loaded a lot of suggested bets today. Pick a mode in All modes for now.";
 
     static final String NOTHING = "No bets to suggest right now. Pick a mode in All modes.";
@@ -100,10 +104,13 @@ public class SuggestionService {
         this.limiter = limiter;
     }
 
-    /** Counts a page against the viewer's daily cap: before {@link #page}, outside its transaction (counters need it). */
+    /** Counts a page against the viewer's hourly and daily caps: before {@link #page}, outside its transaction. */
     public void countPage(Jwt jwt) {
-        RateLimiter.Decision day = limiter.acquire("suggestions.day", "user:" + jwt.getSubject(), PAGES_PER_DAY,
-                Duration.ofDays(1));
+        String subject = "user:" + jwt.getSubject();
+        // The hour first, so a page refused for the hour doesn't count toward the day.
+        RateLimiter.Decision hour = limiter.acquire("suggestions.hour", subject, PAGES_PER_HOUR, Duration.ofHours(1));
+        if (!hour.allowed()) throw Refusal.tooMany("rate_limited", TOO_MANY_THIS_HOUR, hour.retryAfterSeconds());
+        RateLimiter.Decision day = limiter.acquire("suggestions.day", subject, PAGES_PER_DAY, Duration.ofDays(1));
         if (!day.allowed()) throw Refusal.tooMany("rate_limited", TOO_MANY, day.retryAfterSeconds());
     }
 

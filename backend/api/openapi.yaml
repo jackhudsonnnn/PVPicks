@@ -5760,8 +5760,9 @@ components:
           format: uuid
           description: >-
             The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this
-            table, for the terms it was served with (only the wager and window may change), and not sent before (404
-            when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
+            table, for the same mode, and not sent before (404 when it isn't there, 409 suggestion_sent or
+            suggestion_mismatch). Its terms may differ from the ones it was served with (the ticket's Edit button):
+            the suggestion is then marked edited. Not for U2Pick.
       allOf:
         - if:
             properties:
@@ -5829,8 +5830,9 @@ components:
           format: uuid
           description: >-
             The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this
-            table, for the terms it was served with (only the wager and window may change), and not sent before (404
-            when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
+            table, for the same mode, and not sent before (404 when it isn't there, 409 suggestion_sent or
+            suggestion_mismatch). Its terms may differ from the ones it was served with (the ticket's Edit button):
+            the suggestion is then marked edited. Not for U2Pick.
         rules:
           type: object
           additionalProperties: false
@@ -6055,8 +6057,9 @@ components:
           format: uuid
           description: >-
             The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this
-            table, for the terms it was served with (only the wager and window may change), and not sent before (404
-            when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
+            table, for the same mode, and not sent before (404 when it isn't there, 409 suggestion_sent or
+            suggestion_mismatch). Its terms may differ from the ones it was served with (the ticket's Edit button):
+            the suggestion is then marked edited. Not for U2Pick.
         rules:
           type: object
           additionalProperties: false

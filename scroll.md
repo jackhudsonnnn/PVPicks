@@ -29,6 +29,7 @@ and likes.
 | Send | The arrow sits **on the ticket, in place of the status badge**, and proposes straight into this table. No share sheet, no Preview step. |
 | Wager | The table's usual wager, shown as a chip on the ticket. Tap it to edit before sending. The arrow sends exactly what's shown. |
 | Time limit | The bet's window (time to pick or join) is configurable on the ticket too: a chip next to the wager, defaulting to the table's usual window. The arrow sends exactly what's shown. |
+| Edit | (2026-12-22) A pencil **beside the send arrow** opens the bet's mode on its setup, filled in from the ticket, then the usual Preview and Send. Sent in the same mode, the bet stays **linked to its suggestion, marked edited** when its terms changed (any terms). Another mode isn't linked. |
 | Misfires | The arrow animates, then a toast "Sent to {table}. Undo" shows for 5 s. The bet is posted only when the 5 s run out. Closing the app inside the 5 s means nothing is sent. |
 | Thumbs | On **every** bet, not only suggested ones: its participants vote on its ticket, while it's open or after it's settled. The sender's thumb counts fully. |
 | Signals | Sends, thumbs, **bets proposed by hand** at the table (they count like a send for their features, marked as not from the feed), and **how many players join** a sent bet (a bigger reward when most of the table joins). |
@@ -274,6 +275,12 @@ Keep the feature code in one class with a test per feature.
 - `suggestions(id, table_id, viewer_id, feed_session, candidate_key, terms jsonb, features float8[], score, position, served_at)`
 - Time on screen: built as `seen_ms` and `seen_at` columns on
   `suggestions` (the simpler option).
+- `suggestions.edited`: set when the bet sent from it changed its game,
+  config or overtime first (the Edit button's setup); the wager and window
+  chips don't count. The learner can weigh an edited send below one sent as
+  served (Phase 4). Which bets count as sends is the player's choice, so
+  treat them as player-set labels: cap how much one account can move a
+  table's model.
 - `bets.suggestion_id` (nullable fk).
 - `bet_votes(bet_id, user_id, vote smallint check (vote in (-1,1)), updated_at, pk(bet_id,user_id))`
   for every bet.
@@ -296,8 +303,8 @@ Keep the feature code in one class with a test per feature.
 - `POST /tables/{tableId}/suggestions/seen`, a batch of
   `{suggestionId, seenMs}`, sent as the player scrolls and on sheet close.
 - `POST /tables/{tableId}/bets` accepts an optional `suggestionId`. The
-  server checks that it belongs to this table and viewer and hasn't been
-  used.
+  server checks that it belongs to this table and viewer, is for the same
+  mode, and hasn't been used; other terms mark it edited.
 - `PUT /bets/{betId}/vote` with `{vote: "up" | "down" | null}`, on any bet
   the viewer joined. Bets gain `viewerCanVote` and `myVote`.
 - The filter choices cascade: games within the chosen league, modes within
@@ -309,7 +316,8 @@ Keep the feature code in one class with a test per feature.
 
 Size every limit at 3 to 5 times what a person could do by hand:
 - feed pages: built as 30 a minute per account (`suggestions.page`), and
-  500 a day kept in `SuggestionService` (security review: each page stores
+  200 an hour (owner, 2026-12-22: "a good balance") and 500 a day kept in
+  `SuggestionService` (security review: each page stores
   rows, and a new session per call would otherwise grow the table without
   bound);
 - seen batches: built as 60 a minute (`suggestions.seen`), at most 50

@@ -125,8 +125,9 @@ public class BetProposalWriter {
     }
 
     /**
-     * Creates a bet sent from a suggested bet ({@code suggestionId}, or null when it wasn't): the suggestion is checked
-     * ({@link SuggestionLinks}) once the retry key is claimed as new and the terms are built, and stored on the bet.
+     * Creates a bet sent from a suggested bet ({@code suggestionId}, or null when it wasn't): the suggestion is claimed
+     * ({@link SuggestionLinks}: checked, and marked edited when the terms changed) once the retry key is claimed as new
+     * and the terms are built, and stored on the bet.
      * The fingerprint must include the suggestion id.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -174,7 +175,7 @@ public class BetProposalWriter {
                 });
         NewBet row = bet.get();
         if (suggestionId != null) {
-            suggestions.check(suggestionId, tableId, actor, row.mode(), row.gameId(), row.configJson(),
+            suggestions.claim(suggestionId, tableId, actor, row.mode(), row.gameId(), row.configJson(),
                     row.includesOvertime());
         }
         limits.blocked(actor, tableId, null, row.riskCents(), row.forFun()).ifPresent(source -> {

@@ -35,7 +35,12 @@ import {
 import { HoldemSetup, HoldemWorstCase } from "@/features/bets/components/holdem/holdem-setup";
 import { holdemRulesSchema, type HoldemRules } from "@/features/bets/holdem";
 import { jackblackRulesSchema, type JackblackRules } from "@/features/bets/jackblack";
-import { seedFromBet, seedFromFill, type ProposalSeed } from "@/features/bets/proposal-seed";
+import {
+  seedFromBet,
+  seedFromFill,
+  seedFromSuggestion,
+  type ProposalSeed,
+} from "@/features/bets/proposal-seed";
 import { previewBetFrom } from "@/features/bets/preview-bet";
 import {
   MODES,
@@ -61,6 +66,7 @@ import {
   type Bet,
   type BetBoxFill,
   type BetBoxReading,
+  type SuggestedBet,
 } from "@/features/bets/api";
 import { modeReason, type Table } from "@/features/tables";
 import { useUser } from "@/features/people";
@@ -80,7 +86,9 @@ type Start = ProposeStart;
  * Opened for a game (`forGame`, from the game page), it offers only the modes in that game's league (its sports modes
  * and U2Pick) and starts a sports mode on that game; the game can still be changed in the setup.
  *
- * Both a resent bet (`from`) and a typed one fill the form from a `ProposalSeed`. A resent bet opens on its preview
+ * A resent bet (`from`), a typed one and a suggested one (its Edit button) fill the form from a `ProposalSeed`. A
+ * suggested bet opens on its setup, and sent in its own mode it stays linked to its suggestion (the server marks it
+ * edited when its terms changed); back from the setup, the feed is at that ticket. A resent bet opens on its preview
  * (owner decision, 2026-12-10); a card game, which has no preview, on its filled-in setup. Resent terms that no longer
  * work (its game stopped taking bets, a player left the roster) say so in a toast and start the mode's setup over. A
  * typed bet lands where the server says: the preview, or the setup with the fields to look at marked and its notes as
@@ -158,10 +166,14 @@ export function ProposeBetSheet({
       )
       .map((league) => league.id);
   }
-  // The terms filling the form: a typed bet's (the bet box), else a resent bet's.
-  const [typed, setTyped] = useState<ProposalSeed | null>(null);
+  // The terms filling the form: a typed bet's (the bet box) or a suggested bet's (its Edit button), else a resent bet's.
+  const [given, setGiven] = useState<ProposalSeed | null>(null);
   const resent = useMemo(() => (from ? seedFromBet(from) : undefined), [from]);
-  const seed = typed ?? resent;
+  const seed = given ?? resent;
+  // Each Edit tap is a new handover, so the same ticket edited twice fills the form twice.
+  const handovers = useRef(0);
+  // The suggested ticket last opened for editing: back from its setup, the feed comes back at it.
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   // The typed bet being set up, for the bet entry log: its readings (two when the modes were close) and whether the
   // player has touched the setup since it landed. Reported once, when it's sent or left.
   const typedEntry = useRef<{ id: string; edited: boolean } | null>(null);
@@ -373,8 +385,22 @@ export function ProposeBetSheet({
     endTyped("backed_out");
     typedEntry.current = { id: reading.entryId, edited: false };
     setReadings(reading.alternative ? [reading.fill, reading.alternative] : [reading.fill]);
-    setTyped(seedFromFill(reading.entryId, reading.fill));
+    setGiven(seedFromFill(reading.entryId, reading.fill));
     showNotes(reading.fill.notes);
+  }
+
+  /** A suggested ticket's Edit button: its mode's setup, filled in from what the ticket shows. */
+  function edit(item: SuggestedBet, wagerCents: number, windowSec: number) {
+    endTyped("backed_out");
+    setGiven(seedFromSuggestion(item, wagerCents, windowSec, ++handovers.current));
+    setReturnTo(item.suggestionId);
+  }
+
+  /** Back from a mode's setup to the tabs; a suggested bet's link goes with it (another mode is set up afresh). */
+  function backToStart() {
+    endTyped("backed_out");
+    if (seed?.source === "suggested") setGiven(null);
+    setMode(null);
   }
 
   /** The switch row: the other close reading, filled in on its own setup. Counts as an edit. */
@@ -383,7 +409,7 @@ export function ProposeBetSheet({
     const entry = typedEntry.current;
     if (!fill || !entry) return;
     entry.edited = true;
-    setTyped(seedFromFill(entry.id, fill));
+    setGiven(seedFromFill(entry.id, fill));
     showNotes(fill.notes);
   }
 
@@ -395,7 +421,8 @@ export function ProposeBetSheet({
 
   function reset() {
     endTyped("backed_out");
-    setTyped(null);
+    setGiven(null);
+    setReturnTo(null);
     setMode(null);
     setQuestion("");
     setOptions(["Yes", "No"]);
@@ -413,6 +440,11 @@ export function ProposeBetSheet({
   function submit() {
     if (!mode || problem || block || busy || timer === null) return;
     if (typedEntry.current) endTyped(typedEntry.current.edited ? "edited" : "sent");
+    // A suggested bet sent in its own mode stays linked to its suggestion.
+    const link =
+      seed?.source === "suggested" && seed.modeId === mode.id && seed.suggestionId
+        ? { suggestionId: seed.suggestionId }
+        : {};
     if (mode.cardGame) {
       if (mode.cardGame === "holdem" && holdemRules)
         actions.start({
@@ -421,6 +453,7 @@ export function ProposeBetSheet({
           rules: holdemRules,
           wagerCents: wager,
           durationSec: timer,
+          ...link,
         });
       else if (mode.cardGame === "jackblack" && rules)
         actions.start({
@@ -429,6 +462,7 @@ export function ProposeBetSheet({
           rules,
           wagerCents: wager,
           durationSec: timer,
+          ...link,
         });
       onOpenChange(false);
       reset();
@@ -436,7 +470,11 @@ export function ProposeBetSheet({
     }
     const sportsProposal = sports.proposal(wager, timer);
     if (sportsProposal) {
-      actions.start({ kind: "propose-sports", tableId: table.id, proposal: sportsProposal });
+      actions.start({
+        kind: "propose-sports",
+        tableId: table.id,
+        proposal: { ...sportsProposal, ...link },
+      });
       onOpenChange(false);
       reset();
       return;
@@ -476,13 +514,16 @@ export function ProposeBetSheet({
                 onClick={() => {
                   if (about) setAbout(false);
                   else if (previewing) setPreviewing(false);
-                  else {
-                    endTyped("backed_out");
-                    setMode(null);
-                  }
+                  else backToStart();
                 }}
                 aria-label={
-                  !mode ? "Back" : about || previewing ? "Back to setup" : "Back to modes"
+                  !mode
+                    ? "Back"
+                    : about || previewing
+                      ? "Back to setup"
+                      : start === "all"
+                        ? "Back to modes"
+                        : `Back to ${START_LABELS[start]}`
                 }
               >
                 <ArrowLeft />
@@ -575,6 +616,8 @@ export function ProposeBetSheet({
                   table={table}
                   offer={offer}
                   scrollRoot={scrollRoot}
+                  onEdit={edit}
+                  returnTo={returnTo}
                 />
               ) : start === "type" ? (
                 <BetBox table={table} offer={offer} filters={filters} onReading={land} />

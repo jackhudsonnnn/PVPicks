@@ -169,13 +169,13 @@ class SuggestionsIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void aSuggestionIsOnlyItsViewersAtItsTableForItsBet() throws Exception {
+    void aSuggestionIsOnlyItsViewersAtItsTableForItsMode() throws Exception {
         List<JsonNode> items = mine(memberSession);
         JsonNode spread = item(items, "spreads");
         // Someone else's suggestion: not there for them.
         MvcResult other = send(hostSession, proposal(spread));
         assertThat(other.getResponse().getStatus()).isEqualTo(404);
-        // Another bet under this suggestion's id.
+        // Another mode's bet under this suggestion's id.
         ObjectNode totals = (ObjectNode) json.readTree(proposal(item(items, "totals")));
         totals.put("suggestionId", spread.path("suggestionId").asText());
         MvcResult mismatch = send(memberSession, totals.toString());
@@ -190,20 +190,41 @@ class SuggestionsIntegrationTest extends IntegrationTestSupport {
                 + "\"wagerCents\":100,\"durationSec\":60,\"suggestionId\":\"" + spread.path("suggestionId").asText()
                 + "\"}";
         assertThat(send(memberSession, u2pick).getResponse().getStatus()).isEqualTo(400);
-        // Its own mode and game, but terms it wasn't served with: another line, or other card rules.
+    }
+
+    @Test
+    void anEditedSendStaysLinkedAndIsMarkedEdited() throws Exception {
+        List<JsonNode> items = mine(memberSession);
+        // Its own mode and game with another line (the Edit button's setup): sent, linked, marked edited.
+        JsonNode spread = item(items, "spreads");
         ObjectNode moved = (ObjectNode) json.readTree(proposal(spread));
         ((ObjectNode) moved.path("config")).put("line", -1.5);
-        assertThat(json.readTree(send(memberSession, moved.toString()).getResponse().getContentAsString())
-                .path("code").asText()).isEqualTo("suggestion_mismatch");
-        ObjectNode rules = (ObjectNode) json.readTree(proposal(item(items, "jackblack")));
+        assertThat(send(memberSession, moved.toString()).getResponse().getStatus()).isEqualTo(201);
+        assertThat(linkedAndEdited(spread)).isTrue();
+        // Other card rules too.
+        JsonNode jackblack = item(items, "jackblack");
+        ObjectNode rules = (ObjectNode) json.readTree(proposal(jackblack));
         ((ObjectNode) rules.path("rules")).put("doubling", !rules.path("rules").path("doubling").asBoolean());
-        assertThat(json.readTree(send(memberSession, rules.toString()).getResponse().getContentAsString())
-                .path("code").asText()).isEqualTo("suggestion_mismatch");
-        // Only the wager and window may change.
-        ObjectNode chips = (ObjectNode) json.readTree(proposal(spread));
+        assertThat(send(memberSession, rules.toString()).getResponse().getStatus()).isEqualTo(201);
+        assertThat(linkedAndEdited(jackblack)).isTrue();
+        // The wager and window are the ticket's chips: not an edit.
+        JsonNode totals = item(items, "totals");
+        ObjectNode chips = (ObjectNode) json.readTree(proposal(totals));
         chips.put("wagerCents", 0);
         chips.put("durationSec", 300);
         assertThat(send(memberSession, chips.toString()).getResponse().getStatus()).isEqualTo(201);
+        assertThat(linkedAndEdited(totals)).isFalse();
+        // Still sent once only, edited or not.
+        MvcResult again = send(memberSession, moved.toString());
+        assertThat(json.readTree(again.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("suggestion_sent");
+    }
+
+    /** Whether the suggestion's bet was sent from it (null when none was) and edited first. */
+    private Boolean linkedAndEdited(JsonNode item) {
+        return jdbc.queryForObject("""
+                SELECT s.edited FROM suggestions s JOIN bets b ON b.suggestion_id = s.id WHERE s.id = ?
+                """, Boolean.class, UUID.fromString(item.path("suggestionId").asText()));
     }
 
     @Test
@@ -288,20 +309,33 @@ class SuggestionsIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void pagesStopAtTheDailyCapWithARetryTime() throws Exception {
-        // A fresh session each call stores a new page of rows, so a day's pages are capped per account.
+    void pagesStopAtTheHourlyAndDailyCapsWithARetryTime() throws Exception {
+        // A fresh session each call stores a new page of rows, so an hour's and a day's pages are capped per account.
+        jdbc.update("""
+                INSERT INTO counters (key, count, expires_at) VALUES (?, ?, now() + interval '20 minutes')
+                """, "rate:suggestions.hour:user:" + member, SuggestionService.PAGES_PER_HOUR);
+        assertRefused(SuggestionService.TOO_MANY_THIS_HOUR);
+        // A page refused for the hour doesn't count toward the day.
+        assertThat(jdbc.queryForList("SELECT 1 FROM counters WHERE key = ?", "rate:suggestions.day:user:" + member))
+                .isEmpty();
+
+        jdbc.update("DELETE FROM counters WHERE key = ?", "rate:suggestions.hour:user:" + member);
         jdbc.update("""
                 INSERT INTO counters (key, count, expires_at) VALUES (?, ?, now() + interval '3 hours')
                 """, "rate:suggestions.day:user:" + member, SuggestionService.PAGES_PER_DAY);
+        assertRefused(SuggestionService.TOO_MANY);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM suggestions WHERE viewer_id = ?", Integer.class, member))
+                .isZero();
+    }
+
+    private void assertRefused(String message) throws Exception {
         MvcResult refused = mvc.perform(keyedRequest(HttpMethod.POST, "/tables/" + table + "/suggestions",
                 memberSession, csrf, UUID.randomUUID().toString(), "{\"session\":\"" + UUID.randomUUID() + "\"}"))
                 .andReturn();
         assertThat(refused.getResponse().getStatus()).isEqualTo(429);
         assertThat(refused.getResponse().getHeader("Retry-After")).isNotBlank();
         assertThat(json.readTree(refused.getResponse().getContentAsString()).path("message").asText())
-                .startsWith(SuggestionService.TOO_MANY).contains("Try again in");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM suggestions WHERE viewer_id = ?", Integer.class, member))
-                .isZero();
+                .startsWith(message).contains("Try again in");
     }
 
     @Test

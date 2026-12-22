@@ -26,7 +26,7 @@ The demo is on exactly when `pvpicks.demo.enabled` is true, which only
 |---|---|
 | `newbie` | Completely fresh: no friends, follows, tables, tickets, chat or settle-ups. |
 | `intermediate` | 9 friends, 3 tables, 8 settled tickets from the last 45 days, all settled up. No Active or Pending bets, no blocks or reports. |
-| `pro` | 60 friends and 15 tables (2 more inviting him), including Mosh Pit, the big table (below). Blocks people and is blocked by people who share his tables. About 300 tickets over 90 days, points settled every two weeks per table, older receipts mostly settled (some still open), the latest open. Kept near **20 Pending and 5 Active** bets. |
+| `pro` | 60 friends and 15 tables (2 more inviting him), including Mosh Pit, the big table (below). Blocks people and is blocked by people who share his tables. About 300 tickets over 90 days of evenings, points settled every two weeks per table, older receipts mostly settled (some still open), the latest open. A reset between midnight and about 5 a.m. New York time leaves out yesterday's evening when its games aren't over yet, so every past ticket is settled or washed. Kept near **20 Pending and 5 Active** bets. |
 | `admin` | The [admin dashboard](/admin): 6 open reports, 5 pieces of feedback, every demo player to audit, the bots' traffic in Perf, and the demo games in Sports. |
 
 Active means a bet is still taking picks (a 30–600 second window); Pending

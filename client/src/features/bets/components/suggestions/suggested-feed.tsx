@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { LoadingList, Spinner } from "@/components/loading";
-import type { ProposalOptions } from "@/features/bets/api";
+import type { ProposalOptions, SuggestedBet } from "@/features/bets/api";
 import type { FilterName, ProposeFilterState } from "@/features/bets/use-propose-filters";
 import type { SendState, SuggestedFeed as Feed } from "@/features/bets/use-suggested-feed";
 import type { Table } from "@/features/tables";
@@ -24,7 +24,9 @@ const PREFETCH_PX = 800;
 /**
  * The Propose sheet's For you: the table's suggested bets, best first, a ticket at a time with its send arrow. Three
  * filters (League, Game, Mode, always shown, Any by default) narrow them; the choices are the server's. A sent ticket
- * shrinks to a line with Undo while its toast runs. The next page loads before the end; the server's note ends it.
+ * shrinks to a line with Undo while its toast runs. A ticket's Edit button hands it to the sheet (`onEdit`), which opens
+ * its setup; back from there, the list is where it was, at that ticket (`returnTo`). The next page loads before the
+ * end; the server's note ends it.
  */
 export function SuggestedFeed({
   feed,
@@ -32,6 +34,8 @@ export function SuggestedFeed({
   table,
   offer,
   scrollRoot,
+  onEdit,
+  returnTo,
 }: {
   feed: Feed;
   /** League, Game and Mode, shared with the bet box (Type a bet). */
@@ -40,8 +44,20 @@ export function SuggestedFeed({
   offer: ProposalOptions | undefined;
   /** The sheet's scrolling box, which decides what's on screen. */
   scrollRoot: HTMLElement | null;
+  /** A ticket's Edit button: the suggestion, with the wager and window on its chips. */
+  onEdit: (item: SuggestedBet, wagerCents: number, windowSec: number) => void;
+  /** The ticket last opened for editing: the list comes back scrolled to it. */
+  returnTo: string | null;
 }) {
   const list = useRef<HTMLDivElement>(null);
+
+  // Back from a ticket's setup: at that ticket again, not the top of the list.
+  useEffect(() => {
+    if (!returnTo) return;
+    // A UUID (the feed's schema checks it), so it needs no escaping in the selector.
+    const ticket = list.current?.querySelector(`[data-suggestion="${returnTo}"]`);
+    ticket?.scrollIntoView?.({ block: "start" });
+  }, [returnTo]);
   const end = useRef<HTMLDivElement>(null);
   const { setOnScreen, loadMore } = feed;
 
@@ -149,6 +165,7 @@ export function SuggestedFeed({
                   offer={offer}
                   canSend={feed.canSend}
                   onSend={(intent) => feed.send(item.suggestionId, intent)}
+                  onEdit={(wagerCents, windowSec) => onEdit(item, wagerCents, windowSec)}
                 />
               )}
             </div>

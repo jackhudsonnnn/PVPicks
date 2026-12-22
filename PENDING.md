@@ -63,14 +63,33 @@ repository root.
 - [x] Phases 1 to 3 (shared ticket pieces; candidates, filters and feed read;
   send and Undo): built overnight 2026-12-21/22, committed on `prod-prep`
   (four commits: Radix update, toast taps, shared ticket pieces, the feed),
-  not pushed or deployed. Questions from the night are in "Nightly findings"
-  below.
+  not pushed or deployed.
+- [x] 2026-12-22 (owner): Type a bet in its own tab (For you first), tab
+  info behind the title's (i), one League/Game/Mode for For you and Type a
+  bet; dev runs on made-up games unless `PVPICKS_DEV_REAL_SPORTS=1`.
+- [x] Owner decisions 2026-12-22, built before beta.6 (committed on
+  `prod-prep`, not deployed):
+  - an **Edit** button beside the send arrow: opens the mode's setup filled
+    in from the ticket, then the usual Preview and Send; an edited send stays
+    linked to its suggestion, marked edited (same mode, any terms);
+  - King Of The Hill's suggested target gets a floor per stat (setup and
+    feed);
+  - feed pages: 200 an hour per account on top of 30 a minute and 500 a day;
+  - fix `DemoBotsIntegrationTest.startupSeedsTheMainAccountsHistoriesConsistently`
+    failing after midnight Eastern.
+  Kept as is (owner): the starting wager isn't fitted to points limits; the
+  focus game may lead until the Phase 4 learner; 10 proposals a minute
+  includes suggested sends; no host switch for For you in the beta; both
+  overnight fixes (Radix update, toast taps) stay.
+- [ ] Then deploy as `v1.0.0-beta.6` (owner, 2026-12-22): backup first (V2
+  adds the suggestions table and `bets.suggestion_id`), hotspot, no live
+  games.
 - [ ] Owner's phone smoke test on the dev stack or after a deploy: open
   Propose at a table with a live game (For you opens first); scroll a few
   tickets; change a wager and a window on one; send it and tap Undo in the
   toast (the ticket comes back, the sheet stays open); send another and let
-  the 5 s run out (it shows on the table); set League to Card games; switch
-  to All modes. Also check that a host-only table hides For you for a
+  the 5 s run out (it shows on the table); tap the pencil on a third, change
+  its line, Preview and Send; set League to Card games; switch to All modes. Also check that a host-only table hides For you for a
   member.
 - [ ] Phase 4 (per-table bandit), Phase 5 (thumbs on every bet), Phase 6
   (admin metrics, docs): a later session.
@@ -84,6 +103,9 @@ repository root.
 ### 5.1 Security hardening
 
 - [ ] The owner's security list (to come: ask for it).
+- [ ] Write an operator-access policy (who can reach the server and the
+  database, and that open picks aren't read). Owner, 2026-12-22: picks stay
+  unencrypted at rest for the MVP (the key would sit on the same server).
 - [ ] Optional (security audit 2026-12-21): pin the CI workflow's actions to
   commit SHAs and add `gradle/actions/wrapper-validation` before Gradle runs.
 - [ ] Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
@@ -220,92 +242,8 @@ versioning process replaces it:
 Written Q&A from overnight work. Answer in chat; Claude moves each answer
 into the spec or docs.
 
-### Suggested bets, night of 2026-12-21
-
-Built and verified: Phases 1 to 3, client tests (417 passed), the full
-backend suite (652 passed after the security fixes; see Q8 for a demo test
-that fails only after midnight Eastern), lint (no errors), types, docs build,
-and the browser at 375×667 and desktop.
-
-**Q1. Should the starting wager fit the player's points limits?** Today the
-chip starts at the table's usual wager, and a send over the player's points
-limit is refused with the limit's own message (the ticket comes back).
-- Clamp the starting wager on the server to what the player has room for
-  (Recommended): fewer refused sends; one more read per page; the chip's
-  slider still goes to the normal maximum, and the send is still checked.
-- Leave it: simplest; a player near their limit sees refusals.
-
-**Q2. A host setting to turn For you off?**
-- Not for the beta (Recommended): watch how tables use it first; the feed
-  already follows Bet types.
-- Add a Bet types switch now: hosts get control; one more setting to explain.
-
-**Q3. Variety against the focus game.** In dev, the table's live game filled
-the first four tickets: its focus weight (1.2) beats the variety margin
-(0.5), which counts as "clearly preferred".
-- Keep it until the learner (Phase 4) tunes the weights (Recommended): it
-  follows your "strong start" call for the focus game.
-- Cap one game at 3 in a row whatever the score: more variety; can push a
-  table's favourite game down.
-
-**Q4. Weak King Of The Hill targets.** Early in a game the draft's suggested
-target can be tiny ("First to 1 points scored"), and the feed uses it as is
-(the form suggests the same).
-- Fix the suggestion in the draft so it never goes below a sensible floor
-  per stat (Recommended): the form and the feed both improve.
-- Skip King Of The Hill in the feed when the target is under a floor: feed
-  only; the form keeps the weak suggestion.
-
-**Q5. Sends count toward the 10 proposals a minute limit.** A fast sender
-could reach it (clear message with the retry time).
-- Keep 10 (Recommended): ten bets a minute to one friend table is plenty.
-- Raise it for suggested sends: more room; a busier table chat.
-
-**Q6. Done without asking (revert the commit if you disagree).** Two bugs
-showed up in the browser check, and both were wider than this feature:
-- Escape in a popover inside a sheet closed the whole sheet, because two
-  copies of a Radix internal were installed. Fixed by updating the Radix
-  packages within their existing version ranges (lockfile only; its own
-  commit).
-- A toast shown over a sheet or dialog ignored taps, so a tap on it hit what
-  was underneath. In the check, tapping Undo sent the next ticket. Fixed for
-  every sheet and dialog: toasts take taps, and a tap on a toast doesn't
-  close the sheet.
-
-**Q7. Other calls made overnight** (details in `scroll.md`, "Calls made
-without the owner"): the list snaps gently (proximity) rather than one ticket
-per swipe; a feed page is a POST with a session id rather than a cursor; a
-kind the table has open isn't suggested (not only exact duplicates); the
-window chip keeps every choice (a pregame bet locks by the game's start
-anyway); a send whose page is closed within the 5 s (tab closed) is dropped;
-every viewer sees the same order until Phase 4.
-
-**Reviews.** Fairness: no violations. Copy: no issues. Security: no
-critical or high issues; the medium one (a script sending a new feed session
-each call could fill the disk) is fixed with a cap of 500 feed pages a day
-per account, and the lows are fixed too (account lock on both endpoints, a
-seen report writes only when the time grows, a send must match the terms it
-was served with). Docs: the stale pages were updated.
-
-**Q8. A demo test fails after midnight Eastern.**
-`DemoBotsIntegrationTest.startupSeedsTheMainAccountsHistoriesConsistently`
-counted 23 pending tickets for pro instead of 20. It fails the same way on the
-commit before this work, so it predates it, and it passed in the daytime run.
-A follow-up session was suggested to make it reliable at any hour.
-
-## Decisions for the owner
-
-### 1. Encrypt picks at rest
-
-Picks are stored in plaintext, so anyone with infrastructure access can read
-open picks.
-
-- **For:** protects pick secrecy before lock from whoever runs the server.
-- **Against:** it complicates every pick query (counts, lock-time reveal,
-  resolution), and the key would live on the same server, so it protects
-  little against the operator.
-- **Recommendation:** not for the MVP. Write the operator-access policy down
-  instead.
+(None open. The 2026-12-21 night's questions were answered on 2026-12-22;
+the decisions are under "Suggested bets" above.)
 
 ## Standing decisions (not in the docs; still guide open work)
 

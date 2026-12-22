@@ -15,17 +15,18 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * A proposal's check on the suggested bet it was sent from: the viewer's own, served at this table, for the same terms
- * it was served with (mode, game, config, overtime; only the wager and window may change), and not sent before, so a
- * sent bet always describes the suggestion it's credited to. Asked inside the proposal's transaction, which holds the table's row, so two sends at
- * one table can't both pass; the unique index on {@code bets.suggestion_id} backs it.
+ * A proposal's claim on the suggested bet it was sent from: the viewer's own, served at this table, for the same mode,
+ * and not sent before. Its terms may change (the ticket's Edit button opens the mode's setup filled in from it): a bet
+ * whose game, config or overtime differ from what was served marks the suggestion edited, so a later ranking can tell
+ * a suggestion sent as served from one reworked first. The wager and window are the ticket's own chips, not edits.
+ * Asked inside the proposal's transaction, which holds the table's row, so two sends at one table can't both pass; the
+ * unique index on {@code bets.suggestion_id} backs it.
  */
 @Component
 class SuggestionLinkCheck implements SuggestionLinks {
     static final String GONE = "That suggested bet isn't available anymore. Scroll on for another.";
     static final String SENT = "That suggested bet was already sent to this table.";
-    static final String OTHER = "That suggested bet was for a different bet. Send it as suggested, or set it up in "
-            + "All modes.";
+    static final String OTHER = "That suggested bet was for a different mode. Set this one up in All modes.";
 
     /** Numbers compare by value (a line read back as 220.50 is 220.5); everything else exactly. */
     private static final Comparator<JsonNode> SAME = (a, b) -> {
@@ -45,7 +46,7 @@ class SuggestionLinkCheck implements SuggestionLinks {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void check(UUID suggestionId, UUID tableId, UUID userId, String mode, String gameId, String configJson,
+    public void claim(UUID suggestionId, UUID tableId, UUID userId, String mode, String gameId, String configJson,
             Boolean includesOvertime) {
         List<Row> rows = jdbc.query("""
                 SELECT s.mode, s.game_id, s.terms -> 'config' AS config,
@@ -57,11 +58,14 @@ class SuggestionLinkCheck implements SuggestionLinks {
                 suggestionId, tableId, userId);
         if (rows.isEmpty()) throw Refusal.notFound(GONE);
         Row row = rows.getFirst();
-        if (!row.mode().equals(mode) || !Objects.equals(row.gameId(), gameId)
-                || overtimeDiffers(row.includesOvertime(), includesOvertime) || !sameConfig(row.config(), configJson)) {
-            throw new Refusal(409, "suggestion_mismatch", OTHER);
-        }
+        if (!row.mode().equals(mode)) throw new Refusal(409, "suggestion_mismatch", OTHER);
         if (row.sent()) throw new Refusal(409, "suggestion_sent", SENT);
+        boolean edited = !Objects.equals(row.gameId(), gameId)
+                || overtimeDiffers(row.includesOvertime(), includesOvertime) || !sameConfig(row.config(), configJson);
+        if (edited) {
+            jdbc.update("UPDATE suggestions SET edited = true WHERE id = ? AND table_id = ? AND viewer_id = ?",
+                    suggestionId, tableId, userId);
+        }
     }
 
     /** Only a mode with the overtime setting stores it on the bet; the others store null and have nothing to match. */
@@ -69,7 +73,7 @@ class SuggestionLinkCheck implements SuggestionLinks {
         return sent != null && !sent.equals(served);
     }
 
-        private boolean sameConfig(String served, String sent) {
+    private boolean sameConfig(String served, String sent) {
         try {
             JsonNode a = json.readTree(served == null ? "{}" : served);
             JsonNode b = json.readTree(sent == null ? "{}" : sent);

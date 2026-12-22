@@ -1779,6 +1779,62 @@ describe("Suggested bets", () => {
     }
   }, 15_000);
 
+  it("edits a suggested bet on its setup and sends it linked to the suggestion", async () => {
+    vi.mocked(nextSuggestedBets).mockResolvedValue({ ...noSuggestions, items: [suggestion] });
+    vi.mocked(mutationRequest).mockResolvedValue(
+      new Response(JSON.stringify({ ...bet, modeId: "totals", gameId: liveGame.id })),
+    );
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit bet" }));
+    // Its mode's setup, filled in from the ticket: the line, the wager on its chip.
+    expect(await screen.findByText("Totals", { selector: "h2" })).toBeInTheDocument();
+    await waitFor(
+      () => expect(screen.getByLabelText("Total points line")).toHaveTextContent(/^224.5/),
+      DRAFT_WAIT,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Increase Total points line" }));
+    await previewOnceChecked();
+    fireEvent.click(screen.getByRole("button", { name: /Send 3.00 pts/ }));
+    await waitFor(() => expect(mutationRequest).toHaveBeenCalledOnce());
+    expect(mutationRequest).toHaveBeenCalledWith(
+      `/tables/${table.id}/bets`,
+      "POST",
+      expect.any(String),
+      expect.objectContaining({
+        modeId: "totals",
+        gameId: liveGame.id,
+        wagerCents: 300,
+        suggestionId: suggestion.suggestionId,
+        config: { line: 225 },
+      }),
+    );
+  }, 15_000);
+
+  it("comes back to For you from an edited bet's setup, and another mode drops the link", async () => {
+    vi.mocked(nextSuggestedBets).mockResolvedValue({ ...noSuggestions, items: [suggestion] });
+    vi.mocked(mutationRequest).mockResolvedValue(
+      new Response(JSON.stringify({ ...bet, modeId: "totals", gameId: liveGame.id })),
+    );
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit bet" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to For you" }));
+    expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "For you" })).toHaveAttribute("aria-selected", "true");
+    // Set up afresh from All modes: no suggestion goes with it.
+    fireEvent.click(screen.getByRole("tab", { name: "All modes" }));
+    const totals = await screen.findByRole("button", { name: /Totals/ });
+    await waitFor(() => expect(totals).toBeEnabled());
+    fireEvent.click(totals);
+    await previewOnceChecked();
+    fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    await waitFor(() => expect(mutationRequest).toHaveBeenCalledOnce());
+    expect(vi.mocked(mutationRequest).mock.calls[0]![3]).not.toHaveProperty("suggestionId");
+  }, 15_000);
+
   it("isn't offered where the player can't propose", async () => {
     vi.mocked(nextSuggestedBets).mockResolvedValue({ ...noSuggestions, canSend: false });
     renderApp();
@@ -2109,7 +2165,7 @@ describe("Typing a bet", () => {
     await typeBet("Celtics -4.5");
     expect(await screen.findByText("Spreads", { selector: "h2" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Totals" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Back to modes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Type a bet" }));
     fireEvent.click(await screen.findByRole("button", { name: "Close" }));
     await waitFor(() =>
       expect(reportBetBoxStep).toHaveBeenCalledExactlyOnceWith(table.id, entryId, "backed_out"),

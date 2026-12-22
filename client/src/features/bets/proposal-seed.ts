@@ -1,11 +1,11 @@
-import type { Bet, BetBoxFill } from "./api";
+import type { Bet, BetBoxFill, SuggestedBet } from "./api";
 import { rulesFromConfig } from "./jackblack";
 import { holdemRulesFromConfig } from "./holdem";
 import type { ModeId, SettlerRule } from "./types";
 
 /**
- * Terms that fill the propose form before the proposer sees it: a resent bet's, or a typed bet's as the server read
- * them (the bet box). Any field may be missing; the form keeps its starting value for it. `land` says where the sheet
+ * Terms that fill the propose form before the proposer sees it: a resent bet's, a typed bet's as the server read
+ * them (the bet box), or a suggested bet's (its Edit button). Any field may be missing; the form keeps its starting value for it. `land` says where the sheet
  * opens: the preview (once the terms check out) or the mode's setup, with `needs` marking the fields to look at.
  */
 export type ProposalSeed = {
@@ -28,7 +28,9 @@ export type ProposalSeed = {
   /** Setup fields to look at: game, line, stat, players, targets, question, choices, wager, window, rules. */
   needs: readonly string[];
   /** Where it came from: a resent bet starts its mode over if its terms stopped working; a typed bet doesn't. */
-  source: "resend" | "typed";
+  source: "resend" | "typed" | "suggested";
+  /** A suggested bet's id: sent in its own mode, the bet stays linked to it (marked edited when its terms changed). */
+  suggestionId: string | null;
 };
 
 const CARD_GAMES: readonly ModeId[] = ["jackblack", "holdem"];
@@ -56,6 +58,7 @@ export function seedFromBet(bet: Bet): ProposalSeed {
     land: card ? "setup" : "preview",
     needs: [],
     source: "resend",
+    suggestionId: null,
   };
 }
 
@@ -77,5 +80,36 @@ export function seedFromFill(entryId: string, fill: BetBoxFill): ProposalSeed {
     land: fill.landing === "preview" ? "preview" : "setup",
     needs: fill.needs,
     source: "typed",
+    suggestionId: null,
+  };
+}
+
+/**
+ * A suggested bet opened on its mode's setup (the ticket's Edit button), with the wager and window left on its chips.
+ * `handover` tells apart two openings of the same ticket.
+ */
+export function seedFromSuggestion(
+  item: SuggestedBet,
+  wagerCents: number,
+  windowSec: number,
+  handover: number,
+): ProposalSeed {
+  const card = CARD_GAMES.includes(item.modeId);
+  return {
+    key: `suggested:${item.suggestionId}:${handover}`,
+    modeId: item.modeId,
+    gameId: item.gameId,
+    includesOvertime: item.includesOvertime,
+    config: card ? {} : item.config,
+    question: null,
+    choices: null,
+    settledBy: null,
+    wagerCents,
+    durationSec: windowSec,
+    rules: card ? item.rules : null,
+    land: "setup",
+    needs: [],
+    source: "suggested",
+    suggestionId: item.suggestionId,
   };
 }

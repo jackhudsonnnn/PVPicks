@@ -4,6 +4,8 @@
 -- suggestions: every ticket served in a table's suggested-bets feed (POST /tables/{tableId}/suggestions), one row per
 -- ticket per feed session. The features and score are what ranked it, kept so a later ranking can be judged against
 -- what was shown. seen_ms is how long the ticket was on screen (the client reports it; null until it was seen).
+-- edited is set when the bet sent from it changed its terms first (its game, config or overtime, in the mode's setup
+-- from the ticket's Edit button); the wager and window chips don't count.
 -- Unsent rows are deleted after 30 days (suggestions.SuggestionRetention) and with the viewer's account.
 CREATE TABLE suggestions (
     id uuid NOT NULL,
@@ -21,6 +23,7 @@ CREATE TABLE suggestions (
     served_at timestamp with time zone DEFAULT now() NOT NULL,
     seen_ms integer,
     seen_at timestamp with time zone,
+    edited boolean DEFAULT false NOT NULL,
     CONSTRAINT suggestions_pkey PRIMARY KEY (id),
     CONSTRAINT suggestions_position_check CHECK (("position" >= 1)),
     CONSTRAINT suggestions_seen_check CHECK (((seen_ms IS NULL) = (seen_at IS NULL)) AND ((seen_ms IS NULL) OR (seen_ms >= 0))),

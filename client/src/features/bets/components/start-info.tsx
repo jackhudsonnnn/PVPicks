@@ -8,6 +8,7 @@ const ABOUT: Record<ProposeStart, readonly string[]> = {
     "Bets picked for this table from what it bets on, ready to send.",
     `Tap the arrow on a ticket to send it to the table. You have ${UNDO_MS / 1000} seconds to undo.`,
     "The chips at the bottom of a ticket change its wager and window before you send it.",
+    "The pencil beside the arrow opens the bet's setup, to change anything else first.",
     "League, Game and Mode narrow the list.",
   ],
   type: [

@@ -443,7 +443,11 @@ earlier prototype (git tag `prototype-ui`).
   of 10 load near the end of the list, each opening of the sheet is a new
   feed session, the time each ticket is on screen goes out every 5 s
   (`POST …/suggestions/seen`), and a send waits 5 s with Undo before it
-  proposes with its `suggestionId`. For you opens first unless its first page
+  proposes with its `suggestionId`. The pencil beside the arrow (Edit bet)
+  hands the ticket to the sheet as a `ProposalSeed` (`seedFromSuggestion`,
+  with the chips' wager and window): its mode's setup, then Preview and
+  Send, which carries the `suggestionId` while the mode is the suggestion's;
+  Back returns to For you scrolled to that ticket. For you opens first unless its first page
   is empty (then Type a bet, or All modes without typing), and isn't offered
   on a resend, for a game, or where the player can't propose. **All modes**
   is the mode list. There: pick a mode, set up a U2Pick, set up a
