@@ -54,6 +54,20 @@ Build and test against the fixtures in
   a custom question (model variance); "Bulls game, 3 points, 5 minutes" is
   unchecked since the rebuild.
 
+## Suggested bets (spec: `scroll.md`, owner 2026-12-21)
+
+A scrollable feed of ready-to-send bets in the Propose sheet, ranked per
+table. The full spec and the owner's decisions are in `scroll.md` at the
+repository root.
+
+- [ ] Phases 1 to 3 (shared ticket pieces; candidates, filters and feed read;
+  send and Undo): being built overnight 2026-12-21, committed on `prod-prep`,
+  not deployed.
+- [ ] Phase 4 (per-table bandit), Phase 5 (thumbs on every bet), Phase 6
+  (admin metrics, docs): a later session.
+- [ ] Shipping it to the beta needs a V2 migration (owner's exception,
+  folded into V1 at Phase 6), and a backup before that deploy.
+
 ## Phase 5: MVP hardening and production (before launch)
 
 ### 5.1 Security hardening
@@ -192,6 +206,13 @@ versioning process replaces it:
   there. This only matters with more than one instance.
 - [ ] Default React Query `staleTime` (approved 2026-11-23). First give the
   queries without a realtime invalidation `staleTime: 0`.
+
+## Nightly findings
+
+Written Q&A from overnight work. Answer in chat; Claude moves each answer
+into the spec or docs.
+
+(Filled in as the overnight work runs.)
 
 ## Decisions for the owner
 

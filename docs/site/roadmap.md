@@ -116,6 +116,11 @@ hand over.
 - Host-override options: a table setting for whether the host may override
   sports results they're in, and showing host-changed outcomes in the
   settlement message (domain rules, "Sports outcomes and host overrides").
+- Suggested bets, optional: a **nightly replay report** that replays the
+  day's logged feeds against an alternative ranking (for example faster
+  fading of old preferences) and shows on the admin view whether it would
+  have reached a sent bet in fewer scrolls, so a ranking change is tuned on
+  evidence before it goes live (not yet implemented).
 
 **Sports data**
 
