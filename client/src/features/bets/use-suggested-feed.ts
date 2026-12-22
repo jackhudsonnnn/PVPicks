@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { backendErrorMessage } from "@/lib/api-client";
+import { useLatest } from "@/lib/use-latest";
 import { userKey } from "@/lib/query-keys";
 import { expireIfUnauthorized } from "@/lib/session-expiry";
 import { useUser } from "@/features/people";
@@ -65,8 +66,8 @@ interface Seen {
  * ticket was on screen, and the sends. The server picks and orders the bets; this only asks for the next page, says
  * what was seen, and proposes what's sent.
  *
- * `active` is the sheet being open with the feed offered. Each opening is a new feed session with the filters back to
- * Any (owner decision, 2026-12-21); so is each filter change. A send waits `UNDO_MS` with an Undo in its toast, then
+ * `active` is the sheet being open with the feed offered. Each opening is a new feed session, and so is each change of
+ * `filters` (the sheet's League, Game and Mode, shared with the bet box and back to Any when it closes). A send waits `UNDO_MS` with an Undo in its toast, then
  * proposes the bet with its own retry key: the server refuses a second send of the same suggestion, so a retry after a
  * lost answer can't post it twice. Sends carry on after the sheet closes.
  */
@@ -74,15 +75,16 @@ export function useSuggestedFeed({
   tableId,
   tableName,
   active,
+  filters,
 }: {
   tableId: string;
   tableName: string;
   active: boolean;
+  filters: SuggestedBetsFilters;
 }) {
   const user = useUser();
   const queryClient = useQueryClient();
   const [state, setState] = useState<FeedState>(fresh);
-  const [filters, setFilters] = useState<SuggestedBetsFilters>({});
   const [sends, setSends] = useState<ReadonlyMap<string, SendState>>(new Map());
   // Read by callbacks that outlive a render: the current session and filters, and whether a page is on its way.
   const current = useRef({ state, filters });
@@ -160,17 +162,19 @@ export function useSuggestedFeed({
       current.current = { state: feed, filters: next };
       loading.current = false;
       setState(feed);
-      setFilters(next);
       void loadMore();
     },
     [flushSeen, loadMore],
   );
 
-  // Each opening starts over with the filters at Any; closing sends what was seen.
+  // Each opening, and each change of filters, starts a new session; closing sends what was seen. The filters are
+  // compared by value, so a new object with the same choices doesn't start over.
+  const filterKey = JSON.stringify(filters);
+  const latestFilters = useLatest(filters);
   useEffect(() => {
-    if (active) restart({});
+    if (active) restart(latestFilters.current);
     else void flushSeen();
-  }, [active, restart, flushSeen]);
+  }, [active, filterKey, restart, flushSeen, latestFilters]);
 
   // While open: the time on screen goes out every few seconds, and counts only while the page is in view.
   useEffect(() => {
@@ -275,13 +279,6 @@ export function useSuggestedFeed({
     error: state.error,
     /** Whether the first page has come back for this session. */
     loaded: !state.more || state.items.length > 0 || state.note !== null,
-    filters,
-    setFilter: (name: keyof SuggestedBetsFilters, value: string | null) => {
-      const next = { ...filters };
-      if (value === null) delete next[name];
-      else next[name] = value;
-      restart(next);
-    },
     loadMore,
     setOnScreen,
     sends,

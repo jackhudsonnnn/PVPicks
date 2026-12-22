@@ -10,6 +10,7 @@ import {
   nextSuggestedBets,
   reportSuggestedBetsSeen,
   type SuggestedBet,
+  type SuggestedBetsFilters,
   type SuggestedBetsPage,
 } from "./api";
 import { UNDO_MS, useSuggestedFeed } from "./use-suggested-feed";
@@ -76,10 +77,10 @@ const intent: BetIntent = {
 function renderFeed(active = true) {
   const client = testQueryClient();
   return renderHook(
-    ({ active }: { active: boolean }) =>
-      useSuggestedFeed({ tableId: TABLE, tableName: "Wild Bunch", active }),
+    ({ active, filters }: { active: boolean; filters: SuggestedBetsFilters }) =>
+      useSuggestedFeed({ tableId: TABLE, tableName: "Wild Bunch", active, filters }),
     {
-      initialProps: { active },
+      initialProps: { active, filters: {} as SuggestedBetsFilters },
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
@@ -101,7 +102,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("the suggested bets feed", () => {
-  it("starts a new session with the filters at Any each time it opens, and on a filter change", async () => {
+  it("starts a new session each time it opens, and when the filters change (not for the same ones)", async () => {
     vi.mocked(nextSuggestedBets).mockResolvedValue(page([item(1), item(2)]));
     const { result, rerender } = renderFeed();
     await settle();
@@ -109,15 +110,19 @@ describe("the suggested bets feed", () => {
     const [, first, firstFilters] = vi.mocked(nextSuggestedBets).mock.calls[0]!;
     expect(firstFilters).toEqual({});
 
-    act(() => result.current.setFilter("league", "NBA"));
+    rerender({ active: true, filters: { league: "NBA" } });
     await settle();
     const [, second, secondFilters] = vi.mocked(nextSuggestedBets).mock.calls[1]!;
     expect(second).not.toBe(first);
     expect(secondFilters).toEqual({ league: "NBA" });
-    expect(result.current.filters).toEqual({ league: "NBA" });
+    // A new object with the same choices keeps the session.
+    rerender({ active: true, filters: { league: "NBA" } });
+    await settle();
+    expect(nextSuggestedBets).toHaveBeenCalledTimes(2);
 
-    rerender({ active: false });
-    rerender({ active: true });
+    // The sheet sets the filters back to Any when it closes.
+    rerender({ active: false, filters: {} });
+    rerender({ active: true, filters: {} });
     await settle();
     const [, third, thirdFilters] = vi.mocked(nextSuggestedBets).mock.calls[2]!;
     expect(new Set([first, second, third]).size).toBe(3);

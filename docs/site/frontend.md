@@ -411,14 +411,22 @@ earlier prototype (git tag `prototype-ui`).
   `sports-setup.tsx`). Its first step has three tabs (`SegmentedTabs`, a
   dropdown when the labels don't fit): **For you**, **Type a bet** and
   **All modes**, opening on the first one offered, in that order (below).
-  **Type a bet** holds the **bet box** (`bet-box.tsx`; the tab is hidden when
-  `GET /bet-box` (`use-bet-box-info.ts`) says typing isn't available, and
-  when the sheet opens for a game), a card like the mode cards (an outline
-  of the same size holds its place while `GET /bet-box` loads): a borderless (i) in the card's top-right corner that opens the
-  server's five tips, league, game and mode dropdowns (each "any", shown
-  closed as just its name, listing only what the table offers; the game,
-  from the ticker's games that can take bets, sets its league and is off for
-  Custom, Card games or a mode that isn't a sports one), a one-line
+  The (i) beside "Propose a bet" shows the open tab's few lines on what it's
+  for (`start-info.tsx`; Type a bet's adds the server's five tips from
+  `GET /bet-box`) in place of the list, with Back in the header and footer,
+  as a mode's (i) shows its info. **Type a bet** holds the **bet box**
+  (`bet-box.tsx`; the tab is hidden when `GET /bet-box`
+  (`use-bet-box-info.ts`) says typing isn't available, and when the sheet
+  opens for a game), with no card around it, so its row of league, game and
+  mode dropdowns sits where For you's filters do (an outline of the same
+  size holds its place while `GET /bet-box` loads). The two tabs share one
+  League, Game and Mode (`use-propose-filters.ts`, back to Any when the sheet
+  closes): a choice set in one shows in the other, each tab lists its own
+  options (For you the server's; the bet box only what the table offers,
+  the game from the ticker's games that can take bets) and still names a
+  chosen one it doesn't list. A choice keeps the others consistent: a
+  league drops a mode or game outside it, a game sets its league, and the
+  game is off for Custom, Card games or a mode that isn't a sports one. Under the row: a one-line
   text box that grows as you type (Enter sends) with Send beside it, "Reading your bet…" while the server
   works, and its refusal under the box. A reading fills the form through a
   `ProposalSeed` (`proposal-seed.ts`, shared with Resend) and lands where the

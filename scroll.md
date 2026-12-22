@@ -78,6 +78,9 @@ and likes.
   - The server applies the filter, not the client.
   - "Any" is the empty state of each dropdown.
   - Filters reset when the sheet closes.
+  - They're the same League, Game and Mode as the bet box's (Type a bet),
+    at the same place on screen: set in one tab, set in the other (owner,
+    2026-12-22).
   - Open on For you when the table has suggestions.
   - When it has none, or the sheet was opened for a game (`forGame`) or a
     resend, open on the next tab offered: Type a bet, else All modes (a

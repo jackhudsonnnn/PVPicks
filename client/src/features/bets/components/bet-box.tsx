@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowUp, Info, Keyboard, LoaderCircle } from "lucide-react";
+import { ArrowUp, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -18,6 +18,7 @@ import { useUser } from "@/features/people";
 import { tickerStatus, useTicker } from "@/features/sports";
 import { modeReason, type Table } from "@/features/tables";
 import { useBetBoxInfo } from "@/features/bets/use-bet-box-info";
+import type { ProposeFilterState } from "@/features/bets/use-propose-filters";
 import {
   readBetBox,
   type BetBoxHints,
@@ -46,11 +47,14 @@ const ANY = "any";
 export function BetBox({
   table,
   offer,
+  filters,
   onReading,
 }: {
   table: Table;
   /** `GET /modes`: which modes can be proposed and each mode's leagues. */
   offer: ProposalOptions | undefined;
+  /** League, Game and Mode, shared with For you. */
+  filters: ProposeFilterState;
   onReading: (reading: BetBoxReading) => void;
 }) {
   const user = useUser();
@@ -65,10 +69,9 @@ export function BetBox({
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [text, info?.available]);
-  const [league, setLeague] = useState(ANY);
-  const [mode, setMode] = useState(ANY);
-  const [gameId, setGameId] = useState(ANY);
-  const [tips, setTips] = useState(false);
+  const league = filters.filters.league?.id ?? ANY;
+  const mode = filters.filters.mode?.id ?? ANY;
+  const gameId = filters.filters.game?.id ?? ANY;
   const [problem, setProblem] = useState<string | null>(null);
   const read = useMutation({
     mutationFn: ({ message, hints }: { message: string; hints: BetBoxHints }) =>
@@ -115,30 +118,35 @@ export function BetBox({
     games.length === 0;
   const busy = read.isPending;
 
-  function chooseLeague(next: string) {
-    setLeague(next);
-    // A league leaves only its modes and games: one outside it goes back to "any".
-    if (next !== ANY && mode !== ANY && !leaguesOf(mode).includes(next as BetLeague)) setMode(ANY);
-    if (next !== ANY && game && game.league !== next) setGameId(ANY);
-  }
-
-  function chooseGame(next: string) {
-    setGameId(next);
+  // The shared choices keep each other consistent (`useProposeFilters`); a chosen one this box doesn't list (set in
+  // For you) stays listed by name.
+  const chosenLeague = filters.filters.league;
+  const otherLeague = chosenLeague && !leagues.includes(chosenLeague.id as BetLeague);
+  const chosenMode = filters.filters.mode;
+  const otherMode = chosenMode && !modes.some((m) => m.id === chosenMode.id);
+  const chooseLeague = (next: string) =>
+    filters.choose(
+      "league",
+      next === ANY
+        ? null
+        : { id: next, label: LEAGUE_LABELS[next as BetLeague] ?? chosenLeague?.label ?? next },
+    );
+  const chooseGame = (next: string) => {
     const picked = games.find((g) => g.id === next);
-    if (!picked) return;
-    // A game sets its league; a mode outside it goes back to "any".
-    setLeague(picked.league);
-    if (mode !== ANY && !leaguesOf(mode).includes(picked.league)) setMode(ANY);
-  }
-
-  function chooseMode(next: string) {
-    setMode(next);
-    // A mode outside the chosen league sets the league back to "any"; one that isn't a sports mode drops the game.
-    if (next !== ANY && league !== ANY && !leaguesOf(next).includes(league as BetLeague))
-      setLeague(ANY);
-    if (next !== ANY && game && (!isSportsMode(next) || !leaguesOf(next).includes(game.league)))
-      setGameId(ANY);
-  }
+    filters.choose(
+      "game",
+      picked
+        ? { id: picked.id, label: `${picked.away.abbreviation} @ ${picked.home.abbreviation}` }
+        : null,
+    );
+  };
+  const chooseMode = (next: string) =>
+    filters.choose(
+      "mode",
+      next === ANY
+        ? null
+        : { id: next, label: MODES.find((m) => m.id === next)?.name ?? chosenMode?.label ?? next },
+    );
 
   function send() {
     const message = text.trim();
@@ -156,25 +164,9 @@ export function BetBox({
 
   // Closed on "any", each dropdown shows just its name ("Window"); "Any window" didn't fit a 375 px phone.
   const steer = "h-8 min-w-0 gap-1 bg-background px-2 text-xs [&>svg]:size-3.5";
+  // Out of a card, so the dropdowns sit where For you's do and stay put when the tabs switch.
   return (
-    <BetBoxCard
-      action={
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn(
-            "ml-auto size-8 hover:bg-transparent",
-            tips ? "text-primary" : "text-muted-foreground",
-          )}
-          onClick={() => setTips((open) => !open)}
-          aria-label="Tips for typing a bet"
-          aria-expanded={tips}
-          aria-controls="bet-box-tips"
-        >
-          <Info />
-        </Button>
-      }
-    >
+    <div className="space-y-3">
       <div className="grid grid-cols-3 gap-1.5">
         <Select value={league} onValueChange={chooseLeague} disabled={busy}>
           <SelectTrigger className={steer} aria-label="League">
@@ -187,6 +179,7 @@ export function BetBox({
                 {LEAGUE_LABELS[l]}
               </SelectItem>
             ))}
+            {otherLeague && <SelectItem value={chosenLeague.id}>{chosenLeague.label}</SelectItem>}
           </SelectContent>
         </Select>
         <Select
@@ -229,6 +222,7 @@ export function BetBox({
                 {m.name}
               </SelectItem>
             ))}
+            {otherMode && <SelectItem value={chosenMode.id}>{chosenMode.label}</SelectItem>}
           </SelectContent>
         </Select>
       </div>
@@ -274,45 +268,7 @@ export function BetBox({
           )}
         </div>
       </div>
-      {tips && (
-        <ul
-          id="bet-box-tips"
-          className="list-disc space-y-1.5 rounded-lg border bg-background py-2.5 pl-7 pr-3 text-xs text-muted-foreground"
-        >
-          {info.tips.map((tip) => (
-            <li key={tip}>{tip}</li>
-          ))}
-        </ul>
-      )}
-    </BetBoxCard>
-  );
-}
-
-/** The box's card, styled like a mode card in the list below it: the icon and name on top, then the controls. */
-function BetBoxCard({
-  children,
-  action,
-  loading = false,
-}: {
-  children: React.ReactNode;
-  /** The tips (i), in the top-right corner. */
-  action?: React.ReactNode;
-  loading?: boolean;
-}) {
-  return (
-    <section
-      aria-busy={loading || undefined}
-      className="space-y-3 rounded-xl border bg-surface p-4"
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-          <Keyboard className="size-5" />
-        </span>
-        <h3 className="font-display text-2xl font-bold uppercase leading-8">Type a bet</h3>
-        {action}
-      </div>
-      {children}
-    </section>
+    </div>
   );
 }
 
@@ -320,7 +276,7 @@ function BetBoxCard({
 function BetBoxSkeleton() {
   const block = "animate-pulse rounded-md border bg-background";
   return (
-    <BetBoxCard loading>
+    <div className="space-y-3" aria-busy>
       <div className="grid grid-cols-3 gap-1.5" aria-hidden>
         <div className={cn(block, "h-8")} />
         <div className={cn(block, "h-8")} />
@@ -330,6 +286,6 @@ function BetBoxSkeleton() {
         <div className={cn(block, "h-9 flex-1")} />
         <div className={cn(block, "size-9 shrink-0")} />
       </div>
-    </BetBoxCard>
+    </div>
   );
 }

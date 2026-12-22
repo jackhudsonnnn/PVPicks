@@ -24,6 +24,9 @@ import { windowLabel } from "@/lib/time";
 import { NeedsContext } from "@/features/bets/setup-needs";
 import { BetBox } from "./bet-box";
 import { useBetBoxInfo } from "@/features/bets/use-bet-box-info";
+import { useProposeFilters } from "@/features/bets/use-propose-filters";
+import { START_LABELS, type ProposeStart } from "@/features/bets/propose-starts";
+import { StartInfo } from "./start-info";
 import { U2PickEditor } from "@/features/bets/components/pick/u2pick-editor";
 import {
   JackblackSetup,
@@ -66,13 +69,7 @@ import type { BetActions } from "./bet-controls";
 import { useSuggestedFeed } from "@/features/bets/use-suggested-feed";
 import { SuggestedFeed } from "./suggestions/suggested-feed";
 
-/** The ways to start a bet, one tab each: the table's suggested bets, the bet box, or a mode to set up. */
-type Start = "for-you" | "type" | "all";
-const START_LABELS: Record<Start, string> = {
-  "for-you": "For you",
-  type: "Type a bet",
-  all: "All modes",
-};
+type Start = ProposeStart;
 
 /**
  * Propose a bet, from one of three tabs: send one of the table's suggested bets (For you, `SuggestedFeed`), type it
@@ -176,10 +173,13 @@ export function ProposeBetSheet({
   const [checking, setChecking] = useState<string | null>(null);
   // The suggested bets: a new feed each time the sheet opens (not for a resend or a game, which start elsewhere).
   const feedOffered = !forGame && !from;
+  // League, Game and Mode: one choice for For you and Type a bet.
+  const filters = useProposeFilters(open, offer);
   const feed = useSuggestedFeed({
     tableId: table.id,
     tableName: table.name,
     active: open && feedOffered,
+    filters: filters.ids,
   });
   const showFeed = feedOffered && feed.canSend;
   // Typing isn't offered for a game (the sheet only sets up bets on it) or without the server's models.
@@ -202,8 +202,7 @@ export function ProposeBetSheet({
     startChosen.current = false;
     setStart("for-you");
   }, [open]);
-  const emptyFeed =
-    feed.loaded && feed.items.length === 0 && Object.keys(feed.filters).length === 0;
+  const emptyFeed = feed.loaded && feed.items.length === 0 && Object.keys(filters.ids).length === 0;
   useEffect(() => {
     if (emptyFeed && !startChosen.current) setStart(canType ? "type" : "all");
   }, [emptyFeed, canType]);
@@ -469,7 +468,7 @@ export function ProposeBetSheet({
         <SheetHeader className="border-b px-5 py-4 text-left">
           {/* The back arrow in its own column, so the line under the title starts where the title does, left-aligned. */}
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
-            {mode && (
+            {(mode || about) && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -482,24 +481,30 @@ export function ProposeBetSheet({
                     setMode(null);
                   }
                 }}
-                aria-label={about || previewing ? "Back to setup" : "Back to modes"}
+                aria-label={
+                  !mode ? "Back" : about || previewing ? "Back to setup" : "Back to modes"
+                }
               >
                 <ArrowLeft />
               </Button>
             )}
             <div
-              className={cn("flex min-w-0 items-center gap-2", mode ? "col-start-2" : "col-span-2")}
+              className={cn(
+                "flex min-w-0 items-center gap-2",
+                mode || about ? "col-start-2" : "col-span-2",
+              )}
             >
               <SheetTitle className="font-display text-2xl font-extrabold uppercase">
                 {previewing ? "Preview" : mode ? mode.name : "Propose a bet"}
               </SheetTitle>
-              {mode && !previewing && (
+              {/* A mode's (i) shows how it works; before one is chosen, the open tab's (i) says what it's for. */}
+              {!previewing && !checking && (
                 <Button
                   variant="ghost"
                   size="icon"
                   className={cn("size-8", about ? "text-primary" : "text-muted-foreground")}
                   onClick={() => setAbout((open) => !open)}
-                  aria-label={`How ${mode.name} works`}
+                  aria-label={mode ? `How ${mode.name} works` : `About ${START_LABELS[start]}`}
                   aria-pressed={about}
                 >
                   <Info />
@@ -507,7 +512,10 @@ export function ProposeBetSheet({
               )}
             </div>
             <SheetDescription
-              className={cn(mode ? "col-start-2" : "col-span-2", !mode && !askedGame && "sr-only")}
+              className={cn(
+                mode || about ? "col-start-2" : "col-span-2",
+                !mode && !askedGame && "sr-only",
+              )}
             >
               {mode
                 ? mode.tagline
@@ -522,10 +530,17 @@ export function ProposeBetSheet({
           key={previewing ? "preview" : about ? "about" : (mode?.id ?? "modes")}
           ref={setScrollRoot}
           isVisible={false}
-          className={cn("min-h-0 flex-1 px-5 py-5", !mode && onFeed && "snap-y snap-proximity")}
+          className={cn(
+            "min-h-0 flex-1 px-5 py-5",
+            !mode && !about && onFeed && "snap-y snap-proximity",
+          )}
         >
-          {checking ? null : mode && about ? (
-            <ModeInfo mode={mode} />
+          {checking ? null : about ? (
+            mode ? (
+              <ModeInfo mode={mode} />
+            ) : (
+              <StartInfo start={start} tips={typing?.tips} />
+            )
           ) : previewing ? (
             // Exactly what Details will show once it's sent, minus who's joined (owner decision, 2026-12-09).
             <div className="space-y-4">
@@ -554,9 +569,15 @@ export function ProposeBetSheet({
                 </div>
               )}
               {onFeed ? (
-                <SuggestedFeed feed={feed} table={table} offer={offer} scrollRoot={scrollRoot} />
+                <SuggestedFeed
+                  feed={feed}
+                  filters={filters}
+                  table={table}
+                  offer={offer}
+                  scrollRoot={scrollRoot}
+                />
               ) : start === "type" ? (
-                <BetBox table={table} offer={offer} onReading={land} />
+                <BetBox table={table} offer={offer} filters={filters} onReading={land} />
               ) : (
                 <ModeGrid
                   modes={forGame ? gameModes : MODES}
@@ -667,10 +688,10 @@ export function ProposeBetSheet({
           )}
         </ScrollContainer>
 
-        {mode && about && (
+        {about && (
           <div className="border-t bg-sidebar p-4" data-toast-above>
             <Button variant="outline" size="lg" className="w-full" onClick={() => setAbout(false)}>
-              <ArrowLeft /> Back to setup
+              <ArrowLeft /> {mode ? "Back to setup" : "Back"}
             </Button>
           </div>
         )}

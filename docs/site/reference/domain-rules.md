@@ -1053,8 +1053,11 @@ The server builds, filters and orders the suggestions
   which also samples a per-viewer order) and thumbs on every bet (Phase 5).
 - **Filters.** League, Game and Mode, each Any by default, listing only
   what has suggestions now (games within the chosen league, modes within
-  both). A filter change starts a new feed session; filters reset when the
-  sheet closes.
+  both). They're the same choice as the bet box's dropdowns (Type a bet):
+  one set in either tab is set in the other, and a value this feed has no
+  suggestions for (Custom, U2Pick) gives "Nothing to suggest for these
+  filters." A filter change starts a new feed session; filters reset when
+  the sheet closes.
 - **Feed sessions and logging.** Each opening of the sheet is a new feed
   session. The server records each suggestion it serves (its terms, score
   and the features behind it) and leaves served ones out of the session's

@@ -1809,6 +1809,75 @@ describe("Suggested bets", () => {
     expect(screen.queryByLabelText("Type a bet")).not.toBeInTheDocument();
   });
 
+  it("explains the open tab from the (i) beside Propose a bet, with the typing tips on Type a bet", async () => {
+    vi.mocked(getBetBox).mockResolvedValue({ available: true, maxChars: 1000, tips: ["Name it."] });
+    vi.mocked(nextSuggestedBets).mockResolvedValue({ ...noSuggestions, items: [suggestion] });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "About For you" }));
+    expect(await screen.findByText(/^Bets picked for this table/)).toBeInTheDocument();
+    expect(screen.queryByText(suggestion.question)).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "How to start a bet" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Name it.")).not.toBeInTheDocument();
+    // The header's arrow and the footer's button both go back to the tab.
+    const backs = screen.getAllByRole("button", { name: "Back" });
+    expect(backs).toHaveLength(2);
+    fireEvent.click(backs[0] as HTMLElement);
+    expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Type a bet" }));
+    fireEvent.click(screen.getByRole("button", { name: "About Type a bet" }));
+    expect(await screen.findByText("Name it.")).toBeInTheDocument();
+    expect(screen.getByText(/^Describe a bet in your own words/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Back" })[1] as HTMLElement);
+    expect(await screen.findByLabelText("Type a bet")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Type a bet" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("keeps League, Game and Mode the same in For you and Type a bet", async () => {
+    vi.mocked(getBetBox).mockResolvedValue({ available: true, maxChars: 1000, tips: ["Name it."] });
+    vi.mocked(nextSuggestedBets).mockResolvedValue({
+      ...noSuggestions,
+      items: [suggestion],
+      filters: {
+        leagues: [{ id: "NBA", label: "NBA" }],
+        games: [],
+        modes: [{ id: "totals", label: "Totals" }],
+      },
+    });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Suggested league" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "NBA" }));
+    await waitFor(() =>
+      expect(nextSuggestedBets).toHaveBeenLastCalledWith(table.id, expect.any(String), {
+        league: "NBA",
+      }),
+    );
+
+    // Set in For you, shown in Type a bet; a mode chosen there (one For you doesn't list) comes back by name.
+    fireEvent.click(screen.getByRole("tab", { name: "Type a bet" }));
+    expect(await screen.findByRole("combobox", { name: "League" })).toHaveTextContent("NBA");
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Mode" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Spreads" }));
+    fireEvent.click(screen.getByRole("tab", { name: "For you" }));
+    expect(await screen.findByRole("combobox", { name: "Suggested mode" })).toHaveTextContent(
+      "Spreads",
+    );
+    expect(screen.getByRole("combobox", { name: "Suggested league" })).toHaveTextContent("NBA");
+    await waitFor(() =>
+      expect(nextSuggestedBets).toHaveBeenLastCalledWith(table.id, expect.any(String), {
+        league: "NBA",
+        mode: "spreads",
+      }),
+    );
+  });
+
   it("moves on to Type a bet when the table has no suggestions, or to All modes without typing", async () => {
     vi.mocked(getBetBox).mockResolvedValue({ available: true, maxChars: 1000, tips: ["Name it."] });
     const { unmount } = renderApp();

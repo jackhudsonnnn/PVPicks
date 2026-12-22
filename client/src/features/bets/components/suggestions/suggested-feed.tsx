@@ -9,7 +9,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { LoadingList, Spinner } from "@/components/loading";
-import type { ProposalOptions, SuggestedBetsFilters } from "@/features/bets/api";
+import type { ProposalOptions } from "@/features/bets/api";
+import type { FilterName, ProposeFilterState } from "@/features/bets/use-propose-filters";
 import type { SendState, SuggestedFeed as Feed } from "@/features/bets/use-suggested-feed";
 import type { Table } from "@/features/tables";
 import { SuggestedTicket } from "./suggested-ticket";
@@ -27,11 +28,14 @@ const PREFETCH_PX = 800;
  */
 export function SuggestedFeed({
   feed,
+  filters,
   table,
   offer,
   scrollRoot,
 }: {
   feed: Feed;
+  /** League, Game and Mode, shared with the bet box (Type a bet). */
+  filters: ProposeFilterState;
   table: Table;
   offer: ProposalOptions | undefined;
   /** The sheet's scrolling box, which decides what's on screen. */
@@ -87,19 +91,22 @@ export function SuggestedFeed({
 
   const steer = "h-8 min-w-0 gap-1 bg-background px-2 text-xs [&>svg]:size-3.5";
   const filter = (
-    name: keyof SuggestedBetsFilters,
+    name: FilterName,
     placeholder: string,
     any: string,
     choices: readonly { id: string; label: string }[],
   ) => {
-    const value = feed.filters[name] ?? ANY;
-    // A chosen value stays listed even when the latest page no longer offers it, so it can be read and set back.
+    const chosen = filters.filters[name];
+    const value = chosen?.id ?? ANY;
+    // A chosen value stays listed even when this feed doesn't offer it (set in Type a bet, or gone from the latest
+    // page), so it can be read and set back.
     const shown =
-      value === ANY || choices.some((c) => c.id === value)
-        ? choices
-        : [...choices, { id: value, label: value }];
+      !chosen || choices.some((c) => c.id === chosen.id) ? choices : [...choices, chosen];
     return (
-      <Select value={value} onValueChange={(v) => feed.setFilter(name, v === ANY ? null : v)}>
+      <Select
+        value={value}
+        onValueChange={(v) => filters.choose(name, shown.find((c) => c.id === v) ?? null)}
+      >
         <SelectTrigger className={steer} aria-label={`Suggested ${placeholder.toLowerCase()}`}>
           <SelectValue>{value === ANY ? placeholder : undefined}</SelectValue>
         </SelectTrigger>
@@ -120,7 +127,7 @@ export function SuggestedFeed({
     <div className="space-y-3">
       <div className="grid snap-start scroll-mt-5 grid-cols-3 gap-1.5">
         {filter("league", "League", "Any league", feed.choices.leagues)}
-        {filter("gameId", "Game", "Any game", feed.choices.games)}
+        {filter("game", "Game", "Any game", feed.choices.games)}
         {filter("mode", "Mode", "Any mode", feed.choices.modes)}
       </div>
 
