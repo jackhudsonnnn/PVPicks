@@ -408,11 +408,13 @@ earlier prototype (git tag `prototype-ui`).
   box's League dropdown filters by the same lists.
 - **Betting:** "+ New Bet" opens the proposal sheet (`propose-sheet.tsx`; a
   sports bet's state lives in `use-sports-draft.ts` and its form in
-  `sports-setup.tsx`). Its first step has the **bet box** (`bet-box.tsx`,
-  hidden when `GET /bet-box` says typing isn't available, and when the sheet
-  opens for a game) in a card like the mode cards below it (an outline of the
-  same size holds its place while `GET /bet-box` loads, so the modes don't
-  jump): a borderless (i) in the card's top-right corner that opens the
+  `sports-setup.tsx`). Its first step has three tabs (`SegmentedTabs`, a
+  dropdown when the labels don't fit): **For you**, **Type a bet** and
+  **All modes**, opening on the first one offered, in that order (below).
+  **Type a bet** holds the **bet box** (`bet-box.tsx`; the tab is hidden when
+  `GET /bet-box` (`use-bet-box-info.ts`) says typing isn't available, and
+  when the sheet opens for a game), a card like the mode cards (an outline
+  of the same size holds its place while `GET /bet-box` loads): a borderless (i) in the card's top-right corner that opens the
   server's five tips, league, game and mode dropdowns (each "any", shown
   closed as just its name, listing only what the table offers; the game,
   from the ticker's games that can take bets, sets its league and is off for
@@ -426,8 +428,7 @@ earlier prototype (git tag `prototype-ui`).
   two readings. The sheet then reports what the player did once
   (`POST /tables/{id}/bet-box/{entryId}/next-step`): sent, edited (they
   clicked, typed or switched in the setup first) or backed out (back to the
-  modes, a new message, or the sheet closed). Under the bet box, two tabs:
-  **For you** (`components/suggestions/`, state in `use-suggested-feed.ts`)
+  tabs, a new message, or the sheet closed). **For you** (`components/suggestions/`, state in `use-suggested-feed.ts`)
   shows the table's suggested bets as preview tickets (`preview-bet.ts`)
   with a send arrow in place of the status and wager and window chips in the
   footer, under League, Game and Mode filters (the server's choices); pages
@@ -435,8 +436,9 @@ earlier prototype (git tag `prototype-ui`).
   feed session, the time each ticket is on screen goes out every 5 s
   (`POST …/suggestions/seen`), and a send waits 5 s with Undo before it
   proposes with its `suggestionId`. For you opens first unless its first page
-  is empty, and isn't offered on a resend, for a game, or where the player
-  can't propose. **All modes** is the mode list. There: pick a mode, set up a U2Pick, set up a
+  is empty (then Type a bet, or All modes without typing), and isn't offered
+  on a resend, for a game, or where the player can't propose. **All modes**
+  is the mode list. There: pick a mode, set up a U2Pick, set up a
   Jackblack game (its rules, each held to its minimum and maximum; no preview
   step), or pick one
   of today's games and set the terms: the line

@@ -892,7 +892,7 @@ the card games keep their own switches.
 Owner decisions, 2026-12-18 and 2026-12-19; the reading was rebuilt around the
 owner's principles on 2026-12-20, from the first beta day's marked messages. A
 player types a bet ("Curry over
-4.5 threes, 2 pts") in the box at the top of the Propose sheet, and the server
+4.5 threes, 2 pts") in the Propose sheet's Type a bet tab, and the server
 (`POST /tables/{tableId}/bet-box`, `betbox.BetBoxService`) reads it into the
 form's terms. It never creates a bet: nothing goes out until the player taps
 Send, so the Preview or the setup is the check.
@@ -1002,13 +1002,15 @@ Send, so the Preview or the setup is the check.
 ## Suggested bets
 
 Owner decisions, 2026-12-21 (full spec: `scroll.md` at the repo root). The
-Propose sheet has two tabs under the bet box: **For you**, the table's
-suggested bets as ready-to-send tickets, and **All modes**, the mode grid.
+Propose sheet has three tabs: **For you**, the table's suggested bets as
+ready-to-send tickets; **Type a bet**, the bet box; and **All modes**, the
+mode grid. For you comes first and is where the sheet opens.
 The server builds, filters and orders the suggestions
 (`suggestions.SuggestionService`); the client draws what it's sent.
 
 - **Where it shows.** For you opens first; when its first page is empty (and
-  the player hasn't picked a tab) the sheet moves to All modes. It isn't
+  the player hasn't picked a tab) the sheet moves to Type a bet, or to All
+  modes where typing isn't offered. It isn't
   offered on a resend or when the sheet was opened for a game, and players
   who can't propose at the table (Hosts only bets for a member) don't get
   the tab: the server answers `canSend: false` with the reason.

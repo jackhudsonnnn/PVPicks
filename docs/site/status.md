@@ -62,14 +62,15 @@ Everything here runs in dev, and in the production stack locally; the production
 
 - U2Pick: propose, pick, lock after the deadline and its 10-second exit
   window (the lock worker), call the result or wash.
-- The bet box: type a bet at the top of the Propose sheet and it lands on the
+- The bet box: type a bet in the Propose sheet's Type a bet tab and it lands on the
   Preview or the mode's setup, filled in. Code reads it first (names, bet
   phrases, numbers; a name typed alone is a bet), and Jev and DeepSeek
   through OpenRouter read what code can't, with the server checking every
   result ([Bet box](/reference/domain-rules#bet-box)).
   Every typed bet goes to the bet entry log, which admins mark and export as
   eval cases.
-- Suggested bets: the Propose sheet opens on **For you**, the table's
+- Suggested bets: the Propose sheet opens on **For you** (beside **Type a
+  bet** and **All modes**), the table's
   suggested sports bets and card games as ready-to-send tickets, ordered by
   hand-set weights on what the table bets on, with League, Game and Mode
   filters. A send arrow on the ticket sends it (wager and window editable on

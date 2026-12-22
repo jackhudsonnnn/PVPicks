@@ -69,8 +69,9 @@ and likes.
 
 ### The feed
 
-- The Propose sheet gets two tabs under the bet box: **For you** and **All
-  modes** (today's mode grid). Use the existing `SegmentedTabs`.
+- The Propose sheet has three tabs: **For you**, **Type a bet** (the bet
+  box, in its own tab since 2026-12-22, owner) and **All modes** (the mode
+  grid). Use the existing `SegmentedTabs`.
 - Above the feed sit three optional dropdowns: **League**, **Game**, **Mode**.
   - The server sends the choices: leagues, games and modes that have
     suggestions right now.
@@ -78,12 +79,14 @@ and likes.
   - "Any" is the empty state of each dropdown.
   - Filters reset when the sheet closes.
   - Open on For you when the table has suggestions.
-  - Open on All modes when it has none, or when the sheet was opened for a
-    game (`forGame`) or a resend.
-- For you is a vertical list that snaps gently (`snap-proximity`): each
-  ticket, the filter row and the bet box are snap points, and the next
-  ticket's top edge peeks. (Built: proximity, not mandatory snapping, so the
-  bet box above and the note at the end stay reachable.)
+  - When it has none, or the sheet was opened for a game (`forGame`) or a
+    resend, open on the next tab offered: Type a bet, else All modes (a
+    game's sheet has no typing).
+- For you is a vertical list that snaps gently (`snap-proximity`): the
+  filter row and each ticket are snap points, and the next ticket's top edge
+  peeks. (Built:
+  proximity, not mandatory snapping, so the tabs above and the note at the
+  end stay reachable.)
 - Pages of 10 load from the server about 800 px before the end. There is no
   cursor: each opening of the sheet (and each filter change) is a new **feed
   session** id from the client; the server records what it served in that

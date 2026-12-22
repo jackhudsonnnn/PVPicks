@@ -1785,6 +1785,47 @@ describe("Suggested bets", () => {
     await openPropose();
     expect(screen.queryByRole("tab", { name: "For you" })).not.toBeInTheDocument();
   });
+
+  /** The Propose sheet's tabs, in order. */
+  const startTabs = () =>
+    within(screen.getByRole("tablist", { name: "How to start a bet" }))
+      .getAllByRole("tab")
+      .map((tab) => tab.textContent);
+
+  it("keeps For you, Type a bet and All modes in tabs, opening on For you", async () => {
+    vi.mocked(getBetBox).mockResolvedValue({ available: true, maxChars: 1000, tips: ["Name it."] });
+    vi.mocked(nextSuggestedBets).mockResolvedValue({ ...noSuggestions, items: [suggestion] });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+    expect(startTabs()).toEqual(["For you", "Type a bet", "All modes"]);
+    expect(screen.getByRole("tab", { name: "For you" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByLabelText("Type a bet")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Type a bet" }));
+    expect(await screen.findByLabelText("Type a bet")).toBeInTheDocument();
+    expect(screen.queryByText(suggestion.question)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "All modes" }));
+    expect(await screen.findByRole("button", { name: /U2Pick/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Type a bet")).not.toBeInTheDocument();
+  });
+
+  it("moves on to Type a bet when the table has no suggestions, or to All modes without typing", async () => {
+    vi.mocked(getBetBox).mockResolvedValue({ available: true, maxChars: 1000, tips: ["Name it."] });
+    const { unmount } = renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    expect(await screen.findByLabelText("Type a bet")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Type a bet" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    unmount();
+
+    vi.mocked(getBetBox).mockResolvedValue({ available: false, maxChars: 1000, tips: [] });
+    renderApp();
+    await openPropose();
+    expect(startTabs()).toEqual(["For you", "All modes"]);
+    expect(screen.getByRole("tab", { name: "All modes" })).toHaveAttribute("aria-selected", "true");
+  });
 });
 
 describe("Typing a bet", () => {
@@ -1844,9 +1885,10 @@ describe("Typing a bet", () => {
     vi.mocked(reportBetBoxStep).mockResolvedValue();
   });
 
-  /** Opens the proposal sheet and sends `text` from the bet box (Enter sends). */
+  /** Opens the proposal sheet on its Type a bet tab and sends `text` from the bet box (Enter sends). */
   async function typeBet(text: string) {
-    await openPropose();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Type a bet" }));
     const box = await screen.findByLabelText("Type a bet");
     fireEvent.change(box, { target: { value: text } });
     fireEvent.keyDown(box, { key: "Enter" });
@@ -1901,7 +1943,8 @@ describe("Typing a bet", () => {
       alternative: null,
     });
     renderApp();
-    await openPropose();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Type a bet" }));
     const league = await screen.findByRole("combobox", { name: "League" });
     fireEvent.keyDown(league, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "NBA" }));
@@ -1924,11 +1967,15 @@ describe("Typing a bet", () => {
         gameId: liveGame.id,
       }),
     );
-    // A refusal shows the server's words under the box; the mode list stays.
+    // A refusal shows the server's words under the box, which stays on its tab.
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "No bet can be set up here right now.",
     );
-    expect(screen.getByRole("button", { name: /U2Pick/ })).toBeEnabled();
+    expect(screen.getByRole("tab", { name: "Type a bet" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByLabelText("Type a bet")).toBeInTheDocument();
     // The Card games league leaves only the card games, so Spreads goes back to any.
     fireEvent.keyDown(screen.getByRole("combobox", { name: "League" }), { key: "Enter" });
     expect(screen.getByRole("option", { name: "Custom" })).toBeInTheDocument();

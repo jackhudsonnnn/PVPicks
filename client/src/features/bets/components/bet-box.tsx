@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { ArrowUp, Info, Keyboard, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,13 +13,12 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { backendErrorMessage } from "@/lib/api-client";
-import { userKey } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { useUser } from "@/features/people";
 import { tickerStatus, useTicker } from "@/features/sports";
 import { modeReason, type Table } from "@/features/tables";
+import { useBetBoxInfo } from "@/features/bets/use-bet-box-info";
 import {
-  getBetBox,
   readBetBox,
   type BetBoxHints,
   type BetBoxReading,
@@ -36,18 +35,8 @@ import {
 
 const ANY = "any";
 
-/** Whether typing a bet is offered here: the server has the models' key. */
-function useBetBoxInfo() {
-  const user = useUser();
-  return useQuery({
-    queryKey: userKey(user.id, "bet-box"),
-    queryFn: ({ signal }) => getBetBox(signal),
-    staleTime: 5 * 60_000,
-  }).data;
-}
-
 /**
- * The bet box at the top of the Propose sheet: the player types a bet ("Curry over 4.5 threes, 2 pts") and the server
+ * The bet box, the Propose sheet's Type a bet tab: the player types a bet ("Curry over 4.5 threes, 2 pts") and the server
  * reads it into the form's terms (never a bet). Three dropdowns steer it, each "any" by default: the league (only the
  * modes in it, as `GET /modes` says: NBA, NFL, Custom or Card games), the game (today's games that can take bets, in
  * the sports leagues listed; it sets its league, and is off for Custom, Card games or a mode that isn't a sports one)

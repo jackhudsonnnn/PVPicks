@@ -53,8 +53,8 @@ first production schema already holds them (not yet implemented):
   player props, and lines that may be whole numbers (an exact tie washes);
 - Next Score and King Of The Hill decided from play-by-play, and Predict
   Drive (NFL) finished on it;
-- describing a bet in plain words: a text box at the top of the Propose
-  sheet turns a message into a draft (it never creates a bet) and opens the
+- describing a bet in plain words: a text box in the Propose
+  sheet's Type a bet tab turns a message into a draft (it never creates a bet) and opens the
   Preview, or the mode's filled-in setup when something is missing or
   unsure (prototype in `prototypes/nl-mode-config`).
 
