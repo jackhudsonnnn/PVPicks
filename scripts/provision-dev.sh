@@ -31,7 +31,7 @@ if [[ ! -e "$settings" ]]; then
     ln "$tmp" "$settings"
     rm "$tmp"
     trap - EXIT
-    echo "Created infra/compose/.env (add PVPICKS_BALLDONTLIE_API_KEY there for live scores)."
+    echo "Created infra/compose/.env (dev runs on made-up games; see PVPICKS_BALLDONTLIE_API_KEY there for real ones)."
 fi
 
 if [[ ! -e "$secret" ]]; then

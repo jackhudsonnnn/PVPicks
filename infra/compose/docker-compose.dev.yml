@@ -31,7 +31,9 @@ services:
       PVPICKS_DB_USER: p2picks
       PVPICKS_DB_PASSWORD: ${PVPICKS_DB_PASSWORD:?Set PVPICKS_DB_PASSWORD in infra/compose/.env}
       PVPICKS_BET_LOCK_WORKER_ENABLED: ${PVPICKS_BET_LOCK_WORKER_ENABLED:-true}
-      PVPICKS_BALLDONTLIE_API_KEY: ${PVPICKS_BALLDONTLIE_API_KEY:-}
+      # Dev runs on made-up games (the demo world and Dev data) and calls BallDontLie only when started with
+      # PVPICKS_DEV_REAL_SPORTS=1, because it shares the key with production (owner decision, 2026-12-22).
+      PVPICKS_BALLDONTLIE_API_KEY: ${PVPICKS_DEV_REAL_SPORTS:+${PVPICKS_BALLDONTLIE_API_KEY}}
       PVPICKS_OPENROUTER_API_KEY: ${PVPICKS_OPENROUTER_API_KEY:-}
       # Request budget: scores poll once per league per interval, stats once per interval. The defaults fit
       # 5 requests a minute (free tier, GOAT trial); docs: Player stats has the All-Star values.

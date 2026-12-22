@@ -329,7 +329,9 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   page disagree.
 - The sports feed calls BallDontLie only when `PVPICKS_BALLDONTLIE_API_KEY` is
   set (keep it in the ignored `infra/compose/.env` or the shell, never in
-  source). Each league's plan (`PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL`:
+  source). Dev passes the key to the backend only when started with
+  `PVPICKS_DEV_REAL_SPORTS=1` (see Getting started), so a plain dev stack
+  never spends production's requests. Each league's plan (`PVPICKS_BALLDONTLIE_PLAN_NBA` and `_NFL`:
   `FREE`, `ALL_STAR` or `GOAT`) decides which datasets are polled and how
   often, and the feed scheduler spends at most
   `PVPICKS_SPORTS_BUDGET_PER_MINUTE` requests per league and minute (0: half

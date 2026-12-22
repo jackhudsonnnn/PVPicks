@@ -174,7 +174,8 @@ The players are the clubs' real rosters, as the sports feed keeps them
 team's demo game, nicknames included. The best eight by season average start
 and score (NFL: the demo's quarterback, backs, receivers, tight end and
 kicker roles); everyone else is listed as not playing. A pregame demo game
-waits for the real rosters (the feed loads them within minutes of a wipe); a
+waits for the real rosters (dev keeps the last ones it loaded; after a wipe,
+one run with the real feed switched on loads them, see Getting started); a
 game that tips off before then keeps eight made-up players a side to its end.
 Every live or finished demo game has a box score built from the same
 minute-by-minute scoring: points (NBA) or touchdowns, field goals and extra points (NFL, the

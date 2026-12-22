@@ -34,8 +34,8 @@ Build and test against the fixtures in
 
 ## Phase 3 leftover (needs recordings)
 
-- [ ] **Phase 3 exit check:** record a GOAT game night locally (the dev
-  backend with the key, while prod isn't polling) and cut chunks
+- [ ] **Phase 3 exit check:** record a GOAT game night locally (start the dev
+  backend with `PVPICKS_DEV_REAL_SPORTS=1`, while prod isn't polling) and cut chunks
   (`scripts/cut-sports-chunk.py`). Replayed, they should resolve every Next
   Score and King Of The Hill bet that washed under the old snapshot logic,
   except true ties. (Predict Drive's play words are checked against every
@@ -150,9 +150,6 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
 "Ubuntu-1", us-east-2, static IP 3.130.189.19; daily encrypted backups to S3
 (Production, "Backups"). Deploys with the `deploy-beta` skill.
 
-- [ ] While prod runs, the dev stack doesn't poll BallDontLie: both share one
-  key's request budget. Its backend was stopped 2026-12-20; keep it stopped,
-  or run it without the key.
 - [ ] Phone smoke test on prod: Google sign-in, join a table, propose and
   settle one bet.
 - [ ] **Owner, first thing:** move `~/p2picks-backup-age-key.txt` (the

@@ -36,11 +36,14 @@ You need Docker with Compose. From the repository root:
    - `.env.auth` and `.env.idempotency`: the session-signing and
      retry-fingerprint keys.
 
-   Running it again keeps existing files. For live NBA and NFL scores, add a
-   BallDontLie key to `.env`:
+   Running it again keeps existing files. Dev runs on made-up NBA and NFL
+   games. For real ones (recording a game night, loading real rosters), add a
+   BallDontLie key to `.env` and start the backend with the switch, which
+   that one command uses (dev shares the key with production):
 
    ```sh
-   PVPICKS_BALLDONTLIE_API_KEY=<your key>
+   PVPICKS_BALLDONTLIE_API_KEY=<your key>          # in infra/compose/.env
+   PVPICKS_DEV_REAL_SPORTS=1 docker compose up -d --build backend
    ```
 
    Every other setting is optional; the example file lists them with their

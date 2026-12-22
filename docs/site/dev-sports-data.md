@@ -29,9 +29,11 @@ Running sources add **dev games** next to the real ones:
 - They're marked **DEV** in the ticker and the proposal sheet's game picker.
 - Start times are relative to when you pressed Start, so they show up today.
 
-Real games keep polling, so a real bet still settles while you test. Dev games
+Dev runs on these and the demo's games: it polls real games only when started
+with `PVPICKS_DEV_REAL_SPORTS=1` (dev shares the key with production; see
+Getting started), and then a real bet still settles while you test. Dev games
 never mark the real feed healthy, but they still show when the real feed is
-down (for example with no API key).
+off.
 
 Stopping a source leaves its games at their last state. Restart replays it
 from the beginning, and run state doesn't survive a backend restart. A

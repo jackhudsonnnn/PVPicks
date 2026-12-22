@@ -79,8 +79,11 @@ to sign in as the demo admin, whose Sign in as switches to any player.
   window have passed (and deals Jackblack games);
   `PVPICKS_BET_LOCK_WORKER_ENABLED=false` turns it off. Live updates go out on
   every commit with no worker.
-- Live scores need `PVPICKS_BALLDONTLIE_API_KEY`; without it the ticker says
-  they're unavailable, and the demo's DEV games still run.
+- Dev runs on made-up games: the demo's DEV games and [Dev sports
+  data](/dev-sports-data). It calls BallDontLie only when the backend is
+  started with `PVPICKS_DEV_REAL_SPORTS=1` and the key is in `.env`, because
+  dev shares the key with production. Without the switch the ticker says live
+  scores are unavailable.
 - Everything is published on 127.0.0.1 only. Don't expose the stack or the
   dev proxy to a network.
 

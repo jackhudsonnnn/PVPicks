@@ -42,7 +42,8 @@ baskets come fast.
 `PVPICKS_SPORTS_BUDGET_PER_MINUTE` requests per league and minute; 0 (the
 production default) means half the plan's cap, 300 on GOAT (owner,
 2026-12-18), leaving room for manual checks and a dev stack on the same key.
-Dev defaults to 5, so a dev stack doesn't eat into production's budget. A busy
+Dev defaults to 5, and polls only when started with `PVPICKS_DEV_REAL_SPORTS=1`,
+so a dev stack doesn't eat into production's budget. A busy
 NFL Sunday at GOAT cadences is about 260 requests a minute and a 12-game NBA
 night about 110 (see Polling), both inside the budget. Every request spends a token from the
 league's bucket (`sports/FeedBudget`), which refills at the budget and holds
