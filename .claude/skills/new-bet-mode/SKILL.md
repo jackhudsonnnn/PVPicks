@@ -38,7 +38,10 @@ Work through these phases in order. Don't write code until phase 1 is settled.
 - Schema: add it to `bets_mode_check` (and `bets_game_required` if it has no
   game) in `V1__baseline.sql`. If the mode has its own access setting, add a
   `tables.<mode>_access` column like `holdem_access`. Use the `schema-change`
-  skill for this, because edits to V1 mean a DB wipe.
+  skill for this, because edits to V1 mean a DB wipe. Also add it to
+  `suggestions_mode_check` (in `V2__suggested_bets.sql` until the beta reset
+  folds it into V1), and decide whether the suggested bets feed offers it
+  (`suggestions/Candidates`, `Features` one-hot and `HandWeights`).
 - Proposal, lock, resolution and payout follow the closest existing mode:
   - sports: one `SportsMode` class registered in `SportsModes` (proposal
     fields, wording and number rules, live stats, outcome, what it's settled

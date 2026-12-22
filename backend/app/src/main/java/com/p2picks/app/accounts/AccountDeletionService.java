@@ -4,6 +4,7 @@ import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.WriteOutcome;
 import com.p2picks.app.common.AdminAuditLog;
 import com.p2picks.app.betbox.BetBoxAccountCleanup;
+import com.p2picks.app.suggestions.SuggestionAccountCleanup;
 import com.p2picks.app.bets.AccountBetWashes;
 import com.p2picks.app.bets.BetAccountChecks;
 import com.p2picks.app.chat.ChatAccountCleanup;
@@ -54,12 +55,14 @@ class AccountDeletionService {
     private final AccountBetWashes washes;
     private final AdminAuditLog auditLog;
     private final BetBoxAccountCleanup betBox;
+    private final SuggestionAccountCleanup suggestions;
 
     AccountDeletionService(JdbcTemplate jdbc, MutationAuthentication authentication,
             AccountStatus status, BetAccountChecks bets, SettlementAccountChanges settlement,
             TableAccountChanges tables, ChatAccountCleanup chat, SocialAccountCleanup social,
             FeedbackAccountCleanup feedback, AccountBetWashes washes, AdminAuditLog auditLog,
-            BetBoxAccountCleanup betBox) {
+            BetBoxAccountCleanup betBox, SuggestionAccountCleanup suggestions) {
+        this.suggestions = suggestions;
         this.auditLog = auditLog;
         this.betBox = betBox;
         this.jdbc = jdbc;
@@ -134,6 +137,7 @@ class AccountDeletionService {
         social.deleted(user);
         feedback.deleted(user);
         betBox.deleted(user);
+        suggestions.deleted(user);
         settlement.deleted(user);
         status.revokeSessions(user);
         jdbc.update("""

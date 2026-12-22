@@ -117,6 +117,13 @@ public class SportsProposalService {
 
     @Transactional
     public BetProposalWriter.Result create(Jwt jwt, UUID tableId, Proposal proposal, String key) {
+        return create(jwt, tableId, proposal, null, key);
+    }
+
+    /** A proposal sent from a suggested bet ({@code suggestionId}; null when it wasn't). */
+    @Transactional
+    public BetProposalWriter.Result create(Jwt jwt, UUID tableId, Proposal proposal, UUID suggestionId,
+            String key) {
         ObjectNode fingerprint = json.createObjectNode();
         fingerprint.put("tableId", tableId.toString());
         fingerprint.put("mode", proposal.mode());
@@ -129,10 +136,11 @@ public class SportsProposalService {
         fingerprint.set("players", json.valueToTree(proposal.players()));
         fingerprint.set("targets", json.valueToTree(proposal.targets().stream().map(BigDecimal::toPlainString).toList()));
         fingerprint.set("stats", json.valueToTree(proposal.stats()));
+        if (suggestionId != null) fingerprint.put("suggestionId", suggestionId.toString());
         // The league is the game id's prefix (NBA-…, NFL-…); hosts can turn a mode or a league off (Bet types).
         String league = proposal.gameId().substring(0, Math.max(0, proposal.gameId().indexOf('-')));
         return writer.create(jwt, tableId, key, OPERATION, write(fingerprint),
-                BetProposalWriter.Gate.sports(proposal.mode(), league), () -> {
+                BetProposalWriter.Gate.sports(proposal.mode(), league), suggestionId, () -> {
             GameLookup.Game game = games.find(proposal.gameId())
                     .orElseThrow(BetProposalWriter.ModeUnavailable::new);
             if (game.status() != GameStatus.SCHEDULED && game.status() != GameStatus.LIVE) {

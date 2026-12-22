@@ -290,11 +290,14 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   disposable (see the root `CLAUDE.md`), so resetting it is fine; any future shared or
   production database needs backups and approval first. Flyway does not
   baseline an existing nonempty schema.
-- The schema is one file, `V1__baseline.sql` (V1–V47 squashed 2026-11-23).
-  Until the MVP it's edited in place (owner decision, 2026-11-24): a schema
-  change goes into V1, and the dev database is wiped and recreated,
-  with no migrations or compatibility code. From the MVP on, changes are new
-  migrations (`V2__…`) and applied ones are never edited.
+- The schema is `V1__baseline.sql` (V1–V47 squashed 2026-11-23) plus
+  `V2__suggested_bets.sql`. Until the MVP, V1 is edited in place (owner
+  decision, 2026-11-24): a schema change goes into V1, and the dev database
+  is wiped and recreated, with no migrations or compatibility code. V2 is the
+  beta's one exception (owner decision, 2026-12-21): production keeps its
+  beta data, so the suggested bets tables arrive as a forward migration; the
+  beta reset folds V2 into V1. From the MVP on, changes are new migrations
+  and applied ones are never edited.
 - The database role needs permission to install the `citext` extension.
 - The bet lock worker is on by default in the dev profile: it scans at
   startup and then five seconds after each scan, locking every pick bet
@@ -319,7 +322,9 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   (`tables/ArchiveRetention`; its members, bets and points records stay), and
   finished games from before the previous season are compacted to their final
   score, final stats, last scoreboard snapshot and closing lines
-  (`sports/SportsHistoryCompaction`, 500 games a run). The Privacy page states
+  (`sports/SportsHistoryCompaction`, 500 games a run). Suggested bets served
+  and never sent are deleted after 30 days (`suggestions/SuggestionRetention`,
+  04:50); a sent one stays with its bet. The Privacy page states
   these periods; `*PrivacyTest` and `PrivacyPromisesTest` fail when code and
   page disagree.
 - The sports feed calls BallDontLie only when `PVPICKS_BALLDONTLIE_API_KEY` is

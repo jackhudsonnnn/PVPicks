@@ -118,6 +118,38 @@ public class ProposalDrafts {
         }
     }
 
+    /**
+     * A card game's settings: {@code config} as a bet stores them (what its ticket reads) and {@code rules} as a
+     * proposal sends them.
+     */
+    public record CardRules(java.util.Map<String, Object> config, Object rules) {}
+
+    /**
+     * A card game's settings ({@code jackblack} or {@code holdem}) from {@code last}, a stored config of a game this
+     * table played, when it still makes valid rules; else the starting rules.
+     */
+    public CardRules cardRules(String mode, JsonNode last) {
+        if (mode.equals(JackblackService.MODE)) {
+            JackblackRules rules;
+            try {
+                rules = last == null ? JackblackRules.defaults() : JackblackRules.fromConfig(last);
+            } catch (IllegalArgumentException | Refusal stale) {
+                rules = JackblackRules.defaults();
+            }
+            return new CardRules(rules.toMap(), rules);
+        }
+        if (mode.equals(HoldemService.MODE)) {
+            HoldemRules rules;
+            try {
+                rules = last == null ? HoldemRules.defaults() : HoldemRules.fromConfig(last);
+            } catch (IllegalArgumentException | Refusal stale) {
+                rules = HoldemRules.defaults();
+            }
+            return new CardRules(rules.toMap(), rules);
+        }
+        throw new IllegalArgumentException("Not a card game: " + mode);
+    }
+
     /** A sports proposal's terms worked out as the propose form would see them (problems, suggested line, wording). */
     public SportsDraftService.Draft sports(SportsDraftService.Terms terms) {
         return sports.draft(terms);

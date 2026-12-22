@@ -242,6 +242,8 @@ limits directly.
 | Bet proposals | `POST /tables/*/bets` | 10 a minute |
 | Sports bet drafts | `GET /modes/*/draft` | 300 a minute (the propose form asks once its setup has stayed still for 0.3 s, and every 15 s on a live game) |
 | Typed bets (the bet box) | `POST /tables/*/bet-box` | 6 a minute and 60 a day per account, kept in `BetBoxService` (a message code can't read in full calls outside AI models, which cost the operator per message; every message counts, so the limit stays simple). Over it: 429 "You've typed a lot of bets. Pick a mode below for now. Try again in …" |
+| Suggested bets, next page | `POST /tables/*/suggestions` | 30 a minute, and 500 a day per account, kept in `SuggestionService` (a page is 10 tickets; one loads as the player nears the end of the last; each page stores what it served, so the day cap keeps one account from filling the database). Over the day cap: 429 "You've loaded a lot of suggested bets today. Pick a mode in All modes for now. Try again in …" |
+| Suggested bets, time on screen | `POST /tables/*/suggestions/seen` | 60 a minute, at most 50 tickets a report (the feed reports every 5 s while open) |
 | Picks | `PUT`/`DELETE /bets/*/pick` | 30 a minute |
 | Card-game seats (Jackblack, Hold'em) | `PUT`/`DELETE /bets/*/game/seat` | 30 a minute |
 | Card-game moves | `POST /bets/*/game/actions` | 120 a minute |

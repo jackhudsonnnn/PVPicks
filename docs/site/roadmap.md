@@ -27,7 +27,8 @@ days with invited friends, to watch how people actually play before the MVP
 is locked in. It is still pre-MVP:
 
 - the no-backwards-compatibility rule holds: the V1 schema is still edited in
-  place;
+  place, except `V2__suggested_bets.sql` (suggested bets), a forward migration
+  so production keeps its beta data;
 - players are told up front that points and history may be reset once, when
   the beta ends (an encrypted dump is kept first);
 - the Terms and Privacy pages are still drafts (marked as such);
@@ -35,7 +36,8 @@ is locked in. It is still pre-MVP:
   backup bucket, release workflow and hosted monitoring can land during the
   beta (Lightsail's daily snapshots cover the data meanwhile).
 
-The beta ends when the owner decides. Then come the clean V1 pass, a wipe,
+The beta ends when the owner decides. Then come the clean V1 pass (folding in
+V2), a wipe,
 and version `1.0.0` (Milestone 3).
 
 ## Milestone 3: MVP: production

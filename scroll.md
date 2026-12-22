@@ -80,15 +80,20 @@ and likes.
   - Open on For you when the table has suggestions.
   - Open on All modes when it has none, or when the sheet was opened for a
     game (`forGame`) or a resend.
-- For you is a vertical, snap-scrolling list: one full ticket per snap, sized
-  to fit a 375×667 phone inside the sheet, with the next ticket's top edge
-  peeking.
-- Pages of 10 load from the server as you near the end, using a server
-  cursor.
+- For you is a vertical list that snaps gently (`snap-proximity`): each
+  ticket, the filter row and the bet box are snap points, and the next
+  ticket's top edge peeks. (Built: proximity, not mandatory snapping, so the
+  bet box above and the note at the end stay reachable.)
+- Pages of 10 load from the server about 800 px before the end. There is no
+  cursor: each opening of the sheet (and each filter change) is a new **feed
+  session** id from the client; the server records what it served in that
+  session and leaves it out of later pages.
 - Players who can't propose here (`hosts_only_bets` for a non-host) don't
   see the tab. The server says so in the response; the client doesn't decide.
 - Empty state (no games today, every mode switched off): one line from the
-  server, plus a link to All modes.
+  server ("No bets to suggest right now. Pick a mode in All modes."), and the
+  sheet moves to All modes on its own when the first page is empty and the
+  player hasn't picked a tab.
 
 ### A suggested ticket
 
@@ -104,16 +109,16 @@ Reuse the ticket. Don't fork it.
   - The chip shows "4fun" for 0.
 - Next to it, the window becomes an editable **window chip**:
   - It shows the time to pick or join, for example "2 min".
-  - It opens the same window choices the Propose form uses.
-  - The server sends the allowed choices and the default. For a live game,
-    it leaves out any choice that would run past the line or the game.
+  - It opens the same window choices the Propose form uses (`GET /modes`).
+  - The server sends the default (the table's usual window). Built: every
+    choice stays on offer, because a pregame bet already locks by the game's
+    start whatever its window, and a live bet locks after its window.
   - For card games, it sets the join window the mode already has.
 - Everything else renders as the mode's normal preview ticket: game line,
   players, line, window.
-- Card games have no preview ticket today. Build one through the same frame:
-  - It shows the mode, its rules summary (seats, buy-in, or Hold'em blinds)
-    and the wager chip.
-  - It must also work in Propose's own preview later.
+- Card games: the card game ticket already draws a preview (the empty
+  table), so the feed uses it as is, with the chips. No separate preview
+  ticket was needed.
 
 **Shared pieces to extract**, each with its own tests:
 - `TicketFrame` header slot.
@@ -123,7 +128,6 @@ Reuse the ticket. Don't fork it.
 - A `previewBetFrom(terms, table, user)` helper. Lift it out of the
   `previewBet` `useMemo` in `propose-sheet.tsx`, so Propose and the feed draw
   previews the same way.
-- `CardGamePreviewTicket`.
 
 ### Sending
 
@@ -135,9 +139,10 @@ Reuse the ticket. Don't fork it.
 4. Undo inside the 5 s restores the ticket.
 5. Leaving the sheet doesn't cancel a pending send. Closing the app does.
 6. If the server refuses (line passed, game started, points limit, mode
-   switched off), its `{code, message}` shows as the toast. The ticket comes
-   back marked with the reason, or is dropped if the reason means it can't
-   work anymore.
+   switched off), its `{code, message}` shows as the toast and the ticket
+   comes back (built: not marked or dropped; sending it again gets the same
+   answer). A send whose answer was lost can be sent again safely: the
+   server refuses a second send of the same suggestion.
 7. The sheet stays open after a send, so the player can keep scrolling.
 
 ### Thumbs on the ticket
@@ -157,8 +162,8 @@ Reuse the ticket. Don't fork it.
 ### Candidates (`suggestions` package, new)
 
 On each feed read, build candidates for the table:
-- **Sports:** take games that are live or start within the next 24 h, in the
-  table's enabled leagues. For each game, make one candidate per enabled
+- **Sports:** take today's slate (the New York date, live games first) that
+  still takes bets, in the table's enabled leagues. For each game, make one candidate per enabled
   mode:
   - spread and total at the suggested line;
   - player props for the top players by season averages, on each player's
@@ -169,15 +174,17 @@ On each feed read, build candidates for the table:
   table's last-used rules or the starting rules.
 - Every candidate goes through `SportsDraftService.draft` (or the card game's
   validator), so everything in the feed would pass `POST /bets` right now.
-- Drop exact duplicates of the table's open bets.
+- Drop any candidate whose kind (mode, game, players, stat) the table already
+  has open, not only exact duplicates, until that bet closes.
 - Each candidate has a stable key, e.g. `spread:{gameId}:{team}:{line}`, and
   a `suggestionId` that records what was offered.
-- The wager is the table's most common wager over its last 30 proposals,
-  else the table's starting wager. Clamp it to the table's and the viewer's
-  points limits and say so in the chip's hint.
-- The window is the table's most common window over its last 30 proposals,
-  else the mode's starting window. The server sends it with the allowed
-  choices for each candidate, because a live game's choices can be shorter.
+- The wager is the table's most common wager over its last 30 proposals of
+  the kind (every bet but card games together, U2Pick included; each card
+  game on its own), else the starting wager. Not built: clamping it to the
+  points limits (the send is refused with the limit's own message instead;
+  open question in `PENDING.md`).
+- The window is the table's most common window over the same bets, snapped
+  to the offered choices, else the starting window.
 
 ### Ranking: per-table contextual bandit
 
@@ -255,12 +262,12 @@ Keep the feature code in one class with a test per feature.
   propensity scoring before it ships. Build the logging now, and a small
   offline evaluation script under `scripts/` that reads a dump.
 
-### Data (in `V1__baseline.sql`, `schema-change` skill)
+### Data (built as `V2__suggested_bets.sql` for the beta, folded into V1 at Phase 6)
 
 - `suggestion_models(table_id pk, version, a float8[], b float8[], updates, updated_at)`
 - `suggestions(id, table_id, viewer_id, feed_session, candidate_key, terms jsonb, features float8[], score, position, served_at)`
-- `suggestion_impressions(suggestion_id, seen_ms, seen_at)`, or columns on
-  `suggestions`; pick the simpler.
+- Time on screen: built as `seen_ms` and `seen_at` columns on
+  `suggestions` (the simpler option).
 - `bets.suggestion_id` (nullable fk).
 - `bet_votes(bet_id, user_id, vote smallint check (vote in (-1,1)), updated_at, pk(bet_id,user_id))`
   for every bet.
@@ -272,9 +279,14 @@ Keep the feature code in one class with a test per feature.
 
 ### API (in `backend/api/openapi.yaml`, then `npm --prefix client run gen:api`)
 
-- `GET /tables/{tableId}/suggestions?cursor=` returns:
-  - `{items, nextCursor, canSend, emptyMessage, wager: {cents, limits, hint}}`; each item also carries `window: {sec, choices}`;
-  - each item carries `{suggestionId, modeId, terms (seed-shaped: gameId, config, rules, includesOvertime, durationSec), preview fields the ticket needs}`.
+- Built: `POST /tables/{tableId}/suggestions` with `{session, league?,
+  gameId?, mode?}` (a POST, because it records what it served) returns
+  `{canSend, items, more, note, filters: {leagues, games, modes}}`.
+  - Each item: `{suggestionId, position, modeId, league, gameId, config,
+    rules, includesOvertime, question, choices, wagerCents, windowSec}`.
+    `config` is the bet's stored config (what the ticket draws); `rules` is
+    a card game's rules in the proposal's shape (null for sports).
+  - Wager limits and window choices come from `GET /modes`, as in the form.
 - `POST /tables/{tableId}/suggestions/seen`, a batch of
   `{suggestionId, seenMs}`, sent as the player scrolls and on sheet close.
 - `POST /tables/{tableId}/bets` accepts an optional `suggestionId`. The
@@ -282,16 +294,20 @@ Keep the feature code in one class with a test per feature.
   used.
 - `PUT /bets/{betId}/vote` with `{vote: "up" | "down" | null}`, on any bet
   the viewer joined. Bets gain `viewerCanVote` and `myVote`.
-- `GET suggestions` takes optional `league`, `gameId` and `mode` filters and
-  returns `filters: {leagues, games, modes}` with the choices.
+- The filter choices cascade: games within the chosen league, modes within
+  the chosen league and game.
 - An admin read for the metrics below, paged 50 at a time like other admin
   lists.
 
 ### Limits (`RateLimits`, `docs/site/limits-and-events.md`)
 
 Size every limit at 3 to 5 times what a person could do by hand:
-- feed pages, for example 120/hour per viewer;
-- seen batches, for example 600/hour;
+- feed pages: built as 30 a minute per account (`suggestions.page`), and
+  500 a day kept in `SuggestionService` (security review: each page stores
+  rows, and a new session per call would otherwise grow the table without
+  bound);
+- seen batches: built as 60 a minute (`suggestions.seen`), at most 50
+  tickets a call;
 - votes, for example 300/hour.
 
 Sends already count against the proposal limit. Each limit answers with
@@ -343,8 +359,8 @@ Commit each phase on its own, with its tests.
 - **Backend (`backend-tests` skill).** Warn the owner first: it uses
   Testcontainers.
   - Candidate validity: every served item passes `POST /bets`.
-  - Table settings respected, `hosts_only_bets`, duplicate removal, points
-    limit clamping, and window choices for live games (a window that runs past the game is refused).
+  - Table settings respected, `hosts_only_bets`, duplicate removal (points
+    limit clamping and shorter live windows were not built; see above).
   - Model updates: send, thumb, and an unseen impression that must not count.
   - Seeded order stays stable across pages.
   - `suggestionId` reuse refused.
@@ -384,9 +400,20 @@ Commit each phase on its own, with its tests.
   reason.
 - Demo bots don't use the feed yet.
 - No host setting to switch For you off yet (open question in `PENDING.md`).
+- The feed follows the table's Bet types for hosts too: a mode or league a
+  host turned off isn't suggested to anyone, though hosts can still propose
+  it by hand.
+- Every viewer at a table sees the same order until Phase 4 adds the seeded
+  per-viewer sampling; ties go by the candidate key.
+- The feed's filters are named "Suggested league", "Suggested game" and
+  "Suggested mode" for screen readers, so they aren't confused with the bet
+  box's dropdowns above them.
+- A send proposes with its own retry key, not through the shared one-action
+  queue, so it never waits behind (or blocks) the player's other bet
+  actions.
 
 ## Progress
 
-Phases 1 to 3 are being built overnight on 2026-12-21 (owner's choice),
-tested and committed on `prod-prep`, not deployed. Phases 4 to 6 are for a
-later session. `PENDING.md` tracks where it stands.
+Phases 1 to 3 were built overnight on 2026-12-21 (owner's choice), tested
+and committed on `prod-prep`, not deployed. Phases 4 to 6 are for a later
+session. `PENDING.md` tracks where it stands.

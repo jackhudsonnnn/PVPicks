@@ -69,6 +69,14 @@ Everything here runs in dev, and in the production stack locally; the production
   result ([Bet box](/reference/domain-rules#bet-box)).
   Every typed bet goes to the bet entry log, which admins mark and export as
   eval cases.
+- Suggested bets: the Propose sheet opens on **For you**, the table's
+  suggested sports bets and card games as ready-to-send tickets, ordered by
+  hand-set weights on what the table bets on, with League, Game and Mode
+  filters. A send arrow on the ticket sends it (wager and window editable on
+  the ticket) after a 5-second Undo
+  ([Suggested bets](/reference/domain-rules#suggested-bets)). Not yet
+  implemented: the per-table learner, thumbs on every bet, and admin
+  metrics.
 - Sports modes on NBA and NFL games, before or during a game: the score modes
   (Spreads, Totals), the player modes (Player Props, King Of The Hill, each
   player with their own stat and target), Next Score (which team scores next and how: NFL

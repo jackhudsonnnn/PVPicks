@@ -999,6 +999,74 @@ Send, so the Preview or the setup is the check.
   nickname table. Jev is early access (rate limits, SLA and data retention
   undocumented); it sits behind `BetBoxModels`, so the model can be swapped.
 
+## Suggested bets
+
+Owner decisions, 2026-12-21 (full spec: `scroll.md` at the repo root). The
+Propose sheet has two tabs under the bet box: **For you**, the table's
+suggested bets as ready-to-send tickets, and **All modes**, the mode grid.
+The server builds, filters and orders the suggestions
+(`suggestions.SuggestionService`); the client draws what it's sent.
+
+- **Where it shows.** For you opens first; when its first page is empty (and
+  the player hasn't picked a tab) the sheet moves to All modes. It isn't
+  offered on a resend or when the sheet was opened for a game, and players
+  who can't propose at the table (Hosts only bets for a member) don't get
+  the tab: the server answers `canSend: false` with the reason.
+- **What's suggested.** Sports bets on today's slate games that still take
+  bets, in the leagues and modes the table's Bet types allow (for hosts
+  too): Spreads and Totals at the suggested line, Player Props for each
+  team's top two players on their headline stat, King Of The Hill, Next
+  Score and Predict Drive; and Jackblack and Hold'em where the table has them
+  on, with the table's last rules (else the starting rules). Every
+  suggestion passes the same draft a hand-set proposal does. A kind the
+  table already has open (same mode, game, players and stat) isn't
+  suggested until it closes. No custom questions.
+- **The ticket.** The mode's own ticket as a preview, with a send arrow
+  where the status and clock sit, and the wager and window as chips in the
+  footer. They start at the table's usual ones (the most common over its
+  newest 30 bets that aren't card games, or for a card game its newest 30 of
+  that game; the window snapped to the offered choices; else the starting
+  values) and change with the form's own controls and limits
+  (`GET /modes`).
+- **Sending.** The arrow sends the ticket as shown, after 5 seconds with
+  "Sent to {table}." and Undo in a toast; the ticket shrinks to a line with
+  Undo meanwhile. The bet is then proposed like any other
+  (`POST /tables/{tableId}/bets` with `suggestionId`), by the sender, under
+  every proposal rule (points limits, Bet types, the game's state). The
+  server refuses a suggestion from another table or viewer, one sent with
+  terms other than the ones it was served with (only the wager and window
+  may change), and one already sent ("That suggested bet was
+  already sent to this table."); a refused send's ticket comes back with
+  the server's message. Sends carry on after the sheet closes.
+- **Order.** Hand-set starting weights score each suggestion on what the
+  table did lately (its newest 200 bets, fading with each newer one): the
+  modes, teams, players and leagues it bets on, a shift in its recent modes,
+  the game it's focused on, live and close games, games about to start, and
+  a sportsbook line being available; a bet of the same kind in the last 6 hours
+  scores lower. The first ticket is always the best-scored one. Two quick skips
+  (on screen under 1.5 seconds, not sent) of one mode or game push it down
+  for the rest of that feed session. No third ticket in a row of one mode or
+  one game unless it clearly outscores the rest. Every viewer at a table
+  sees the same order. Not yet implemented: the per-table learner (Phase 4,
+  which also samples a per-viewer order) and thumbs on every bet (Phase 5).
+- **Filters.** League, Game and Mode, each Any by default, listing only
+  what has suggestions now (games within the chosen league, modes within
+  both). A filter change starts a new feed session; filters reset when the
+  sheet closes.
+- **Feed sessions and logging.** Each opening of the sheet is a new feed
+  session. The server records each suggestion it serves (its terms, score
+  and the features behind it) and leaves served ones out of the session's
+  later pages; the client reports how long each ticket was on screen
+  (most of the ticket showing, while the page is in view). Unsent
+  suggestions are deleted after 30 days; a sent one stays linked to its bet.
+  A player's suggestions are deleted with their account.
+- **Fairness.** Suggestions use the same suggested lines anyone sees in the
+  form, the sender proposes like anyone else, and nothing about other
+  players' picks goes into them.
+- **Limits.** 30 feed pages a minute and 500 a day, and 60 seen reports a
+  minute, per account ([Limits and events](/limits-and-events)); sends count
+  as proposals.
+
 ## Settle-ups
 
 Implemented 2026-11-16 (owner decisions), replacing per-receipt and

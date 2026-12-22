@@ -22,6 +22,8 @@ import {
   getProposalOptions,
   getSportsDraft,
   listMyBets,
+  nextSuggestedBets,
+  reportSuggestedBetsSeen,
   listTableBets,
   quoteCardGame,
   readBetBox,
@@ -90,6 +92,8 @@ vi.mock("./api", async (importOriginal) => ({
   getBetBox: vi.fn(),
   readBetBox: vi.fn(),
   reportBetBoxStep: vi.fn(),
+  nextSuggestedBets: vi.fn(),
+  reportSuggestedBetsSeen: vi.fn(),
 }));
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -193,9 +197,15 @@ async function callIt(result: string) {
   fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
 }
 
+/** Opens the proposal sheet; with no suggested bets it moves to All modes once the feed comes back empty. */
+async function openPropose() {
+  fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+  await screen.findByRole("button", { name: /U2Pick/ });
+}
+
 /** Opens the proposal sheet on U2Pick and fills the question. */
 async function startU2Pick(question: string) {
-  fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+  await openPropose();
   fireEvent.click(await screen.findByRole("button", { name: /U2Pick/ }));
   fireEvent.change(screen.getByLabelText("Bet question"), { target: { value: question } });
 }
@@ -220,7 +230,18 @@ beforeEach(() => {
   marketLines = true;
   vi.mocked(getSportsDraft).mockImplementation(fakeSportsDraft);
   vi.mocked(getBetBox).mockResolvedValue({ available: false, maxChars: 1000, tips: [] });
+  // No suggested bets by default, so the Propose sheet moves to All modes; the For you tests serve some.
+  vi.mocked(nextSuggestedBets).mockResolvedValue(noSuggestions);
+  vi.mocked(reportSuggestedBetsSeen).mockResolvedValue();
 });
+
+const noSuggestions = {
+  canSend: true,
+  items: [],
+  more: false,
+  note: "No bets to suggest right now. Pick a mode in All modes.",
+  filters: { leagues: [], games: [], modes: [] },
+};
 
 /** The player setup shows once the roster and the debounced draft are in, which can take a while under load. */
 const DRAFT_WAIT = { timeout: 4000 };
@@ -450,7 +471,7 @@ describe("U2Pick betting", () => {
 
   it("opens a mode's info from the (i) beside its name, in place of the setup", async () => {
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /U2Pick/ }));
     // The setup has no long explanations; they're behind the (i).
     expect(screen.queryByText(/Sending a bet doesn't place your pick/)).not.toBeInTheDocument();
@@ -467,7 +488,7 @@ describe("U2Pick betting", () => {
   it("sends a U2Pick from the preview", async () => {
     vi.mocked(mutationRequest).mockResolvedValue(new Response(JSON.stringify(bet)));
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Player Props/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Totals/ })).toBeEnabled();
@@ -530,7 +551,7 @@ describe("U2Pick betting", () => {
       new Response(JSON.stringify({ ...bet, modeId: "player_props", gameId: liveGame.id })),
     );
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /Player Props/ }));
     expect(await screen.findByRole("tab", { name: "Points" }, DRAFT_WAIT)).toBeInTheDocument();
     expect(await screen.findByText("Pick a player.")).toBeInTheDocument();
@@ -584,7 +605,7 @@ describe("U2Pick betting", () => {
       new Response(JSON.stringify({ ...bet, modeId: "king_of_the_hill", gameId: liveGame.id })),
     );
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /King Of The Hill/ }));
     expect(await screen.findAllByRole("tab", { name: "Points" }, DRAFT_WAIT)).toHaveLength(2);
     for (const [slot, name] of [
@@ -658,7 +679,7 @@ describe("U2Pick betting", () => {
       new Response(JSON.stringify({ ...bet, modeId: "king_of_the_hill", gameId: liveGame.id })),
     );
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /King Of The Hill/ }));
     await screen.findAllByRole("tab", { name: "Points" }, DRAFT_WAIT);
     for (const [slot, name] of [
@@ -740,7 +761,7 @@ describe("U2Pick betting", () => {
           },
     );
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /Player Props/ }));
     fireEvent.click(await screen.findByRole("tab", { name: "Rebounds" }, DRAFT_WAIT));
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Player" }), { key: "Enter" });
@@ -779,7 +800,7 @@ describe("U2Pick betting", () => {
       ),
     });
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /Player Props/ }));
     expect(await screen.findByRole("radio", { name: /NYK.*BOS/ })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "NFL" })).not.toBeInTheDocument();
@@ -800,7 +821,7 @@ describe("U2Pick betting", () => {
     };
     vi.mocked(getTicker).mockResolvedValue([liveGame, nflGame]);
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     // Wait for GET /modes, so the mode's leagues are known when it's picked.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Predict Drive/ })).toBeEnabled(),
@@ -825,7 +846,7 @@ describe("U2Pick betting", () => {
     const nfl = (n: number): TickerGame => ({ ...liveGame, id: `NFL-${n}`, league: "NFL" });
     vi.mocked(getTicker).mockResolvedValue([liveGame, ...[1, 2, 3, 4, 5].map((n) => nfl(n))]);
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /Totals/ }));
     const games = await screen.findByRole("radiogroup", { name: "Game" });
     expect(games).toHaveClass("grid");
@@ -921,7 +942,7 @@ describe("U2Pick betting", () => {
       ),
     );
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /Totals/ }));
     expect(
       await screen.findByRole("radio", { name: /NYK.*BOS/, checked: true }),
@@ -960,7 +981,7 @@ describe("U2Pick betting", () => {
   it("leaves the line to the proposer when there's no suggested line", async () => {
     marketLines = false;
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     fireEvent.click(screen.getByRole("button", { name: /Totals/ }));
     await waitFor(
       () => expect(screen.getByLabelText("Total points line")).toHaveTextContent("Set a line"),
@@ -979,7 +1000,7 @@ describe("U2Pick betting", () => {
   it("sets Jackblack up from the server's setup and worst case; a refused quote says why", async () => {
     vi.mocked(quoteCardGame).mockResolvedValue({ fewestCents: 800, mostCents: 4_800 });
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     const jackblack = screen.getByRole("button", { name: /Jackblack/ });
     await waitFor(() => expect(jackblack).toBeEnabled());
     fireEvent.click(jackblack);
@@ -1685,6 +1706,87 @@ describe("U2Pick betting", () => {
   });
 });
 
+describe("Suggested bets", () => {
+  const suggestion = {
+    suggestionId: "123e4567-e89b-42d3-a456-426614174777",
+    position: 1,
+    modeId: "totals" as const,
+    league: "NBA" as const,
+    gameId: liveGame.id,
+    config: { line: 224.5 },
+    rules: null,
+    includesOvertime: true,
+    question: "NYK @ BOS: over or under 224.5 points?",
+    choices: ["Over", "Under"],
+    wagerCents: 300,
+    windowSec: 120,
+  };
+
+  it("opens on For you and sends a suggested bet with its wager once the Undo time is up", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(nextSuggestedBets).mockResolvedValue({
+        canSend: true,
+        items: [suggestion],
+        more: false,
+        note: "That's every suggestion for now. Pick a mode in All modes for more.",
+        filters: { leagues: [{ id: "NBA", label: "NBA" }], games: [], modes: [] },
+      });
+      vi.mocked(mutationRequest).mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            ...bet,
+            modeId: "totals",
+            gameId: liveGame.id,
+            config: { line: 224.5 },
+            question: suggestion.question,
+            choices: suggestion.choices,
+          }),
+        ),
+      );
+      renderApp();
+      fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+      expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "For you" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.queryByRole("button", { name: /U2Pick/ })).not.toBeInTheDocument();
+      expect(nextSuggestedBets).toHaveBeenCalledWith(table.id, expect.any(String), {});
+
+      fireEvent.click(screen.getByRole("button", { name: "Send to Test table" }));
+      expect(
+        await screen.findByText("Sent to Test table.", { selector: "span" }),
+      ).toBeInTheDocument();
+      expect(mutationRequest).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      await waitFor(() => expect(mutationRequest).toHaveBeenCalledOnce());
+      expect(mutationRequest).toHaveBeenCalledWith(
+        `/tables/${table.id}/bets`,
+        "POST",
+        expect.any(String),
+        {
+          modeId: "totals",
+          gameId: liveGame.id,
+          includesOvertime: true,
+          wagerCents: 300,
+          durationSec: 120,
+          suggestionId: suggestion.suggestionId,
+          config: { line: 224.5 },
+        },
+      );
+      // The sheet stays open on the feed for the next one.
+      expect(screen.getByText("Sent to Test table.", { selector: "span" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 15_000);
+
+  it("isn't offered where the player can't propose", async () => {
+    vi.mocked(nextSuggestedBets).mockResolvedValue({ ...noSuggestions, canSend: false });
+    renderApp();
+    await openPropose();
+    expect(screen.queryByRole("tab", { name: "For you" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Typing a bet", () => {
   const entryId = "123e4567-e89b-42d3-a456-426614174099";
   const tips = [
@@ -1744,7 +1846,7 @@ describe("Typing a bet", () => {
 
   /** Opens the proposal sheet and sends `text` from the bet box (Enter sends). */
   async function typeBet(text: string) {
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     const box = await screen.findByLabelText("Type a bet");
     fireEvent.change(box, { target: { value: text } });
     fireEvent.keyDown(box, { key: "Enter" });
@@ -1799,7 +1901,7 @@ describe("Typing a bet", () => {
       alternative: null,
     });
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     const league = await screen.findByRole("combobox", { name: "League" });
     fireEvent.keyDown(league, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "NBA" }));
@@ -1901,7 +2003,7 @@ describe("Typing a bet", () => {
   it("has no box when the server doesn't offer typing", async () => {
     vi.mocked(getBetBox).mockResolvedValue({ available: false, maxChars: 1000, tips: [] });
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    await openPropose();
     expect(await screen.findByRole("button", { name: /U2Pick/ })).toBeInTheDocument();
     expect(screen.queryByLabelText("Type a bet")).not.toBeInTheDocument();
   });

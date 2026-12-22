@@ -459,6 +459,76 @@ export async function reportBetBoxStep(
   );
 }
 
+const suggestedBetSchema = z.object({
+  suggestionId: uuid,
+  position: z.number().int().positive(),
+  modeId: z.enum([
+    "spreads",
+    "totals",
+    "player_props",
+    "king_of_the_hill",
+    "next_score",
+    "predict_drive",
+    "jackblack",
+    "holdem",
+  ]),
+  league: z.enum(["NBA", "NFL", "CARD_GAMES"]),
+  gameId: z.string().nullable(),
+  /** A sports bet's terms as its proposal sends them, or a card game's rules as its bet stores them. */
+  config: betSchema.shape.config,
+  /** A card game's rules as its proposal sends them; null for sports bets. */
+  rules: z.record(z.string(), z.unknown()).nullable(),
+  includesOvertime: z.boolean().nullable(),
+  question: z.string(),
+  choices: z.array(z.string()).min(2),
+  wagerCents: z.number().int().nonnegative(),
+  windowSec: z.number().int().positive(),
+});
+/** A ready-to-send bet from the table's suggested bets, with the table's usual wager and window to start from. */
+export type SuggestedBet = z.infer<typeof suggestedBetSchema>;
+const suggestedChoiceSchema = z.object({ id: z.string(), label: z.string() });
+const suggestedBetsPageSchema = z.object({
+  canSend: z.boolean(),
+  items: z.array(suggestedBetSchema),
+  more: z.boolean(),
+  note: z.string().nullable(),
+  filters: z.object({
+    leagues: z.array(suggestedChoiceSchema),
+    games: z.array(suggestedChoiceSchema),
+    modes: z.array(suggestedChoiceSchema),
+  }),
+});
+export type SuggestedBetsPage = z.infer<typeof suggestedBetsPageSchema>;
+/** The feed's filters; each one left out is Any. */
+export type SuggestedBetsFilters = { league?: string; gameId?: string; mode?: string };
+
+/**
+ * The next page of the table's suggested bets for this feed session (`session`: a new id each time the feed opens or
+ * its filters change). The server records what it served, so it's a write; it never creates a bet.
+ */
+export async function nextSuggestedBets(
+  tableId: string,
+  session: string,
+  filters: SuggestedBetsFilters,
+): Promise<SuggestedBetsPage> {
+  return read(
+    await write(`/tables/${idSegment(tableId, "Table not found.")}/suggestions`, "POST", {
+      body: { session, ...filters },
+    }),
+    suggestedBetsPageSchema,
+  );
+}
+
+/** How long suggested tickets were on screen (at most 50 a call): the server reads quick skips from it. */
+export async function reportSuggestedBetsSeen(
+  tableId: string,
+  items: readonly { suggestionId: string; seenMs: number }[],
+): Promise<void> {
+  await write(`/tables/${idSegment(tableId, "Table not found.")}/suggestions/seen`, "POST", {
+    body: { items },
+  });
+}
+
 /** `tsc` fails here when the spec and these schemas drift apart (`npm run gen:api` after a spec change). */
 export type BetsParseSpec = AllParse<
   [
@@ -469,5 +539,6 @@ export type BetsParseSpec = AllParse<
     ParsesSpec<Spec["SportsDraft"], typeof sportsDraftSchema>,
     ParsesSpec<SpecResponse<"getBetBox">, typeof betBoxInfoSchema>,
     ParsesSpec<Spec["BetBoxReading"], typeof betBoxReadingSchema>,
+    ParsesSpec<Spec["SuggestedBetsPage"], typeof suggestedBetsPageSchema>,
   ]
 >;

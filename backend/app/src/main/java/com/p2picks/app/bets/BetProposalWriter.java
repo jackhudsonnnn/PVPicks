@@ -7,6 +7,7 @@ import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
+import com.p2picks.app.common.SuggestionLinks;
 import com.p2picks.app.security.MutationAuthentication;
 import com.p2picks.app.settlement.PointsLimits;
 import java.sql.Timestamp;
@@ -99,9 +100,11 @@ public class BetProposalWriter {
     private final IdempotencyGuard idempotency;
     private final PointsLimits limits;
     private final Outbox outbox;
+    private final SuggestionLinks suggestions;
 
     BetProposalWriter(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            PointsLimits limits, Outbox outbox, BetLiveStats liveStats) {
+            PointsLimits limits, Outbox outbox, BetLiveStats liveStats, SuggestionLinks suggestions) {
+        this.suggestions = suggestions;
         this.liveStats = liveStats;
         this.jdbc = jdbc;
         this.authentication = authentication;
@@ -118,6 +121,17 @@ public class BetProposalWriter {
     @Transactional(propagation = Propagation.MANDATORY)
     public Result create(Jwt jwt, UUID tableId, String key, String operation, String fingerprint, Gate gate,
             Supplier<NewBet> bet) {
+        return create(jwt, tableId, key, operation, fingerprint, gate, null, bet);
+    }
+
+    /**
+     * Creates a bet sent from a suggested bet ({@code suggestionId}, or null when it wasn't): the suggestion is checked
+     * ({@link SuggestionLinks}) once the retry key is claimed as new and the terms are built, and stored on the bet.
+     * The fingerprint must include the suggestion id.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Result create(Jwt jwt, UUID tableId, String key, String operation, String fingerprint, Gate gate,
+            UUID suggestionId, Supplier<NewBet> bet) {
         if (!IdempotencyGuard.validKey(key)) throw new IllegalArgumentException("Invalid idempotency key");
         Objects.requireNonNull(tableId, "tableId");
         UUID actor = UUID.fromString(jwt.getSubject());
@@ -159,6 +173,10 @@ public class BetProposalWriter {
                     throw Refusal.forbidden(reason);
                 });
         NewBet row = bet.get();
+        if (suggestionId != null) {
+            suggestions.check(suggestionId, tableId, actor, row.mode(), row.gameId(), row.configJson(),
+                    row.includesOvertime());
+        }
         limits.blocked(actor, tableId, null, row.riskCents(), row.forFun()).ifPresent(source -> {
             throw new DebtCapExceeded(gate.debtCapMessage(source));
         });
@@ -168,16 +186,16 @@ public class BetProposalWriter {
         jdbc.update("""
                 WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS at)
                 INSERT INTO bets (id, table_id, proposer_id, mode, game_id, config, question, choices,
-                                  wager_cents, locks_at, created_at, settler_rule, includes_overtime)
+                                  wager_cents, locks_at, created_at, settler_rule, includes_overtime, suggestion_id)
                 SELECT ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?,
                        CASE WHEN ?::timestamptz > stamp.at
                             THEN LEAST(stamp.at + (? * interval '1 second'), ?::timestamptz)
                             ELSE stamp.at + (? * interval '1 second') END,
-                       stamp.at, ?, ? FROM stamp
+                       stamp.at, ?, ?, ? FROM stamp
                 """, betId, tableId, actor, row.mode(), row.gameId(), row.configJson(), row.question(),
                 row.choicesJson(), row.wagerCents(),
                 closeBy, row.durationSec(), closeBy, row.durationSec(),
-                row.settlerRule(), row.includesOvertime());
+                row.settlerRule(), row.includesOvertime(), suggestionId);
         // The numbers a sports bet follows, as they were when it was proposed (ticket Details, "Live stats").
         if (row.gameId() != null) liveStats.capture(betId, "proposed");
         outbox.append(OutboxEvent.BET_CREATED, betId, Map.of("tableId", tableId, "betId", betId));

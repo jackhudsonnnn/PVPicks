@@ -62,10 +62,21 @@ import { modeReason, type Table } from "@/features/tables";
 import { useUser } from "@/features/people";
 import { BetDetailsBody } from "./bet-details";
 import type { BetActions } from "./bet-controls";
+import { useSuggestedFeed } from "@/features/bets/use-suggested-feed";
+import { SuggestedFeed } from "./suggestions/suggested-feed";
+
+/** The two ways to start a bet under the bet box: the table's suggested bets, or a mode to set up. */
+type Start = "for-you" | "all";
+const STARTS = [
+  { id: "for-you", label: "For you" },
+  { id: "all", label: "All modes" },
+] as const;
 
 /**
- * Propose a bet: type it in the bet box or choose a mode (`ModeGrid`), set it up, preview its Details, send. The server
- * says which modes can be proposed; the rest show "Coming soon". Opened for a game (`forGame`, from the game page), it
+ * Propose a bet: type it in the bet box, send one of the table's suggested bets (For you, `SuggestedFeed`), or choose a
+ * mode (All modes, `ModeGrid`), set it up, preview its Details, send. The server says which modes can be proposed; the
+ * rest show "Coming soon". For you opens first when the table has suggestions for the player; it isn't offered on a
+ * resend, for a game, or where the player can't propose. Opened for a game (`forGame`, from the game page), it
  * offers the modes in that game's league (its sports modes and U2Pick) and starts a sports mode on that game; the game
  * can still be changed in the setup.
  *
@@ -160,6 +171,30 @@ export function ProposeBetSheet({
   const sports = useSportsDraft(mode, open, seed, closedLeaguesFor(mode?.id));
   // The seed whose filled-in terms still need checking before the preview opens.
   const [checking, setChecking] = useState<string | null>(null);
+  // The suggested bets: a new feed each time the sheet opens (not for a resend or a game, which start elsewhere).
+  const feedOffered = !forGame && !from;
+  const feed = useSuggestedFeed({
+    tableId: table.id,
+    tableName: table.name,
+    active: open && feedOffered,
+  });
+  const showFeed = feedOffered && feed.canSend;
+  const [start, setStart] = useState<Start>("for-you");
+  // Once the player picks a tab, it stays; until then, an empty first page moves to All modes.
+  const startChosen = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    startChosen.current = false;
+    setStart("for-you");
+  }, [open]);
+  const emptyFeed =
+    feed.loaded && feed.items.length === 0 && Object.keys(feed.filters).length === 0;
+  useEffect(() => {
+    if (emptyFeed && !startChosen.current) setStart("all");
+  }, [emptyFeed]);
+  const onFeed = showFeed && start === "for-you";
+  // The sheet's scrolling box: the feed reads what's on screen against it.
+  const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null);
 
   // Fill the form from a seed once the sheet opens with it (only when new terms are handed over, not as they change).
   // A card game's settings fill in over its starting rules.
@@ -470,8 +505,9 @@ export function ProposeBetSheet({
 
         <ScrollContainer
           key={previewing ? "preview" : about ? "about" : (mode?.id ?? "modes")}
+          ref={setScrollRoot}
           isVisible={false}
-          className="min-h-0 flex-1 px-5 py-5"
+          className={cn("min-h-0 flex-1 px-5 py-5", !mode && onFeed && "snap-y snap-proximity")}
         >
           {checking ? null : mode && about ? (
             <ModeInfo mode={mode} />
@@ -487,14 +523,34 @@ export function ProposeBetSheet({
           ) : !mode ? (
             <div className="space-y-5">
               {/* Opened for a game, the sheet only sets up bets on it: no typing. */}
-              {!forGame && <BetBox table={table} offer={offer} onReading={land} />}
-              <ModeGrid
-                modes={forGame ? gameModes : MODES}
-                table={table}
-                availability={availability}
-                leagues={leaguesByMode}
-                onPick={pickMode}
-              />
+              {!forGame && (
+                <div className="snap-start">
+                  <BetBox table={table} offer={offer} onReading={land} />
+                </div>
+              )}
+              {showFeed && (
+                <SegmentedTabs<Start>
+                  size="sm"
+                  ariaLabel="Suggested bets or every mode"
+                  tabs={STARTS}
+                  value={start}
+                  onChange={(next) => {
+                    startChosen.current = true;
+                    setStart(next);
+                  }}
+                />
+              )}
+              {onFeed ? (
+                <SuggestedFeed feed={feed} table={table} offer={offer} scrollRoot={scrollRoot} />
+              ) : (
+                <ModeGrid
+                  modes={forGame ? gameModes : MODES}
+                  table={table}
+                  availability={availability}
+                  leagues={leaguesByMode}
+                  onPick={pickMode}
+                />
+              )}
             </div>
           ) : (
             <NeedsContext.Provider value={needs}>

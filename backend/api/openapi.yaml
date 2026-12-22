@@ -460,6 +460,95 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /tables/{tableId}/suggestions:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    post:
+      operationId: nextSuggestedBets
+      summary: The next page of the table's suggested bets
+      description: >-
+        Never creates a bet. Serves the next 10 bets the viewer hasn't been served in this feed session (one opening of
+        the feed, named by the client), ranked for this table from its own play, and records them (a POST for that
+        reason). Every one would pass a proposal as it stands: sports bets on today's games at the suggested line,
+        and Jackblack and Hold'em with the table's last rules, in the modes and leagues the table's Bet types allow
+        members. A kind of bet the table has open isn't suggested. Filters narrow the page; each list of choices is
+        within the filters before it (games within the league, modes within both). canSend false: the viewer can't
+        propose here, and note says why. Limited to 30 a minute per account (429 with the retry time).
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [session]
+              properties:
+                session:
+                  type: string
+                  format: uuid
+                  description: A new id each time the feed opens or its filters change.
+                league:
+                  description: NBA, NFL or CARD_GAMES; null or left out is Any.
+                  type: [string, 'null']
+                gameId: {type: [string, 'null']}
+                mode: {type: [string, 'null']}
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestedBetsPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /tables/{tableId}/suggestions/seen:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    post:
+      operationId: reportSuggestedBetsSeen
+      summary: Say how long suggested tickets were on screen
+      description: >-
+        The viewer's own tickets only; the longest report for a ticket stands (capped at 10 minutes). A ticket on
+        screen for less than 1.5 seconds counts as a quick skip, which the session's next pages lean away from. At
+        most 50 tickets a call; limited to 60 calls a minute per account.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [suggestionId, seenMs]
+                    properties:
+                      suggestionId: {type: string, format: uuid}
+                      seenMs: {type: integer, minimum: 0}
+      responses:
+        '204':
+          description: Recorded.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /tables/{tableId}/bets:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -517,7 +606,8 @@ paths:
         The server checks table permissions, wager rules and the proposer's
         points limit at the table, and
         assigns the bet identity and lock time. The
-        proposer is the visible author but does not join the bet automatically.
+        proposer is the visible author but does not join the bet automatically. A bet sent from a suggested
+        bet names it in suggestionId.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -5665,6 +5755,13 @@ components:
         includesOvertime:
           type: boolean
           description: Only applicable to stat and score modes.
+        suggestionId:
+          type: [string, 'null']
+          format: uuid
+          description: >-
+            The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this
+            table, for the terms it was served with (only the wager and window may change), and not sent before (404
+            when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
       allOf:
         - if:
             properties:
@@ -5727,6 +5824,13 @@ components:
           type: integer
           minimum: 30
           maximum: 600
+        suggestionId:
+          type: [string, 'null']
+          format: uuid
+          description: >-
+            The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this
+            table, for the terms it was served with (only the wager and window may change), and not sent before (404
+            when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
         rules:
           type: object
           additionalProperties: false
@@ -5847,6 +5951,83 @@ components:
               commitment: {type: string, pattern: '^[0-9a-f]{64}$'}
               decks: {type: integer, minimum: 1, maximum: 8}
               seed: {type: string, pattern: '^[0-9a-f]{64}$'}
+    SuggestedBetsPage:
+      type: object
+      additionalProperties: false
+      required: [canSend, items, more, note, filters]
+      properties:
+        canSend:
+          type: boolean
+          description: False when the viewer can't propose here; the client then hides the feed.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestedBet'
+        more:
+          type: boolean
+          description: Whether another page has more tickets.
+        note:
+          type: [string, 'null']
+          description: >-
+            Why the viewer can't send (canSend false); else, once more is false, what to show after the last ticket:
+            why there's nothing, or that the feed has run out.
+        filters:
+          type: object
+          additionalProperties: false
+          required: [leagues, games, modes]
+          properties:
+            leagues:
+              type: array
+              items: {$ref: '#/components/schemas/SuggestedBetsChoice'}
+            games:
+              type: array
+              items: {$ref: '#/components/schemas/SuggestedBetsChoice'}
+            modes:
+              type: array
+              items: {$ref: '#/components/schemas/SuggestedBetsChoice'}
+    SuggestedBetsChoice:
+      type: object
+      additionalProperties: false
+      required: [id, label]
+      properties:
+        id: {type: string}
+        label: {type: string}
+    SuggestedBet:
+      type: object
+      additionalProperties: false
+      required: [suggestionId, position, modeId, league, gameId, config, rules, includesOvertime, question, choices,
+                 wagerCents, windowSec]
+      description: >-
+        A ready-to-send bet. config is a sports bet's line, stat, stats, players and targets as its proposal sends
+        them, or a card game's rules as its bet stores them (what its ticket reads); rules is a card game's rules as
+        its proposal sends them (null for sports bets). wagerCents and windowSec start at the table's usual ones (its most common
+        over its newest 30 bets of the kind) and may be changed before sending.
+      properties:
+        suggestionId: {type: string, format: uuid}
+        position:
+          type: integer
+          minimum: 1
+          description: Its place in this feed session.
+        modeId:
+          type: string
+          enum: [spreads, totals, player_props, king_of_the_hill, next_score, predict_drive, jackblack, holdem]
+        league:
+          type: string
+          enum: [NBA, NFL, CARD_GAMES]
+        gameId: {type: [string, 'null']}
+        config:
+          $ref: '#/components/schemas/BetConfig'
+        rules:
+          type: [object, 'null']
+          additionalProperties: true
+        includesOvertime: {type: [boolean, 'null']}
+        question: {type: string}
+        choices:
+          type: array
+          minItems: 2
+          items: {type: string}
+        wagerCents: {type: integer, minimum: 0, maximum: 1000}
+        windowSec: {type: integer, minimum: 30, maximum: 600}
     JackblackProposal:
       type: object
       additionalProperties: false
@@ -5869,6 +6050,13 @@ components:
           type: integer
           minimum: 30
           maximum: 600
+        suggestionId:
+          type: [string, 'null']
+          format: uuid
+          description: >-
+            The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this
+            table, for the terms it was served with (only the wager and window may change), and not sent before (404
+            when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
         rules:
           type: object
           additionalProperties: false

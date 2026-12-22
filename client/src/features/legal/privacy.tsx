@@ -4,7 +4,7 @@ import { OPERATOR } from "./operator";
 /** `/privacy`: the Privacy Policy, describing what the app actually stores (draft until legal review). */
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 20, 2026">
+    <LegalPage title="Privacy Policy" updated="December 22, 2026">
       <p>
         This policy explains what P2Picks stores about you, why, and what you can do about it.
         P2Picks is run by {OPERATOR}.
@@ -22,8 +22,9 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>What you do in the app:</strong> your tables, picks and bets, points records, chat
-          messages, reactions and poll votes, follows and blocks, reports and feedback, and the bets
-          you type in the bet box.
+          messages, reactions and poll votes, follows and blocks, reports and feedback, the bets you
+          type in the bet box, and the suggested bets shown to you in Propose with how long each was
+          on screen.
         </li>
         <li>
           <strong>To keep it working and safe:</strong> sign-in cookies, your IP address while
@@ -44,6 +45,10 @@ export function PrivacyPage() {
         <li>To run the game: tables, picks, points, chat and sports results.</li>
         <li>
           To read the bets you type and, from those readings, to make the bet box read them better.
+        </li>
+        <li>
+          To suggest bets your table is likely to want, from what it has bet on, and to make those
+          suggestions better from what was sent and skipped.
         </li>
         <li>To sign you in and keep your account secure.</li>
         <li>To enforce the Terms: abuse limits, reports and moderation.</li>
@@ -85,14 +90,15 @@ export function PrivacyPage() {
         </li>
         <li>
           Deleting your account (Preferences) removes your username, email, Google id, chat
-          messages, reactions, votes, follows, blocks, feedback and the bets you typed, and signs
-          you out everywhere.
+          messages, reactions, votes, follows, blocks, feedback, the bets you typed and the
+          suggested bets shown to you, and signs you out everywhere.
         </li>
         <li>
           Points records and settled picks stay, shown as a deleted player, so your friends' tables
           still add up.
         </li>
         <li>The bets you type are kept for 90 days, with any email address in them removed.</li>
+        <li>Suggested bets shown to you are kept for 30 days. One you send stays with its bet.</li>
         <li>
           An archived table's chat is deleted a year after the table is archived. Its points records
           stay.

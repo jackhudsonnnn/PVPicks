@@ -88,15 +88,18 @@ class BetMutationController {
     ResponseEntity<?> propose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId,
             @RetryKey String key, @RequestBody JsonNode input) {
         String mode = input.path("modeId").asText("");
-        if (SportsProposalService.MODES.contains(mode)) return proposeSports(jwt, tableId, key, input);
+        // A bet sent from a suggested bet names it (sports modes and card games, the modes suggestions offer).
+        UUID suggestionId = suggestionId(input);
+        if (SportsProposalService.MODES.contains(mode)) return proposeSports(jwt, tableId, key, input, suggestionId);
         if (mode.equals(JackblackService.MODE)) {
             return proposeCardGame(jwt, input, "ante", JackblackRules::parse,
-                    (rules, ante, window) -> jackblack.propose(jwt, tableId, rules, ante, window, key));
+                    (rules, ante, window) -> jackblack.propose(jwt, tableId, rules, ante, window, suggestionId, key));
         }
         if (mode.equals(HoldemService.MODE)) {
             return proposeCardGame(jwt, input, "big blind", HoldemRules::parse,
-                    (rules, blind, window) -> holdem.propose(jwt, tableId, rules, blind, window, key));
+                    (rules, blind, window) -> holdem.propose(jwt, tableId, rules, blind, window, suggestionId, key));
         }
+        if (suggestionId != null) return ApiErrors.unreadable();
         U2PickBody body = JsonBodies.read(input, U2PickBody.class);
         U2PickProposalService.Proposal proposal;
         try {
@@ -112,7 +115,19 @@ class BetMutationController {
         return created(jwt, () -> proposals.create(jwt, tableId, proposal, key));
     }
 
-    private ResponseEntity<?> proposeSports(Jwt jwt, UUID tableId, String key, JsonNode input) {
+    /**
+     * The optional {@code suggestionId}, taken out of the body so each mode reads the rest strictly; a value that isn't
+     * an id is unreadable.
+     */
+    private static UUID suggestionId(JsonNode input) {
+        if (!(input instanceof ObjectNode body) || !body.has("suggestionId")) return null;
+        JsonNode value = body.remove("suggestionId");
+        if (value.isNull()) return null;
+        if (!value.isTextual()) throw new JsonBodies.Unreadable();
+        return JsonBodies.uuid(value.textValue());
+    }
+
+    private ResponseEntity<?> proposeSports(Jwt jwt, UUID tableId, String key, JsonNode input, UUID suggestionId) {
         SportsProposalService.Proposal proposal;
         try {
             SportsBody body = JsonBodies.read(input, SportsBody.class);
@@ -124,7 +139,7 @@ class BetMutationController {
         } catch (IllegalArgumentException exception) {
             return ApiErrors.unreadable();
         }
-        return created(jwt, () -> sportsProposals.create(jwt, tableId, proposal, key));
+        return created(jwt, () -> sportsProposals.create(jwt, tableId, proposal, suggestionId, key));
     }
 
     /** One card game's proposal: parsed terms in, the new bet out. */

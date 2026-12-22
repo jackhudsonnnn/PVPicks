@@ -11,6 +11,13 @@ place. Never add V2+.** Old data is disposable, so don't write backfill or
 compatibility code. Flyway rejects a changed V1 on an existing database, so
 every V1 edit needs a wipe.
 
+**Beta exception (owner decision, 2026-12-21).** Production runs the beta on
+V1 with real players' data, so `V2__suggested_bets.sql` adds the suggested
+bets tables as a forward migration instead of a prod wipe. Fold it into V1
+when the beta data is reset (suggested bets Phase 6, or the MVP reset,
+whichever comes first). Any other schema change during the beta: ask the
+owner first (another forward migration, or wipe the beta data).
+
 ## 1. Change
 
 - Edit `V1__baseline.sql`. Keep its existing style: explicit named

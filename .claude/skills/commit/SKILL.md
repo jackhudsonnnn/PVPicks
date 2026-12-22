@@ -47,7 +47,9 @@ and setup form`, `Move Hold'em's controls into holdem-controls.tsx`):
 - Subject: imperative, ≤ 72 chars, says *what changed*, no trailing period.
   Never just "changes" or "fix".
 - Body (when the change isn't obvious): what and why in 1–5 short lines.
-  Mention DB wipes (V1 edits), new env vars or manual steps.
+  Mention DB wipes (V1 edits), new env vars or manual steps. `V2__suggested_bets.sql`
+  migrates forward with no wipe; once it's deployed, change it only through
+  a new migration.
 - End with the attribution trailer the session's instructions give, if any.
 
 Commit with a heredoc so newlines survive:

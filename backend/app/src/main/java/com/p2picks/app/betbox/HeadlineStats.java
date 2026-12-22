@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  * with a sportsbook line, else the first with any suggestion, else the first.
  */
 @Component
-class HeadlineStats {
+public class HeadlineStats {
     static final String FILE = "sports/headline-stats.json";
 
     private final Map<String, Map<String, List<String>>> byLeague;
@@ -52,7 +52,7 @@ class HeadlineStats {
     }
 
     /** The stats to try for a player, best first; empty when the league has none listed. */
-    List<String> order(String league, String position) {
+    public List<String> order(String league, String position) {
         Map<String, List<String>> positions = byLeague.getOrDefault(league, Map.of());
         List<String> stats = position == null ? null : positions.get(position);
         return stats != null ? stats : positions.getOrDefault("*", List.of());

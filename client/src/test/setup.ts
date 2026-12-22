@@ -43,6 +43,18 @@ globalThis.ResizeObserver = class {
   unobserve() {}
   disconnect() {}
 };
+// jsdom lays nothing out, so nothing is ever on screen: lists that load more or time what's seen just wait.
+globalThis.IntersectionObserver = class {
+  readonly root = null;
+  readonly rootMargin = "0px";
+  readonly thresholds = [];
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+};
 
 Object.defineProperty(window, "scrollTo", {
   writable: true,

@@ -55,7 +55,8 @@ flowchart LR
 | `social` | `follows`, `blocks`, `invite_preferences`, `table_invites` (responses) |
 | `tables` | `tables`, `table_members`, `table_archive_members`, `table_invites` (creation) |
 | `chat` | `chat_messages` (other modules use `ChatMessageWriter`), `reactions`, `chat_read_positions`; the GIF library (`chat/gifs.json`, served at `GET /gifs`). Chat windows read each bet card's question, mode and status from `bets` in the same query. |
-| `bets` | `bets`, `bet_participants`, `picks`, `ledger_entries`, `card_games`, `card_players` (reads games through `sports.GameLookup`; posts override notices through `chat.ChatMessageWriter`) |
+| `bets` | `bets` (with `suggestion_id` when a proposal came from a suggested bet), `bet_participants`, `picks`, `ledger_entries`, `card_games`, `card_players` (reads games through `sports.GameLookup`; posts override notices through `chat.ChatMessageWriter`) |
+| `suggestions` | `suggestions` (each ticket served in a table's For you feed: its terms, features, score, position and time on screen; unsent ones deleted after 30 days, all of a player's with their account). Serves `POST /tables/{tableId}/suggestions` and `/suggestions/seen`; builds candidates through `bets.ProposalDrafts` and `sports` reads. `bets` checks a proposal's `suggestionId` through `common.SuggestionLinks`. |
 | `settlement` | `settlements`, `settlement_lines`, `settlement_bets`, `settlement_pair_reviews` (points limits live on `tables` and `table_members`) |
 | `feedback` | `feedback` (submissions and the admin inbox) |
 | `admin` | `admin_audit_log`, `perf_minutes`: player audits (read-only across modules), request timings and runtime gauges |

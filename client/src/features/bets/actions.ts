@@ -43,6 +43,8 @@ const sportsProposalSchema = z.object({
   includesOvertime: z.boolean(),
   wagerCents: z.number().int().nonnegative(),
   durationSec: z.number().int().positive(),
+  /** The suggested bet it was sent from, if any. */
+  suggestionId: uuid.optional(),
 });
 const intentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("propose"), tableId: uuid, proposal: proposalSchema }),
@@ -69,6 +71,7 @@ const intentSchema = z.discriminatedUnion("kind", [
     // 0 is a 4fun game.
     wagerCents: z.number().int().nonnegative(),
     durationSec: z.number().int().positive(),
+    suggestionId: uuid.optional(),
   }),
   z.object({
     kind: z.literal("propose-holdem"),
@@ -77,6 +80,7 @@ const intentSchema = z.discriminatedUnion("kind", [
     // The big blind; 0 is a 4fun game.
     wagerCents: z.number().int().nonnegative(),
     durationSec: z.number().int().positive(),
+    suggestionId: uuid.optional(),
   }),
   /** A card game's seat: join (or leave) while its join window is open. */
   z.object({ kind: z.literal("seat"), tableId: uuid, betId: uuid, join: z.boolean() }),

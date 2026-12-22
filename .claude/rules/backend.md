@@ -10,7 +10,9 @@ paths:
   that mode's profile sets. Shared modules stay unaware of it and ask the
   `AppMode` bean only where they must. Architecture: `docs/site/architecture.md`.
 - **Schema.** `V1__baseline.sql` is the only migration before the MVP. Edit it
-  in place and wipe the DBs (`schema-change` skill). Name constraints
+  in place and wipe the DBs (`schema-change` skill). The one beta exception
+  is `V2__suggested_bets.sql` (owner decision, 2026-12-21), folded into V1 at
+  the beta reset; ask before any other. Name constraints
   explicitly (`<table>_<rule>_check`).
 - **API contract.** Every served endpoint is in `backend/api/openapi.yaml`,
   and realtime payloads are in `backend/api/realtime.schema.json`.

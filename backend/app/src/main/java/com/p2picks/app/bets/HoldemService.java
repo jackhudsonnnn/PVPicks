@@ -73,12 +73,20 @@ public class HoldemService implements CardGameMode {
     @Transactional
     public BetProposalWriter.Result propose(Jwt jwt, UUID tableId, HoldemRules rules, long wagerCents,
             int durationSec, String key) {
+        return propose(jwt, tableId, rules, wagerCents, durationSec, null, key);
+    }
+
+    /** A game sent from a suggested bet ({@code suggestionId}; null when it wasn't). */
+    @Transactional
+    public BetProposalWriter.Result propose(Jwt jwt, UUID tableId, HoldemRules rules, long wagerCents,
+            int durationSec, UUID suggestionId, String key) {
         String config = games.write(rules.toMap());
         // The proposer's worst case for the fewest players; joins and the deal check it for the real count.
         long risk = ProposalLimits.forFun(wagerCents) ? 0 : HoldemRules.worstCase(wagerCents, rules.minPlayers());
         BetProposalWriter.Result result = proposals.create(jwt, tableId, key, PROPOSE,
-                tableId + "|" + wagerCents + "|" + durationSec + "|" + config,
-                BetProposalWriter.Gate.HOLDEM,
+                tableId + "|" + wagerCents + "|" + durationSec + "|" + config
+                        + (suggestionId == null ? "" : "|" + suggestionId),
+                BetProposalWriter.Gate.HOLDEM, suggestionId,
                 () -> new BetProposalWriter.NewBet(MODE, null, config, "Hold'em", "[\"Up\",\"Down\"]",
                         wagerCents, durationSec, null, null, null, risk));
         if (result.outcome() == WriteOutcome.DONE) {

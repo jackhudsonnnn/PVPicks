@@ -1,0 +1,335 @@
+package com.p2picks.app.suggestions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.p2picks.app.IntegrationTestSupport;
+import jakarta.servlet.http.Cookie;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
+import org.springframework.test.web.servlet.MvcResult;
+
+/**
+ * Suggested bets against the real database, slate, sports drafts and proposal writer: every served ticket proposes as
+ * served, the table's settings and open bets shape the feed, sessions and filters page it, and a suggestion can be
+ * sent once, by its viewer, at its table.
+ */
+class SuggestionsIntegrationTest extends IntegrationTestSupport {
+    @Autowired
+    private SuggestionRetention retention;
+
+    private final UUID host = UUID.randomUUID();
+    private final UUID member = UUID.randomUUID();
+    private final UUID outsider = UUID.randomUUID();
+    private final UUID table = UUID.randomUUID();
+    private final String gameId = "NBA-" + ThreadLocalRandom.current().nextLong(1L << 40);
+    private String prefix;
+    private Cookie hostSession;
+    private Cookie memberSession;
+    private Csrf csrf;
+
+    @BeforeEach
+    void seed() throws Exception {
+        prefix = "sg" + Long.toString(ThreadLocalRandom.current().nextLong(1L << 30), 36);
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
+                """, host, prefix + "h", member, prefix + "m", outsider, prefix + "o");
+        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Feed', 'T')", table);
+        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
+                table, host, table, member);
+        // Starts within ten minutes but before midnight in New York, so it's on today's slate whenever this runs.
+        Instant midnight = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York")).plusDays(1)
+                .atStartOfDay(java.time.ZoneId.of("America/New_York")).toInstant();
+        Instant start = Instant.now().plusSeconds(600).isBefore(midnight.minusSeconds(60))
+                ? Instant.now().plusSeconds(600) : midnight.minusSeconds(60);
+        jdbc.update("""
+                INSERT INTO games (id, league, provider_id, status, starts_at, home_abbreviation, home_name, home_city,
+                                   away_abbreviation, away_name, away_city, observed_at)
+                VALUES (?, 'NBA', ?, 'SCHEDULED', ?, 'BOS', 'Celtics', 'Boston', 'NYK', 'Knicks', 'New York', now())
+                """, gameId, gameId.substring(4), Timestamp.from(start));
+        gameLine("spread", "-3.5");
+        gameLine("total", "220.5");
+        hostSession = loginAs(prefix + "h");
+        memberSession = loginAs(prefix + "m");
+        csrf = csrf();
+    }
+
+    private void gameLine(String market, String line) {
+        jdbc.update("""
+                INSERT INTO game_lines (game_id, market, line, sources, newest_source_at, observed_at)
+                VALUES (?, ?, ?::numeric, 4, ?, now())
+                """, gameId, market, line, Timestamp.from(Instant.now().minusSeconds(30)));
+    }
+
+    private JsonNode page(Cookie session, UUID feed, String filters) throws Exception {
+        MvcResult result = mvc.perform(keyedRequest(HttpMethod.POST, "/tables/" + table + "/suggestions", session,
+                csrf, UUID.randomUUID().toString(), "{\"session\":\"" + feed + "\"" + filters + "}"))
+                .andExpect(status().isOk()).andReturn();
+        return json.readTree(result.getResponse().getContentAsString());
+    }
+
+    /** The tickets of this game (other tests' games share today's slate) and the card games. */
+    private List<JsonNode> mine(JsonNode page) {
+        List<JsonNode> out = new ArrayList<>();
+        page.path("items").forEach(item -> {
+            if (item.path("gameId").isNull() || gameId.equals(item.path("gameId").asText())) out.add(item);
+        });
+        return out;
+    }
+
+    /** This game's and the card games' tickets in a whole new feed session, read page by page. */
+    private List<JsonNode> mine(Cookie session) throws Exception {
+        UUID feed = UUID.randomUUID();
+        List<JsonNode> out = new ArrayList<>();
+        for (int pages = 0; pages < 50; pages++) {
+            JsonNode page = page(session, feed, "");
+            out.addAll(mine(page));
+            if (!page.path("more").asBoolean()) return out;
+        }
+        throw new AssertionError("The feed never ran out");
+    }
+
+    private JsonNode item(List<JsonNode> items, String mode) {
+        return items.stream().filter(item -> mode.equals(item.path("modeId").asText())).findFirst().orElseThrow();
+    }
+
+    /** A proposal of the ticket as served, with its suggestion id. */
+    private String proposal(JsonNode item) {
+        ObjectNode body = json.createObjectNode();
+        body.put("modeId", item.path("modeId").asText());
+        boolean card = item.path("gameId").isNull();
+        if (card) {
+            body.set("rules", item.path("rules"));
+        } else {
+            body.put("gameId", item.path("gameId").asText());
+            body.set("config", item.path("config"));
+            body.put("includesOvertime", item.path("includesOvertime").asBoolean(true));
+        }
+        body.put("wagerCents", item.path("wagerCents").asLong());
+        body.put("durationSec", item.path("windowSec").asInt());
+        body.put("suggestionId", item.path("suggestionId").asText());
+        return body.toString();
+    }
+
+    private MvcResult send(Cookie session, String body) throws Exception {
+        return mvc.perform(keyedRequest(HttpMethod.POST, "/tables/" + table + "/bets", session, csrf,
+                UUID.randomUUID().toString(), body)).andReturn();
+    }
+
+    @Test
+    void servesCheckedTicketsThatProposeAsServedOnce() throws Exception {
+        JsonNode page = page(memberSession, UUID.randomUUID(), "");
+        assertThat(page.path("canSend").asBoolean()).isTrue();
+        List<JsonNode> items = mine(memberSession);
+        assertThat(items).extracting(item -> item.path("modeId").asText())
+                .contains("spreads", "totals", "next_score", "jackblack", "holdem");
+        JsonNode spread = item(items, "spreads");
+        assertThat(spread.path("config").path("line").decimalValue()).isEqualByComparingTo("-3.5");
+        assertThat(item(items, "totals").path("config").path("line").decimalValue()).isEqualByComparingTo("220.5");
+        assertThat(spread.path("question").asText()).isNotBlank();
+        // A table with no bets yet starts at the default wager and window.
+        assertThat(spread.path("wagerCents").asLong()).isEqualTo(100);
+        assertThat(spread.path("windowSec").asInt()).isEqualTo(60);
+        // The feed opens on one ticket; positions run on through the session.
+        assertThat(page.path("items").get(0).path("position").asInt()).isEqualTo(1);
+
+        for (String mode : List.of("spreads", "totals", "next_score", "jackblack", "holdem")) {
+            JsonNode ticket = item(items, mode);
+            MvcResult sent = send(memberSession, proposal(ticket));
+            assertThat(sent.getResponse().getStatus()).as(mode + ": " + sent.getResponse().getContentAsString())
+                    .isEqualTo(201);
+            UUID bet = UUID.fromString(json.readTree(sent.getResponse().getContentAsString()).path("id").asText());
+            assertThat(jdbc.queryForObject("SELECT suggestion_id FROM bets WHERE id = ?", UUID.class, bet))
+                    .isEqualTo(UUID.fromString(ticket.path("suggestionId").asText()));
+        }
+        // Sent once: a second send of the same suggestion is refused, even with new terms around it.
+        MvcResult again = send(memberSession, proposal(spread));
+        assertThat(again.getResponse().getStatus()).isEqualTo(409);
+        assertThat(json.readTree(again.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("suggestion_sent");
+        // The kinds now open aren't suggested again in a new session.
+        List<JsonNode> fresh = mine(memberSession);
+        assertThat(fresh).extracting(item -> item.path("modeId").asText())
+                .doesNotContain("spreads", "totals", "next_score", "jackblack", "holdem");
+        // Nor offered as a filter choice: with both card games open, there's no Card games to pick.
+        assertThat(page(memberSession, UUID.randomUUID(), "").path("filters").path("leagues"))
+                .extracting(choice -> choice.path("id").asText()).doesNotContain("CARD_GAMES");
+    }
+
+    @Test
+    void aSuggestionIsOnlyItsViewersAtItsTableForItsBet() throws Exception {
+        List<JsonNode> items = mine(memberSession);
+        JsonNode spread = item(items, "spreads");
+        // Someone else's suggestion: not there for them.
+        MvcResult other = send(hostSession, proposal(spread));
+        assertThat(other.getResponse().getStatus()).isEqualTo(404);
+        // Another bet under this suggestion's id.
+        ObjectNode totals = (ObjectNode) json.readTree(proposal(item(items, "totals")));
+        totals.put("suggestionId", spread.path("suggestionId").asText());
+        MvcResult mismatch = send(memberSession, totals.toString());
+        assertThat(mismatch.getResponse().getStatus()).isEqualTo(409);
+        assertThat(json.readTree(mismatch.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("suggestion_mismatch");
+        // Not an id, or on a U2Pick.
+        ObjectNode bad = (ObjectNode) json.readTree(proposal(spread));
+        bad.put("suggestionId", "nope");
+        assertThat(send(memberSession, bad.toString()).getResponse().getStatus()).isEqualTo(400);
+        String u2pick = "{\"modeId\":\"u2pick\",\"config\":{},\"question\":\"Who wins?\",\"choices\":[\"A\",\"B\"],"
+                + "\"wagerCents\":100,\"durationSec\":60,\"suggestionId\":\"" + spread.path("suggestionId").asText()
+                + "\"}";
+        assertThat(send(memberSession, u2pick).getResponse().getStatus()).isEqualTo(400);
+        // Its own mode and game, but terms it wasn't served with: another line, or other card rules.
+        ObjectNode moved = (ObjectNode) json.readTree(proposal(spread));
+        ((ObjectNode) moved.path("config")).put("line", -1.5);
+        assertThat(json.readTree(send(memberSession, moved.toString()).getResponse().getContentAsString())
+                .path("code").asText()).isEqualTo("suggestion_mismatch");
+        ObjectNode rules = (ObjectNode) json.readTree(proposal(item(items, "jackblack")));
+        ((ObjectNode) rules.path("rules")).put("doubling", !rules.path("rules").path("doubling").asBoolean());
+        assertThat(json.readTree(send(memberSession, rules.toString()).getResponse().getContentAsString())
+                .path("code").asText()).isEqualTo("suggestion_mismatch");
+        // Only the wager and window may change.
+        ObjectNode chips = (ObjectNode) json.readTree(proposal(spread));
+        chips.put("wagerCents", 0);
+        chips.put("durationSec", 300);
+        assertThat(send(memberSession, chips.toString()).getResponse().getStatus()).isEqualTo(201);
+    }
+
+    @Test
+    void aSessionServesEachTicketOnceAndANewSessionStartsOver() throws Exception {
+        UUID feed = UUID.randomUUID();
+        JsonNode first = page(memberSession, feed, "");
+        List<String> ids = new ArrayList<>();
+        first.path("items").forEach(item -> ids.add(item.path("suggestionId").asText()));
+        JsonNode second = page(memberSession, feed, "");
+        List<String> keysAgain = new ArrayList<>();
+        second.path("items").forEach(item -> keysAgain.add(item.path("modeId").asText() + item.path("gameId")));
+        List<String> firstKeys = new ArrayList<>();
+        first.path("items").forEach(item -> firstKeys.add(item.path("modeId").asText() + item.path("gameId")));
+        assertThat(keysAgain).doesNotContainAnyElementsOf(firstKeys);
+        if (!first.path("more").asBoolean()) {
+            assertThat(second.path("items")).isEmpty();
+            assertThat(second.path("note").asText()).isEqualTo(SuggestionService.END);
+        }
+        // A new session serves this game's tickets again.
+        assertThat(mine(memberSession)).isNotEmpty();
+    }
+
+    @Test
+    void filtersNarrowThePageAndListChoicesWithinEachOther() throws Exception {
+        JsonNode cards = page(memberSession, UUID.randomUUID(), ",\"league\":\"CARD_GAMES\"");
+        assertThat(cards.path("items")).extracting(item -> item.path("modeId").asText())
+                .containsExactlyInAnyOrder("jackblack", "holdem");
+        assertThat(cards.path("filters").path("leagues")).extracting(choice -> choice.path("id").asText())
+                .contains("NBA", "CARD_GAMES");
+        assertThat(cards.path("filters").path("games")).isEmpty();
+        assertThat(cards.path("filters").path("modes")).extracting(choice -> choice.path("label").asText())
+                .containsExactlyInAnyOrder("Jackblack", "Hold'em");
+
+        JsonNode game = page(memberSession, UUID.randomUUID(), ",\"gameId\":\"" + gameId + "\",\"mode\":\"totals\"");
+        assertThat(game.path("items")).hasSize(1);
+        assertThat(game.path("items").get(0).path("modeId").asText()).isEqualTo("totals");
+        assertThat(game.path("filters").path("games")).extracting(choice -> choice.path("label").asText())
+                .contains("NYK @ BOS");
+
+        JsonNode none = page(memberSession, UUID.randomUUID(), ",\"gameId\":\"NBA-0\"");
+        assertThat(none.path("items")).isEmpty();
+        assertThat(none.path("more").asBoolean()).isFalse();
+        assertThat(none.path("note").asText()).isEqualTo(SuggestionService.NOTHING_FILTERED);
+    }
+
+    @Test
+    void theTablesBetTypesShapeEveryonesFeedAndHostsOnlyBetsStopsMembers() throws Exception {
+        jdbc.update("UPDATE tables SET sports_modes_off = ARRAY['spreads'], holdem_enabled = false WHERE id = ?",
+                table);
+        for (Cookie session : List.of(memberSession, hostSession)) {
+            assertThat(mine(session)).extracting(item -> item.path("modeId").asText())
+                    .contains("totals", "jackblack").doesNotContain("spreads", "holdem");
+        }
+        jdbc.update("UPDATE tables SET hosts_only_bets = true WHERE id = ?", table);
+        JsonNode blocked = page(memberSession, UUID.randomUUID(), "");
+        assertThat(blocked.path("canSend").asBoolean()).isFalse();
+        assertThat(blocked.path("items")).isEmpty();
+        assertThat(blocked.path("note").asText()).isEqualTo("Only the host can start bets at this table.");
+        assertThat(page(hostSession, UUID.randomUUID(), "").path("canSend").asBoolean()).isTrue();
+        // Not a member: no such table.
+        mvc.perform(keyedRequest(HttpMethod.POST, "/tables/" + table + "/suggestions", loginAs(prefix + "o"), csrf,
+                UUID.randomUUID().toString(), "{\"session\":\"" + UUID.randomUUID() + "\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void usualWagerAndWindowFollowTheTable() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            jdbc.update("""
+                    INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, status,
+                                      locks_at, created_at, locked_at)
+                    VALUES (?, ?, ?, 'u2pick', '{}', 'Q?', '["A","B"]', 250, 'SETTLED', now() - interval '1 hour',
+                            now() - interval '1 hour' - interval '120 seconds', now() - interval '1 hour')
+                    """, UUID.randomUUID(), table, host);
+        }
+        JsonNode spread = item(mine(memberSession), "spreads");
+        assertThat(spread.path("wagerCents").asLong()).isEqualTo(250);
+        assertThat(spread.path("windowSec").asInt()).isEqualTo(120);
+        // Card games go by their own games: none yet, so the defaults.
+        assertThat(item(mine(memberSession), "jackblack").path("wagerCents").asLong())
+                .isEqualTo(100);
+    }
+
+    @Test
+    void pagesStopAtTheDailyCapWithARetryTime() throws Exception {
+        // A fresh session each call stores a new page of rows, so a day's pages are capped per account.
+        jdbc.update("""
+                INSERT INTO counters (key, count, expires_at) VALUES (?, ?, now() + interval '3 hours')
+                """, "rate:suggestions.day:user:" + member, SuggestionService.PAGES_PER_DAY);
+        MvcResult refused = mvc.perform(keyedRequest(HttpMethod.POST, "/tables/" + table + "/suggestions",
+                memberSession, csrf, UUID.randomUUID().toString(), "{\"session\":\"" + UUID.randomUUID() + "\"}"))
+                .andReturn();
+        assertThat(refused.getResponse().getStatus()).isEqualTo(429);
+        assertThat(refused.getResponse().getHeader("Retry-After")).isNotBlank();
+        assertThat(json.readTree(refused.getResponse().getContentAsString()).path("message").asText())
+                .startsWith(SuggestionService.TOO_MANY).contains("Try again in");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM suggestions WHERE viewer_id = ?", Integer.class, member))
+                .isZero();
+    }
+
+    @Test
+    void seenKeepsTheLongestReportForTheViewersOwnTickets() throws Exception {
+        JsonNode first = mine(memberSession).getFirst();
+        String id = first.path("suggestionId").asText();
+        String path = "/tables/" + table + "/suggestions/seen";
+        mvc.perform(keyedRequest(HttpMethod.POST, path, memberSession, csrf, UUID.randomUUID().toString(),
+                "{\"items\":[{\"suggestionId\":\"" + id + "\",\"seenMs\":2400}]}")).andExpect(status().isNoContent());
+        mvc.perform(keyedRequest(HttpMethod.POST, path, memberSession, csrf, UUID.randomUUID().toString(),
+                "{\"items\":[{\"suggestionId\":\"" + id + "\",\"seenMs\":900}]}")).andExpect(status().isNoContent());
+        // Someone else's report on it changes nothing.
+        mvc.perform(keyedRequest(HttpMethod.POST, path, hostSession, csrf, UUID.randomUUID().toString(),
+                "{\"items\":[{\"suggestionId\":\"" + id + "\",\"seenMs\":99999}]}")).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT seen_ms FROM suggestions WHERE id = ?::uuid", Integer.class, id))
+                .isEqualTo(2400);
+        mvc.perform(keyedRequest(HttpMethod.POST, path, memberSession, csrf, UUID.randomUUID().toString(),
+                "{\"items\":[{\"suggestionId\":\"" + id + "\",\"seenMs\":-1}]}")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void retentionKeepsSentSuggestionsAndDropsOldUnsentOnes() throws Exception {
+        List<JsonNode> items = mine(memberSession);
+        JsonNode spread = item(items, "spreads");
+        assertThat(send(memberSession, proposal(spread)).getResponse().getStatus()).isEqualTo(201);
+        jdbc.update("UPDATE suggestions SET served_at = now() - interval '31 days' WHERE table_id = ?", table);
+        retention.deleteOlderThan(Duration.ofDays(30));
+        assertThat(jdbc.queryForList("SELECT id::text FROM suggestions WHERE table_id = ?", String.class, table))
+                .containsExactly(spread.path("suggestionId").asText());
+    }
+}

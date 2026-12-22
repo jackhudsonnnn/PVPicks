@@ -95,7 +95,7 @@ export interface paths {
         put?: never;
         /**
          * Finish a returning account's Google sign-in
-         * @description Needs the pending sign-in cookie from Google sign-in (410 `sign_in_expired` without it, after 10 minutes, or if the account was frozen or deleted since). Issued here rather than on the return from Google, because this request is the app's own and carries the browser's earlier session cookie, which it ends (whoever's it was). 60 per hour per address.
+         * @description Needs the pending sign-in cookie from Google sign-in, once (410 `sign_in_expired` without it, used again, after 10 minutes, or if the account was frozen or deleted since). Issued here rather than on the return from Google, because this request is the app's own and carries the browser's earlier session cookie, which it ends (whoever's it was). 60 per hour per address.
          */
         post: operations["signInWithGoogle"];
         delete?: never;
@@ -246,6 +246,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tables/{tableId}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The next page of the table's suggested bets
+         * @description Never creates a bet. Serves the next 10 bets the viewer hasn't been served in this feed session (one opening of the feed, named by the client), ranked for this table from its own play, and records them (a POST for that reason). Every one would pass a proposal as it stands: sports bets on today's games at the suggested line, and Jackblack and Hold'em with the table's last rules, in the modes and leagues the table's Bet types allow members. A kind of bet the table has open isn't suggested. Filters narrow the page; each list of choices is within the filters before it (games within the league, modes within both). canSend false: the viewer can't propose here, and note says why. Limited to 30 a minute per account (429 with the retry time).
+         */
+        post: operations["nextSuggestedBets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/suggestions/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say how long suggested tickets were on screen
+         * @description The viewer's own tickets only; the longest report for a ticket stands (capped at 10 minutes). A ticket on screen for less than 1.5 seconds counts as a quick skip, which the session's next pages lean away from. At most 50 tickets a call; limited to 60 calls a minute per account.
+         */
+        post: operations["reportSuggestedBetsSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tables/{tableId}/bets": {
         parameters: {
             query?: never;
@@ -263,7 +307,7 @@ export interface paths {
         put?: never;
         /**
          * Propose a bet at a table
-         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score and predict_drive) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) and predict_drive (NFL, while the league's plan has play-by-play) take no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed, or its clock has run out on a settled result (the fourth quarter or an overtime over with one side ahead; with includesOvertime false, regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and the proposer's points limit at the table, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically.
+         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score and predict_drive) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) and predict_drive (NFL, while the league's plan has play-by-play) take no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed, or its clock has run out on a settled result (the fourth quarter or an overtime over with one side ahead; with includesOvertime false, regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and the proposer's points limit at the table, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically. A bet sent from a suggested bet names it in suggestionId.
          */
         post: operations["proposeBet"];
         delete?: never;
@@ -3017,6 +3061,11 @@ export interface components {
             durationSec: number;
             /** @description Only applicable to stat and score modes. */
             includesOvertime?: boolean;
+            /**
+             * Format: uuid
+             * @description The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this table, for the terms it was served with (only the wager and window may change), and not sent before (404 when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
+             */
+            suggestionId?: string | null;
         } & (unknown & unknown);
         /** @enum {string} */
         BetMode: "u2pick" | "spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive" | "jackblack" | "holdem";
@@ -3026,6 +3075,11 @@ export interface components {
             modeId: "holdem";
             wagerCents: number;
             durationSec: number;
+            /**
+             * Format: uuid
+             * @description The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this table, for the terms it was served with (only the wager and window may change), and not sent before (404 when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
+             */
+            suggestionId?: string | null;
             rules?: {
                 /** @default 30 */
                 decisionSec: number;
@@ -3145,12 +3199,56 @@ export interface components {
                 seed?: string;
             }[];
         };
+        SuggestedBetsPage: {
+            /** @description False when the viewer can't propose here; the client then hides the feed. */
+            canSend: boolean;
+            items: components["schemas"]["SuggestedBet"][];
+            /** @description Whether another page has more tickets. */
+            more: boolean;
+            /** @description Why the viewer can't send (canSend false); else, once more is false, what to show after the last ticket: why there's nothing, or that the feed has run out. */
+            note: string | null;
+            filters: {
+                leagues: components["schemas"]["SuggestedBetsChoice"][];
+                games: components["schemas"]["SuggestedBetsChoice"][];
+                modes: components["schemas"]["SuggestedBetsChoice"][];
+            };
+        };
+        SuggestedBetsChoice: {
+            id: string;
+            label: string;
+        };
+        /** @description A ready-to-send bet. config is a sports bet's line, stat, stats, players and targets as its proposal sends them, or a card game's rules as its bet stores them (what its ticket reads); rules is a card game's rules as its proposal sends them (null for sports bets). wagerCents and windowSec start at the table's usual ones (its most common over its newest 30 bets of the kind) and may be changed before sending. */
+        SuggestedBet: {
+            /** Format: uuid */
+            suggestionId: string;
+            /** @description Its place in this feed session. */
+            position: number;
+            /** @enum {string} */
+            modeId: "spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive" | "jackblack" | "holdem";
+            /** @enum {string} */
+            league: "NBA" | "NFL" | "CARD_GAMES";
+            gameId: string | null;
+            config: components["schemas"]["BetConfig"];
+            rules: {
+                [key: string]: unknown;
+            } | null;
+            includesOvertime: boolean | null;
+            question: string;
+            choices: string[];
+            wagerCents: number;
+            windowSec: number;
+        };
         /** @description Everyone who joins deals once, in a random order, and banks that round against the rest. wagerCents is the ante per hand, or 0 for a 4fun game (hands still win, lose or push; totals stay at 0); durationSec is the join window. Rules left out take their defaults (shown). The proposer joins their own game, so their worst case against one other player must fit their points limit. */
         JackblackProposal: {
             /** @constant */
             modeId: "jackblack";
             wagerCents: number;
             durationSec: number;
+            /**
+             * Format: uuid
+             * @description The suggested bet this was sent from (POST /tables/{tableId}/suggestions): the sender's own, served at this table, for the terms it was served with (only the wager and window may change), and not sent before (404 when it isn't there, 409 suggestion_sent or suggestion_mismatch). Not for U2Pick.
+             */
+            suggestionId?: string | null;
             rules?: {
                 /** @default true */
                 doubling: boolean;
@@ -4389,6 +4487,85 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    nextSuggestedBets: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description A new id each time the feed opens or its filters change.
+                     */
+                    session: string;
+                    /** @description NBA, NFL or CARD_GAMES; null or left out is Any. */
+                    league?: string | null;
+                    gameId?: string | null;
+                    mode?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedBetsPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    reportSuggestedBetsSeen: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** Format: uuid */
+                        suggestionId: string;
+                        seenMs: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
         };
     };
     listTableBets: {

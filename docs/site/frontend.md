@@ -426,7 +426,17 @@ earlier prototype (git tag `prototype-ui`).
   two readings. The sheet then reports what the player did once
   (`POST /tables/{id}/bet-box/{entryId}/next-step`): sent, edited (they
   clicked, typed or switched in the setup first) or backed out (back to the
-  modes, a new message, or the sheet closed). Otherwise: pick a mode, set up a U2Pick, set up a
+  modes, a new message, or the sheet closed). Under the bet box, two tabs:
+  **For you** (`components/suggestions/`, state in `use-suggested-feed.ts`)
+  shows the table's suggested bets as preview tickets (`preview-bet.ts`)
+  with a send arrow in place of the status and wager and window chips in the
+  footer, under League, Game and Mode filters (the server's choices); pages
+  of 10 load near the end of the list, each opening of the sheet is a new
+  feed session, the time each ticket is on screen goes out every 5 s
+  (`POST …/suggestions/seen`), and a send waits 5 s with Undo before it
+  proposes with its `suggestionId`. For you opens first unless its first page
+  is empty, and isn't offered on a resend, for a game, or where the player
+  can't propose. **All modes** is the mode list. There: pick a mode, set up a U2Pick, set up a
   Jackblack game (its rules, each held to its minimum and maximum; no preview
   step), or pick one
   of today's games and set the terms: the line

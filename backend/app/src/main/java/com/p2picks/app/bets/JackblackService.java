@@ -59,11 +59,19 @@ public class JackblackService implements CardGameMode {
     @Transactional
     public BetProposalWriter.Result propose(Jwt jwt, UUID tableId, JackblackRules rules, long anteCents,
             int durationSec, String key) {
+        return propose(jwt, tableId, rules, anteCents, durationSec, null, key);
+    }
+
+    /** A game sent from a suggested bet ({@code suggestionId}; null when it wasn't). */
+    @Transactional
+    public BetProposalWriter.Result propose(Jwt jwt, UUID tableId, JackblackRules rules, long anteCents,
+            int durationSec, UUID suggestionId, String key) {
         String config = games.write(rules.toMap());
         long risk = ProposalLimits.forFun(anteCents) ? 0 : rules.worstCase(anteCents, rules.minPlayers());
         BetProposalWriter.Result result = proposals.create(jwt, tableId, key, PROPOSE,
-                tableId + "|" + anteCents + "|" + durationSec + "|" + config,
-                BetProposalWriter.Gate.JACKBLACK,
+                tableId + "|" + anteCents + "|" + durationSec + "|" + config
+                        + (suggestionId == null ? "" : "|" + suggestionId),
+                BetProposalWriter.Gate.JACKBLACK, suggestionId,
                 () -> new BetProposalWriter.NewBet(MODE, null, config, "Jackblack", "[\"Up\",\"Down\"]",
                         anteCents, durationSec, null, null, null, risk));
         if (result.outcome() == WriteOutcome.DONE) {
