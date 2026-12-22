@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Bet } from "@/features/bets/api";
-import type { TableSummary } from "@/features/tables";
+import type { Table, TableSummary } from "@/features/tables";
 import { MODES } from "@/features/bets/modes";
 import {
   EXIT_LABEL,
@@ -15,6 +15,15 @@ import {
 import { StatusBadge } from "./status-badge";
 import { Countdown, PickFuse } from "./countdown";
 import { TicketFooter } from "./ticket-footer";
+
+/**
+ * A suggested bet's ticket (the Propose sheet's For you): the send arrow in place of the status and clock, and the
+ * numbers you can change before sending (the wager, the window) in place of the footer's.
+ */
+export interface TicketSuggest {
+  action: ReactNode;
+  stats: { label: string; value: ReactNode }[];
+}
 
 /**
  * Every ticket's frame (pick modes, sports and card games alike): a header with the mode, its status and the clock
@@ -33,11 +42,12 @@ export function TicketFrame({
   clockLabel,
   subtitle,
   stats,
+  suggest,
   className,
   children,
 }: {
   bet: Bet;
-  table: TableSummary;
+  table: Table | TableSummary;
   preview: boolean;
   /** The clock the fuse and countdown read (`useNow`, ticking while the ticket's live). */
   now: number;
@@ -46,6 +56,8 @@ export function TicketFrame({
   subtitle: ReactNode;
   /** The ticket's numbers in the footer. */
   stats: { label: string; value: ReactNode }[];
+  /** A suggested bet: drawn as a preview, with its send arrow and editable numbers (`TicketSuggest`). */
+  suggest?: TicketSuggest | undefined;
   className?: string | undefined;
   children: ReactNode;
 }) {
@@ -64,6 +76,7 @@ export function TicketFrame({
           status === "active" ? { seconds: left, label: exit ? EXIT_LABEL : clockLabel } : null
         }
         subtitle={subtitle}
+        action={suggest?.action}
       />
       <PickFuse
         left={
@@ -77,25 +90,30 @@ export function TicketFrame({
       />
       <div className="flex flex-col gap-4 p-4">
         {children}
-        <TicketFooter table={table} bet={bet} preview={preview} stats={stats} />
+        <TicketFooter table={table} bet={bet} preview={preview} stats={suggest?.stats ?? stats} />
       </div>
     </article>
   );
 }
 
-/** The mode's icon and name, its status and clock beside it, and a line under them. */
+/**
+ * The mode's icon and name, its status and clock beside it (or, on a suggested bet, its send arrow at the end), and a
+ * line under them.
+ */
 function TicketHeader({
   icon: Icon,
   name,
   status,
   clock,
   subtitle,
+  action,
 }: {
   icon: LucideIcon;
   name: string;
   status: ReturnType<typeof ticketStatus>;
   clock: { seconds: number; label: string } | null;
   subtitle: ReactNode;
+  action?: ReactNode;
 }) {
   return (
     <header className="flex min-h-19 items-center gap-3 px-4 py-3">
@@ -105,13 +123,16 @@ function TicketHeader({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <p className="font-display text-lg font-extrabold uppercase leading-none">{name}</p>
-          <StatusBadge status={status} />
-          {clock && <Countdown seconds={clock.seconds} label={clock.label} className="text-lg" />}
+          {!action && <StatusBadge status={status} />}
+          {!action && clock && (
+            <Countdown seconds={clock.seconds} label={clock.label} className="text-lg" />
+          )}
         </div>
         <p className="mt-1 line-clamp-2 break-words font-mono text-[11px] leading-tight text-ticket-muted">
           {subtitle}
         </p>
       </div>
+      {action}
     </header>
   );
 }

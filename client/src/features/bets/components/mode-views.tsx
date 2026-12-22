@@ -1,9 +1,10 @@
 import type { ComponentType } from "react";
 import type { Bet } from "@/features/bets/api";
 import type { ModeId } from "@/features/bets/types";
-import type { TableSummary } from "@/features/tables";
+import type { Table, TableSummary } from "@/features/tables";
 import type { User } from "@/features/people";
 import type { BetActions } from "./bet-controls";
+import type { TicketSuggest } from "./ticket-frame";
 import { PickTicket } from "./pick/pick-ticket";
 import { PickStage } from "./pick/pick-stage";
 import { useSportsLiveLoading } from "./sports/sports-live";
@@ -22,11 +23,13 @@ import { JackblackStage } from "./jackblack/jackblack-stage";
 
 export interface TicketProps {
   bet: Bet;
-  /** Your summary of the ticket's table, from the ticket lists (Home and Tickets). */
-  table: TableSummary;
+  /** The ticket's table: your summary of it (Home and Tickets), or the whole table (a suggested bet in Propose). */
+  table: Table | TableSummary;
   className?: string | undefined;
   /** Without them the ticket renders as a preview. */
   actions?: BetActions | undefined;
+  /** A suggested bet (a preview): its send arrow and editable numbers (`TicketSuggest`). */
+  suggest?: TicketSuggest | undefined;
 }
 
 export interface StageProps {

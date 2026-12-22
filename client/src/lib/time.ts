@@ -12,3 +12,6 @@ export function dateTimeLabel(date: Date | number | string) {
     minute: "2-digit",
   });
 }
+
+/** A pick or join window as its choice reads: "30s", "2m". */
+export const windowLabel = (sec: number) => (sec < 60 ? `${sec}s` : `${Math.round(sec / 60)}m`);

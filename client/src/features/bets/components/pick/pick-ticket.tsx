@@ -28,7 +28,7 @@ import { PickConfirm } from "./pick-confirm";
  * clear it, call the result from the locked ticket when your settler rule allows. A sports bet shows its game's score
  * under the mode and its live numbers under the question (`SportsLive`), open or locked.
  */
-export function PickTicket({ bet: served, table, className, actions }: TicketProps) {
+export function PickTicket({ bet: served, table, className, actions, suggest }: TicketProps) {
   // A pick or clear on its way shows at once; the server's answer (or refusal) replaces it.
   const bet = withSentPick(served, actions?.sending);
   const user = useUser();
@@ -78,6 +78,7 @@ export function PickTicket({ bet: served, table, className, actions }: TicketPro
           ? { label: "Participants", value: bet.pickCount }
           : { label: "If you win", value: ifWinText(bet.wagerCents, ifWin) },
       ]}
+      suggest={suggest}
       className={className}
     >
       {/* The question and what's under it, as one block. */}

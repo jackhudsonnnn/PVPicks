@@ -108,6 +108,7 @@ export function CardGameTicket<M extends CardMode>({
   table,
   className,
   actions,
+  suggest,
 }: TicketProps & { parts: CardGameParts<M> }) {
   const user = useUser();
   const preview = !actions;
@@ -153,6 +154,7 @@ export function CardGameTicket<M extends CardMode>({
         // Who's in the game: the joined players, then the playing order.
         { label: "Participants", value: game ? players.length : bet.pickCount },
       ]}
+      suggest={suggest}
       className={className}
     >
       <TicketByline bet={bet} table={table} preview={preview} />

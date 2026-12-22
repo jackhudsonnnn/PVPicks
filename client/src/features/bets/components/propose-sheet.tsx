@@ -20,6 +20,7 @@ import {
 import { ScrollContainer } from "@/components/scroll-container";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { Section, ValueSlider } from "./form-parts";
+import { windowLabel } from "@/lib/time";
 import { NeedsContext } from "@/features/bets/setup-needs";
 import { BetBox } from "./bet-box";
 import { U2PickEditor } from "@/features/bets/components/pick/u2pick-editor";
@@ -31,6 +32,7 @@ import { HoldemSetup, HoldemWorstCase } from "@/features/bets/components/holdem/
 import { holdemRulesSchema, type HoldemRules } from "@/features/bets/holdem";
 import { jackblackRulesSchema, type JackblackRules } from "@/features/bets/jackblack";
 import { seedFromBet, seedFromFill, type ProposalSeed } from "@/features/bets/proposal-seed";
+import { previewBetFrom } from "@/features/bets/preview-bet";
 import {
   MODES,
   type ModeDef,
@@ -60,9 +62,6 @@ import { modeReason, type Table } from "@/features/tables";
 import { useUser } from "@/features/people";
 import { BetDetailsBody } from "./bet-details";
 import type { BetActions } from "./bet-controls";
-
-/** A pick window's tab label: "30s", "2m". */
-const windowLabel = (sec: number) => (sec < 60 ? `${sec}s` : `${Math.round(sec / 60)}m`);
 
 /**
  * Propose a bet: type it in the bet box or choose a mode (`ModeGrid`), set it up, preview its Details, send. The server
@@ -280,35 +279,27 @@ export function ProposeBetSheet({
     if (previewing) setPreviewedAt(Date.now());
   }, [previewing]);
 
-  const previewBet: Bet = useMemo(() => {
-    const now = previewedAt;
-    return {
-      id: "00000000-0000-4000-8000-000000000000",
-      tableId: table.id,
-      proposerId: user.id,
-      ...(sports.previewTerms() ?? {
-        modeId: "u2pick" as const,
-        config: {},
-        question: question.trim() || "Your question shows up here",
-        choices: filledOptions(options),
+  const previewBet: Bet = useMemo(
+    () =>
+      previewBetFrom({
+        id: "00000000-0000-4000-8000-000000000000",
+        terms: {
+          ...(sports.previewTerms() ?? {
+            modeId: "u2pick" as const,
+            config: {},
+            question: question.trim() || "Your question shows up here",
+            choices: filledOptions(options),
+          }),
+          settledBy,
+        },
+        tableId: table.id,
+        proposerId: user.id,
+        wagerCents: wager,
+        windowSec: timer ?? 0,
+        at: previewedAt,
       }),
-      wagerCents: wager,
-      forFun,
-      status: "ACTIVE",
-      locksAt: new Date(now + (timer ?? 0) * 1000).toISOString(),
-      createdAt: new Date(now).toISOString(),
-      pointsSettled: false,
-      pickCount: 0,
-      myPick: null,
-      myParticipation: "not_joined",
-      participantIds: [],
-      viewerCanCall: false,
-      viewerCanOverride: false,
-      viewerCanJoin: false,
-      viewerCanRematch: false,
-      settledBy,
-    };
-  }, [previewedAt, table.id, user.id, question, options, forFun, wager, timer, settledBy, sports]);
+    [previewedAt, table.id, user.id, question, options, wager, timer, settledBy, sports],
+  );
 
   /** Reports what came of the typed bet being set up, if any (once), for the bet entry log. */
   function endTyped(step: "sent" | "edited" | "backed_out") {
