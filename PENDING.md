@@ -62,13 +62,13 @@ repository root.
 
 - [x] Phases 1 to 3 (shared ticket pieces; candidates, filters and feed read;
   send and Undo): built overnight 2026-12-21/22, committed on `prod-prep`
-  (four commits: Radix update, toast taps, shared ticket pieces, the feed),
-  not pushed or deployed.
+  (four commits: Radix update, toast taps, shared ticket pieces, the feed);
+  live in `v1.0.0-beta.6`.
 - [x] 2026-12-22 (owner): Type a bet in its own tab (For you first), tab
   info behind the title's (i), one League/Game/Mode for For you and Type a
   bet; dev runs on made-up games unless `PVPICKS_DEV_REAL_SPORTS=1`.
-- [x] Owner decisions 2026-12-22, built before beta.6 (committed on
-  `prod-prep`, not deployed):
+- [x] Owner decisions 2026-12-22, built before beta.6 (live in
+  `v1.0.0-beta.6`):
   - an **Edit** button beside the send arrow: opens the mode's setup filled
     in from the ticket, then the usual Preview and Send; an edited send stays
     linked to its suggestion, marked edited (same mode, any terms);
@@ -81,9 +81,9 @@ repository root.
   focus game may lead until the Phase 4 learner; 10 proposals a minute
   includes suggested sends; no host switch for For you in the beta; both
   overnight fixes (Radix update, toast taps) stay.
-- [ ] Then deploy as `v1.0.0-beta.6` (owner, 2026-12-22): backup first (V2
-  adds the suggestions table and `bets.suggestion_id`), hotspot, no live
-  games.
+- [x] Deployed as `v1.0.0-beta.6` (2026-12-22, 11:01 a.m. Eastern): backup
+  `p2picks-2026-12-22T1548Z.dump` first (restore check passed, in S3), V2
+  applied by Flyway, checks green.
 - [ ] Owner's phone smoke test on the dev stack or after a deploy: open
   Propose at a table with a live game (For you opens first); scroll a few
   tickets; change a wager and a window on one; send it and tap Undo in the
@@ -93,10 +93,10 @@ repository root.
   member.
 - [ ] Phase 4 (per-table bandit), Phase 5 (thumbs on every bet), Phase 6
   (admin metrics, docs): a later session.
-- [ ] Shipping it to the beta runs the V2 migration on prod (owner's
-  exception, folded into V1 at Phase 6): take a backup first. V2 only adds a
-  table and a nullable column, so it migrates forward with no wipe; once it's
-  deployed, change it only through a new migration.
+- [x] V2 is on prod since beta.6 (owner's exception, folded into V1 at the
+  beta reset). **Never edit `V2__suggested_bets.sql` again, not even a
+  comment:** Flyway checks its checksum and prod would refuse to start. A
+  change needs a new migration (ask the owner first).
 
 ## Phase 5: MVP hardening and production (before launch)
 
@@ -168,7 +168,7 @@ place, no backwards compatibility), and points and history may be reset once
 when the beta ends (tell players up front; keep an encrypted dump first).
 Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
 
-**Live:** `v1.0.0-beta.5` (2026-12-21) on https://p2picks.com: Lightsail
+**Live:** `v1.0.0-beta.6` (2026-12-22) on https://p2picks.com: Lightsail
 "Ubuntu-1", us-east-2, static IP 3.130.189.19; daily encrypted backups to S3
 (Production, "Backups"). Deploys with the `deploy-beta` skill.
 
