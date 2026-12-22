@@ -60,13 +60,24 @@ A scrollable feed of ready-to-send bets in the Propose sheet, ranked per
 table. The full spec and the owner's decisions are in `scroll.md` at the
 repository root.
 
-- [ ] Phases 1 to 3 (shared ticket pieces; candidates, filters and feed read;
-  send and Undo): being built overnight 2026-12-21, committed on `prod-prep`,
-  not deployed.
+- [x] Phases 1 to 3 (shared ticket pieces; candidates, filters and feed read;
+  send and Undo): built overnight 2026-12-21/22, committed on `prod-prep`
+  (four commits: Radix update, toast taps, shared ticket pieces, the feed),
+  not pushed or deployed. Questions from the night are in "Nightly findings"
+  below.
+- [ ] Owner's phone smoke test on the dev stack or after a deploy: open
+  Propose at a table with a live game (For you opens first); scroll a few
+  tickets; change a wager and a window on one; send it and tap Undo in the
+  toast (the ticket comes back, the sheet stays open); send another and let
+  the 5 s run out (it shows on the table); set League to Card games; switch
+  to All modes. Also check that a host-only table hides For you for a
+  member.
 - [ ] Phase 4 (per-table bandit), Phase 5 (thumbs on every bet), Phase 6
   (admin metrics, docs): a later session.
-- [ ] Shipping it to the beta needs a V2 migration (owner's exception,
-  folded into V1 at Phase 6), and a backup before that deploy.
+- [ ] Shipping it to the beta runs the V2 migration on prod (owner's
+  exception, folded into V1 at Phase 6): take a backup first. V2 only adds a
+  table and a nullable column, so it migrates forward with no wipe; once it's
+  deployed, change it only through a new migration.
 
 ## Phase 5: MVP hardening and production (before launch)
 
@@ -212,7 +223,78 @@ versioning process replaces it:
 Written Q&A from overnight work. Answer in chat; Claude moves each answer
 into the spec or docs.
 
-(Filled in as the overnight work runs.)
+### Suggested bets, night of 2026-12-21
+
+Built and verified: Phases 1 to 3, client tests (417 passed), the full
+backend suite (652 passed after the security fixes; see Q8 for a demo test
+that fails only after midnight Eastern), lint (no errors), types, docs build,
+and the browser at 375×667 and desktop.
+
+**Q1. Should the starting wager fit the player's points limits?** Today the
+chip starts at the table's usual wager, and a send over the player's points
+limit is refused with the limit's own message (the ticket comes back).
+- Clamp the starting wager on the server to what the player has room for
+  (Recommended): fewer refused sends; one more read per page; the chip's
+  slider still goes to the normal maximum, and the send is still checked.
+- Leave it: simplest; a player near their limit sees refusals.
+
+**Q2. A host setting to turn For you off?**
+- Not for the beta (Recommended): watch how tables use it first; the feed
+  already follows Bet types.
+- Add a Bet types switch now: hosts get control; one more setting to explain.
+
+**Q3. Variety against the focus game.** In dev, the table's live game filled
+the first four tickets: its focus weight (1.2) beats the variety margin
+(0.5), which counts as "clearly preferred".
+- Keep it until the learner (Phase 4) tunes the weights (Recommended): it
+  follows your "strong start" call for the focus game.
+- Cap one game at 3 in a row whatever the score: more variety; can push a
+  table's favourite game down.
+
+**Q4. Weak King Of The Hill targets.** Early in a game the draft's suggested
+target can be tiny ("First to 1 points scored"), and the feed uses it as is
+(the form suggests the same).
+- Fix the suggestion in the draft so it never goes below a sensible floor
+  per stat (Recommended): the form and the feed both improve.
+- Skip King Of The Hill in the feed when the target is under a floor: feed
+  only; the form keeps the weak suggestion.
+
+**Q5. Sends count toward the 10 proposals a minute limit.** A fast sender
+could reach it (clear message with the retry time).
+- Keep 10 (Recommended): ten bets a minute to one friend table is plenty.
+- Raise it for suggested sends: more room; a busier table chat.
+
+**Q6. Done without asking (revert the commit if you disagree).** Two bugs
+showed up in the browser check, and both were wider than this feature:
+- Escape in a popover inside a sheet closed the whole sheet, because two
+  copies of a Radix internal were installed. Fixed by updating the Radix
+  packages within their existing version ranges (lockfile only; its own
+  commit).
+- A toast shown over a sheet or dialog ignored taps, so a tap on it hit what
+  was underneath. In the check, tapping Undo sent the next ticket. Fixed for
+  every sheet and dialog: toasts take taps, and a tap on a toast doesn't
+  close the sheet.
+
+**Q7. Other calls made overnight** (details in `scroll.md`, "Calls made
+without the owner"): the list snaps gently (proximity) rather than one ticket
+per swipe; a feed page is a POST with a session id rather than a cursor; a
+kind the table has open isn't suggested (not only exact duplicates); the
+window chip keeps every choice (a pregame bet locks by the game's start
+anyway); a send whose page is closed within the 5 s (tab closed) is dropped;
+every viewer sees the same order until Phase 4.
+
+**Reviews.** Fairness: no violations. Copy: no issues. Security: no
+critical or high issues; the medium one (a script sending a new feed session
+each call could fill the disk) is fixed with a cap of 500 feed pages a day
+per account, and the lows are fixed too (account lock on both endpoints, a
+seen report writes only when the time grows, a send must match the terms it
+was served with). Docs: the stale pages were updated.
+
+**Q8. A demo test fails after midnight Eastern.**
+`DemoBotsIntegrationTest.startupSeedsTheMainAccountsHistoriesConsistently`
+counted 23 pending tickets for pro instead of 20. It fails the same way on the
+commit before this work, so it predates it, and it passed in the daytime run.
+A follow-up session was suggested to make it reliable at any hour.
 
 ## Decisions for the owner
 
