@@ -716,7 +716,7 @@ export interface paths {
         put?: never;
         /**
          * Add or invite eligible users
-         * @description The host requests additions. Each user's relationship, invite preferences, pending invitations and blocks determine the outcome. Eligible open preferences add immediately; request creates a pending invitation. Frozen, deleted, unavailable, blocked, already-present and otherwise ineligible accounts all return not_added. So do accounts at their 100-table limit, a table at its 500-member limit, and, for a request, accounts with 100 requests waiting (no request is created). A request older than 30 days has expired and doesn't block a new one. Matching retries require current host access and return original outcomes without repeating actions. Pending invitations are not announced in table chat. Rate limited to 30 calls an hour per account (429); each call takes up to 100 people.
+         * @description The host requests additions. Each user's relationship, invite preferences, pending invitations and blocks determine the outcome. Eligible open preferences add immediately; request creates a pending invitation. Someone who follows the host and could otherwise be asked, but whose setting is closed, whose account is frozen, who is at their 100-table limit or (for a request) has 100 requests waiting, returns not_accepting, so the host learns it's on their side without learning which. Deleted, unavailable, blocked, already-present and already-asked accounts (a waiting request, or one they declined from this host in the last 30 days), non-followers and adds to a table at its 500-member limit return not_added. Neither creates a request. A request older than 30 days has expired and doesn't block a new one. Matching retries require current host access and return original outcomes without repeating actions. Pending invitations are not announced in table chat. Rate limited to 30 calls an hour per account (429); each call takes up to 100 people.
          */
         post: operations["addTableMembers"];
         delete?: never;
@@ -2845,8 +2845,11 @@ export interface components {
         MemberRequestOutcome: {
             /** Format: uuid */
             userId: string;
-            /** @enum {string} */
-            outcome: "added" | "invited" | "not_added";
+            /**
+             * @description added: joined; invited: their setting asks for a request, sent; not_accepting: a follower who could be asked isn't taking adds right now (a closed setting, a frozen account and their own limits aren't told apart); not_added: anything else.
+             * @enum {string}
+             */
+            outcome: "added" | "invited" | "not_accepting" | "not_added";
         };
         TableCreationResult: {
             table: components["schemas"]["Table"];
@@ -2995,6 +2998,8 @@ export interface components {
              * @description Sent to the host only: who would become the host if they left (the most senior active player). Absent when nobody could, so the host would delete the table instead.
              */
             nextHostId?: string;
+            /** @description Sent to the host only: who has a request to join from them, newest first, waiting or declined within its 30 days (a decline isn't told apart), so Add players shows them as Requested. */
+            invitedIds?: string[];
             hostsOnlyBets: boolean;
             u2pickEnabled: boolean;
             /** @description Whether members can start new chat polls. */

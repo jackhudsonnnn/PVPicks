@@ -29,6 +29,8 @@ import { useClientPages } from "@/components/use-client-pages";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { addableFollowers } from "@/features/tables/rules";
+import { refusedAddsKey } from "@/features/tables/actions";
+import { useQuery } from "@tanstack/react-query";
 import { useRelationships } from "@/features/social";
 import { PERMISSIONS, PanelProps, busy, hasOpenBets } from "./host-shared";
 import { PersonLabel } from "./host-panel";
@@ -264,13 +266,30 @@ export function MemberSettingsDialog({
   );
 }
 
-/** Friends and followers who aren't here yet; their settings decide whether they join or get a request. */
+/**
+ * Friends and followers who aren't here yet; their settings decide whether they join, get a request or can't be
+ * added. Someone with a request from you shows as Requested (the server's `invitedIds`), and someone an add was just
+ * refused for as Can't add (this visit's answers); neither is in the All buttons.
+ */
 export function AddPlayersSection({ table, tableActions }: PanelProps) {
   const user = useUser();
   const relationships = useRelationships(user.id);
   const data = relationships.data;
   const candidates = data ? addableFollowers(table, data.followerIds, data.blockedIds) : [];
-  const friends = candidates.filter((id) => data?.followingIds.includes(id));
+  const requested = new Set(table.invitedIds ?? []);
+  // Kept in the query cache by the add action; nothing to fetch.
+  const refused = new Set(
+    useQuery({
+      queryKey: refusedAddsKey(user.id, table.id),
+      queryFn: () => [] as string[],
+      enabled: false,
+    }).data ?? [],
+  );
+  const stateOf = (id: string) =>
+    requested.has(id) ? "Requested" : refused.has(id) ? "Can't add" : null;
+  const askable = candidates.filter((id) => stateOf(id) === null);
+  const isFriend = (id: string) => data?.followingIds.includes(id) ?? false;
+  const friends = askable.filter(isFriend);
   const candidatePages = useClientPages(candidates);
   const disabled = busy(tableActions);
   const add = (userIds: string[]) =>
@@ -285,7 +304,7 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
             </>
           }
           title={`Add ${friends.length === 1 ? "" : "all "}${plural(friends.length, "friend")}?`}
-          description={`Friends whose settings allow it join ${table.name} right away; the rest get a request.`}
+          description={`Friends join ${table.name} right away, get a request or aren't added, as their own settings say.`}
           confirmLabel={`Add ${friends.length}`}
           disabled={friends.length === 0 || disabled}
           onConfirm={() => add(friends)}
@@ -293,14 +312,14 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
         <ConfirmAction
           label={
             <>
-              <Plus /> All followers ({candidates.length})
+              <Plus /> All followers ({askable.length})
             </>
           }
-          title={`Add ${candidates.length === 1 ? "" : "all "}${plural(candidates.length, "follower")}?`}
-          description={`Followers whose settings allow it join ${table.name} right away; the rest get a request.`}
-          confirmLabel={`Add ${candidates.length}`}
-          disabled={candidates.length === 0 || disabled}
-          onConfirm={() => add(candidates)}
+          title={`Add ${askable.length === 1 ? "" : "all "}${plural(askable.length, "follower")}?`}
+          description={`Followers join ${table.name} right away, get a request or aren't added, as their own settings say.`}
+          confirmLabel={`Add ${askable.length}`}
+          disabled={askable.length === 0 || disabled}
+          onConfirm={() => add(askable)}
         />
       </div>
       {relationships.isPending ? (
@@ -330,7 +349,7 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
                       <PersonLabel id={id} />
                     </span>
                     <span className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                      {friends.includes(id) ? (
+                      {isFriend(id) ? (
                         <>
                           <Heart className="size-3 text-primary" /> Friend
                         </>
@@ -339,15 +358,21 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
                       )}
                     </span>
                   </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 px-2.5 text-xs"
-                    disabled={disabled}
-                    onClick={() => add([id])}
-                  >
-                    <Plus /> Add
-                  </Button>
+                  {stateOf(id) ? (
+                    <span className="flex h-8 items-center px-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      {stateOf(id)}
+                    </span>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-2.5 text-xs"
+                      disabled={disabled}
+                      onClick={() => add([id])}
+                    >
+                      <Plus /> Add
+                    </Button>
+                  )}
                 </AnimatedItem>
               ))}
             </AnimatedList>

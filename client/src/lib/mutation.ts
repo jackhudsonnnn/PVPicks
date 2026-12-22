@@ -7,6 +7,9 @@ import { expireIfUnauthorized } from "./session-expiry";
 
 const safeRetryMs = 23 * 60 * 60 * 1000;
 
+/** A note on an action that went through but changed nothing (no one added, say): shown without the success check. */
+export type Note = { text: string; neutral: true };
+
 export function useRetryableMutation<Intent>({
   storageKey,
   intentSchema,
@@ -17,10 +20,11 @@ export function useRetryableMutation<Intent>({
   storageKey: string;
   intentSchema: z.ZodType<Intent>;
   /**
-   * Performs the action; may return a note worth telling the user (shown as a toast). Without one, success is
-   * silent: the refreshed screen shows what changed.
+   * Performs the action; may return a note worth telling the user (shown as a toast: a success, or a plain one when
+   * `neutral`, for an action that went through but changed nothing). Without one, success is silent: the refreshed
+   * screen shows what changed.
    */
-  execute: (intent: Intent, key: string) => Promise<string | void>;
+  execute: (intent: Intent, key: string) => Promise<string | Note | void>;
   /** Reloads what the action can change; runs once its outcome is known or the saved action is cleared. */
   refresh: (intent: Intent) => Promise<unknown> | void;
   checkDescription: string;
@@ -92,7 +96,8 @@ export function useRetryableMutation<Intent>({
       const note = await execute(pending.intent, pending.key);
       if (persist(null)) {
         setSucceeded(true);
-        if (note) toast.success(note);
+        if (typeof note === "string") toast.success(note);
+        else if (note) toast(note.text);
       }
       // Shown as sent until the refreshed screen has it, so it doesn't flick back in between.
       void Promise.resolve(refresh(pending.intent)).finally(() =>

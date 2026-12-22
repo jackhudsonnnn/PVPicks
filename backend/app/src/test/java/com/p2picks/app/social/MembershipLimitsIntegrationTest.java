@@ -161,9 +161,10 @@ class MembershipLimitsIntegrationTest extends IntegrationTestSupport {
 
         JsonNode result = outcomes(post("/tables/" + table + "/members", loginAs(p + "h"), csrf(),
                 "{\"userIds\":[\"" + atLimit + "\",\"" + fullRequests + "\",\"" + lapsed + "\",\"" + fresh + "\"]}"));
-        assertThat(result.get(0).path("outcome").asText()).as("at 100 tables: not added").isEqualTo("not_added");
+        // Their own limits read like a Closed setting, so the host can't tell a limit from a setting.
+        assertThat(result.get(0).path("outcome").asText()).as("at 100 tables: not added").isEqualTo("not_accepting");
         assertThat(result.get(1).path("outcome").asText()).as("100 requests waiting: none sent")
-                .isEqualTo("not_added");
+                .isEqualTo("not_accepting");
         assertThat(result.get(2).path("outcome").asText()).isEqualTo("invited");
         assertThat(result.get(3).path("outcome").asText()).isEqualTo("invited");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",

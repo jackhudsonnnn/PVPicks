@@ -34,13 +34,21 @@ public class TableAccountChanges {
         this.succession = succession;
     }
 
-    /** The account was frozen: it stays a member everywhere, but tables it hosted get a new host. */
+    /**
+     * The account was frozen: it stays a member everywhere, but tables it hosted get a new host, and requests to or
+     * from it are cancelled, waiting or declined, as a Closed setting would cancel them. So a host can't tell a freeze
+     * from that setting by a request that still stands.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void deactivated(UUID userId) {
         for (UUID table : hostedTables(userId)) {
             lockTable(table);
             recoverHost(table);
         }
+        jdbc.update("""
+                UPDATE table_invites SET status = 'CANCELLED'
+                WHERE (user_id = ? OR from_id = ?) AND status IN ('PENDING', 'DECLINED')
+                """, userId, userId);
     }
 
     /**
@@ -64,7 +72,7 @@ public class TableAccountChanges {
         jdbc.update("DELETE FROM table_archive_members WHERE user_id = ?", userId);
         jdbc.update("""
                 UPDATE table_invites SET status = 'CANCELLED'
-                WHERE (user_id = ? OR from_id = ?) AND status = 'PENDING'
+                WHERE (user_id = ? OR from_id = ?) AND status IN ('PENDING', 'DECLINED')
                 """, userId, userId);
     }
 
@@ -94,7 +102,7 @@ public class TableAccountChanges {
                 SELECT table_id, user_id FROM table_members WHERE table_id = ?
                 ON CONFLICT DO NOTHING
                 """, tableId);
-        jdbc.update("UPDATE table_invites SET status = 'CANCELLED' WHERE table_id = ? AND status = 'PENDING'", tableId);
+        jdbc.update("UPDATE table_invites SET status = 'CANCELLED' WHERE table_id = ? AND status IN ('PENDING', 'DECLINED')", tableId);
         jdbc.update("UPDATE tables SET archived_at = clock_timestamp() WHERE id = ?", tableId);
         outbox.append(OutboxEvent.TABLE_ARCHIVED, tableId, Map.of("tableId", tableId));
     }

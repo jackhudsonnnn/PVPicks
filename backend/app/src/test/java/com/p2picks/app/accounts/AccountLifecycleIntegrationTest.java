@@ -87,10 +87,19 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         UUID third = report(early, host);
         assertThat(jdbc.queryForObject("SELECT status FROM users WHERE id = ?", String.class, host))
                 .isEqualTo("ACTIVE");
+        // Requests to and from the account, waiting or declined, end with the freeze, as a Closed setting ends them.
+        UUID toHost = UUID.randomUUID();
+        UUID fromHost = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES
+                (?, ?, ?, ?, 'PENDING'), (?, ?, ?, ?, 'DECLINED')
+                """, toHost, table, late, host, fromHost, table, host, late);
         JsonNode freeze = json.readTree(mvc.perform(mutate(post("/admin/reports/" + third + "/strike"), adminSession,
                 csrf)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(freeze.path("strikes").asInt()).isEqualTo(3);
         assertThat(freeze.path("frozen").asBoolean()).isTrue();
+        assertThat(jdbc.queryForList("SELECT status FROM table_invites WHERE id IN (?, ?)", String.class,
+                toHost, fromHost)).containsExactly("CANCELLED", "CANCELLED");
 
         // Frozen: sessions end (Google sign-in then says why: GoogleSignInIntegrationTest), and the earliest-joined
         // active member hosts the table now.

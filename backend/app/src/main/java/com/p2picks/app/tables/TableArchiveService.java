@@ -99,7 +99,7 @@ class TableArchiveService {
                 INSERT INTO table_archive_members (table_id, user_id)
                 SELECT table_id, user_id FROM table_members WHERE table_id = ?
                 """, tableId);
-        jdbc.update("UPDATE table_invites SET status = 'CANCELLED' WHERE table_id = ? AND status = 'PENDING'", tableId);
+        jdbc.update("UPDATE table_invites SET status = 'CANCELLED' WHERE table_id = ? AND status IN ('PENDING', 'DECLINED')", tableId);
         jdbc.update("UPDATE tables SET archived_at = clock_timestamp() WHERE id = ?", tableId);
         outbox.append(OutboxEvent.TABLE_ARCHIVED, tableId, Map.of("tableId", tableId));
         return WriteOutcome.DONE;

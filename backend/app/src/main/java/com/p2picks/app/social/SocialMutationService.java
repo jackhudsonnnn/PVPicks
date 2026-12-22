@@ -72,7 +72,7 @@ public class SocialMutationService {
                         """, userId, targetId, targetId, userId);
                 jdbc.update("""
                         UPDATE table_invites SET status = 'CANCELLED'
-                        WHERE status = 'PENDING' AND ((from_id = ? AND user_id = ?)
+                        WHERE status IN ('PENDING', 'DECLINED') AND ((from_id = ? AND user_id = ?)
                             OR (from_id = ? AND user_id = ?))
                         """, userId, targetId, targetId, userId);
             }

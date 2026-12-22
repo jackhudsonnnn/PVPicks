@@ -174,6 +174,21 @@ Phase 6 waits until the beta ends. Details: roadmap, Milestone 2.
 
 - [ ] Phone smoke test on prod: Google sign-in, join a table, propose and
   settle one bet.
+- [ ] **Next release: starting points + reset** (owner, 2026-12-22; one
+  release, beta.7). Tables get starting points (the host enters them when
+  creating): everyone starts there and can't go below 0, the host can top a
+  player back up to the start, and Settle table records each player's final
+  up/down against the host with a host-ticked Settled box, then resets
+  everyone. Settle-ups (Friends tab, receipts, the 48-hour reject, the review
+  gate) and every per-person points limit go. The reset keeps accounts and
+  follows only; everything else is wiped, and V2 folds into V1.
+  Also in it, already committed: the Add players messages (Request sent /
+  Not added: they aren't taking table adds right now / Requested / Can't
+  add; a Closed setting, a freeze and the person's own limits read alike),
+  no re-asking within 30 days of a decline, and declines cancelled with
+  waiting requests (on freezes too).
+- [ ] **Owner decisions:** the rest of the blocking audit in `block.md`
+  (questions 3 to 6; 1 and 2 are settled by starting points).
 - [ ] **Owner, first thing:** move `~/p2picks-backup-age-key.txt` (the
   backups' private key, readable only by you) into your password manager,
   then delete the file. Without it no backup can be restored.
@@ -200,6 +215,10 @@ designs. Git history stays.
   rename of "points") so this is done once.
 - [ ] Re-read `V1__baseline.sql` against the code: no unused columns,
   constraints or indexes, consistent names, comments that describe now.
+- [ ] Add an index on `table_invites (table_id, from_id, created_at)` for
+  the host's Requested list and the decline check (security review,
+  2026-12-22; deferred because V2 is deployed and the schema is frozen
+  until the reset).
 - [ ] Docs: fold superseded ADRs into the current pages (keep only ADRs that
   explain choices still in force; ADR 0003 still mentions the removed sign-in
   throttle), remove history notes and LAN-era wording, check every page

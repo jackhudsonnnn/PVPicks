@@ -21,7 +21,7 @@ class TableHostService {
     }
     static class InactiveTarget extends Refusal {
         InactiveTarget() {
-            super(409, "host_target_inactive", "Their account is frozen, so they can't host right now.");
+            super(409, "host_target_inactive", "They can't host right now.");
         }
     }
 

@@ -93,7 +93,7 @@ class TableMemberRemovalService {
 
         jdbc.update("""
                 UPDATE table_invites SET status = 'CANCELLED'
-                WHERE table_id = ? AND status = 'PENDING' AND (from_id = ? OR user_id = ?)
+                WHERE table_id = ? AND status IN ('PENDING', 'DECLINED') AND (from_id = ? OR user_id = ?)
                 """, tableId, targetId, targetId);
         int deleted = jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", tableId, targetId);
         if (deleted != 1) throw new IllegalStateException("Locked table member disappeared");
@@ -122,7 +122,7 @@ class TableMemberRemovalService {
         }
         jdbc.update("""
                 UPDATE table_invites SET status = 'CANCELLED'
-                WHERE table_id = ? AND status = 'PENDING' AND (from_id = ? OR user_id = ?)
+                WHERE table_id = ? AND status IN ('PENDING', 'DECLINED') AND (from_id = ? OR user_id = ?)
                 """, tableId, userId, userId);
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", tableId, userId);
         chatMessages.attributedSystem(tableId, "A member left", "member_left", userId);

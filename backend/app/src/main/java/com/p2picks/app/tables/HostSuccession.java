@@ -51,7 +51,7 @@ class HostSuccession {
                     tableId, from);
             jdbc.update("""
                     UPDATE table_invites SET status = 'CANCELLED'
-                    WHERE table_id = ? AND from_id = ? AND status = 'PENDING'
+                    WHERE table_id = ? AND from_id = ? AND status IN ('PENDING', 'DECLINED')
                     """, tableId, from);
         }
         int promoted = jdbc.update("""

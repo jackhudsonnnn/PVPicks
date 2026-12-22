@@ -68,17 +68,39 @@ const intentSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-/** "2 added, 1 invited, 1 couldn't be added" for the people a host asked to add. */
-export function describeOutcomes(outcomes: MemberOutcome[]): string {
+/**
+ * What came of the people a host asked to add, one sentence per outcome ("1 added. Request sent: their settings say
+ * Request."). A follower whose Closed setting, frozen account or own limits stop the add gets one message for all
+ * three, so a host can't tell a freeze from a setting (owner decision, 2026-12-22). `changed`: someone joined or got
+ * a request.
+ */
+export function describeOutcomes(outcomes: MemberOutcome[]): { text: string; changed: boolean } {
   const count = (kind: MemberOutcome["outcome"]) =>
     outcomes.filter((outcome) => outcome.outcome === kind).length;
-  const parts = [
-    count("added") && `${count("added")} added`,
-    count("invited") && `${count("invited")} invited`,
-    count("not_added") && `${count("not_added")} couldn't be added`,
-  ].filter(Boolean);
-  return parts.join(", ");
+  const added = count("added");
+  const invited = count("invited");
+  const notAccepting = count("not_accepting");
+  const other = count("not_added");
+  const text = [
+    added && `${added} added.`,
+    invited &&
+      (invited === 1
+        ? "Request sent: their settings say Request."
+        : `${invited} requests sent: their settings say Request.`),
+    notAccepting &&
+      (notAccepting === 1
+        ? "Not added: they aren't taking table adds right now."
+        : `${notAccepting} not added: they aren't taking table adds right now.`),
+    other && `${other} couldn't be added.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return { text, changed: added + invited > 0 };
 }
+
+/** Who a host's adds were refused for at a table in this visit, so Add players shows them as Can't add. */
+export const refusedAddsKey = (userId: string, tableId: string) =>
+  userKey(userId, tableId, "refused-adds");
 
 /**
  * Table creation and management, with the same retry-key safety as bets and receipts. After a delete or a leave only
@@ -104,8 +126,8 @@ export function useTableActions(onGone?: () => void) {
             { name: intent.name, emoji: intent.emoji, memberIds: intent.memberIds },
             key,
           );
-          const people = describeOutcomes(result.outcomes);
-          return `Table created${people ? `: ${people}` : ""}.`;
+          const people = describeOutcomes(result.outcomes).text;
+          return `Table created.${people ? ` ${people}` : ""}`;
         }
         case "profile": {
           const { kind: _kind, tableId, ...change } = intent;
@@ -122,7 +144,17 @@ export function useTableActions(onGone?: () => void) {
           return "Table deleted. Its chat stays readable for 90 days.";
         case "add": {
           const outcomes = await addMembers(intent.tableId, intent.userIds, key);
-          return `${describeOutcomes(outcomes) || "No change"}.`;
+          const refused = outcomes
+            .filter((o) => o.outcome === "not_accepting" || o.outcome === "not_added")
+            .map((o) => o.userId);
+          if (refused.length > 0)
+            queryClient.setQueryData<string[]>(
+              refusedAddsKey(user.id, intent.tableId),
+              (old = []) => [...new Set([...old, ...refused])],
+            );
+          const { text, changed } = describeOutcomes(outcomes);
+          // A plain toast when nobody joined or got a request: nothing to celebrate.
+          return changed ? text : { text: text || "No change.", neutral: true };
         }
         case "remove":
           await removeMember(intent.tableId, intent.userId, key);

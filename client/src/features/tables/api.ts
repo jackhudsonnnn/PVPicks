@@ -50,6 +50,8 @@ const tableSchema = z.object({
   hostId: z.guid(),
   /** The host only: who'd host if they left (the server's seniority rule); absent when nobody could. */
   nextHostId: z.guid().optional(),
+  /** The host only: who has a request to join from them (Add players shows them as Requested). */
+  invitedIds: z.array(z.guid()).max(500).optional(),
   hostsOnlyBets: z.boolean(),
   u2pickEnabled: z.boolean(),
   /** Whether members can start new chat polls (existing polls stay open either way). */
@@ -129,7 +131,8 @@ export async function getTable(id: string, signal?: AbortSignal): Promise<Table>
 
 const outcomeSchema = z.object({
   userId: uuid,
-  outcome: z.enum(["added", "invited", "not_added"]),
+  /** `not_accepting`: a follower who could be asked isn't taking adds now (setting, freeze or limit, not told apart). */
+  outcome: z.enum(["added", "invited", "not_accepting", "not_added"]),
 });
 const archiveSchema = z.object({
   id: uuid,

@@ -175,7 +175,16 @@ describe("rules", () => {
         { userId: fan, outcome: "invited" },
         { userId: stranger, outcome: "not_added" },
       ]),
-    ).toBe("1 added, 1 invited, 1 couldn't be added");
+    ).toEqual({
+      text: "1 added. Request sent: their settings say Request. 1 couldn't be added.",
+      changed: true,
+    });
+    expect(
+      describeOutcomes([
+        { userId: friend, outcome: "not_accepting" },
+        { userId: fan, outcome: "not_accepting" },
+      ]),
+    ).toEqual({ text: "2 not added: they aren't taking table adds right now.", changed: false });
   });
 });
 
@@ -203,7 +212,9 @@ describe("home", () => {
         expect.any(String),
       ),
     );
-    expect(await screen.findByText("Table created: 1 added, 1 invited.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Table created. 1 added. Request sent: their settings say Request."),
+    ).toBeInTheDocument();
   });
 
   it("rejects names longer than a table card fits", async () => {
@@ -539,7 +550,39 @@ describe("table members", () => {
     await waitFor(() =>
       expect(addMembers).toHaveBeenCalledWith(table.id, [fan], expect.any(String)),
     );
-    expect(await screen.findByText("1 invited.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Request sent: their settings say Request."),
+    ).toBeInTheDocument();
+  });
+
+  it("says when someone's settings don't allow adds, plainly, and marks them Can't add", async () => {
+    vi.mocked(addMembers).mockResolvedValue([{ userId: fan, outcome: "not_accepting" }]);
+    // A friend this time, so the row keeps saying so.
+    vi.mocked(getRelationships).mockResolvedValue({
+      followingIds: [friend, fan],
+      followerIds: [friend, fan],
+      friendIds: [friend, fan],
+      blockedIds: [],
+    });
+    wrap(<Members value={table} />);
+    expect(await screen.findByText("fan")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const note = await screen.findByText("Not added: they aren't taking table adds right now.");
+    // Nobody joined: no success check.
+    expect(note.closest("[data-sonner-toast]")).not.toHaveAttribute("data-type", "success");
+    expect(await screen.findByText("Can't add")).toBeInTheDocument();
+    // Still labelled by who they are to the host, and out of the All buttons.
+    expect(within(screen.getByText("fan").closest("li")!).getByText("Friend")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /All followers \(0\)/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /All friends \(0\)/ })).toBeDisabled();
+  });
+
+  it("shows someone with a request from the host as Requested", async () => {
+    wrap(<Members value={{ ...table, invitedIds: [fan] }} />);
+    expect(await screen.findByText("fan")).toBeInTheDocument();
+    expect(screen.getByText("Requested")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
   });
 
   it("asks before adding every follower at once", async () => {

@@ -1,5 +1,6 @@
 package com.p2picks.app.tables;
 
+import com.p2picks.app.common.MembershipLimits;
 import com.p2picks.app.common.ProposeRules;
 import com.p2picks.app.common.Usernames;
 import static com.p2picks.app.common.ApiErrors.error;
@@ -135,9 +136,26 @@ class TableReadController {
         if (tables.isEmpty()) return error(404, "not_found", "Table not found.");
         TableView table = tables.getFirst();
         UUID viewer = UUID.fromString(jwt.getSubject());
-        // The host's Leave table confirm names who takes over (the server's seniority rule, never the client's).
-        if (table.hostId().equals(viewer)) table = table.withNextHost(succession.next(tableId, viewer).orElse(null));
+        // The host's Leave table confirm names who takes over (the server's seniority rule, never the client's), and
+        // Add players marks who already has a request from them.
+        if (table.hostId().equals(viewer)) {
+            table = table.forHost(succession.next(tableId, viewer).orElse(null), invited(tableId, viewer));
+        }
         return ResponseEntity.ok().body(table);
+    }
+
+    /**
+     * The people with a request to join from this host that's still in its 30 days, newest first, so Add players
+     * shows them as Requested. A declined request counts too, until it would have lapsed: the host isn't told of a
+     * decline. Their own sends only, at most a table's worth.
+     */
+    private List<UUID> invited(UUID tableId, UUID host) {
+        return jdbc.queryForList("""
+                SELECT i.user_id FROM table_invites i
+                WHERE i.table_id = ? AND i.from_id = ? AND i.status IN ('PENDING', 'DECLINED')
+                  AND i.created_at > now() - make_interval(days => ?)
+                GROUP BY i.user_id ORDER BY max(i.created_at) DESC, i.user_id LIMIT ?
+                """, UUID.class, tableId, host, MembershipLimits.REQUEST_DAYS, MembershipLimits.MEMBERS_PER_TABLE);
     }
 
     private List<TableView> read(Jwt jwt, UUID tableId) {
@@ -186,11 +204,13 @@ class TableReadController {
             @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Integer> memberPointsLimits,
             ProposeRules.Betting betting,
             // The host only: who would host if they left (the most senior active player); absent when nobody could.
-            @JsonInclude(JsonInclude.Include.NON_NULL) UUID nextHostId) {
-        TableView withNextHost(UUID next) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID nextHostId,
+            // The host only: who has a request to join from them (waiting or declined, within its 30 days).
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<UUID> invitedIds) {
+        TableView forHost(UUID next, List<UUID> invited) {
             return new TableView(id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled,
-                    jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, disabledPermissions, pointsLimitCents, memberPointsLimits, betting,
-                    next);
+                    jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, disabledPermissions, pointsLimitCents,
+                    memberPointsLimits, betting, next, List.copyOf(invited));
         }
     }
 
@@ -256,7 +276,7 @@ class TableReadController {
                     hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff,
                     leaguesOff, Map.copyOf(disabledPermissions), pointsLimitCents,
                     viewerIsHost ? Map.copyOf(memberPointsLimits) : null,
-                    ProposeRules.betting(settings, new ProposeRules.Viewer(viewerIsHost, viewerCanBet)), null);
+                    ProposeRules.betting(settings, new ProposeRules.Viewer(viewerIsHost, viewerCanBet)), null, null);
         }
     }
 }

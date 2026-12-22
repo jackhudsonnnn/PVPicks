@@ -195,12 +195,14 @@ one and sends the write once more).
   ineligible pending invitations. Dev invitation responses enforce current
   host, follow, block and preference rules; acceptance adds the member and a
   system chat message. Losing eligibility cancels a pending invitation
-  permanently. Table member requests can create invitations. Create, add and
-  accept enforce the membership limits (409 `table_limit` / `table_full`, or
-  `not_added`).
+  permanently, and so does a decline once the pair blocks, unfollows or
+  changes settings. Table member requests can create invitations. Create,
+  add and accept enforce the membership limits (409 `table_limit` /
+  `table_full`; for adds, `not_accepting` when the person is at their own
+  limits and `not_added` when the table is full).
 - Dev follow/unfollow and block/unblock mutations use pair locking and the
-  retry guard. Blocks remove follows and cancel pending invitations in both
-  directions. Blocked follow attempts return the same 404 as unavailable
+  retry guard. Blocks remove follows and cancel pending and declined invitations in
+  both directions. Blocked follow attempts return the same 404 as unavailable
   users, and frozen users remain followable. Unblocking does not restore
   relationships; chat window reads filter blocked text and GIF authors.
 - Dev bet list and detail reads require a current player session and membership

@@ -889,6 +889,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID frozen = UUID.randomUUID();
         UUID blocked = UUID.randomUUID();
         UUID missing = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+        UUID decliner = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'createhost', 1, 'PLAYER', 'ACTIVE'),
@@ -896,19 +898,29 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'createfollower', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'createclosed', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'createfrozen', 1, 'PLAYER', 'FROZEN'),
-                (?, 'createblocked', 1, 'PLAYER', 'ACTIVE')
-                """, host, friend, follower, closed, frozen, blocked);
+                (?, 'createblocked', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'createstranger', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'createdecliner', 1, 'PLAYER', 'ACTIVE')
+                """, host, friend, follower, closed, frozen, blocked, stranger, decliner);
         jdbc.update("""
                 INSERT INTO follows (follower_id, followee_id) VALUES
-                (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?)
-                """, friend, host, host, friend, follower, host, closed, host, frozen, host, blocked, host);
+                (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?)
+                """, friend, host, host, friend, follower, host, closed, host, frozen, host, blocked, host,
+                decliner, host);
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", blocked, host);
-        jdbc.update("INSERT INTO invite_preferences (user_id, following) VALUES (?, 'closed')", closed);
+        // A follower who could be asked hears not_accepting for a Closed setting and for a frozen account alike (here
+        // an open one), so a freeze reads as a setting. Closed behind a block or from a non-follower stays not_added.
+        jdbc.update("""
+                INSERT INTO invite_preferences (user_id, following, friends) VALUES
+                (?, 'closed', 'open'), (?, 'closed', 'closed'), (?, 'open', 'open'), (?, 'closed', 'closed')
+                """, closed, blocked, frozen, stranger);
         Cookie session = loginAs("createhost");
         Csrf csrf = csrf();
         var input = json.createObjectNode().put("name", "  Weekend  ").put("emoji", "🏈");
         var ids = input.putArray("memberIds");
-        for (UUID id : List.of(friend, follower, closed, frozen, blocked, missing, host)) ids.add(id.toString());
+        for (UUID id : List.of(friend, follower, closed, frozen, blocked, missing, host, stranger)) {
+            ids.add(id.toString());
+        }
         String body = json.writeValueAsString(input);
         MvcResult created = mvc.perform(tablePost("/tables", session, csrf, "create-table", body))
                 .andExpect(status().isCreated()).andReturn();
@@ -917,18 +929,37 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID table = UUID.fromString(response.path("table").path("id").asText());
         assertThat(response.path("table").path("name").asText()).isEqualTo("Weekend");
         assertThat(response.path("outcomes").findValuesAsText("outcome"))
-                .containsExactly("added", "invited", "not_added", "not_added", "not_added", "not_added", "not_added");
+                .containsExactly("added", "invited", "not_accepting", "not_accepting", "not_added", "not_added",
+                        "not_added", "not_added");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM table_invites WHERE table_id = ? AND user_id IN (?, ?)",
+                Integer.class, table, closed, frozen)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ?",
                 Integer.class, table)).isEqualTo(2);
         UUID invite = jdbc.queryForObject("SELECT id FROM table_invites WHERE table_id = ? AND user_id = ?",
                 UUID.class, table, follower);
         assertThat(invite).isNotNull();
+        // The host's read marks who has a request from them; a member's read doesn't carry it.
+        JsonNode hostView = json.readTree(mvc.perform(get("/tables/" + table).cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(hostView.path("invitedIds")).extracting(JsonNode::asText).containsExactly(follower.toString());
+        assertThat(OpenApiSchemas.load("Table").validate(hostView)).isEmpty();
+        JsonNode friendView = json.readTree(mvc.perform(get("/tables/" + table).cookie(loginAs("createfriend")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(friendView.has("invitedIds")).isFalse();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ? AND text ILIKE '%invit%'",
                 Integer.class, table)).isZero();
         assertThat(events("table.invitation.created.v1", follower).stream()
                 .filter(event -> event.path("aggregateType").asText().equals("user"))).hasSize(1);
         mvc.perform(invitationResponse(invite, loginAs("createfollower"), csrf, "accept-created-invite", true))
                 .andExpect(status().isNoContent());
+        // Accepted: no longer a request. A decline still reads as one (the host isn't told), until its 30 days end.
+        jdbc.update("""
+                INSERT INTO table_invites (id, table_id, from_id, user_id, status, created_at) VALUES
+                (?, ?, ?, ?, 'DECLINED', now()), (?, ?, ?, ?, 'DECLINED', now() - interval '31 days')
+                """, UUID.randomUUID(), table, host, decliner, UUID.randomUUID(), table, host, stranger);
+        JsonNode afterAccept = json.readTree(mvc.perform(get("/tables/" + table).cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(afterAccept.path("invitedIds")).extracting(JsonNode::asText).containsExactly(decliner.toString());
         jdbc.update("UPDATE tables SET name = 'Renamed' WHERE id = ?", table);
         MvcResult replay = mvc.perform(tablePost("/tables", session, csrf, "create-table", body))
                 .andExpect(status().isCreated()).andReturn();
@@ -954,7 +985,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
 
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, friend);
         var add = json.createObjectNode();
-        add.putArray("userIds").add(friend.toString()).add(closed.toString());
+        add.putArray("userIds").add(friend.toString()).add(closed.toString()).add(decliner.toString());
         String addBody = json.writeValueAsString(add);
         String path = "/tables/" + table + "/members";
         MvcResult firstAdd = mvc.perform(tablePost(path, session, csrf, "add-members", addBody))
@@ -963,8 +994,13 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         for (JsonNode member : addResponse) {
             assertThat(OpenApiSchemas.load("MemberRequestOutcome").validate(member)).isEmpty();
         }
+        // A decline from this host within its 30 days isn't asked again, and the answer doesn't give the decline away.
         assertThat(addResponse.findValuesAsText("outcome"))
-                .containsExactly("added", "not_added");
+                .containsExactly("added", "not_accepting", "not_added");
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM table_invites WHERE table_id = ? AND user_id = ? AND status = 'PENDING'",
+                Integer.class, table, decliner)).isZero();
+        assertThat(events("table.invitation.created.v1", decliner)).isEmpty();
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, friend);
         MvcResult addReplay = mvc.perform(tablePost(path, session, csrf, "add-members", addBody))
                 .andExpect(status().isOk()).andReturn();
@@ -972,6 +1008,19 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo(json.readTree(firstAdd.getResponse().getContentAsString()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, table, friend)).isZero();
+        // A block cancels a decline like a waiting request, so the host's Requested mark goes with it.
+        Cookie declinerSession = loginAs("createdecliner");
+        Csrf declinerCsrf = csrf();
+        mvc.perform(post("/blocks/" + host).cookie(declinerSession, declinerCsrf.cookie())
+                        .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", declinerCsrf.token())
+                        .header("Idempotency-Key", "decliner-block"))
+                .andExpect(status().is2xxSuccessful());
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM table_invites WHERE table_id = ? AND user_id = ? AND status = 'DECLINED'",
+                Integer.class, table, decliner)).isZero();
+        JsonNode afterBlock = json.readTree(mvc.perform(get("/tables/" + table).cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(afterBlock.has("invitedIds") && afterBlock.path("invitedIds").size() > 0).isFalse();
         mvc.perform(tablePost(path, session, csrf, "add-members", "{\"userIds\":[]}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(tablePost(path, loginAs("createfollower"), csrf, "not-host", addBody))

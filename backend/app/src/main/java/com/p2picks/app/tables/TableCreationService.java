@@ -110,34 +110,47 @@ class TableCreationService {
         boolean added = false;
         for (UUID target : requested) {
             String outcome = "not_added";
-            if (!actor.equals(target) && "ACTIVE".equals(statuses.get(target))) {
+            String status = statuses.get(target);
+            boolean frozen = "FROZEN".equals(status);
+            if (!actor.equals(target) && ("ACTIVE".equals(status) || frozen)) {
                 // A request past its lifetime no longer stands in the way of a new one.
                 MembershipLimits.expireLapsed(jdbc, tableId, target);
+                // 'none' when they can't be asked at all (already here, already asked: waiting, or declined from this
+                // host within its 30 days, a block either way, or they don't follow the host); else their own
+                // setting for the host: open, request or closed.
                 List<String> modes = jdbc.query("""
                         SELECT CASE
                             WHEN EXISTS (SELECT 1 FROM table_members WHERE table_id = ? AND user_id = ?)
                               OR EXISTS (SELECT 1 FROM table_invites
                                   WHERE table_id = ? AND user_id = ? AND status = 'PENDING')
+                              OR EXISTS (SELECT 1 FROM table_invites
+                                  WHERE table_id = ? AND user_id = ? AND from_id = ? AND status = 'DECLINED'
+                                    AND created_at > now() - make_interval(days => ?))
                               OR EXISTS (SELECT 1 FROM blocks WHERE
                                   (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))
                               OR NOT EXISTS (SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?)
-                            THEN 'closed'
+                            THEN 'none'
                             WHEN EXISTS (SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?)
                             THEN COALESCE((SELECT friends FROM invite_preferences WHERE user_id = ?), 'open')
                             ELSE COALESCE((SELECT following FROM invite_preferences WHERE user_id = ?), 'request')
                         END AS mode
                         """, (rs, row) -> rs.getString("mode"),
-                        tableId, target, tableId, target, actor, target, target, actor,
-                        target, actor, actor, target, target, target);
+                        tableId, target, tableId, target, tableId, target, actor, MembershipLimits.REQUEST_DAYS,
+                        actor, target, target, actor, target, actor, actor, target, target, target);
                 String mode = modes.getFirst();
-                // Membership limits: a full table, someone already at their table limit, or (for a request) someone
-                // with a full request list isn't added and gets no request. Counted under the table and user locks.
-                if (!mode.equals("closed")
-                        && (MembershipLimits.members(jdbc, tableId) >= MembershipLimits.MEMBERS_PER_TABLE
-                        || MembershipLimits.tables(jdbc, target) >= MembershipLimits.TABLES_PER_USER
-                        || mode.equals("request")
-                                && MembershipLimits.waitingRequests(jdbc, target) >= MembershipLimits.WAITING_REQUESTS)) {
-                    mode = "closed";
+                if (!mode.equals("none")) {
+                    // A follower who could be asked. A Closed setting, a frozen account and their own limits (at their
+                    // table limit, or for a request a full request list) all answer not_accepting, so a host can't
+                    // tell a freeze or a limit from the setting (owner decision, 2026-12-22). A full table is the
+                    // host's own to see: not_added. Counted under the table and user locks.
+                    if (frozen || mode.equals("closed")
+                            || MembershipLimits.tables(jdbc, target) >= MembershipLimits.TABLES_PER_USER
+                            || mode.equals("request")
+                                    && MembershipLimits.waitingRequests(jdbc, target) >= MembershipLimits.WAITING_REQUESTS) {
+                        mode = "not_accepting";
+                    } else if (MembershipLimits.members(jdbc, tableId) >= MembershipLimits.MEMBERS_PER_TABLE) {
+                        mode = "none";
+                    }
                 }
                 if (mode.equals("open")) {
                     jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')",
@@ -155,6 +168,8 @@ class TableCreationService {
                     outbox.append(OutboxEvent.TABLE_INVITATION_CREATED, target,
                             Map.of("invitationId", inviteId));
                     outcome = "invited";
+                } else if (mode.equals("not_accepting")) {
+                    outcome = "not_accepting";
                 }
             }
             outcomes.add(new MemberOutcome(target, outcome));

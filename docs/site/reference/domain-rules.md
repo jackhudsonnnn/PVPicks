@@ -808,7 +808,8 @@ decisions (see Jackblack).
 The dev relationships read returns only the caller's outgoing blocks, never
 the list of people who blocked them. It filters follow rows across blocks in
 either direction and excludes deleted identities; existing frozen-user
-relations remain visible without exposing account status. Blocking serializes
+relations remain visible without exposing account status (an add answers a frozen
+follower like a Closed setting). Blocking serializes
 both users, removes follows in both directions and cancels their pending
 invitations atomically. Unblocking removes only the caller's block and cannot
 restore old follows or invitations. The user chose to allow following frozen
@@ -850,14 +851,30 @@ replay requires current membership. The system chat line reaches members
 like any table message, through the table's chat feed. Member removal cancels pending invitations involving the target;
 table deletion cancels all pending invitations. Handing over hosting cancels the
 old host's pending invitations. Account deletion and freezing cancel the account's
-invitations using compatible locks.
+invitations, waiting or declined, using compatible locks, so a freeze ends
+them the way a Closed setting does.
 
 Dev table creation and host member requests accept at most 100 unique IDs.
-The creator is the host. For active recipients who follow the host, mutual follows
+The creator is the host. For recipients who follow the host, mutual follows
 use their friends preference and one-way follows use following; `open` adds
 immediately, `request` creates a pending invitation, and `closed` does neither.
-Frozen, deleted, missing, blocked, already-member and already-invited recipients
-all yield the same `not_added` outcome, as do the membership limits below. Each request is atomic but processes
+The host is told which: `added`, `invited` ("Request sent: their settings say
+Request.") or `not_accepting` ("Not added: they aren't taking table adds right
+now."). A follower who could otherwise be asked also gets `not_accepting` when
+their account is frozen, when they're at their table limit, or (for a request)
+when their request list is full, so a freeze or a limit reads like a Closed
+setting (owner decision, 2026-12-22). Deleted, missing, blocked, already-member
+and already-asked recipients (a waiting request, or one they declined from this
+host in its 30 days: a decline isn't asked again or told apart), anyone who
+doesn't follow the host, and adds to a full table all yield `not_added`
+("couldn't be added"). Neither creates a request. Add players shows someone
+with a request from the host as Requested (`invitedIds` on the host's table
+read: waiting or declined within the request's 30 days) and someone an add was
+just refused for as Can't add (for that visit); neither is in the All buttons.
+Every path that cancels a waiting request (a block, a setting or follow change,
+a handover, leaving or removal, archiving, account deletion) cancels a decline
+too, so neither outlives the relationship it came from.
+A toast with no one added or asked has no success check. Each request is atomic but processes
 eligibility per person. Pending invitations are private to the invite flow and
 are not announced in table chat; direct additions produce a neutral notice.
 Transactions lock all existing requested users and the actor in PostgreSQL UUID
