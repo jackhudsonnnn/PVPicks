@@ -28,55 +28,12 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Next release: beta.8 (owner, 2026-12-23; building now)
+## 1. Live: v1.0.0-beta.8 (deployed 2026-12-23 14:20 UTC)
 
-Build in this order, each committed with its tests. **Schema:** one forward
-migration, `V2__beta8.sql` (owner, 2026-12-23: keep players' points and
-history; no reset). Never edit V2 once it's on prod; fold it into V1 at the
-MVP reset.
-
-- [ ] **Built 2026-12-23, uncommitted (ASK OWNER to run `/commit`):** on
-  pick and sports tickets, choices other than your pick and the winner are
-  dashed and greyed once a bet is Pending, Resolved or Washed (like For
-  you); plus the docs cleanup of this session.
-- [x] **Built 2026-12-23, uncommitted, tests green:** mode level pills
-  (`GET /modes` level, pill in All modes and the (i)); Change result only
-  when a result could move points (409 `result_cannot_change_points`,
-  `viewerCanOverride` false; washing an open bet stays allowed; lock already
-  washes nobody picked / one option); the `bet` chat kind removed
-  (`V2__beta8.sql` drops it and `chat_messages.bet_id`; a deleted proposer
-  now resolves through their bets); CI actions pinned to SHAs plus wrapper
-  validation (Spring already skips ERROR logs for refused SUBSCRIBEs; a
-  throttled WARN on subscription-limit hits instead); deletion keeps
-  standings and top-ups test (the `table_invites` index was already in V1);
-  personal-feed queries (tables list, my-bets, invites, chat previews) keep
-  60 s staleTime via `setQueryDefaults` in `PersonalUpdates`, the rest
-  stay at 0 because table feeds only run while the page is open.
-  Reviewed: the fairness and security reviews found the open-bet refusal
-  leaked the hidden split. Fixed: a result on a bet still taking picks locks
-  first and a washing lock stands (test in `SportsBetIntegrationTest`).
-- [x] **For you learner, thumbs and metrics (built 2026-12-23, uncommitted):**
-  `Learner` (per-table Bayesian linear model, prior = hand weights × 0.05,
-  precision 10, fade 0.99, noise 0.1; rewards seen 0 / send 1 / edited
-  0.75 / thumb ±0.5 / lock 0.5 × share joined; 30 a day per account per
-  table), Thompson sampling seeded per (table, viewer, session), safe top
-  slot by mean, `mean_score` stored; thumbs `PUT /bets/{id}/vote` + footer
-  control; admin For you section on the Bet log tab
-  (`/admin/suggestions/metrics`); `scripts/suggestions-replay.py` (a replay
-  of served sessions, not IPS: Thompson propensities aren't computable).
-  Choices made: hand-made bets don't train the model directly (would need
-  the candidate pool on every proposal; they already shape the features);
-  no position feature (impressions only count after 1 s on screen); card
-  games get no lock reward (pick bets only). `scroll.md` deleted.
-  Security review fix: the cap counts teaching events in
-  `suggestion_teaching` (30 sends+thumbs, 300 skipped tickets per account
-  per table per day); `bet_votes.taught` keeps what a vote taught, so flips
-  and re-votes can't teach past it; account deletion removes thumbs.
-  Dev wiped and rebuilt 2026-12-23 on the final V2.
-- [x] Reviewers ran (copy, fairness, security, docs-sync); their findings
-  are fixed. Client 411 passed, lint 0 errors, tsc clean.
-- [ ] Owner chose (2026-12-23): deploy right after their `/commit`, with the
-  `deploy-beta` skill (backup first: V2 is a schema change; no live games).
+Shipped from commit 4078b83 with `V2__beta8.sql` (Flyway history 1,2; backup
+taken first, restore check passed with 29 accounts). V2 is now deployed:
+never edit it; a later beta schema change is a V3, folded into V1 at the MVP
+reset. Rollback images are tagged `:rollback` on the server.
 
 ## 1b. Release after: beta.9 (owner, 2026-12-23: "another day")
 
@@ -94,15 +51,18 @@ MVP reset.
 
 ## 2. Owner tasks (ask in chat, one at a time)
 
-- [ ] **ASK OWNER: push the beta.7 tag** (`git push origin v1.0.0-beta.7`),
-  unless GitHub access is set up first.
+- [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
+  --tags`: v1.0.0-beta.7 and v1.0.0-beta.8), unless GitHub access is set up
+  first.
 - [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
   They create a fine-grained token (only this repository, Contents read and
   write, Administration read and write, 90-day expiry) and run `gh auth
   login --with-token` in this Mac's terminal (never in chat). Then Claude
   protects `main` (no direct or force pushes, no deletion) and pushes
   branches and tags itself.
-- [ ] **ASK OWNER: phone smoke test of beta.7:** Google sign-in, a table
+- [ ] **ASK OWNER: phone smoke test of beta.8:** level pills in All modes, a
+  thumb on a joined bet's ticket, Change result hidden on a one-sided bet;
+  and from beta.7: Google sign-in, a table
   with starting points, propose and call a bet, Settle table, tick Settled;
   For you: a ticket's arrow opens Preview, Send there; Edit opens the setup.
 - [ ] **ASK OWNER: retry the freeze** after calling a U2Pick and after a host
