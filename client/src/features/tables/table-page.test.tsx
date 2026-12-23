@@ -11,7 +11,7 @@ import { BalanceDialog } from "@/features/tables/components/balance-dialog";
 import { ProfileDialog } from "@/features/social/profile";
 import { getChatUnread, getChatWindow, markRead } from "@/features/chat/api";
 import { useSocialActions } from "@/features/social/actions";
-import { getRelationships, submitReport } from "@/features/social/api";
+import { getRelationships, setFollow, submitReport } from "@/features/social/api";
 import { Felt } from "./components/felt";
 import { bet as baseBet, betting } from "@/test/api-fixtures";
 import type { Bet } from "@/features/bets/api";
@@ -31,6 +31,7 @@ vi.mock("@/features/social/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/social/api")>()),
   getRelationships: vi.fn(),
   submitReport: vi.fn(),
+  setFollow: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -182,6 +183,42 @@ describe("reports", () => {
     expect(dialog.getByRole("button", { name: /Send report/ })).toBeDisabled();
     fireEvent.change(dialog.getByLabelText("Details"), { target: { value: "Spamming links" } });
     expect(dialog.getByRole("button", { name: /Send report/ })).toBeEnabled();
+  });
+});
+
+describe("follow from a table", () => {
+  it("follows someone from their profile, and offers Follow back when they follow you", async () => {
+    vi.mocked(setFollow).mockResolvedValue();
+    vi.mocked(getRelationships).mockResolvedValue({
+      followingIds: [],
+      followerIds: [friend],
+      friendIds: [],
+      blockedIds: [],
+    });
+    wrap(<Profile onOpenChange={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Follow back/ }));
+    await waitFor(() => expect(setFollow).toHaveBeenCalledWith(friend, true, expect.any(String)));
+  });
+
+  it("offers Unfollow once you follow them, and nothing while blocked", async () => {
+    vi.mocked(getRelationships).mockResolvedValue({
+      followingIds: [friend],
+      followerIds: [],
+      friendIds: [],
+      blockedIds: [],
+    });
+    const view = wrap(<Profile onOpenChange={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Unfollow" })).toBeInTheDocument();
+    view.unmount();
+    vi.mocked(getRelationships).mockResolvedValue({
+      followingIds: [],
+      followerIds: [],
+      friendIds: [],
+      blockedIds: [friend],
+    });
+    wrap(<Profile onOpenChange={() => {}} />);
+    expect(await screen.findByRole("button", { name: /Unblock/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Follow/ })).not.toBeInTheDocument();
   });
 });
 

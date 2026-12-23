@@ -272,7 +272,9 @@ earlier prototype (git tag `prototype-ui`).
   when the felt shows that ticket's players, otherwise a list of who didn't
   fit (`others-dialog.tsx`). The felt and the Peers tab are independent.
   Tapping a seat, or a player's picture in Details or the others list, opens
-  their profile. A side panel beside the felt from 1455px wide (the `split`
+  their profile: their record and bets at this table, and Follow (Follow
+  back when they follow you; Unfollow asks to confirm), Report and Block, so
+  friends can be added right from a table. A side panel beside the felt from 1455px wide (the `split`
   breakpoint; tabs below that, where both get crowded) holds Chat, Peers (everyone's points at
   the table, colored against the starting points; a name opens the profile,
   the points open a what-if dialog that lists that member's tickets in play

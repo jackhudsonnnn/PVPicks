@@ -279,8 +279,8 @@ function TableLayout({ table }: { table: Table }) {
               />
               <ActionStatus
                 actions={socialActions}
-                pendingText="A report or block may not have been saved."
-                checkText="Check your blocks first; reports can be sent again."
+                pendingText="A follow, report or block may not have been saved."
+                checkText="Check your follows and blocks first; reports can be sent again."
               />
               {bets.isError && !unauthorized && (
                 <p role="alert" className="rounded-lg border bg-surface p-3 text-sm">

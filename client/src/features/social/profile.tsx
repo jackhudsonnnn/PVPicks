@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Ban, Flag } from "lucide-react";
+import { Ban, Flag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/confirm-action";
 import {
   Dialog,
   DialogContent,
@@ -22,7 +23,7 @@ import { useRelationships } from "./queries";
 import { LoadingList } from "@/components/loading";
 
 /**
- * Someone at this table: their record and bets here, and Report or Block. Bets you can't see yet (their Active
+ * Someone at this table: their record and bets here, and Follow, Report or Block. Bets you can't see yet (their Active
  * picks) never show.
  */
 export function ProfileDialog({
@@ -167,9 +168,34 @@ function SafetyButtons({
   const [block, setBlock] = useState(false);
   const relationships = useRelationships(user.id);
   const blocked = relationships.data?.blockedIds.includes(userId) ?? false;
+  const following = relationships.data?.followingIds.includes(userId) ?? false;
+  const followsYou = relationships.data?.followerIds.includes(userId) ?? false;
+  const disabled = !relationships.data || social.busy || !!social.pending || !!social.storageError;
 
   return (
     <div className="flex flex-wrap gap-2">
+      {!blocked &&
+        (following ? (
+          <ConfirmAction
+            label="Unfollow"
+            title={`Unfollow ${name}?`}
+            description={
+              followsYou
+                ? "You'll no longer be friends. They keep following you, and you can follow them again later."
+                : "You can follow them again later."
+            }
+            disabled={disabled}
+            onConfirm={() => social.start({ kind: "follow", userId, follow: false })}
+          />
+        ) : (
+          <Button
+            size="sm"
+            disabled={disabled}
+            onClick={() => social.start({ kind: "follow", userId, follow: true })}
+          >
+            <UserPlus /> {followsYou ? "Follow back" : "Follow"}
+          </Button>
+        ))}
       <Button size="sm" variant="outline" onClick={() => setReport(true)}>
         <Flag /> Report
       </Button>
