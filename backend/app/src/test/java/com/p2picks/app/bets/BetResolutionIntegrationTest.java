@@ -43,10 +43,10 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
             code.append("ABCDEFGHJKMNPQRSTUVWXYZ23456789".charAt(
                     java.util.concurrent.ThreadLocalRandom.current().nextInt(31)));
         }
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Expiry', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, other);
-        UUID bet = insertDebtBet(table, other, host, "PENDING", false, true, false, 100, 0);
+        UUID bet = insertBet(table, other, host, "PENDING", false, true, 100, 0);
         java.time.Instant lockedAt = jdbc.queryForObject("SELECT locked_at FROM bets WHERE id = ?",
                 java.sql.Timestamp.class, bet).toInstant();
 
@@ -77,12 +77,12 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resolveloser', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resolveoutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, winner1, winner2, loser, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Resolution', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Resolution', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
                 (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, table, host, table, winner1, table, winner2, table, loser);
-        UUID bet = insertDebtBet(table, winner1, host, "PENDING", false, true, false, 101, 0);
+        UUID bet = insertBet(table, winner1, host, "PENDING", false, true, 101, 0);
         jdbc.update("UPDATE bets SET settler_rule = 'non_participants' WHERE id = ?", bet);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?)", bet, winner2, bet, loser);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes'), (?, ?, 'No')",
@@ -121,7 +121,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
         assertThat(view.path("status").asText()).isEqualTo("SETTLED");
         assertThat(view.path("calledBy").asText()).isEqualTo(host.toString());
         assertThat(view.path("winningChoice").asText()).isEqualTo("Yes");
-        assertThat(view.path("pointsSettled").asBoolean()).isFalse();
+        assertThat(view.path("resultFinal").asBoolean()).isFalse();
     }
 
     @Test
@@ -136,12 +136,12 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resultfunuser', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resultfrozen', 1, 'PLAYER', 'FROZEN')
                 """, host, player, frozen);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Fun result', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Fun result', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
                 (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, table, host, table, player, table, frozen);
-        UUID fun = insertDebtBet(table, host, host, "PENDING", true, true, false, 100, 0);
+        UUID fun = insertBet(table, host, host, "PENDING", true, true, 100, 0);
         jdbc.update("UPDATE bets SET settler_rule = 'non_participants' WHERE id = ?", fun);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?)", fun, player, fun, frozen);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'No')", fun, player);
@@ -154,7 +154,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, fun)).isEqualTo("SETTLED");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id = ?", Integer.class, fun)).isZero();
-        UUID washed = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, 0);
+        UUID washed = insertBet(table, player, host, "PENDING", false, true, 100, 0);
         jdbc.update("UPDATE bets SET settler_rule = 'me' WHERE id = ?", washed);
         assertThatThrownBy(() -> u2PickResolution.resolve(playerJwt, washed, null, "null-nonproposer"))
                 .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
@@ -167,7 +167,7 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT wash_reason FROM bets WHERE id = ?", String.class, washed))
                 .isEqualTo("Outcome fell outside the available choices");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE bet_id = ?", Integer.class, washed)).isZero();
-        UUID sports = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, 0);
+        UUID sports = insertBet(table, player, host, "PENDING", false, true, 100, 0);
         jdbc.update("UPDATE bets SET mode = 'totals', game_id = 'game-1' WHERE id = ?", sports);
         assertThatThrownBy(() -> u2PickResolution.resolve(hostJwt, sports, "Yes", "sports-manual"))
                 .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
@@ -183,10 +183,10 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resbadhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resbadplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Bad ledger', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Bad ledger', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        UUID bet = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, -100);
+        UUID bet = insertBet(table, player, host, "PENDING", false, true, 100, -100);
         jdbc.update("UPDATE bets SET settler_rule = 'hosts' WHERE id = ?", bet);
         Jwt jwt = decoder.decode(loginAs("resbadhost").getValue());
         assertThatThrownBy(() -> u2PickResolution.resolve(jwt, bet, "Yes", "res-existing"))
@@ -211,10 +211,10 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resraceuser', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resracejoin', 1, 'PLAYER', 'ACTIVE')
                 """, host, player, joining);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Result race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Result race', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        UUID bet = insertDebtBet(table, player, host, "PENDING", false, true, false, 100, 0);
+        UUID bet = insertBet(table, player, host, "PENDING", false, true, 100, 0);
         jdbc.update("UPDATE bets SET settler_rule = 'hosts' WHERE id = ?", bet);
         Jwt jwt = decoder.decode(loginAs("resracehost").getValue());
         var inserted = new java.util.concurrent.CountDownLatch(1);
@@ -269,10 +269,10 @@ class BetResolutionIntegrationTest extends IntegrationTestSupport {
                 (?, 'resduelhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'resdueluser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Result duel', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Result duel', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        UUID bet = insertDebtBet(table, host, host, "PENDING", false, true, false, 100, 0);
+        UUID bet = insertBet(table, host, host, "PENDING", false, true, 100, 0);
         jdbc.update("UPDATE bets SET settler_rule = 'anyone' WHERE id = ?", bet);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", bet, player);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'No')", bet, player);

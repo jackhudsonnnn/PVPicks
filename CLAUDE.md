@@ -46,7 +46,8 @@ npm is the only package manager. Don't add bun, yarn or pnpm lockfiles.
   OK when every player holds every position equally often.
 - **Points language.** User-facing text (UI, errors, docs, demo chat) never says
   pay, owe, debt, money, or mock dollars, compares the app to a sportsbook, or
-  makes legal claims. Say down / up / even, Settle, Mark as settled, points limit.
+  makes legal claims. Say down / up / even, starting points, Top up, Settle
+  table, Settled.
   Internal identifiers may keep the old names.
 - **Abuse limits.** Limits stop abusers long before the server or other users
   feel them, and never hit a heavy honest user. Every limit gives a clear

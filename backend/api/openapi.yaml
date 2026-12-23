@@ -557,11 +557,10 @@ paths:
       summary: List the table's live bets
       description: >-
         The live set, oldest first: Active and Pending bets, and the newest 30
-        resolved non-4fun bets whose points aren't settled yet (the set that
-        blocks deleting the table). The cap keeps a table that never settles
-        from growing this list without end; getTablePointsSettlement gives the
-        exact count. Older bets are read one at a time (getBet), per member
-        (listMemberBets) or paged (listMyBets with tableId).
+        resolved non-4fun bets since the table was last settled (Settle
+        table). The cap keeps a table that never settles from growing this
+        list without end. Older bets are read one at a time (getBet), per
+        member (listMemberBets) or paged (listMyBets with tableId).
       responses:
         '200':
           description: Each bet contains only the caller's own pick while Active.
@@ -603,8 +602,9 @@ paths:
         regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's
         start, whichever is first, and some picks wash at lock (domain rules,
         "Wash triggers").
-        The server checks table permissions, wager rules and the proposer's
-        points limit at the table, and
+        The server checks table permissions, wager rules and, for a card game
+        the proposer joins, their free points at the table (409
+        not_enough_points), and
         assigns the bet identity and lock time. The
         proposer is the visible author but does not join the bet automatically. A bet sent from a suggested
         bet names it in suggestionId.
@@ -712,50 +712,24 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /tables/{tableId}/points-settlement:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-    get:
-      operationId: getTablePointsSettlement
-      summary: Count the resolved bets waiting for points settlement
-      description: >-
-        For the host's Settle panel: resolved non-4fun bets at the table whose
-        points aren't settled yet. Members of the table only.
-      responses:
-        '200':
-          description: The count.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [waitingBets]
-                additionalProperties: false
-                properties:
-                  waitingBets:
-                    type: integer
-                    minimum: 0
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /tables/{tableId}/balances:
     parameters:
       - $ref: '#/components/parameters/TableId'
     get:
       operationId: listTableBalances
-      summary: Each current member's balance at the table
+      summary: Each current member's points at the table
       description: >-
-        balanceCents is the member's balance: ledger deltas from resolved bets
-        whose points are not yet settled, minus their points in play (wagers in
-        Pending, locked, non-4fun pots and each Jackblack game's worst case),
-        so it assumes they lose everything still in play. unsettledCents is
-        only the resolved part, what the next host settle moves; pending bets
-        never enter a settle. Active picks are never counted. Members can
-        already read every input through bet reads. Requires current
-        membership of a non-archived table.
+        pointsCents is the member's points: the table's starting points plus
+        topUpsCents (the host's top-ups since their last standing) plus
+        resultsCents (their results since their last standing), minus their
+        points in play (wagers in Pending, locked, non-4fun pots and each card
+        game's worst case), so it assumes they lose everything still in play.
+        Active picks are never counted. Members can already read every input
+        through bet reads and chat. Requires current membership of a
+        non-archived table.
       responses:
         '200':
-          description: One balance per current member.
+          description: One entry per current member.
           content:
             application/json:
               schema:
@@ -781,19 +755,20 @@ paths:
           format: uuid
     get:
       operationId: getMemberBalance
-      summary: One member's balance with each ticket they have in play
+      summary: One member's points with each ticket they have in play
       description: >-
         For the Peers tab's what-if view. Each ticket in play (Pending,
         non-4fun pots the member picked in, and Jackblack games they play) has
-        loseCents, what it adds to the balance if it loses (already counted in
-        balanceCents), and winCents, what it adds if it wins: the payout if the
-        member's pick wins, from the resolution calculator, or a Jackblack
-        game's best case. balanceCents is unsettledCents plus every loseCents.
+        loseCents, what it takes from their points if it loses (already
+        counted in pointsCents), and winCents, what it adds if it wins: the
+        payout if the member's pick wins, from the resolution calculator, or a
+        card game's best case. pointsCents is the starting points plus
+        topUpsCents and resultsCents, plus every loseCents.
         Oldest lock first. Requires current membership of a non-archived table;
         the member must be a current member too.
       responses:
         '200':
-          description: The member's balance and tickets in play.
+          description: The member's points and tickets in play.
           content:
             application/json:
               schema:
@@ -834,6 +809,10 @@ paths:
     put:
       operationId: putMyPick
       summary: Add or change the current user's pick
+      description: >-
+        The wager must fit your free points at the table: your points less
+        what you hold in other open bets (409 not_enough_points, its message
+        saying how much you have free). 4fun bets always fit.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -923,11 +902,12 @@ paths:
       summary: Join a card game
       description: >-
         While the join window is open, within the proposer's players range.
-        Your worst case over the whole game must fit your points limit
+        Your worst case over the whole game must fit your free points here
         (Jackblack: every hand split and doubled and lost, every round;
         Hold'em: losing your 10-big-blind stack in every hand, one hand per
-        player counting you). It's checked again at the deal, where anyone
-        who can't cover it is dropped, latest joiner first.
+        player counting you; 409 not_enough_points). It's checked again at
+        the deal, first come, first served: each joiner in turn is dealt in
+        only if they and everyone already seated can cover the larger game.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1041,8 +1021,8 @@ paths:
         Like any game it washes at the deal with fewer than its minimum
         players. 404 unless you're a current member of the game's table, so
         nobody else learns anything about the game. 409 rematch_refused when
-        the game isn't over or its rematch has started; 409 debt_cap_exceeded
-        when your points limit can't cover it.
+        the game isn't over or its rematch has started; 409 not_enough_points
+        when your free points here can't cover its worst case.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -1114,8 +1094,9 @@ paths:
       description: >-
         Sports bets. A current host may wash
         (winningChoice null) or set the result to one of the bet's choices
-        while it is Active (it locks first), Pending, or resolved with the
-        table's points not yet settled (409 points_settled after). A
+        while it is Active (it locks first), Pending, or resolved and not yet
+        in a standing (409 result_final once any of its players has a standing
+        recorded since it resolved). A
         correction appends compensating ledger entries. No reason is asked
         for. The override is recorded on the bet (overriddenBy, overriddenAt)
         and posted in chat naming the host.
@@ -1185,7 +1166,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [name, emoji]
+              required: [name, emoji, startingPointsCents]
               properties:
                 name:
                   type: string
@@ -1194,6 +1175,12 @@ paths:
                 emoji:
                   type: string
                   description: One ICU-supported RGI emoji sequence.
+                startingPointsCents:
+                  type: integer
+                  description: >-
+                    What everyone starts at, in whole points from 1 to 100,000
+                    (100 to 10,000,000 cents, a multiple of 100). Required; no
+                    default (400 otherwise).
                 memberIds:
                   type: array
                   uniqueItems: true
@@ -1308,13 +1295,13 @@ paths:
       operationId: deleteTable
       summary: Delete an eligible table
       description: >-
-        Only a host may delete a table. Active or Pending bets and resolved
-        non-4fun bets whose points have not been settled prevent deletion.
-        The table is removed from normal active-table views; its chat remains
-        read-only for members at deletion, subject to block filtering and
-        account-deletion rules, for 90 days after deletion. Open receipts remain
-        open; personal settlement-history actions are not implemented.
-        Pending invitations are cancelled. An authorized matching retry succeeds
+        Only a host may delete a table. Active or Pending bets prevent
+        deletion (409 table_archive_open_bets). Deleting records a final
+        standing for every member, as Settle table does, posted to the chat as
+        its last standings card. The table is removed from normal active-table
+        views; its chat remains read-only for members at deletion, subject to
+        block filtering and account-deletion rules, for 90 days after
+        deletion. Pending invitations are cancelled. An authorized matching retry succeeds
         without reapplying; a fresh key for an archived table returns 404.
         Concurrent membership changes can return a retryable 409.
       parameters:
@@ -1332,7 +1319,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-          description: Unsettled bets, a membership race, or an idempotency conflict.
+          description: Open bets, a membership race, or an idempotency conflict.
   /tables/{tableId}/settings:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -1525,11 +1512,13 @@ paths:
         if the host leaves, the most senior active player (earliest joined,
         then user id) becomes the host first, and with nobody to take over
         the host must delete the table instead (409 member_leave_last).
-        Both are blocked while any table bet is Active or Pending, or any
-        resolved non-4fun bet awaits points settlement (409
-        member_removal_unsettled for a removal, which lets a client offer
-        permission controls; member_leave_unsettled for leaving). Records
-        and receipts remain, pending invitations involving the member are
+        Both wait until nothing the member proposed, picked or joined at the
+        table is still Active or Pending; other people's bets don't hold them
+        (409 member_removal_open_bets for a removal, which lets a client offer
+        permission controls; member_leave_open_bets for leaving). Either
+        records the member's standing (reason removed or left, against the
+        host after any handover), even when it's all even. Bets and the
+        ledger remain, pending invitations involving the member are
         cancelled, and their chat read position is retained. Matching
         retries replay without reapplying (a leave's retry replays even
         though you're no longer a member) and never remove a subsequently
@@ -1563,9 +1552,9 @@ paths:
         a frozen one; 409 host_already for themselves). The new host gets
         every permission; the old host becomes a member, keeps every
         permission, and their pending invitations for the table are
-        cancelled. Results not yet settled are settled by the new host;
-        settle-ups the old host already created stay between them and each
-        player. A system chat line names the new host by their current
+        cancelled. Standings already recorded stay with the host they were
+        recorded with, who alone ticks them Settled; later ones are recorded
+        with the new host. A system chat line names the new host by their current
         username (Deleted user once deleted). A matching retry replays even
         though the caller is no longer the host.
       parameters:
@@ -1628,126 +1617,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /tables/{tableId}/my-points-limit:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-    get:
-      operationId: getMyPointsLimit
-      summary: Your points limits at a table and the room they leave
-      description: >-
-        Your three limits here (the table's, the one a host set for you and
-        your own; null: none), which applies (the lowest; a tie goes to the
-        table's, then the host's), what you're down at this table counting
-        everything still riding on it (unsettled results, open and locked
-        picks, card games' worst case, and open settle-ups from this table,
-        sent ones until they're final), and the room left under the limit
-        that applies. 4fun bets don't count. 404 for a table you aren't at or
-        that was deleted.
-      responses:
-        '200':
-          description: Your limits here.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MyPointsLimit'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    put:
-      operationId: updateMyPointsLimit
-      summary: Set or remove your own points limit at a table
-      description: >-
-        Any member, at any time, but never below what you're down here
-        counting open bets: 409 `points_limit_too_low` says the lowest it can
-        go. Only you see it. A matching retry replays without reapplying.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PointsLimitBody'
-      responses:
-        '204':
-          description: Limit saved.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /tables/{tableId}/points-limit:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-    put:
-      operationId: updateTablePointsLimit
-      summary: Set or remove the table's points limit
-      description: >-
-        Hosts only (403 otherwise). It applies to everyone here, hosts
-        included, and never goes below what anyone is down here counting open
-        bets: 409 `points_limit_too_low` says the lowest it can go. A matching
-        retry replays without reapplying.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PointsLimitBody'
-      responses:
-        '204':
-          description: Limit saved.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /tables/{tableId}/members/{userId}/points-limit:
-    parameters:
-      - $ref: '#/components/parameters/TableId'
-      - $ref: '#/components/parameters/UserId'
-    put:
-      operationId: updateMemberPointsLimit
-      summary: Set or remove the points limit a host sets for one member
-      description: >-
-        Hosts only (403 otherwise), for any member: hosts and themselves
-        included. Never below what that member is down here counting open
-        bets: 409 `points_limit_too_low` says the lowest it can go. Hosts and
-        the member see it; a member's own limit stays private. 404 for a
-        non-member. A matching retry replays without reapplying.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PointsLimitBody'
-      responses:
-        '204':
-          description: Limit saved.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /chat/{tableId}/messages:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -1766,7 +1635,7 @@ paths:
         caller; bet, system and settlement messages remain visible. Reactions
         from deleted users are omitted, but reactions on visible messages are
         not otherwise filtered by blocks. Bet messages contain no picks;
-        settlement summaries contain original amounts and parties only.
+        standings cards contain each member's recorded result and top-ups only.
         Previous cursors are null when no older visible messages exist. Every
         nonempty window has a next cursor, including at the current end, so
         clients can retain it and fetch later arrivals without gaps. An empty
@@ -2048,126 +1917,26 @@ paths:
     parameters:
       - $ref: '#/components/parameters/TableId'
     post:
-      operationId: settleTablePoints
-      summary: Settle a table's resolved balances through the host
+      operationId: settleTable
+      summary: Settle table (host only)
       description: >-
-        A matching retry requires current host
-        authorization and returns the settlement with current receipt statuses.
-        Creates a separate settlement with immutable payer, payee and amount
-        identities. The server atomically settles eligible results, creates
-        receipt lines, and posts a static chat summary. When eligible resolved
-        non-4fun bets net to zero for everyone, a host can still settle them;
-        the settlement links and marks those bets without zero-amount receipts.
+        Records a standing for every current member, all at once (a session):
+        their result since their last standing and the top-ups they had since
+        then. Posts the standings to the table chat as one card, and puts
+        everyone back at the starting points less what they still have in
+        play; Pending bets keep running and land in the next standings.
+        Allowed any time, even with nothing to record (an all-even card). A
+        matching retry replays the same session. Rate limited to 10 an hour
+        (429).
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '201':
-          description: Settlement created.
+          description: The session and its standings.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Settlement'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /people/{userId}/settles:
-    parameters:
-      - $ref: '#/components/parameters/UserId'
-    get:
-      operationId: listSettles
-      summary: Settle history with one person
-      description: >-
-        Every settle between the caller and this person, newest first, 20 per
-        page, including rejected ones (kept for audit). 404 when the two have
-        no receipts.
-      parameters:
-        - name: cursor
-          in: query
-          schema:
-            type: string
-      responses:
-        '200':
-          description: A page of settles.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [items, nextCursor]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Settle'
-                  nextCursor:
-                    type: [string, 'null']
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      operationId: createSettle
-      summary: Settle chosen open receipts with one person
-      description: >-
-        Closes the chosen open receipts between the caller and this person at
-        once. Points have no cash value: a settle only records that the two
-        consider those receipts closed. The selection nets, from the
-        caller's side, to points they're down (negative) or up. `sent`
-        ("Settle" in the app): the person down settles; it counts as closed
-        at once, the other person can reject it for 48 hours (which reopens
-        the receipts), and the points limit keeps counting it until then.
-        `received` ("Mark as settled"): the person up, or either side at a
-        zero net, closes them; final at once. At most 3 sent settles between
-        the two in any 24 hours (both directions, rejected ones
-        included): 429 `settle_limit`. Other refusals are 409:
-        `stale_selection` (a receipt isn't open any more),
-        `invalid_settle` (wrong side for this kind),
-        `settlement_review_required` (a balance change to review first). A
-        matching retry returns the same settle.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [kind, lineIds]
-              properties:
-                kind:
-                  type: string
-                  enum: [sent, received]
-                lineIds:
-                  type: array
-                  minItems: 1
-                  maxItems: 500
-                  uniqueItems: true
-                  items:
-                    type: string
-                    format: uuid
-                note:
-                  type: [string, 'null']
-                  maxLength: 300
-                  description: Optional, for the other person to see with this settle (form rule `settleNote`).
-      responses:
-        '201':
-          description: The settle.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Settle'
+                $ref: '#/components/schemas/PointsSession'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2180,42 +1949,38 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/RateLimited'
-  /settles/{settleId}/reject:
+  /tables/{tableId}/members/{userId}/top-up:
     parameters:
-      - name: settleId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/TableId'
+      - $ref: '#/components/parameters/UserId'
     post:
-      operationId: rejectSettle
-      summary: Reject a sent settle within its window
+      operationId: topUpMember
+      summary: Top up a member who is down (host only)
       description: >-
-        Only the receiver of a `sent` settle, before `rejectBy`. Its receipts
-        reopen; the settle stays in History as rejected. 409 `not_rejectable`
-        once the window has passed or it was already rejected. An optional
-        note says why, for the sender to see.
+        Gives a member back what they're down since their last standing, less
+        the top-ups they've had since (the balance's topUpAvailableCents), and
+        posts the amount in the table chat. What they have in play doesn't
+        count, so once their bets land they're at most at the start plus what
+        they win. It adds to their top-ups, which their next standing shows;
+        results don't change. 409 top_up_not_needed when they aren't down;
+        409 top_up_self for the host, whose way back is Settle table. A
+        matching retry replays with the same amount.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                note:
-                  type: [string, 'null']
-                  maxLength: 300
       responses:
         '200':
-          description: The rejected settle.
+          description: How much the top-up added.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Settle'
+                type: object
+                additionalProperties: false
+                required: [amountCents]
+                properties:
+                  amountCents:
+                    type: integer
+                    format: int64
+                    minimum: 0
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2226,99 +1991,18 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /settles/{settleId}/accept:
+  /tables/{tableId}/starting-points:
     parameters:
-      - name: settleId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    post:
-      operationId: acceptSettle
-      summary: Accept a sent settle early, ending its window
+      - $ref: '#/components/parameters/TableId'
+    put:
+      operationId: setStartingPoints
+      summary: Change the starting points (host only)
       description: >-
-        Only the receiver of a `sent` settle, before `rejectBy`. It's final at
-        once: it can no longer be rejected and stops counting toward the
-        sender's points limits. 409 `not_acceptable` once the window has
-        passed or it was rejected or accepted.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          description: The accepted settle.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Settle'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /people/settle-groups:
-    get:
-      operationId: listSettlementGroups
-      summary: Get the current user's settle-up groups
-      description: >-
-        Everyone the caller has open receipts with, or a sent settle still
-        inside its reject window (either direction). If any open group net
-        exceeds the signed 64-bit range, the entire response fails with 409
-        and code group_net_out_of_range. Groups with a nonzero net come
-        first, newest activity first; groups at a zero net come last.
-      responses:
-        '200':
-          description: Groups with their open receipts and net, the caller's pending review, and in-window settles.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/SettlementGroup'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /users/{userId}/settlement-review:
-    parameters:
-      - $ref: '#/components/parameters/UserId'
-    get:
-      operationId: getSettlementReview
-      summary: Read the caller's balance-change warning for one person
-      description: >-
-        Accessible only to a direct receipt party, including after all receipts
-        close. A null revision means there is no unreviewed warning. This read
-        is independent of group net size.
-      responses:
-        '200':
-          description: The caller's current pending review, if any.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SettlementReview'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /users/{userId}/settlement-review/acknowledge:
-    parameters:
-      - $ref: '#/components/parameters/UserId'
-    post:
-      operationId: acknowledgeSettlementReview
-      summary: Acknowledge the caller's current balance-change warning
-      description: >-
-        Acknowledges only the caller's warning at the supplied revision.
-        A changed warning returns 409 with code stale_review; a matching retry
-        never acknowledges a newer warning.
+        Everyone's points move by the same amount at once; results and
+        top-ups don't change. Whole points from 1 to 100,000 (400 otherwise).
+        Never so low that anyone's free points go below zero (409
+        starting_points_too_low, its message naming the lowest it can go). A
+        matching retry replays. Rate limited to 20 an hour (429).
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -2328,14 +2012,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [revision]
+              required: [startingPointsCents]
               properties:
-                revision:
-                  type: string
-                  format: uuid
+                startingPointsCents:
+                  type: integer
       responses:
         '204':
-          description: Warning acknowledged or the original acknowledgment replayed.
+          description: Starting points changed (or already that).
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2346,6 +2029,101 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /tables/{tableId}/standings:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    get:
+      operationId: listStandings
+      summary: Standings at the table you're part of
+      description: >-
+        Newest first, 20 a page: your own standings, and those recorded with
+        you as their host. open=true lists only those still for you to tick
+        Settled (yours as the host, not even, not your own); mine=true only
+        your own. A Settled tick is between that host and that player, so
+        nobody else sees it. Current members of a non-archived table only.
+        Not cached (no-store).
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: open
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: mine
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: A page of standings.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Standing'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /standings/{standingId}/settled:
+    parameters:
+      - name: standingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setStandingSettled
+      summary: Tick or untick Settled on a standing
+      description: >-
+        Only the host the standing was recorded with ticks it, while they're
+        at the table (hosting or not); never on a host's own standing. Their
+        record of whose results they've gone over; it never blocks anything.
+        Rate limited to 60 a minute (429).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [settled]
+              properties:
+                settled:
+                  type: boolean
+      responses:
+        '204':
+          description: Settled state saved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /me/relationships:
     get:
       operationId: getMyRelationships
@@ -2364,6 +2142,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Relationships'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/shared-tables/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: getSharedTables
+      summary: Count the current tables the caller shares with someone
+      description: >-
+        For the block confirm: at shared tables a block hides their chat while
+        bets and points go on. Counts only non-archived tables the caller is
+        a member of, so it reveals nothing the caller can't already see; an
+        unknown, unrelated or own id is 0.
+      responses:
+        '200':
+          description: The number of shared current tables.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [count]
+                properties:
+                  count:
+                    type: integer
+                    minimum: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /follows/{userId}:
@@ -2606,7 +2412,7 @@ paths:
       summary: What a card game's settings put at risk
       description: >-
         The most one player could lose in a card game with these settings,
-        the number the server holds against their points limit. `wagerCents`
+        the number the server holds against their free points. `wagerCents`
         is the ante or big blind (0 for 4fun); the game's rules are further
         query parameters in the proposal's `rules` names (`doubling=true`,
         `minPlayers=3`), missing ones at their defaults; `players` asks for a
@@ -2785,7 +2591,7 @@ paths:
         are skipped, so the preview is the newest message you would see in
         that table's chat. Only text and system messages carry `text`
         (system text names host-event subjects as in the window); for GIF,
-        bet and settlement messages the client describes the kind. Refetch
+        bet and standings-card (settlement) messages the client describes the kind. Refetch
         when a table's chat feed reports a change.
       responses:
         '200':
@@ -2854,8 +2660,10 @@ paths:
       description: >-
         The target must be another player. tableId must be
         a non-archived table the caller is a member of; messageId requires
-        tableId and must be a text or GIF message the target wrote there (its
-        content is kept with the report). One open report per caller per
+        tableId and must be a text, GIF or poll the target posted there;
+        betId requires tableId and must be a bet the target proposed there.
+        At most one of the two. The content is kept with the report (a bet's
+        question and choices). One open report per caller per
         target: reporting the same person again while your report is open
         updates it (reason and note, and the attached table and message when
         tableId is given) instead of adding another. At most 10 report calls
@@ -2885,6 +2693,9 @@ paths:
                   type: string
                   format: uuid
                 messageId:
+                  type: string
+                  format: uuid
+                betId:
                   type: string
                   format: uuid
       responses:
@@ -2928,50 +2739,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/RateLimited'
-  /users/{userId}/settlements:
-    parameters:
-      - $ref: '#/components/parameters/UserId'
-    get:
-      operationId: getUserSettlementHistory
-      summary: Read authorized settlement receipts for a user
-      description: >-
-        Your receipts with this person, including archived-table history,
-        optionally at one table. Every open (unpaid) receipt comes in full,
-        newest first; closed ones (paid) come newest first, 20 at
-        a time. Pass nextCursor to continue the closed list; that response's
-        open list is empty. An unrelated or unknown user yields empty lists.
-      parameters:
-        - $ref: '#/components/parameters/OptionalTableId'
-        - $ref: '#/components/parameters/Cursor'
-      responses:
-        '200':
-          description: Settlement receipts.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [open, closed, nextCursor]
-                properties:
-                  open:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/SettlementLine'
-                  closed:
-                    type: array
-                    maxItems: 20
-                    items:
-                      $ref: '#/components/schemas/SettlementLine'
-                  nextCursor:
-                    type: [string, 'null']
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /tables/{tableId}/last-read:
     parameters:
       - $ref: '#/components/parameters/TableId'
@@ -3170,12 +2937,14 @@ paths:
         Dev lookup includes the caller and frozen users without revealing status.
         A caller can resolve someone they blocked, even if the block is mutual.
         An incoming-only block hides the identity unless both users are current
-        members of the same active table or are parties to the same receipt.
-        Deleted identities return a placeholder only for shared current
-        membership, an unexpired shared archive, a direct receipt, or an identity
-        referenced by visible historical chat in an accessible table or archive.
+        members of the same active table or one has a standing recorded with
+        the other as its host at a table the caller can still read (a current
+        one, or a deleted one's 90 days). Deleted identities return a
+        placeholder only for shared current membership, an unexpired shared
+        archive, such a standing between the two, or an identity referenced by
+        visible historical chat
+        (including a standings card) in an accessible table or archive.
         Other deleted, blocked and nonexistent identities return the same 404.
-        Receipt history and account deletion are not yet implemented.
       responses:
         '200':
           description: The authorized public identity.
@@ -3235,14 +3004,13 @@ paths:
       summary: Delete your own account
       description: >-
         Confirm by typing your own username (case and surrounding spaces
-        don't matter). Blocked (409 account_not_square, its
-        message listing what's left) while you're in an Active or Pending bet, have unsettled
-        table points, or have open receipts. Deletion removes personal data
-        (profile, relationships, invite preferences, chat text and GIFs,
-        reactions, read positions, feedback, memberships (with their points
-        limits) and
-        invitations) and turns the account into "Deleted user", which
-        bets, the ledger and receipts keep referencing. Moderation records are
+        don't matter). Blocked (409 account_not_square, its message saying
+        what's left) while you're in an Active or Pending bet. You leave every
+        table, which records your standing at each; Settled ticks don't hold it
+        up. Deletion removes personal data (profile, relationships, invite
+        preferences, chat text and GIFs, reactions, read positions, feedback,
+        memberships and invitations) and turns the account into "Deleted
+        user", which bets, the ledger and standings keep referencing. Moderation records are
         kept. Tables you hosted pass to their earliest-joined active member, or
         are archived if nobody active is left. Ends every session and clears the
         session cookie. Not idempotency-keyed:
@@ -3274,8 +3042,8 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: >-
-            Not square yet (code `account_not_square`); the message lists
-            what's left, e.g. "Settle up first: you're in an Active or
+            Bets not done yet (code `account_not_square`); the message says
+            what's left, e.g. "Finish your bets first: you're in an Active or
             Pending bet."
           content:
             application/json:
@@ -3511,8 +3279,8 @@ paths:
         account was deleted", posted in that table's chat; Active bets lock
         first). Then their account is deleted the same way (personal data
         removed, memberships ended with host recovery, sessions revoked) and
-        their username becomes free. Points already won or lost, settle-ups
-        and receipts stay, under "Deleted user".
+        their username becomes free. Points already won or lost and standings
+        stay, under "Deleted user".
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
       responses:
@@ -3728,7 +3496,8 @@ paths:
       summary: Everything an admin sees about one player
       description: >-
         Admin only. Account, moderation (read-only), people counts, current
-        tables, betting record, settle-ups, the last 30 New York days of
+        tables, betting record, starting points (Settle tables, standings,
+        Settled ticks and top-ups), the last 30 New York days of
         activity (who audited them is GET /admin/audit-log?subject=). Picks and
         participation on bets still Active are left out of every count until
         the bet locks. Opening an audit is recorded in the
@@ -4436,7 +4205,7 @@ components:
         the same key returns 409. Concurrent matching requests must not apply
         the effect twice. Authentication, current authorization and visibility
         are rechecked before a recorded outcome is returned; after the window,
-        reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs,
+        reconcile state rather than retrying blindly. The dev invite preferences PUT,
         feedback POST, invitation response POST and follow/block POST/DELETE
         implement this protection,
         with bodyless 201 or 204 outcomes and no pruning. Other operations
@@ -4494,7 +4263,7 @@ components:
       type: object
       additionalProperties: false
       required: [chatMessage, feedbackLink, feedbackText, pollOptions, pollQuestion, reportNote,
-        reportNoteOther, settleNote, tableName, u2pickOptions, u2pickQuestion, username]
+        reportNoteOther, tableName, u2pickOptions, u2pickQuestion, username]
       properties:
         chatMessage: {$ref: '#/components/schemas/TextRule'}
         feedbackLink: {$ref: '#/components/schemas/TextRule'}
@@ -4505,7 +4274,6 @@ components:
         reportNoteOther:
           $ref: '#/components/schemas/TextRule'
           description: The note when the reason is "other", where one is required.
-        settleNote: {$ref: '#/components/schemas/TextRule'}
         tableName: {$ref: '#/components/schemas/TextRule'}
         u2pickOptions: {$ref: '#/components/schemas/OptionsRule'}
         u2pickQuestion: {$ref: '#/components/schemas/TextRule'}
@@ -4693,149 +4461,6 @@ components:
           minimum: 1
           maximum: 500
           description: Everyone at the table, including members the preview leaves out.
-    Settlement:
-      type: object
-      additionalProperties: false
-      required: [id, tableId, hostId, createdAt, lines]
-      properties:
-        id:
-          type: string
-          format: uuid
-        tableId:
-          type: string
-          format: uuid
-        hostId:
-          type: string
-          format: uuid
-        createdAt:
-          type: string
-          format: date-time
-        lines:
-          type: array
-          items:
-            $ref: '#/components/schemas/SettlementLine'
-    SettlementLine:
-      type: object
-      additionalProperties: false
-      required: [id, settlementId, tableId, payerId, payeeId, amountCents, status, revision, settleId, createdAt, updatedAt]
-      description: >-
-        A receipt: one table's points settlement between two people. Unpaid
-        until a settle closes it.
-      properties:
-        id:
-          type: string
-          format: uuid
-        settlementId:
-          type: string
-          format: uuid
-        tableId:
-          type: string
-          format: uuid
-        payerId:
-          type: string
-          format: uuid
-        payeeId:
-          type: string
-          format: uuid
-        amountCents:
-          type: integer
-          minimum: 1
-        status:
-          type: string
-          enum: [unpaid, paid]
-        revision:
-          type: integer
-          minimum: 0
-        settleId:
-          type: [string, 'null']
-          format: uuid
-          description: The settle that closed it; null while unpaid.
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-    Settle:
-      type: object
-      additionalProperties: false
-      required: [id, kind, senderId, otherId, payerId, payeeId, amountCents, createdAt, rejectBy, rejectedAt, acceptedAt, canReject, canAccept, lines, note, rejectNote]
-      description: One action that closed a set of a pair's receipts.
-      properties:
-        note:
-          type: [string, 'null']
-          description: The settler's optional note; only the two of them see it.
-        rejectNote:
-          type: [string, 'null']
-          description: The receiver's optional reason for rejecting; null unless rejected.
-        id:
-          type: string
-          format: uuid
-        kind:
-          type: string
-          enum: [sent, received]
-        senderId:
-          type: string
-          format: uuid
-          description: Who settled.
-        otherId:
-          type: string
-          format: uuid
-        payerId:
-          type: [string, 'null']
-          format: uuid
-          description: Who pays the selection's net; null when it netted to zero.
-        payeeId:
-          type: [string, 'null']
-          format: uuid
-        amountCents:
-          type: integer
-          minimum: 0
-        createdAt:
-          type: string
-          format: date-time
-        rejectBy:
-          type: [string, 'null']
-          format: date-time
-          description: Sent settles only; the receiver can reject until then.
-        rejectedAt:
-          type: [string, 'null']
-          format: date-time
-        acceptedAt:
-          type: [string, 'null']
-          format: date-time
-          description: When the receiver accepted a sent settle early, making it final.
-        canReject:
-          type: boolean
-          description: Whether the caller can reject it now.
-        canAccept:
-          type: boolean
-          description: Whether the caller can accept it now (the receiver, within the window).
-        lines:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [id, tableId, payerId, payeeId, amountCents, createdAt]
-            properties:
-              id:
-                type: string
-                format: uuid
-              tableId:
-                type: string
-                format: uuid
-              payerId:
-                type: string
-                format: uuid
-              payeeId:
-                type: string
-                format: uuid
-              amountCents:
-                type: integer
-                minimum: 1
-              createdAt:
-                type: string
-                format: date-time
     BetPage:
       type: object
       additionalProperties: false
@@ -4850,31 +4475,47 @@ components:
     TableBalance:
       type: object
       additionalProperties: false
-      required: [userId, balanceCents, unsettledCents]
+      required: [userId, pointsCents, resultsCents, topUpsCents, topUpAvailableCents]
       properties:
         userId:
           type: string
           format: uuid
-        balanceCents:
+        pointsCents:
           type: integer
           format: int64
-        unsettledCents:
+        resultsCents:
           type: integer
           format: int64
+        topUpsCents:
+          type: integer
+          format: int64
+          minimum: 0
+        topUpAvailableCents:
+          description: >-
+            What the host's Top up would add now: what they're down since their
+            last standing, less those top-ups. Never what's in play; 0 for the
+            host and for anyone who isn't down.
+          type: integer
+          format: int64
+          minimum: 0
     MemberBalance:
       type: object
       additionalProperties: false
-      required: [userId, balanceCents, unsettledCents, tickets]
+      required: [userId, pointsCents, resultsCents, topUpsCents, tickets]
       properties:
         userId:
           type: string
           format: uuid
-        balanceCents:
+        pointsCents:
           type: integer
           format: int64
-        unsettledCents:
+        resultsCents:
           type: integer
           format: int64
+        topUpsCents:
+          type: integer
+          format: int64
+          minimum: 0
         tickets:
           type: array
           items:
@@ -4900,58 +4541,6 @@ components:
                 type: integer
                 format: int64
                 minimum: 0
-    SettlementGroup:
-      type: object
-      additionalProperties: false
-      required: [otherUserId, netCents, lines, pendingReviewRevision, pendingSettles, latestNote, actionByNet]
-      properties:
-        latestNote:
-          description: The pair's newest settle with a note (the settler's or a rejection's), or null.
-          oneOf:
-            - $ref: '#/components/schemas/Settle'
-            - type: 'null'
-        actionByNet:
-          type: object
-          additionalProperties: false
-          description: >-
-            Which settle a selection of receipts takes from its net, seen from
-            the caller: down, up or even. The app adds up the chosen receipts
-            and reads the action here; the server refuses any other.
-          required: [down, up, even]
-          properties:
-            down: {type: string, enum: [sent, received]}
-            up: {type: string, enum: [sent, received]}
-            even: {type: string, enum: [sent, received]}
-        otherUserId:
-          type: string
-          format: uuid
-        netCents:
-          type: integer
-          format: int64
-          description: Of the open receipts. Positive means the caller is owed points; negative means the caller owes.
-        pendingReviewRevision:
-          type: [string, 'null']
-          format: uuid
-          description: The caller's unreviewed balance-change warning; settling waits until it's reviewed.
-        lines:
-          type: array
-          description: The open receipts.
-          items:
-            $ref: '#/components/schemas/SettlementLine'
-        pendingSettles:
-          type: array
-          description: Sent settles between the two still inside their reject window, newest first.
-          items:
-            $ref: '#/components/schemas/Settle'
-    SettlementReview:
-      type: object
-      additionalProperties: false
-      required: [pendingReviewRevision]
-      properties:
-        pendingReviewRevision:
-          type: [string, 'null']
-          format: uuid
-          description: The caller's current unreviewed warning, or null.
     ChatUnreadState:
       type: object
       additionalProperties: false
@@ -5168,15 +4757,17 @@ components:
         betId:
           type: string
           format: uuid
-        settlementId:
+        sessionId:
           type: string
           format: uuid
-        settlementSummary:
-          $ref: '#/components/schemas/ChatSettlementSummary'
+          description: A standings card's session (one Settle table or table deletion).
+        sessionSummary:
+          $ref: '#/components/schemas/ChatSessionSummary'
         poll:
           $ref: '#/components/schemas/ChatPoll'
         reactions:
           type: array
+          description: Every reaction except those from people the viewer blocked.
           items:
             type: object
             additionalProperties: false
@@ -5195,8 +4786,8 @@ components:
             text: true
             gifId: false
             betId: false
-            settlementId: false
-            settlementSummary: false
+            sessionId: false
+            sessionSummary: false
             poll: false
         - required: [authorId, gifId]
           properties:
@@ -5205,8 +4796,8 @@ components:
             gifId: true
             text: false
             betId: false
-            settlementId: false
-            settlementSummary: false
+            sessionId: false
+            sessionSummary: false
             poll: false
         - required: [authorId, betId]
           properties:
@@ -5215,8 +4806,8 @@ components:
             betId: true
             text: false
             gifId: false
-            settlementId: false
-            settlementSummary: false
+            sessionId: false
+            sessionSummary: false
             poll: false
         - required: [text]
           properties:
@@ -5225,14 +4816,14 @@ components:
             authorId: false
             gifId: false
             betId: false
-            settlementId: false
-            settlementSummary: false
+            sessionId: false
+            sessionSummary: false
             poll: false
-        - required: [settlementId, settlementSummary]
+        - required: [sessionId, sessionSummary]
           properties:
             kind: { const: settlement }
-            settlementId: true
-            settlementSummary: true
+            sessionId: true
+            sessionSummary: true
             authorId: false
             text: false
             gifId: false
@@ -5247,8 +4838,8 @@ components:
             poll: true
             gifId: false
             betId: false
-            settlementId: false
-            settlementSummary: false
+            sessionId: false
+            sessionSummary: false
     ChatPoll:
       type: object
       additionalProperties: false
@@ -5256,6 +4847,8 @@ components:
       description: >-
         A poll's options and every vote from a non-deleted member, oldest
         first. Votes are visible to everyone at the table; polls never close.
+        A vote from someone the viewer blocked still counts but has no
+        userId.
       properties:
         options:
           type: array
@@ -5272,41 +4865,119 @@ components:
             required: [userId, option]
             properties:
               userId:
-                type: string
+                type: [string, 'null']
                 format: uuid
+                description: Null when the viewer blocked the voter.
               option:
                 type: integer
                 minimum: 0
                 maximum: 5
                 description: Index into options.
-    ChatSettlementSummary:
+    PointsSession:
       type: object
       additionalProperties: false
-      description: >-
-        Static amounts and parties from the original settlement, not current
-        receipt statuses or live balances.
-      required: [hostId, lines]
+      required: [id, tableId, hostId, createdAt, standings]
       properties:
+        id:
+          type: string
+          format: uuid
+        tableId:
+          type: string
+          format: uuid
         hostId:
           type: string
           format: uuid
-        lines:
+        createdAt:
+          type: string
+          format: date-time
+        standings:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [payerId, payeeId, amountCents]
+            required: [userId, netCents, topUpsCents]
             properties:
-              payerId:
+              userId:
                 type: string
                 format: uuid
-              payeeId:
-                type: string
-                format: uuid
-              amountCents:
+              netCents:
                 type: integer
                 format: int64
-                minimum: 1
+              topUpsCents:
+                type: integer
+                format: int64
+                minimum: 0
+    Standing:
+      type: object
+      additionalProperties: false
+      required: [id, userId, hostId, reason, netCents, topUpsCents, createdAt, settled]
+      description: >-
+        A member's result against the host since their last standing (up
+        positive, down negative), and their top-ups since then.
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        hostId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [settle, left, removed, closed]
+        netCents:
+          type: integer
+          format: int64
+        topUpsCents:
+          type: integer
+          format: int64
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        settled:
+          type: boolean
+    ChatSessionSummary:
+      type: object
+      additionalProperties: false
+      description: >-
+        A standings card: every member's standing recorded by one Settle table
+        (or the table's deletion), with the host it was recorded with, then
+        the standings recorded as players left or were removed since the
+        previous card (marked departed), so the lines add up to exactly zero.
+        Each is a result since that player's last standing (up positive, down
+        negative, even 0) and the top-ups they had since then. Static;
+        Settled ticks aren't part of it.
+      required: [hostId, standings]
+      properties:
+        hostId:
+          type: string
+          format: uuid
+        standings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [userId, netCents, topUpsCents]
+            properties:
+              userId:
+                type: string
+                format: uuid
+              netCents:
+                type: integer
+                format: int64
+              topUpsCents:
+                type: integer
+                format: int64
+                minimum: 0
+              departed:
+                type: string
+                enum: [left, removed]
+                description: >-
+                  Only on a standing recorded as the player left or was
+                  removed since the previous card.
     TableArchive:
       type: object
       additionalProperties: false
@@ -5608,7 +5279,7 @@ components:
     Table:
       type: object
       additionalProperties: false
-      required: [id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, disabledPermissions, pointsLimitCents, betting]
+      required: [id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, disabledPermissions, startingPointsCents, betting]
       properties:
         id:
           type: string
@@ -5671,63 +5342,14 @@ components:
             items:
               type: string
               enum: [bets, text, react, gifs, polls]
-        pointsLimitCents:
-          type: [integer, 'null']
-          minimum: 0
-          description: The table's points limit, for everyone here; null when there is none.
-        memberPointsLimits:
-          type: object
-          description: >-
-            Present only for current table hosts: the limit a host set for each
-            member who has one. Never anyone's own limit.
-          additionalProperties:
-            type: integer
-            minimum: 0
+        startingPointsCents:
+          type: integer
+          minimum: 100
+          maximum: 10000000
+          multipleOf: 100
+          description: What everyone here starts at (whole points); the host sets it.
         betting:
           $ref: '#/components/schemas/Betting'
-    PointsLimitBody:
-      type: object
-      additionalProperties: false
-      required: [limitCents]
-      properties:
-        limitCents:
-          type: [integer, 'null']
-          minimum: 0
-          maximum: 2147483600
-          multipleOf: 100
-          description: Whole points in cents; null removes the limit.
-    MyPointsLimit:
-      type: object
-      additionalProperties: false
-      required: [tableCents, hostCents, ownCents, effectiveCents, appliedBy, downCents, roomCents]
-      properties:
-        tableCents:
-          type: [integer, 'null']
-          minimum: 0
-        hostCents:
-          type: [integer, 'null']
-          minimum: 0
-          description: The limit a host set for you.
-        ownCents:
-          type: [integer, 'null']
-          minimum: 0
-        effectiveCents:
-          type: [integer, 'null']
-          minimum: 0
-          description: The lowest of the three; null when none is set.
-        appliedBy:
-          type: [string, 'null']
-          enum: [table, host, own, null]
-        downCents:
-          type: integer
-          format: int64
-          minimum: 0
-          description: What you're down here counting everything still riding on it.
-        roomCents:
-          type: [integer, 'null']
-          format: int64
-          minimum: 0
-          description: How much more you can put at risk here; null with no limit.
     BetProposal:
       type: object
       additionalProperties: false
@@ -5832,7 +5454,7 @@ components:
         starts everyone on the same 10-big-blind stack, so nobody busts
         out), or 0 for a 4fun game, which plays with chips worth nothing.
         durationSec is the join window. A whole stack lost in every hand, for
-        the fewest players, must fit the proposer's points limit.
+        the fewest players, must fit the proposer's free points.
       properties:
         modeId:
           const: holdem
@@ -6059,7 +5681,7 @@ components:
         or 0 for a 4fun game (hands still win, lose or push; totals stay at
         0); durationSec is the join window. Rules left out take their defaults (shown). The
         proposer joins their own game, so their worst case against one other
-        player must fit their points limit.
+        player must fit their free points.
       properties:
         modeId:
           const: jackblack
@@ -6323,7 +5945,7 @@ components:
     Bet:
       type: object
       additionalProperties: false
-      required: [id, tableId, proposerId, modeId, config, question, choices, wagerCents, forFun, status, locksAt, createdAt, myPick, myParticipation, participantIds, pickCount, pointsSettled, viewerCanCall, viewerCanOverride, viewerCanJoin, viewerCanRematch]
+      required: [id, tableId, proposerId, modeId, config, question, choices, wagerCents, forFun, status, locksAt, createdAt, myPick, myParticipation, participantIds, pickCount, resultFinal, viewerCanCall, viewerCanOverride, viewerCanJoin, viewerCanRematch]
       properties:
         viewerCanCall:
           type: boolean
@@ -6333,8 +5955,8 @@ components:
         viewerCanOverride:
           type: boolean
           description: >-
-            The caller is a host and this sports bet's points aren't settled, so
-            they may wash it or set its result.
+            The caller is a host and this sports bet's result isn't final (in a
+            standing) yet, so they may wash it or set its result.
         viewerCanJoin:
           type: boolean
           description: >-
@@ -6417,15 +6039,12 @@ components:
         closedAt:
           type: string
           format: date-time
-        settledAt:
-          type: string
-          format: date-time
-          description: Time the table host settled this bet's points, not when its outcome resolved.
-        pointsSettled:
+        resultFinal:
           type: boolean
           description: >-
-            Whether the host has settled this bet's points. Distinct from
-            status SETTLED, which means the bet outcome has resolved.
+            Whether the result is final: one of its players has a standing
+            recorded since it resolved, so no host can override it any more.
+            Distinct from status SETTLED, which means the outcome has resolved.
         baseline:
           $ref: '#/components/schemas/BetBaseline'
         includesOvertime:
@@ -6543,7 +6162,7 @@ components:
               winningChoice: false
               washReason: false
               deltasCents: false
-              pointsSettled:
+              resultFinal:
                 const: false
     LogoutOthersResult:
       type: object
@@ -6710,7 +6329,7 @@ components:
     UserAudit:
       type: object
       additionalProperties: false
-      required: [profile, moderation, people, tables, archivedTables, betting, money, activity]
+      required: [profile, moderation, people, tables, archivedTables, betting, points, activity]
       properties:
         profile:
           type: object
@@ -6807,17 +6426,22 @@ components:
                   lost: {type: integer}
                   washed: {type: integer}
                   open: {type: integer}
-        money:
+        points:
           type: object
           additionalProperties: false
-          required: [settles, paidCents, collectedCents, sendsRejectedByOthers, rejectedTheirSends, pendingRejectWindow]
+          description: >-
+            Starting points: Settle tables they ran, their standings, standings
+            still waiting for a Settled tick (as the player, and as the host),
+            and top-ups they got (count and points) and gave.
+          required: [settles, standings, notSettledAsPlayer, notSettledAsHost, topUpsReceived, topUpsReceivedCents, topUpsGiven]
           properties:
             settles: {type: integer}
-            paidCents: {type: integer}
-            collectedCents: {type: integer}
-            sendsRejectedByOthers: {type: integer}
-            rejectedTheirSends: {type: integer}
-            pendingRejectWindow: {type: integer}
+            standings: {type: integer}
+            notSettledAsPlayer: {type: integer}
+            notSettledAsHost: {type: integer}
+            topUpsReceived: {type: integer}
+            topUpsReceivedCents: {type: integer}
+            topUpsGiven: {type: integer}
         activity:
           type: array
           maxItems: 30

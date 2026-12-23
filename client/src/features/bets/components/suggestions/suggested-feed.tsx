@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -11,7 +10,7 @@ import {
 import { LoadingList, Spinner } from "@/components/loading";
 import type { ProposalOptions, SuggestedBet } from "@/features/bets/api";
 import type { FilterName, ProposeFilterState } from "@/features/bets/use-propose-filters";
-import type { SendState, SuggestedFeed as Feed } from "@/features/bets/use-suggested-feed";
+import type { SuggestedFeed as Feed } from "@/features/bets/use-suggested-feed";
 import type { Table } from "@/features/tables";
 import { SuggestedTicket } from "./suggested-ticket";
 
@@ -23,9 +22,9 @@ const PREFETCH_PX = 800;
 
 /**
  * The Propose sheet's For you: the table's suggested bets, best first, a ticket at a time with its send arrow. Three
- * filters (League, Game, Mode, always shown, Any by default) narrow them; the choices are the server's. A sent ticket
- * shrinks to a line with Undo while its toast runs. A ticket's Edit button hands it to the sheet (`onEdit`), which opens
- * its setup; back from there, the list is where it was, at that ticket (`returnTo`). The next page loads before the
+ * filters (League, Game, Mode, always shown, Any by default) narrow them; the choices are the server's. A ticket's send
+ * arrow hands it to the sheet on Preview, and its Edit button on its setup (`onOpen`), where it's sent the usual way;
+ * back from there, the list is where it was, at that ticket (`returnTo`). The next page loads before the
  * end; the server's note ends it.
  */
 export function SuggestedFeed({
@@ -34,7 +33,7 @@ export function SuggestedFeed({
   table,
   offer,
   scrollRoot,
-  onEdit,
+  onOpen,
   returnTo,
 }: {
   feed: Feed;
@@ -44,9 +43,14 @@ export function SuggestedFeed({
   offer: ProposalOptions | undefined;
   /** The sheet's scrolling box, which decides what's on screen. */
   scrollRoot: HTMLElement | null;
-  /** A ticket's Edit button: the suggestion, with the wager and window on its chips. */
-  onEdit: (item: SuggestedBet, wagerCents: number, windowSec: number) => void;
-  /** The ticket last opened for editing: the list comes back scrolled to it. */
+  /** A ticket's send arrow (Preview) or Edit button (setup): the suggestion, with the wager and window on its chips. */
+  onOpen: (
+    item: SuggestedBet,
+    wagerCents: number,
+    windowSec: number,
+    land: "preview" | "setup",
+  ) => void;
+  /** The ticket last opened: the list comes back scrolled to it. */
   returnTo: string | null;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -148,29 +152,21 @@ export function SuggestedFeed({
       </div>
 
       <div ref={list} className="space-y-3">
-        {feed.items.map((item) => {
-          const sent = feed.sends.get(item.suggestionId);
-          return (
-            <div
-              key={item.suggestionId}
-              data-suggestion={item.suggestionId}
-              className="snap-start scroll-mt-5"
-            >
-              {sent ? (
-                <SentRow table={table} state={sent} onUndo={() => feed.undo(item.suggestionId)} />
-              ) : (
-                <SuggestedTicket
-                  item={item}
-                  table={table}
-                  offer={offer}
-                  canSend={feed.canSend}
-                  onSend={(intent) => feed.send(item.suggestionId, intent)}
-                  onEdit={(wagerCents, windowSec) => onEdit(item, wagerCents, windowSec)}
-                />
-              )}
-            </div>
-          );
-        })}
+        {feed.items.map((item) => (
+          <div
+            key={item.suggestionId}
+            data-suggestion={item.suggestionId}
+            className="snap-start scroll-mt-5"
+          >
+            <SuggestedTicket
+              item={item}
+              table={table}
+              offer={offer}
+              canSend={feed.canSend}
+              onOpen={(wagerCents, windowSec, land) => onOpen(item, wagerCents, windowSec, land)}
+            />
+          </div>
+        ))}
       </div>
 
       {firstLoad ? (
@@ -195,23 +191,6 @@ export function SuggestedFeed({
         feed.note && <p className="py-2 text-center text-sm text-muted-foreground">{feed.note}</p>
       )}
       <div ref={end} aria-hidden className="h-px" />
-    </div>
-  );
-}
-
-/** A sent suggestion: one line where its ticket was, with Undo until it's proposed. */
-function SentRow({ table, state, onUndo }: { table: Table; state: SendState; onUndo: () => void }) {
-  return (
-    <div className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-dashed px-4 py-2 text-sm text-muted-foreground">
-      <span className="flex min-w-0 items-center gap-2">
-        <Check aria-hidden className="size-4 shrink-0" />
-        <span className="truncate">Sent to {table.name}.</span>
-      </span>
-      {state === "waiting" && (
-        <Button variant="ghost" size="sm" onClick={onUndo}>
-          Undo
-        </Button>
-      )}
     </div>
   );
 }

@@ -34,8 +34,8 @@ backend/
                           balances, lock worker; sports modes; the card games
                           (CardGames: seats, storage, locking, the move frame
                           and results, shared by Jackblack and Hold'em)
-      settlement/         points settlement, receipts, reviews, points down and limit,
-                          settlement and points-down calculators
+      points/             each member's points (TablePoints), starting points,
+                          top-ups, Settle table, standings and Settled ticks
       sports/             sports feed (BallDontLie), game history, players and
                           player stats, GET /ticker, the admin sports explorer
       delivery/           the event listener (PostgreSQL LISTEN) and the STOMP
@@ -62,7 +62,7 @@ backend/
 
 Each package's `package-info.java` marks it as a Spring Modulith module and
 states what it covers. Feature modules also list their `allowedDependencies`;
-for example `tables` may use `chat`, `settlement`, `common` and `security`.
+for example `tables` may use `chat`, `points`, `common` and `security`.
 
 - A module's **public types are its API**. Everything else stays package-private,
   so a class becomes visible to other modules only by being made public.
@@ -71,8 +71,8 @@ for example `tables` may use `chat`, `settlement`, `common` and `security`.
 - Record events with `common.Outbox` and an `OutboxEvent` constant, and add chat
   messages from other modules with `chat.ChatMessageWriter`. A test fails if any
   other class calls `pg_notify` or writes the `chat_messages` table directly.
-- The pot, U2Pick settler, points-down and table-settlement calculators are pure
-  Java: no Spring, JDBC or other modules.
+- The pot and U2Pick settler calculators are pure Java: no Spring, JDBC or
+  other modules.
 - `ModuleArchitectureTest` enforces all of this; `MODULES.verify()` names the
   offending class when a rule is broken. When adding a module, create its
   package with a `package-info.java` and add it to the test's module set.
@@ -116,7 +116,7 @@ retry key that already succeeded) and throws for everything else, beside the
 rule: `Refusal.notFound` / `Refusal.forbidden` with the player's message, a
 409 from `IdempotencyGuard.claim` when a key is reused with different
 details, and a signed-out 401 from `MutationAuthentication.lockActive`. A
-refusal with its own code (a closed bet, the points limit, a card game's
+refusal with its own code (a closed bet, not enough points, a card game's
 "isn't your turn") is a `common.Refusal` too. Throwing rolls the write back,
 and `common.ApiErrorHandlers` answers it, so controllers have no per-refusal
 catches and no outcome mapping. A write's `Idempotency-Key` header is read by
@@ -184,7 +184,7 @@ backend (serving these docs at `/docs/`) and the client. Run
 ### Reset
 
 - **App data:** **Reset data** on the Dev page wipes users, social, tables,
-  bets, chat and settlements, keeps sports data (games, players, stats), and
+  bets, chat and points, keeps sports data (games, players, stats), and
   reseeds the demo world. Everyone is signed out.
 - **Everything:** from the project root, `docker compose down -v`, then
   `docker compose up -d --build --wait`. Startup migrates the empty database and seeds the
@@ -373,8 +373,8 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
 
 The schema does not enforce every invariant; transactional writers must:
 
-- acquire affected user rows in UUID order before table, bet, ledger or receipt
-  locks when reading or changing what a user is down;
+- acquire affected user rows in UUID order before table, bet or ledger locks
+  when reading or changing anyone's points;
 - preserve host continuity and invitation eligibility (host, follow, block and
   preference rules) when adding members or invitations;
 - normalize usernames or cast parameters to `citext`, because JDBC binds

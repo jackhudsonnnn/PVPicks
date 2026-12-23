@@ -72,7 +72,7 @@ class ViewerCapabilities {
             withFlags.put("viewerCanCall", canCall(bet, viewer, atTable));
             withFlags.put("viewerCanOverride", host
                     && SportsProposalService.MODES.contains(bet.path("modeId").asText())
-                    && !bet.path("pointsSettled").asBoolean());
+                    && !bet.path("resultFinal").asBoolean());
             withFlags.put("viewerCanJoin", canBet && canJoin(bet, viewer, now));
             withFlags.put("viewerCanRematch", canBet && canRematch(bet));
             ObjectNode ifWin = ifWin(bet, viewer);

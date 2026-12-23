@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { SendArrow } from "./send-arrow";
 import { WagerChip, WindowChip } from "./ticket-chip";
 
 describe("a suggested ticket's controls", () => {
@@ -24,15 +23,5 @@ describe("a suggested ticket's controls", () => {
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["30s", "1m", "5m"]);
     fireEvent.click(screen.getByRole("tab", { name: "5m" }));
     expect(onChange).toHaveBeenCalledWith(300);
-  });
-
-  it("sends once: the arrow can't be tapped twice", () => {
-    const onSend = vi.fn();
-    render(<SendArrow label="Send to Test table" onSend={onSend} />);
-    const arrow = screen.getByRole("button", { name: "Send to Test table" });
-    fireEvent.click(arrow);
-    fireEvent.click(arrow);
-    expect(onSend).toHaveBeenCalledOnce();
-    expect(arrow).toBeDisabled();
   });
 });

@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { backendErrorMessage } from "@/lib/api-client";
 import { useLatest } from "@/lib/use-latest";
-import { userKey } from "@/lib/query-keys";
 import { expireIfUnauthorized } from "@/lib/session-expiry";
-import { useUser } from "@/features/people";
-import { executeBetAction, type BetIntent } from "./actions";
 import {
   nextSuggestedBets,
   reportSuggestedBetsSeen,
@@ -15,16 +10,11 @@ import {
   type SuggestedBetsPage,
 } from "./api";
 
-/** How long a sent suggestion waits before it's proposed, so Undo can take it back (owner decision, 2026-12-21). */
-export const UNDO_MS = 5_000;
 /** How often the time tickets spent on screen goes to the server (the next page also sends it first). */
 export const SEEN_FLUSH_MS = 5_000;
 /** The server's caps on one seen report: tickets a call, and time a ticket. */
 const SEEN_BATCH = 50;
 const SEEN_MAX_MS = 600_000;
-
-/** A sent suggestion: waiting out its Undo time, on its way to the server, or proposed. */
-export type SendState = "waiting" | "sending" | "sent";
 
 interface FeedState {
   session: string;
@@ -63,36 +53,28 @@ interface Seen {
 
 /**
  * The table's suggested bets in the Propose sheet (For you): its pages for one feed session, its filters, how long each
- * ticket was on screen, and the sends. The server picks and orders the bets; this only asks for the next page, says
- * what was seen, and proposes what's sent.
+ * ticket was on screen. The server picks and orders the bets; this only asks for the next page and says what was seen.
+ * A ticket's send arrow and Edit open it in the sheet (Preview or its setup), which proposes it the usual way.
  *
  * `active` is the sheet being open with the feed offered. Each opening is a new feed session, and so is each change of
- * `filters` (the sheet's League, Game and Mode, shared with the bet box and back to Any when it closes). A send waits `UNDO_MS` with an Undo in its toast, then
- * proposes the bet with its own retry key: the server refuses a second send of the same suggestion, so a retry after a
- * lost answer can't post it twice. Sends carry on after the sheet closes.
+ * `filters` (the sheet's League, Game and Mode, shared with the bet box and back to Any when it closes).
  */
 export function useSuggestedFeed({
   tableId,
-  tableName,
   active,
   filters,
 }: {
   tableId: string;
-  tableName: string;
   active: boolean;
   filters: SuggestedBetsFilters;
 }) {
-  const user = useUser();
-  const queryClient = useQueryClient();
   const [state, setState] = useState<FeedState>(fresh);
-  const [sends, setSends] = useState<ReadonlyMap<string, SendState>>(new Map());
   // Read by callbacks that outlive a render: the current session and filters, and whether a page is on its way.
   const current = useRef({ state, filters });
   current.current = { state, filters };
   const loading = useRef(false);
   const seen = useRef(new Map<string, Seen>());
   const onScreen = useRef(new Set<string>());
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   /** Sends the time on screen that the server doesn't have yet. Never throws: a lost report only costs a hint. */
   const flushSeen = useCallback(async () => {
@@ -220,55 +202,6 @@ export function useSuggestedFeed({
     }
   }, []);
 
-  const mark = useCallback((id: string, next: SendState | null) => {
-    setSends((all) => {
-      const copy = new Map(all);
-      if (next === null) copy.delete(id);
-      else copy.set(id, next);
-      return copy;
-    });
-  }, []);
-
-  const undo = useCallback(
-    (id: string) => {
-      const timer = timers.current.get(id);
-      if (timer === undefined) return;
-      clearTimeout(timer);
-      timers.current.delete(id);
-      mark(id, null);
-    },
-    [mark],
-  );
-
-  /** Sends a suggested bet to the table once its Undo time is up. */
-  const send = useCallback(
-    (id: string, intent: BetIntent) => {
-      if (timers.current.has(id)) return;
-      mark(id, "waiting");
-      toast(`Sent to ${tableName}.`, {
-        id: `suggested-send-${id}`,
-        duration: UNDO_MS,
-        action: { label: "Undo", onClick: () => undo(id) },
-      });
-      const timer = setTimeout(() => {
-        timers.current.delete(id);
-        mark(id, "sending");
-        executeBetAction(user.id, intent, crypto.randomUUID())
-          .then(() => {
-            mark(id, "sent");
-            void queryClient.invalidateQueries({ queryKey: userKey(user.id) });
-          })
-          .catch((error: unknown) => {
-            // Refused (or no answer): the ticket comes back with the reason. Sending it again is safe either way.
-            mark(id, null);
-            if (!expireIfUnauthorized(error)) toast.error(backendErrorMessage(error));
-          });
-      }, UNDO_MS);
-      timers.current.set(id, timer);
-    },
-    [mark, undo, tableName, user.id, queryClient],
-  );
-
   return {
     items: state.items,
     more: state.more,
@@ -281,9 +214,6 @@ export function useSuggestedFeed({
     loaded: !state.more || state.items.length > 0 || state.note !== null,
     loadMore,
     setOnScreen,
-    sends,
-    send,
-    undo,
   };
 }
 

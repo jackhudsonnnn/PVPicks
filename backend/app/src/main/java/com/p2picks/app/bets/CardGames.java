@@ -9,7 +9,8 @@ import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.PointsLimits;
+import com.p2picks.app.points.Amounts;
+import com.p2picks.app.points.TablePoints;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -47,10 +48,12 @@ class CardGames {
         }
     }
 
-    /** The player's points limit at the table can't cover the game's worst case. */
-    static class DebtCapExceeded extends Refusal {
-        DebtCapExceeded(PointsLimits.Source source) {
-            super(409, "debt_cap_exceeded", source.sentenceNoun() + " can't cover this game's worst case.");
+    /** The player's points at the table can't cover the game's worst case. */
+    static class NotEnoughPoints extends Refusal {
+        NotEnoughPoints(TablePoints.Shortfall shortfall) {
+            super(409, "not_enough_points", "You have "
+                    + Amounts.points(shortfall.freeCents().max(java.math.BigInteger.ZERO))
+                    + " free here; this game's worst case needs " + Amounts.points(shortfall.neededCents()) + ".");
         }
     }
 
@@ -97,17 +100,17 @@ class CardGames {
     private final ObjectMapper json;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final PointsLimits limits;
+    private final TablePoints points;
     private final Outbox outbox;
     private final BetResolutionWriter resolutions;
 
     CardGames(JdbcTemplate jdbc, ObjectMapper json, MutationAuthentication authentication,
-            IdempotencyGuard idempotency, PointsLimits limits, Outbox outbox, BetResolutionWriter resolutions) {
+            IdempotencyGuard idempotency, TablePoints points, Outbox outbox, BetResolutionWriter resolutions) {
         this.jdbc = jdbc;
         this.json = json;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.limits = limits;
+        this.points = points;
         this.outbox = outbox;
         this.resolutions = resolutions;
     }
@@ -155,8 +158,8 @@ class CardGames {
         } else if (joining && !in) {
             if (players.size() >= bet.config().path("maxPlayers").asInt()) throw new Refused(mode, "The game is full.");
             long cents = bet.forFun() ? 0 : risk.cents(bet, players.size() + 1);
-            limits.blocked(userId, bet.tableId(), betId, cents, bet.forFun()).ifPresent(source -> {
-                throw new DebtCapExceeded(source);
+            points.shortfall(userId, bet.tableId(), betId, cents, bet.forFun()).ifPresent(shortfall -> {
+                throw new NotEnoughPoints(shortfall);
             });
             jdbc.update("""
                     INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)
@@ -194,8 +197,9 @@ class CardGames {
 
     /**
      * The players dealt in, in joining order: anyone who can no longer bet at the table is dropped, and then (unless
-     * it's 4fun) anyone who can't cover the worst case for the final count, latest joiner first, which lowers it for
-     * the rest. Everyone left is repriced for the final count.
+     * it's 4fun) players are seated first come, first served: each joiner in turn is dealt in only if they and
+     * everyone already seated can cover the worst case for the larger game, so a later joiner never pushes out an
+     * earlier one (fairness audit, 2026-12-22). Everyone left is repriced for the final count.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     List<UUID> dealIn(Bet bet, Risk risk, int minPlayers) {
@@ -209,18 +213,17 @@ class CardGames {
             else drop(bet.id(), userId);
         }
         if (!bet.forFun()) {
-            boolean dropped = true;
-            while (dropped && players.size() >= minPlayers) {
-                dropped = false;
-                long cents = risk.cents(bet, players.size());
-                for (int i = players.size() - 1; i >= 0; i--) {
-                    if (limits.blocked(players.get(i), bet.tableId(), bet.id(), cents, false).isPresent()) {
-                        drop(bet.id(), players.remove(i));
-                        dropped = true;
-                        break;
-                    }
+            List<UUID> seated = new ArrayList<>();
+            for (UUID candidate : players) {
+                long cents = risk.cents(bet, seated.size() + 1);
+                boolean fits = points.shortfall(candidate, bet.tableId(), bet.id(), cents, false).isEmpty();
+                for (int i = 0; fits && i < seated.size(); i++) {
+                    fits = points.shortfall(seated.get(i), bet.tableId(), bet.id(), cents, false).isEmpty();
                 }
+                if (fits) seated.add(candidate);
+                else drop(bet.id(), candidate);
             }
+            players = seated;
         }
         if (players.size() >= minPlayers) reprice(bet, risk, players.size());
         return players;

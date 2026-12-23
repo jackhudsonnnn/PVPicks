@@ -61,8 +61,8 @@ class RealtimeContractTest {
     }
 
     @Test
-    void tickerAndPrivateSettlementInvalidationsCarryNoResourceIdsOrAmounts() {
-        for (String type : new String[] {"ticker.changed", "settlements.changed"}) {
+    void tickerInvalidationsCarryNoResourceIdsOrAmounts() {
+        for (String type : new String[] {"ticker.changed"}) {
             ObjectNode amount = event(type);
             amount.put("afterCents", 125);
             assertThat(schema.validate(amount)).as(type).isNotEmpty();

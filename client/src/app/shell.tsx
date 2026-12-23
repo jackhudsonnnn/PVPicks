@@ -1,5 +1,4 @@
 import { useLayoutEffect, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, LogOut, SlidersHorizontal, Ticket, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,9 +8,7 @@ import { SidebarTables } from "@/features/tables";
 import { useHasTickets } from "@/features/bets";
 import { useUser } from "@/features/people";
 import { ScoreTicker } from "@/features/sports";
-import { useRealtimeFeed, useRealtimeStatus } from "@/lib/realtime";
-import { settlementsFeed } from "@/lib/realtime-connection";
-import { keys } from "@/lib/query-keys";
+import { useRealtimeStatus } from "@/lib/realtime";
 import { useDevAvailable } from "@/features/devdata";
 import { BrandMark } from "@/components/brand-mark";
 import { DevLinks } from "./dev-links";
@@ -29,16 +26,6 @@ const NO_TICKETS = "Tickets show up once a bet starts at one of your tables.";
 
 const isActive = (pathname: string, to: string) =>
   to === "/" ? pathname === "/" : pathname.startsWith(to);
-
-/** Refreshes your settle-ups wherever they show (Friends, profile popups) when the settlements feed says so. */
-function SettlementUpdates() {
-  const user = useUser();
-  const queryClient = useQueryClient();
-  useRealtimeFeed(settlementsFeed, () => {
-    void queryClient.invalidateQueries({ queryKey: keys.settlements(user.id) });
-  });
-  return null;
-}
 
 function LiveStatus() {
   const status = useRealtimeStatus();
@@ -110,7 +97,6 @@ export function AppShell({
             : "[--app-top-height:6rem] nav:[--app-top-height:2.5rem]",
       )}
     >
-      <SettlementUpdates />
       <aside className="vt-side fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar nav:flex">
         <div className="flex h-16 shrink-0 items-center justify-between pl-5 pr-3">
           <Logo badge={devAvailable && <DevLinks active={devActive} />} />

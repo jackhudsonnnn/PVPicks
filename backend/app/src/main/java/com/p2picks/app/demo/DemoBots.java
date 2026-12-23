@@ -15,10 +15,9 @@ import com.p2picks.app.demo.BotWorld.Table;
 import com.p2picks.app.demo.BotWorld.World;
 import com.p2picks.app.demo.DemoRoster.DemoUser;
 import com.p2picks.app.moderation.ReportService;
+import com.p2picks.app.points.PointsHostService;
+import com.p2picks.app.points.TablePoints;
 import com.p2picks.app.security.PasswordlessSignIn;
-import com.p2picks.app.settlement.SettleService;
-import com.p2picks.app.settlement.SettlementReviewService;
-import com.p2picks.app.settlement.TablePointsSettlementService;
 import com.p2picks.app.social.InvitationResponseService;
 import com.p2picks.app.social.SocialMutationService;
 import com.p2picks.app.sports.PlayerStatsLookup;
@@ -83,16 +82,15 @@ public class DemoBots {
             @Value("${pvpicks.demo.bots.tick:PT5S}") Duration tick, PasswordlessSignIn signIn, BetPickService picks,
             U2PickProposalService u2picks, SportsProposalService sportsBets, U2PickResolutionService results,
             SocialMutationService socialMutations, InvitationResponseService invitations, ChatSendService chat,
-            ReactionService reactions, GifCatalog gifs, ReportService reports, SettleService settles,
-            SettlementReviewService reviews, TablePointsSettlementService pointsSettlement,
-            PlayerStatsLookup playerStats, JackblackService jackblack, HoldemService holdem) {
+            ReactionService reactions, GifCatalog gifs, ReportService reports, PointsHostService pointsHost,
+            TablePoints points, PlayerStatsLookup playerStats, JackblackService jackblack, HoldemService holdem) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.kit = new BotKit(jdbc, json, clock, tick, signIn, bots);
         this.betting = new BetBots(kit, picks, u2picks, sportsBets, results, playerStats, jackblack, holdem);
         this.cards = new CardGameBots(kit, jackblack, holdem);
         this.social = new SocialBots(kit, socialMutations, invitations, chat, reactions, gifs, reports);
-        this.settling = new SettlingBots(kit, settles, reviews, pointsSettlement);
+        this.settling = new SettlingBots(kit, pointsHost, points);
     }
 
     /** What the bots have done since they started (or the last reset), for the Dev page. */
@@ -147,8 +145,9 @@ public class DemoBots {
             social.planTrashTalk(world, now);
             social.planComplaints(world, now);
             social.planSocial(world, now);
-            settling.planReceipts(world, now);
-            settling.planPointsSettlement(world, now);
+            settling.planTopUps(world, now);
+            settling.planSettleTable(world, now);
+            settling.planSettledTicks(world, now);
         } catch (RuntimeException exception) {
             log.warn("Demo bots tick failed", exception);
         }

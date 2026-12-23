@@ -129,13 +129,14 @@ const audit: UserAudit = {
     biggestLossCents: -100,
     byMode: [{ mode: "u2pick", won: 3, lost: 1, washed: 1, open: 1 }],
   },
-  money: {
+  points: {
     settles: 2,
-    paidCents: 250,
-    collectedCents: 100,
-    sendsRejectedByOthers: 1,
-    rejectedTheirSends: 0,
-    pendingRejectWindow: 0,
+    standings: 5,
+    notSettledAsPlayer: 1,
+    notSettledAsHost: 0,
+    topUpsReceived: 1,
+    topUpsReceivedCents: 250,
+    topUpsGiven: 0,
   },
   activity: Array.from({ length: 30 }, (_, i) => ({
     date: `2026-10-${String(i + 1).padStart(2, "0")}`,
@@ -149,7 +150,7 @@ const audit: UserAudit = {
 beforeEach(() => vi.resetAllMocks());
 
 describe("user audit", () => {
-  it("shows the record, money, reports and a logged keyword search", async () => {
+  it("shows the record, points, reports and a logged keyword search", async () => {
     vi.mocked(getUserAudit).mockResolvedValue(audit);
     vi.mocked(listAuditLog).mockResolvedValue({
       items: [

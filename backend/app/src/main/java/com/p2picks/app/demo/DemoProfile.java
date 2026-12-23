@@ -30,7 +30,7 @@ import java.util.function.UnaryOperator;
  * @param gifChance chance a message is a GIF
  * @param reactionChance chance of reacting to a message they see
  * @param trashTalkChance chance of a canned line after a win or loss
- * @param settleStyle what they do with receipts
+ * @param settleStyle how they run points as a host: top-ups and Settled ticks
  * @param activeFrom start of their active hours (America/New_York)
  * @param activeUntil end of their active hours; before {@code activeFrom} means past midnight, and the same as
  *     {@code activeFrom} means all day
@@ -62,7 +62,7 @@ public record DemoProfile(
 
     public enum PickStyle { FAVORITE, UNDERDOG, HOME, RANDOM }
 
-    public enum SettleStyle { PROMPT, SLOW, LENIENT, REJECTS }
+    public enum SettleStyle { PROMPT, SLOW, LENIENT, STRICT }
 
     /** The casual default every archetype starts from. */
     public static final DemoProfile DEFAULT = new DemoProfile(
@@ -125,7 +125,7 @@ public record DemoProfile(
         DEGEN(15, p -> p.joinBetChance(0.9).proposalsPerHour(1.5).wager(500, 1_000).messagesPerHour(1.5)),
         LURKER(20, p -> p.joinBetChance(0.2).messagesPerHour(0.05)),
         SHARP(10, p -> p.pickStyle(PickStyle.FAVORITE).settleStyle(SettleStyle.PROMPT).trashTalkChance(0.05)),
-        TROLL(5, p -> p.trashTalkChance(0.8).blockChance(0.1).reportChance(0.1).settleStyle(SettleStyle.REJECTS)),
+        TROLL(5, p -> p.trashTalkChance(0.8).blockChance(0.1).reportChance(0.1).settleStyle(SettleStyle.STRICT)),
         FRIENDLY(15, p -> p.followBackChance(0.95).inviteAcceptChance(0.9).settleStyle(SettleStyle.LENIENT)),
         /**
          * The crowd at the pro's big table, never drawn for regulars (weight 0): always online, joins almost every

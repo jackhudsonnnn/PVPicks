@@ -1,6 +1,5 @@
 import {
   Scale,
-  ShieldCheck,
   Users,
   Handshake,
   Ban,
@@ -8,7 +7,9 @@ import {
   Trash2,
   MessagesSquare,
   CheckCheck,
+  Coins,
   Hourglass,
+  Plus,
 } from "lucide-react";
 
 export const SECTIONS = [
@@ -16,7 +17,7 @@ export const SECTIONS = [
   { id: "modes", label: "Game modes" },
   { id: "strategy", label: "Strategy" },
   { id: "home-game", label: "Like a home game" },
-  { id: "settling-up", label: "Settling up" },
+  { id: "settling-up", label: "Starting points" },
   { id: "safety", label: "Safety and reports" },
   { id: "feedback", label: "Feedback" },
 ];
@@ -35,35 +36,40 @@ export const SOCIAL_POINTS = [
   {
     icon: Handshake,
     title: "Good sports",
-    text: "Settling up only clears points between you and a friend. Nothing carries over outside the game.",
+    text: "Points are only a score. Settling a table starts everyone over, and nothing carries over outside the game.",
   },
 ];
 
 export const SETTLE_POINTS = [
   {
+    icon: Coins,
+    title: "Starting points",
+    text: "Every table has starting points that its host picks. Everyone starts there, and you can't put more at risk than the points you have.",
+  },
+  {
+    icon: Plus,
+    title: "Top up",
+    text: "Running low? The host can top you up to the starting points. It's posted in chat, and it shows beside your result when the table is settled.",
+  },
+  {
+    icon: CheckCheck,
+    title: "Settle table",
+    text: "When the host taps Settle table, everyone's result since the last time is posted in chat as up, down or even, and everyone starts again from the starting points.",
+  },
+  {
     icon: Handshake,
-    title: "Between you",
-    text: "Disagreements about a result are sorted out by the people involved and the table's host.",
+    title: "Settled",
+    text: "The host ticks Settled once they've gone over your result with you. Only you and the host see it, and it never holds anything up.",
   },
   {
     icon: MessagesSquare,
     title: "Ask the host",
-    text: "The table's host can see every ticket and the settlement card in chat. Most mix-ups are a misread result.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Settle often",
-    text: "After the host settles points, open someone's Ledger under Friends, Settle-ups and pick the receipts to settle. They net out, so a few receipts settle at once. Your points number is the net of what's still open.",
-  },
-  {
-    icon: CheckCheck,
-    title: "Settle or mark settled",
-    text: "If you're down on what you picked, tap Settle. It counts right away, and they have 48 hours to reject it if they don't agree. If you're up, tap Mark as settled to close it. Up to 3 settles a day between two people.",
+    text: "Disagreements about a result are sorted out by the people involved and the host, who sees every ticket and the standings in chat.",
   },
   {
     icon: Hourglass,
-    title: "Built-in brakes",
-    text: "A settle keeps counting toward your points limit until its 48 hours pass, so settling can't free up room to keep playing right away. If you're playing more than you meant to, set a points limit in Preferences and talk to someone you trust.",
+    title: "Take a break",
+    text: "If you're playing more than you meant to, step away for a while and talk to someone you trust.",
   },
 ];
 

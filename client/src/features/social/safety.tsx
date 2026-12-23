@@ -33,13 +33,15 @@ import { REPORT_REASONS } from "./report-rules";
 import { useFormRules } from "@/lib/app-mode";
 import { charCount, textProblem } from "@/lib/form-rules";
 import type { useSocialActions } from "./actions";
-import { useRelationships } from "./queries";
+import { useRelationships, useSharedTables } from "./queries";
 
 export type SocialActions = ReturnType<typeof useSocialActions>;
 
 interface ReportContext {
   tableId?: string | undefined;
   messageId?: string | undefined;
+  /** A bet they proposed (reported from its Details); one of messageId or betId at most. */
+  betId?: string | undefined;
   /** Shown in the dialog; the server keeps its own copy of the message. */
   messageText?: string | undefined;
 }
@@ -127,7 +129,7 @@ export function ReportDialog({
                 </DialogTitle>
                 <DialogDescription>
                   {context?.messageText
-                    ? "About this message. A copy goes with your report. Reporting them again before the team reviews it updates your report."
+                    ? `About this ${context.betId ? "bet" : "message"}. A copy goes with your report. Reporting them again before the team reviews it updates your report.`
                     : "Tell us what's going on. Reports are private. Reporting them again before the team reviews it updates your report."}
                 </DialogDescription>
               </DialogHeader>
@@ -194,6 +196,7 @@ export function ReportDialog({
                       note: note.trim(),
                       ...(context?.tableId ? { tableId: context.tableId } : {}),
                       ...(context?.messageId ? { messageId: context.messageId } : {}),
+                      ...(context?.betId ? { betId: context.betId } : {}),
                     });
                     setSent(true);
                   }}
@@ -228,6 +231,8 @@ export function BlockDialog({
 }: SafetyProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const relationships = useRelationships(viewerId);
   const blocked = relationships.data?.blockedIds.includes(userId) ?? false;
+  // Blocking hides their chat at tables you share, but they stay: say so before you block.
+  const shared = useSharedTables(viewerId, userId, open && !blocked).data ?? 0;
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -237,6 +242,12 @@ export function BlockDialog({
             {blocked
               ? "You'll see their messages again. Follows between you aren't restored."
               : "They won't be told. You won't see their messages, and neither of you can add the other to a table."}
+            {!blocked && shared > 0 && (
+              <span className="mt-2 block">
+                You're both at {shared} {shared === 1 ? "table" : "tables"}. Their chat is hidden
+                there; bets and points go on.
+              </span>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

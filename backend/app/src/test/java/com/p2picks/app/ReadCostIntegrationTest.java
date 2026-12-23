@@ -101,7 +101,8 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
                 "/tables/" + table,
                 "/tables/" + table + "/bets",
                 "/chat/" + table + "/messages",
-                "/tables/" + table + "/points-settlement",
+                "/tables/" + table + "/balances",
+                "/tables/" + table + "/standings",
                 "/profiles?ids=" + people);
         Map<String, List<String>> recorded = new LinkedHashMap<>();
         for (String read : reads) {
@@ -131,7 +132,7 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
         for (int t = 0; t < tables; t++) {
             UUID table = UUID.randomUUID();
             tableIds.add(table);
-            jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, 'T')",
+            jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, ?, 'T', 1000000)",
                     table, "Cost " + t);
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, viewer);
             for (int m = 0; m < others; m++) {
@@ -146,14 +147,26 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
             }
             jdbc.update("""
                     INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
-                                      status, locks_at, created_at, locked_at, closed_at, points_settled_at,
+                                      status, locks_at, created_at, locked_at, closed_at,
                                       settler_rule, winning_choice)
                     SELECT gen_random_uuid(), ?, ?, 'u2pick', '{}'::jsonb, 'History ' || n, '["Yes", "No"]'::jsonb, 100,
                            'SETTLED', now() - make_interval(days => n), now() - make_interval(days => n, hours => 1),
                            now() - make_interval(days => n), now() - make_interval(days => n) + interval '1 hour',
-                           now() - make_interval(days => n) + interval '2 hours', 'anyone', 'Yes'
+                           'anyone', 'Yes'
                     FROM generate_series(1, ?) n
                     """, table, viewer, history);
+            // The host settled the table after that history, as hosts do: each member has a standing.
+            UUID session = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO table_sessions (id, table_id, host_id, created_at)
+                    VALUES (?, ?, ?, now() - interval '1 minute')
+                    """, session, table, viewer);
+            jdbc.update("""
+                    INSERT INTO standings (id, table_id, user_id, host_id, session_id, reason, net_cents,
+                                           top_ups_cents, created_at)
+                    SELECT gen_random_uuid(), ?, m.user_id, ?, ?, 'settle', 0, 0, now() - interval '1 minute'
+                    FROM table_members m WHERE m.table_id = ?
+                    """, table, viewer, session, table);
             jdbc.update("""
                     WITH live AS (
                         INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
@@ -179,17 +192,17 @@ class ReadCostIntegrationTest extends IntegrationTestSupport {
     private void seedCapHistory(UUID proposer) {
         jdbc.update("""
                 WITH cap AS (
-                    INSERT INTO tables (id, name, emoji)
-                    SELECT gen_random_uuid(), 'Cap ' || t, 'T'
+                    INSERT INTO tables (id, name, emoji, starting_points_cents)
+                    SELECT gen_random_uuid(), 'Cap ' || t, 'T', 1000000
                     FROM generate_series(1, 100) t
                     RETURNING id)
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
-                                  status, locks_at, created_at, locked_at, closed_at, points_settled_at, settler_rule,
+                                  status, locks_at, created_at, locked_at, closed_at, settler_rule,
                                   winning_choice)
                 SELECT gen_random_uuid(), cap.id, ?, 'u2pick', '{}'::jsonb, 'Cap ' || n, '["Yes", "No"]'::jsonb, 100,
                        'SETTLED', now() - make_interval(days => n), now() - make_interval(days => n, hours => 1),
                        now() - make_interval(days => n), now() - make_interval(days => n) + interval '1 hour',
-                       now() - make_interval(days => n) + interval '2 hours', 'anyone', 'Yes'
+                       'anyone', 'Yes'
                 FROM cap, generate_series(1, 300) n
                 """, proposer);
     }

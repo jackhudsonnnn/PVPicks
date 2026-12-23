@@ -31,3 +31,4 @@ export { useInPlayTables } from "./in-play";
 export { staleAfterBetChange, useHasTickets } from "./has-tickets";
 export { STATUS_ORDER, STATUSES, statusOf } from "./statuses";
 export { useBet, useMemberBets, useMemberRecord } from "./history";
+export { ReportBetContext } from "./report-bet";

@@ -75,16 +75,6 @@ export const SWITCHES = [
 export const busy = (actions: { busy: boolean; pending: unknown; storageError: unknown }) =>
   actions.busy || !!actions.pending || !!actions.storageError;
 
-/** Whether the table has bets that block deleting it or removing members. */
-export function hasOpenBets(bets: Bet[] | undefined) {
-  return (bets ?? []).some(
-    (bet) =>
-      bet.status === "ACTIVE" ||
-      bet.status === "PENDING" ||
-      (bet.status === "SETTLED" && !bet.pointsSettled),
-  );
-}
-
 /** The Allowed bet types group (bet-types-setting.tsx). */
 /** Whether each type is on, in the group's order. */
 export function betTypeLevels(table: Table) {

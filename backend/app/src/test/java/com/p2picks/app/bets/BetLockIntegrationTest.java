@@ -25,14 +25,14 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'lockwashhost', 1, 'PLAYER', 'ACTIVE'), (?, 'lockwashuser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Washes', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Washes', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        UUID nobody = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);
-        UUID oneSide = insertDebtBet(table, player, host, "ACTIVE", false, true, false, 100, 0);
+        UUID nobody = insertBet(table, player, host, "ACTIVE", false, false, 100, 0);
+        UUID oneSide = insertBet(table, player, host, "ACTIVE", false, true, 100, 0);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", oneSide, host);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'Yes')", oneSide, host);
-        UUID contested = insertDebtBet(table, player, host, "ACTIVE", false, true, false, 100, 0);
+        UUID contested = insertBet(table, player, host, "ACTIVE", false, true, 100, 0);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", contested, host);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'No')", contested, host);
         for (UUID bet : List.of(nobody, oneSide, contested)) {
@@ -68,15 +68,17 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 (?, 'lockfrozen', 1, 'PLAYER', 'FROZEN'),
                 (?, 'locklimited', 1, 'PLAYER', 'ACTIVE')
                 """, host, exact, over, frozen, limited);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Lock', 'T')", table);
+        // One point each.
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Lock', 'T', 100)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, can_bet) VALUES
                 (?, ?, 'HOST', true), (?, ?, 'MEMBER', true), (?, ?, 'MEMBER', true),
                 (?, ?, 'MEMBER', true), (?, ?, 'MEMBER', false)
                 """, table, host, table, exact, table, over, table, frozen, table, limited);
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 100 WHERE user_id = ?", exact);
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 99 WHERE user_id = ?", over);
-        UUID bet = insertDebtBet(table, exact, host, "ACTIVE", false, true, false, 100, 0);
+        // "over" lost 0.10 since, so a 1-point pick no longer fits their points.
+        UUID earlier = insertBet(table, over, host, "SETTLED", false, true, 10, 0);
+        appendDelta(earlier, table, over, host, -10);
+        UUID bet = insertBet(table, exact, host, "ACTIVE", false, true, 100, 0);
         jdbc.update("""
                 INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?), (?, ?), (?, ?)
                 """, bet, over, bet, frozen, bet, limited, bet, host);
@@ -84,8 +86,8 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'No'), (?, ?, 'No'), (?, ?, 'No')
                 """, bet, over, bet, frozen, bet, limited);
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
-        // Points limits aren't checked again at lock (every pick was checked when it went in): the over-limit pick
-        // stays. A frozen player's and a no-betting member's picks drop.
+        // Free points aren't checked again at lock (every pick was checked when it went in): the pick that no longer
+        // fits stays. A frozen player's and a no-betting member's picks drop.
         assertThat(jdbc.queryForList("SELECT user_id FROM picks WHERE bet_id = ?", UUID.class, bet))
                 .containsExactlyInAnyOrder(exact, over);
         // The host's No guess and the dropped picks are out of the bet once it locks (owner decision, 2026-11-24):
@@ -95,10 +97,10 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
         assertThat(betLocks.lock(bet)).isEqualTo(BetLockService.Outcome.ALREADY_LOCKED);
         assertThat(eventCount("bet.locked.v1", bet)).isEqualTo(1);
 
-        UUID fun = insertDebtBet(table, over, host, "ACTIVE", true, true, false, 100, 0);
+        UUID fun = insertBet(table, over, host, "ACTIVE", true, true, 100, 0);
         assertThat(betLocks.lock(fun)).isEqualTo(BetLockService.Outcome.LOCKED);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM picks WHERE bet_id = ?", Integer.class, fun)).isEqualTo(1);
-        UUID future = insertDebtBet(table, exact, host, "ACTIVE", false, true, false, 100, 0);
+        UUID future = insertBet(table, exact, host, "ACTIVE", false, true, 100, 0);
         jdbc.update("UPDATE bets SET locks_at = now() + interval '1 minute' WHERE id = ?", future);
         assertThat(betLocks.lock(future)).isEqualTo(BetLockService.Outcome.NOT_DUE);
         assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, future)).isEqualTo("ACTIVE");
@@ -114,10 +116,10 @@ class BetLockIntegrationTest extends IntegrationTestSupport {
                 (?, 'locknewhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'locknewuser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);
+        UUID bet = insertBet(table, player, host, "ACTIVE", false, false, 100, 0);
         var inserted = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);

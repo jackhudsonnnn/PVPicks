@@ -51,20 +51,20 @@ class ChatContractTest {
     }
 
     @Test
-    void settlementSummaryContainsStaticAmountsWithoutReceiptStatus() {
+    void standingsCardsCarryStaticStandingsWithoutSettledTicks() {
         ObjectNode message = message("settlement");
-        message.put("settlementId", USER);
-        ObjectNode summary = message.putObject("settlementSummary");
+        message.put("sessionId", USER);
+        ObjectNode summary = message.putObject("sessionSummary");
         summary.put("hostId", USER);
-        ObjectNode line = summary.putArray("lines").addObject();
-        line.put("payerId", USER);
-        line.put("payeeId", "1f006a5f-fd02-41ff-aee8-52b87d11d53e");
-        line.put("amountCents", 100);
+        ObjectNode line = summary.putArray("standings").addObject();
+        line.put("userId", USER);
+        line.put("netCents", -250);
+        line.put("topUpsCents", 500);
         assertThat(chatSchema.validate(message)).isEmpty();
-        line.put("status", "sent");
-        assertThat(chatSchema.validate(message)).isNotEmpty();
-        line.remove("status");
-        message.remove("settlementSummary");
+        line.put("settled", true);
+        assertThat(chatSchema.validate(message)).as("ticks are between the host and that player").isNotEmpty();
+        line.remove("settled");
+        message.remove("sessionSummary");
         assertThat(chatSchema.validate(message)).isNotEmpty();
     }
 

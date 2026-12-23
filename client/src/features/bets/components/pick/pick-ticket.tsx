@@ -81,13 +81,14 @@ export function PickTicket({ bet: served, table, className, actions, suggest }: 
       suggest={suggest}
       className={className}
     >
-      {/* The question and what's under it, as one block. */}
+      {/* Who proposed it and Details right under the perforation, as on card-game tickets; then the question and
+          what's under it, as one block. */}
+      <TicketByline bet={bet} table={table} preview={preview} />
       <div className="flex flex-col gap-3">
         <h3 className="break-words font-display text-2xl font-bold leading-tight">
           {bet.question}
         </h3>
         {!preview && sports && <SportsLive bet={bet} />}
-        <TicketByline bet={bet} table={table} preview={preview} />
         {bet.forFun && (
           <div className="flex flex-wrap gap-1.5">
             <span className="rounded-full bg-ticket-foreground px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-ticket">
@@ -118,6 +119,8 @@ export function PickTicket({ bet: served, table, className, actions, suggest }: 
                   "relative flex w-full items-center gap-3 overflow-hidden rounded-lg border px-3 py-2.5 text-left text-sm font-semibold transition-all",
                   "border-ticket-foreground/15 disabled:cursor-default",
                   enabled && "hover:border-ticket-foreground/60 active:scale-[0.99]",
+                  // A suggested bet isn't one yet: its choices are plainly out of reach until it's sent.
+                  suggest && "border-dashed text-ticket-muted opacity-60",
                   selected && "border-ticket-foreground bg-ticket-foreground text-ticket",
                   winner && "border-status-resolved bg-status-resolved text-primary-foreground",
                 )}

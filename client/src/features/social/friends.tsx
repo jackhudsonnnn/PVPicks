@@ -5,15 +5,15 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/empty-state";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { backendErrorMessage } from "@/lib/api-client";
-import { PersonAvatar, PersonName, useUser } from "@/features/people";
+import { PersonAvatar, PersonName, usePerson, useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { ConfirmAction } from "@/components/confirm-action";
-import { SettlementReceipts } from "@/features/settlements";
 import { userKey } from "@/lib/query-keys";
 import { useDebounced } from "@/lib/use-debounced";
 import { searchUsers, type Relationships } from "./api";
 import { useSocialActions } from "./actions";
 import { useRelationships } from "./queries";
+import { BlockDialog } from "./safety";
 import { peopleIn, searchTerm } from "./rules";
 import { LoadingList } from "@/components/loading";
 import { AnimatedItem, AnimatedList } from "@/components/animated-list";
@@ -38,8 +38,8 @@ const LIST_LABELS: Record<Exclude<Tab, "find">, string> = {
 };
 
 /**
- * Friends: settle-ups, then your people in tabs (find, followers, following, blocked), each newest first. Friends
- * are people in both Followers and Following, so they have no tab of their own.
+ * Friends: your people in tabs (find, followers, following, blocked), each newest first. Friends are people in both
+ * Followers and Following, so they have no tab of their own.
  */
 export function FriendsPage() {
   const user = useUser();
@@ -53,10 +53,7 @@ export function FriendsPage() {
   return (
     <div className="space-y-10">
       <h1 className="sr-only">Friends</h1>
-      <SettlementReceipts />
-
       <section className="space-y-4" aria-labelledby="network-heading">
-        {/* Same heading style as Settle-ups above. */}
         <h2
           id="network-heading"
           className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground"
@@ -166,8 +163,7 @@ function FindPeople({ row }: { row: (id: string) => React.ReactNode }) {
 }
 
 /**
- * People as a sideways row of cards, the same size as the settle-up cards above. Long lists mount 20 cards at a
- * time and add more as you scroll toward the end; `more` loads the next server page instead (search).
+ * People as a sideways row of cards. Long lists mount 20 cards at a time and add more as you scroll toward the end; `more` loads the next server page instead (search).
  */
 function PeopleRow({
   ids,
@@ -216,6 +212,9 @@ function PersonRow({
   const blocked = relationships.blockedIds.includes(id);
   const disabled = actions.busy || !!actions.pending || !!actions.storageError;
   const button = "h-10 w-full";
+  const user = useUser();
+  const person = usePerson(id);
+  const [blocking, setBlocking] = useState(false);
   return (
     <div className="flex min-h-48 w-60 flex-col gap-3 rounded-lg border bg-surface p-3">
       <div className="flex min-w-0 items-center gap-3">
@@ -272,15 +271,26 @@ function PersonRow({
             onConfirm={() => actions.start({ kind: "block", userId: id, block: false })}
           />
         ) : (
-          <ConfirmAction
-            label="Block"
-            title="Block this person?"
-            description="They won't be told. You won't see their messages, and neither of you can add the other to a table."
-            disabled={disabled}
-            variant="destructive"
-            className={button}
-            onConfirm={() => actions.start({ kind: "block", userId: id, block: true })}
-          />
+          <>
+            {/* The one block confirm, which also says what happens at tables you share. */}
+            <Button
+              size="sm"
+              variant="destructive"
+              className={button}
+              disabled={disabled}
+              onClick={() => setBlocking(true)}
+            >
+              Block
+            </Button>
+            <BlockDialog
+              userId={id}
+              name={person?.name ?? "this person"}
+              viewerId={user.id}
+              actions={actions}
+              open={blocking}
+              onOpenChange={setBlocking}
+            />
+          </>
         )}
       </div>
     </div>

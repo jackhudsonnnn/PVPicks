@@ -166,7 +166,7 @@ final class DemoWorld {
         }
         Instant created = now.minus(Duration.ofDays(4));
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, created_at) VALUES (?, ?, '🔥', ?)
+                INSERT INTO tables (id, name, emoji, starting_points_cents, created_at) VALUES (?, ?, '🔥', 50000, ?)
                 """, CROWD_TABLE, CROWD_TABLE_NAME, Timestamp.from(created));
         jdbc.update("INSERT INTO table_members (table_id, user_id, role, joined_at) VALUES (?, ?, 'HOST', ?)",
                 CROWD_TABLE, PRO, Timestamp.from(created));
@@ -214,13 +214,17 @@ final class DemoWorld {
                         Timestamp.from(now.minus(Duration.ofDays(1 + random.nextInt(100))))}).toList());
     }
 
+    /** What friend tables start everyone at: 100, 200 or 500 points (the crowd's big table, 500). */
+    private static final int[] STARTING_POINTS_CENTS = {10_000, 10_000, 20_000, 50_000};
+
     /** A table with its host first (joined at creation) and members joining over the following days. */
     private UUID table(String name, UUID host, Instant created, List<UUID> members) {
         UUID id = UUID.randomUUID();
         String tableName = name != null ? name : TABLE_NAMES[1 + (tableIndex++ % (TABLE_NAMES.length - 1))];
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, created_at) VALUES (?, ?, ?, ?)
-                """, id, tableName, EMOJIS[random.nextInt(EMOJIS.length)], Timestamp.from(created));
+                INSERT INTO tables (id, name, emoji, starting_points_cents, created_at) VALUES (?, ?, ?, ?, ?)
+                """, id, tableName, EMOJIS[random.nextInt(EMOJIS.length)],
+                STARTING_POINTS_CENTS[random.nextInt(STARTING_POINTS_CENTS.length)], Timestamp.from(created));
         jdbc.update("INSERT INTO table_members (table_id, user_id, role, joined_at) VALUES (?, ?, 'HOST', ?)",
                 id, host, Timestamp.from(created));
         List<Object[]> rows = new ArrayList<>();

@@ -142,20 +142,18 @@ the lookups made in the same tick and sends them as one
 `GET /users/{id}`). The server checks every id with the same visibility rule
 as the single lookup, in one query, and leaves out the people a single
 lookup would 404. Every part of that rule starts from the person, by index
-(their table memberships, receipts, and for a deleted player the chat
-messages, system mentions and settlements that name them), so a batch costs
+(their table memberships, standings, and for a deleted player the chat
+messages, system mentions and standings cards that name them), so a batch costs
 about 50 small lookups whatever the viewer's tables hold. On Home, `pro`'s
 43 people take 4 requests.
 
 ## A table's live list
 
 `GET /tables/{id}/bets` returns a table's Active and Pending bets plus the
-newest 30 resolved bets whose points aren't settled yet
-(`BetReadController.LIVE_RESOLVED`). Unsettled results could otherwise pile
-up without bound at a table that never settles. Older ones are read when
-opened, like any older bet. The Host panel's "N resolved bets are waiting"
-count comes from `GET /tables/{id}/points-settlement`, which counts all of
-them from a partial index (`bets_awaiting_points_idx`).
+newest 30 resolved bets since the table was last settled
+(`BetReadController.LIVE_RESOLVED`). Results could otherwise pile up without
+bound at a table that never settles. Older ones are read when opened, like
+any older bet.
 
 ## Known limits
 

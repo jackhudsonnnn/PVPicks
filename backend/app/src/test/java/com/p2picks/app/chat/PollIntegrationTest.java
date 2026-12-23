@@ -33,7 +33,7 @@ class PollIntegrationTest extends IntegrationTestSupport {
                 (?, 'pollmember', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'polloutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, member, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Polls', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Polls', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')
                 """, table, host, table, member);
@@ -100,6 +100,16 @@ class PollIntegrationTest extends IntegrationTestSupport {
         // A blocked author's poll is hidden from the blocker.
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", host, member);
         mvc.perform(vote(poll, hostSession, csrf, "blocked", 0)).andExpect(status().isNotFound());
+        // On anyone else's poll, a blocked voter's vote still counts for the blocker, without their name.
+        UUID hostPoll = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, author_id, text, poll_options)
+                VALUES (?, ?, 'poll', ?, 'Later?', ARRAY['Yes', 'No'])
+                """, hostPoll, table, host);
+        jdbc.update("INSERT INTO poll_votes (message_id, user_id, option_index) VALUES (?, ?, 0), (?, ?, 1)",
+                hostPoll, host, hostPoll, member);
+        assertThat(votes(table, hostSession, hostPoll)).containsExactlyInAnyOrder(host + "=0", "null=1");
+        assertThat(votes(table, memberSession, hostPoll)).containsExactlyInAnyOrder(host + "=0", member + "=1");
     }
 
     private List<String> votes(UUID table, Cookie session, UUID poll) throws Exception {

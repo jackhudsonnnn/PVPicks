@@ -28,7 +28,7 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
                 (?, 'betuihost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'betuiplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Bet UI', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Bet UI', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         String file = "src/features/bets/betting-integration.test.tsx";
@@ -51,12 +51,12 @@ class BettingFrontendIntegrationTest extends IntegrationTestSupport {
         assertThat(locks.lock(bet)).isEqualTo(BetLockService.Outcome.LOCKED);
         runFrontendTest(file, Map.of("PVPICKS_TEST_TABLE_ID", table.toString(), "PVPICKS_TEST_PHASE", "result",
                 "PVPICKS_TEST_SESSIONS", sessions(host, player)));
-        assertThat(jdbc.queryForMap("""
-                SELECT status, winning_choice, points_settled_at IS NOT NULL AS settled FROM bets WHERE id = ?
-                """, bet)).containsEntry("status", "SETTLED").containsEntry("winning_choice", "Cats")
-                .containsEntry("settled", true);
+        assertThat(jdbc.queryForMap("SELECT status, winning_choice FROM bets WHERE id = ?", bet))
+                .containsEntry("status", "SETTLED").containsEntry("winning_choice", "Cats");
+        // The host settled the table: the player's standing is recorded against them.
         assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM settlement_lines WHERE table_id = ? AND payer_id = ? AND payee_id = ?
+                SELECT count(*) FROM standings WHERE table_id = ? AND user_id = ? AND host_id = ? AND reason = 'settle'
+                  AND net_cents < 0
                 """, Integer.class, table, player, host)).isEqualTo(1);
     }
 

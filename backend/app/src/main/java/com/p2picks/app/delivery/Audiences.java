@@ -5,8 +5,6 @@ import java.util.UUID;
 
 /** Who may learn about a change, looked up when the event is delivered (not when it was written). */
 interface Audiences {
-    /** Both parties of every receipt line in a points settlement. */
-    Set<UUID> settlementParties(UUID settlementId);
 
     /** Current members of a non-archived table. */
     Set<UUID> tableMembers(UUID tableId);
@@ -20,6 +18,6 @@ interface Audiences {
     /** Members snapshotted when the table was deleted. */
     Set<UUID> archiveMembers(UUID tableId);
 
-    /** People who share a current table or a receipt with the user, excluding blocks in either direction. */
+    /** People who share a current table or a standing (as host or member) with the user, excluding blocks either way. */
     Set<UUID> profileAudience(UUID userId);
 }

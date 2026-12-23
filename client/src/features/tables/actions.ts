@@ -3,6 +3,7 @@ import { z } from "zod";
 import { useUser } from "@/features/people";
 import { userKey, keys } from "@/lib/query-keys";
 import { idSchema } from "@/lib/api-client";
+import { formatCents } from "@/lib/money";
 import { useRetryableMutation } from "@/lib/mutation";
 import {
   BET_TYPE_LEAGUES,
@@ -13,7 +14,10 @@ import {
   removeMember,
   handOverHost,
   setPermission,
-  setPointsLimit,
+  setStandingSettled,
+  setStartingPoints,
+  settleTable,
+  topUpMember,
   updateTableProfile,
   updateTableSettings,
   type MemberOutcome,
@@ -27,6 +31,7 @@ const intentSchema = z.discriminatedUnion("kind", [
     kind: z.literal("create"),
     name,
     emoji,
+    startingPointsCents: z.number().int().positive(),
     memberIds: z.array(uuid).max(100),
   }),
   z.object({
@@ -58,14 +63,14 @@ const intentSchema = z.discriminatedUnion("kind", [
     permission: z.enum(["bets", "text", "react", "gifs", "polls"]),
     enabled: z.boolean(),
   }),
+  z.object({ kind: z.literal("settle"), tableId: uuid }),
+  z.object({ kind: z.literal("top-up"), tableId: uuid, userId: uuid }),
   z.object({
-    kind: z.literal("points-limit"),
+    kind: z.literal("starting-points"),
     tableId: uuid,
-    /** The table's limit (a host), one member's (a host) or your own. */
-    scope: z.enum(["table", "member", "own"]),
-    userId: uuid.optional(),
-    limitCents: z.number().int().min(0).max(2147483600).multipleOf(100).nullable(),
+    startingPointsCents: z.number().int().positive(),
   }),
+  z.object({ kind: z.literal("settled"), standingId: uuid, settled: z.boolean() }),
 ]);
 
 /**
@@ -103,7 +108,7 @@ export const refusedAddsKey = (userId: string, tableId: string) =>
   userKey(userId, tableId, "refused-adds");
 
 /**
- * Table creation and management, with the same retry-key safety as bets and receipts. After a delete or a leave only
+ * Table creation and management, with the same retry-key safety as bets. After a delete or a leave only
  * the table list reloads (the table's queries would just fail) and `onGone` runs; anything else reloads all your data.
  */
 export function useTableActions(onGone?: () => void) {
@@ -123,7 +128,12 @@ export function useTableActions(onGone?: () => void) {
       switch (intent.kind) {
         case "create": {
           const result = await createTable(
-            { name: intent.name, emoji: intent.emoji, memberIds: intent.memberIds },
+            {
+              name: intent.name,
+              emoji: intent.emoji,
+              startingPointsCents: intent.startingPointsCents,
+              memberIds: intent.memberIds,
+            },
             key,
           );
           const people = describeOutcomes(result.outcomes).text;
@@ -174,16 +184,19 @@ export function useTableActions(onGone?: () => void) {
             key,
           );
           return "Permission saved.";
-        case "points-limit":
-          await setPointsLimit(
-            intent.scope === "member"
-              ? { scope: "member", userId: intent.userId ?? "" }
-              : { scope: intent.scope },
-            intent.tableId,
-            intent.limitCents,
-            key,
-          );
-          return intent.limitCents === null ? "Points limit removed." : "Points limit saved.";
+        case "settle":
+          await settleTable(intent.tableId, key);
+          return "Table settled. Everyone is back at the starting points.";
+        case "top-up": {
+          const { amountCents } = await topUpMember(intent.tableId, intent.userId, key);
+          return `Topped up ${formatCents(amountCents)}.`;
+        }
+        case "starting-points":
+          await setStartingPoints(intent.tableId, intent.startingPointsCents, key);
+          return "Starting points saved.";
+        case "settled":
+          await setStandingSettled(intent.standingId, intent.settled, key);
+          return intent.settled ? "Marked as settled." : "No longer marked as settled.";
       }
     },
   });

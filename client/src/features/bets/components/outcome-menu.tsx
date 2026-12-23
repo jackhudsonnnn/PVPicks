@@ -65,7 +65,9 @@ export function OutcomeMenu({
   const resolved = bet.status === "SETTLED" || bet.status === "WASHED";
   return (
     <>
-      <DropdownMenu>
+      {/* Not modal: a modal menu that hands over to the confirm dialog can leave the page ignoring taps on phones
+          (the menu's and the dialog's pointer locks race as one closes and the other opens). */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="ticketGhost" className="h-7 gap-1.5 px-2" disabled={disabled}>
             {override ? <ShieldAlert className="size-3.5" /> : <Gavel className="size-3.5" />}

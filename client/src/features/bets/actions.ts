@@ -63,7 +63,6 @@ const intentSchema = z.discriminatedUnion("kind", [
     betId: uuid,
     winningChoice: z.string().min(1).nullable(),
   }),
-  z.object({ kind: z.literal("settle-points"), tableId: uuid }),
   z.object({
     kind: z.literal("propose-jackblack"),
     tableId: uuid,
@@ -160,12 +159,6 @@ export async function executeBetAction(userId: string, intent: BetIntent, key: s
     await mutationRequest(`/bets/${encodeURIComponent(intent.betId)}/settle`, "POST", key, {
       winningChoice: intent.winningChoice,
     });
-  } else if (intent.kind === "settle-points") {
-    await mutationRequest(
-      `/tables/${encodeURIComponent(intent.tableId)}/settle-points`,
-      "POST",
-      key,
-    );
   } else {
     await mutationRequest(
       `/bets/${encodeURIComponent(intent.betId)}/pick`,
@@ -176,7 +169,7 @@ export async function executeBetAction(userId: string, intent: BetIntent, key: s
   }
 }
 
-/** Bet actions, with retry-key safety. A bet touches tickets, balances and settle-ups, so it reloads all your data. */
+/** Bet actions, with retry-key safety. A bet touches tickets, points and chat, so it reloads all your data. */
 export function useBetActions() {
   const user = useUser();
   const queryClient = useQueryClient();

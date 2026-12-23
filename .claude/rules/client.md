@@ -40,7 +40,7 @@ paths:
   secondary info in Details.
 - **Settled UI decisions.** No notifications or bell. No ticket counts.
   Tickets open on Active. Table names are at most 14 characters. One
-  balance per table (no Settle/True variants).
+  points figure per member per table, never a total across tables.
 - **Copy.** All user-facing text follows the points language (see CLAUDE.md).
 - **Checks.** `npm --prefix client test`, `npm --prefix client run lint`,
   `(cd client && npx tsc --noEmit)`. A hook auto-formats edited files with

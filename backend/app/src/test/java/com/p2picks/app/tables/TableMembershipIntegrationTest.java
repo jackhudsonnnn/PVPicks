@@ -64,10 +64,10 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         UUID archived = UUID.randomUUID();
         UUID source = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji)
-                VALUES (?, 'Visible', 'T'),
-                       (?, 'Archived', 'T'),
-                       (?, 'Other', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents)
+                VALUES (?, 'Visible', 'T', 1000000),
+                       (?, 'Archived', 'T', 1000000),
+                       (?, 'Other', 'T', 1000000)
                 """, table, archived, source);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, can_bet, can_text, can_react)
@@ -186,7 +186,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'msviewer', 1, 'PLAYER', 'ACTIVE'), (?, 'msoutsider', 1, 'PLAYER', 'ACTIVE')
                 """, viewer, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Search', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Search', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, viewer);
         List<UUID> pickers = new java.util.ArrayList<>();
         for (int i = 0; i < 55; i++) {
@@ -238,8 +238,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'archformer', 1, 'PLAYER', 'ACTIVE')
                 """, host, member, former);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji)
-                VALUES (?, 'Archived', 'T'), (?, 'Other', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents)
+                VALUES (?, 'Archived', 'T', 1000000), (?, 'Other', 'T', 1000000)
                 """, table, other);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
@@ -251,8 +251,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
                 VALUES (?, ?, ?, ?, 'PENDING')
                 """, invite, table, host, former);
-        UUID bet = insertDebtBet(table, member, host, "ACTIVE", false, false, false, 100, 0);
-        UUID receipt = insertDebtReceipt(table, host, member, host, 100, "unpaid");
+        UUID bet = insertBet(table, member, host, "ACTIVE", false, true, 100, 0);
         Cookie hostSession = loginAs("archhost");
         Cookie memberSession = loginAs("archmember");
         Cookie formerSession = loginAs("archformer");
@@ -267,10 +266,9 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         jdbc.update("UPDATE bets SET status = 'PENDING', locked_at = now() WHERE id = ?", bet);
         mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
                 .andExpect(status().isConflict());
-        jdbc.update("UPDATE bets SET status = 'SETTLED' WHERE id = ?", bet);
-        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
-                .andExpect(status().isConflict());
-        jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", bet);
+        // Resolved bets don't hold it up: only open ones do.
+        jdbc.update("UPDATE bets SET status = 'SETTLED', closed_at = now() WHERE id = ?", bet);
+        appendDelta(bet, table, member, host, -100);
         MvcResult success = mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "delete", null))
                 .andExpect(status().isNoContent()).andReturn();
         assertThat(success.getResponse().getHeader("Cache-Control")).contains("no-store");
@@ -290,18 +288,24 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(java.time.Duration.between(archivedAt, expiresAt)).isEqualTo(java.time.Duration.ofDays(90));
         assertThat(json.readTree(mvc.perform(get("/tables/archives").cookie(formerSession))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).isEmpty()).isTrue();
-        assertThat(chatWindow(table, memberSession, null, null).path("items").size()).isEqualTo(1);
+        // Deleting recorded everyone's final standing, posted as the chat's last card.
+        assertThat(jdbc.queryForList("""
+                SELECT net_cents FROM standings WHERE table_id = ? AND reason = 'closed' ORDER BY net_cents
+                """, Long.class, table)).containsExactly(-100L, 100L);
+        JsonNode archivedChat = chatWindow(table, memberSession, null, null).path("items");
+        assertThat(archivedChat.size()).isEqualTo(2);
+        assertThat(archivedChat.get(1).path("kind").asText()).isEqualTo("settlement");
+        assertThat(archivedChat.get(1).path("sessionSummary").path("standings")).hasSize(2);
         mvc.perform(chatSendPost(table, memberSession, csrf, "archive-chat", "{\"kind\":\"text\",\"text\":\"No\"}"))
                 .andExpect(status().isNotFound());
         mvc.perform(keyedRequest(HttpMethod.PUT, "/messages/" + message + "/reaction", memberSession, csrf,
                 "archive-reaction", "{\"emoji\":\"👍\"}")).andExpect(status().isNotFound());
         mvc.perform(get("/chat/" + table + "/messages").cookie(formerSession)).andExpect(status().isNotFound());
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", member, host);
-        assertThat(chatWindow(table, memberSession, null, null).path("items").isEmpty()).isTrue();
+        // The host's text is hidden by the block; the standings card isn't anyone's text, so it stays.
+        assertThat(chatWindow(table, memberSession, null, null).path("items")).hasSize(1);
         assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, invite))
                 .isEqualTo("CANCELLED");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM settlement_lines WHERE id = ? AND status = 'unpaid'",
-                Integer.class, receipt)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bets WHERE id = ?", Integer.class, bet)).isEqualTo(1);
         jdbc.update("UPDATE tables SET archived_at = clock_timestamp() - interval '2159 hours' WHERE id = ?", table);
         mvc.perform(get("/chat/" + table + "/messages").cookie(memberSession)).andExpect(status().isOk());
@@ -323,7 +327,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'archracehost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'archracemember', 1, 'PLAYER', 'ACTIVE')
                 """, host, added);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Jwt validated = decoder.decode(loginAs("archracehost").getValue());
         var locked = new java.util.concurrent.CountDownLatch(1);
@@ -373,7 +377,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void memberRemovalProtectsUnsettledBetsAndReplaysWithoutRemovingAgain() throws Exception {
+    void memberRemovalWaitsForTheirOpenBetsRecordsTheirStandingAndReplaysWithoutRemovingAgain() throws Exception {
         UUID host = UUID.randomUUID();
         UUID target = UUID.randomUUID();
         UUID outsider = UUID.randomUUID();
@@ -386,7 +390,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'rmtarget', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'rmoutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, target, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Removal', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Removal', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, target);
         Cookie hostSession = loginAs("rmhost");
@@ -414,14 +418,15 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         MvcResult blocked = mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
                 .andExpect(status().isConflict()).andReturn();
         assertThat(json.readTree(blocked.getResponse().getContentAsString()).path("code").asText())
-                .isEqualTo("member_removal_unsettled");
+                .isEqualTo("member_removal_open_bets");
+        assertThat(json.readTree(blocked.getResponse().getContentAsString()).path("message").asText())
+                .isEqualTo("They're still in a bet here that's open or in play. Try again once it ends.");
         jdbc.update("UPDATE bets SET status = 'PENDING', locked_at = now() WHERE id = ?", bet);
         mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
                 .andExpect(status().isConflict());
-        jdbc.update("UPDATE bets SET status = 'SETTLED' WHERE id = ?", bet);
-        mvc.perform(keyedRequest(HttpMethod.DELETE, path, hostSession, csrf, "remove", null))
-                .andExpect(status().isConflict());
-        jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", bet);
+        // Their result is in: it goes into the standing recorded as they're removed (up 1, from the host).
+        jdbc.update("UPDATE bets SET status = 'SETTLED', closed_at = now() WHERE id = ?", bet);
+        appendDelta(bet, table, target, host, 100);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
                                   locks_at, status, locked_at)
@@ -435,6 +440,10 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, table, target)).isZero();
+        assertThat(jdbc.queryForMap("""
+                SELECT host_id, reason, net_cents, settled_at FROM standings WHERE table_id = ? AND user_id = ?
+                """, table, target)).containsEntry("host_id", host).containsEntry("reason", "removed")
+                .containsEntry("net_cents", 100L).containsEntry("settled_at", null);
         assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, invite))
                 .isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("SELECT choice FROM picks WHERE bet_id = ? AND user_id = ?",
@@ -460,7 +469,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void leavingWaitsForSettledBetsAndAHostLeavingHandsTheTableToTheMostSenior() throws Exception {
+    void leavingWaitsForYourOwnOpenBetsAndAHostLeavingHandsTheTableToTheMostSenior() throws Exception {
         UUID host = UUID.randomUUID();
         UUID senior = UUID.randomUUID();
         UUID junior = UUID.randomUUID();
@@ -475,7 +484,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'lvjunior', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'lvfrozen', 1, 'PLAYER', 'FROZEN')
                 """, host, senior, junior, frozen);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Leaving', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Leaving', 'T', 1000000)", table);
         // The frozen member joined first, so seniority skips them for the most senior active player.
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, joined_at, can_text) VALUES
@@ -500,17 +509,19 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(memberView.has("nextHostId")).as("the host's alone").isFalse();
 
+        // Your own open bet holds you here.
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, locks_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb, 100, now())
                 """, bet, table, senior);
+        jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?)", bet, senior, bet, junior);
         MvcResult blocked = mvc.perform(keyedRequest(HttpMethod.DELETE, juniorLeave, juniorSession, csrf, "leave",
                 null)).andExpect(status().isConflict()).andReturn();
         assertThat(json.readTree(blocked.getResponse().getContentAsString()).path("code").asText())
-                .isEqualTo("member_leave_unsettled");
-        mvc.perform(keyedRequest(HttpMethod.DELETE, hostLeave, hostSession, csrf, "leave", null))
-                .andExpect(status().isConflict());
-        jdbc.update("UPDATE bets SET status = 'SETTLED', locked_at = now(), points_settled_at = now() WHERE id = ?", bet);
+                .isEqualTo("member_leave_open_bets");
+        assertThat(json.readTree(blocked.getResponse().getContentAsString()).path("message").asText())
+                .isEqualTo("You're still in a bet here that's open or in play. Leave once it ends.");
+        jdbc.update("UPDATE bets SET status = 'SETTLED', locked_at = now(), closed_at = now() WHERE id = ?", bet);
 
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')
@@ -528,6 +539,12 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("""
                 SELECT role = 'HOST' AND can_text FROM table_members WHERE table_id = ? AND user_id = ?
                 """, Boolean.class, table, senior)).as("the new host gets every permission").isTrue();
+        // Both standings are recorded even though they're all even; the leaving host's is with the new host.
+        assertThat(jdbc.queryForList("""
+                SELECT user_id::text || ':' || host_id::text || ':' || reason || ':' || net_cents FROM standings
+                WHERE table_id = ?
+                """, String.class, table)).containsExactlyInAnyOrder(junior + ":" + host + ":left:0",
+                host + ":" + senior + ":left:0");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, table, host)).isZero();
         assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, invite))
@@ -565,7 +582,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostoutsider', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostinvitee', 1, 'PLAYER', 'ACTIVE')
                 """, actor, target, frozen, outsider, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Hosts', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Hosts', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, can_text, can_react)
                 VALUES (?, ?, 'HOST', true, true), (?, ?, 'MEMBER', false, false), (?, ?, 'MEMBER', true, true)
@@ -669,7 +686,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostracea', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostraceb', 1, 'PLAYER', 'ACTIVE')
                 """, host, first, second);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, table, host, table, first, table, second);
@@ -714,7 +731,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostinviteb', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostinvitec', 1, 'PLAYER', 'ACTIVE')
                 """, sender, other, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, sender, table, other);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, sender);
@@ -766,7 +783,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostfreezea', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostfreezeb', 1, 'PLAYER', 'ACTIVE')
                 """, actor, other);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Freeze', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Freeze', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, actor, table, other);
         Jwt actorJwt = decoder.decode(loginAs("hostfreezea").getValue());
@@ -824,7 +841,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'hostexpireb', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'hostexpirec', 1, 'PLAYER', 'ACTIVE')
                 """, actor, target, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Expiry', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, actor, table, target);
         jdbc.update("INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')",
@@ -916,7 +933,8 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 """, closed, blocked, frozen, stranger);
         Cookie session = loginAs("createhost");
         Csrf csrf = csrf();
-        var input = json.createObjectNode().put("name", "  Weekend  ").put("emoji", "🏈");
+        var input = json.createObjectNode().put("name", "  Weekend  ").put("emoji", "🏈")
+                .put("startingPointsCents", 10_000);
         var ids = input.putArray("memberIds");
         for (UUID id : List.of(friend, follower, closed, frozen, blocked, missing, host, stranger)) {
             ids.add(id.toString());
@@ -928,6 +946,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(OpenApiSchemas.load("TableCreationResult").validate(response)).isEmpty();
         UUID table = UUID.fromString(response.path("table").path("id").asText());
         assertThat(response.path("table").path("name").asText()).isEqualTo("Weekend");
+        assertThat(response.path("table").path("startingPointsCents").asInt()).isEqualTo(10_000);
         assertThat(response.path("outcomes").findValuesAsText("outcome"))
                 .containsExactly("added", "invited", "not_accepting", "not_accepting", "not_added", "not_added",
                         "not_added", "not_added");
@@ -969,11 +988,21 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         assertThat(replayed.path("outcomes")).isEqualTo(response.path("outcomes"));
         mvc.perform(tablePost("/tables", session, csrf, "create-table", body.replace("Weekend", "Other")))
                 .andExpect(status().isConflict());
-        mvc.perform(tablePost("/tables", session, csrf, "bad", "{\"name\":\"X\",\"emoji\":\"🏈\",\"memberIds\":[\""
+        mvc.perform(tablePost("/tables", session, csrf, "bad", "{\"name\":\"X\",\"emoji\":\"🏈\",\"startingPointsCents\":10000,\"memberIds\":[\""
                 + friend + "\",\"" + friend + "\"]}")).andExpect(status().isBadRequest());
-        mvc.perform(tablePost("/tables", session, csrf, "bad", "{\"name\":\"X\",\"emoji\":\"no\"}"))
+        mvc.perform(tablePost("/tables", session, csrf, "bad", "{\"name\":\"X\",\"emoji\":\"no\",\"startingPointsCents\":10000}"))
                 .andExpect(status().isBadRequest());
-        var oversized = json.createObjectNode().put("name", "X").put("emoji", "🏈");
+        // Starting points are required, in whole points from 1 to 100,000; the message says so.
+        for (String start : List.of("", ",\"startingPointsCents\":null", ",\"startingPointsCents\":0",
+                ",\"startingPointsCents\":150", ",\"startingPointsCents\":10000100")) {
+            mvc.perform(tablePost("/tables", session, csrf, "bad-start", "{\"name\":\"X\",\"emoji\":\"🏈\"" + start + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        MvcResult refusedStart = mvc.perform(tablePost("/tables", session, csrf, "bad-start-2",
+                "{\"name\":\"X\",\"emoji\":\"🏈\",\"startingPointsCents\":50}")).andExpect(status().isBadRequest()).andReturn();
+        assertThat(refusedStart.getResponse().getContentAsString())
+                .contains("Starting points are a whole number from 1 to 100,000.");
+        var oversized = json.createObjectNode().put("name", "X").put("emoji", "🏈").put("startingPointsCents", 100);
         var tooMany = oversized.putArray("memberIds");
         for (int i = 0; i < 101; i++) tooMany.add(UUID.randomUUID().toString());
         mvc.perform(tablePost("/tables", session, csrf, "bad", json.writeValueAsString(oversized)))
@@ -1044,11 +1073,11 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
         try {
             var first = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return tableCreation.create(jwt, "same-create", "Retry", "🏈", List.of());
+                return tableCreation.create(jwt, "same-create", "Retry", "🏈", 10_000, List.of());
             });
             var second = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return tableCreation.create(jwt, "same-create", "Retry", "🏈", List.of());
+                return tableCreation.create(jwt, "same-create", "Retry", "🏈", 10_000, List.of());
             });
             start.countDown();
             var one = first.get(10, TimeUnit.SECONDS);
@@ -1077,7 +1106,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'create_racehost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'create_racepeer', 1, 'PLAYER', 'ACTIVE')
                 """, host, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
         Jwt hostJwt = decoder.decode(loginAs("create_racehost").getValue());
@@ -1116,7 +1145,7 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
                 (?, 'create_expire', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'create_expeer', 1, 'PLAYER', 'ACTIVE')
                 """, host, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Wait', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Wait', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
         Jwt validated = decoder.decode(loginAs("create_expire").getValue());

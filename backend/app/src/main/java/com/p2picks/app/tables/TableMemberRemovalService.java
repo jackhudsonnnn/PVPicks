@@ -6,8 +6,9 @@ import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
+import com.p2picks.app.points.OpenBets;
+import com.p2picks.app.points.Standings;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.TableSettlementGuard;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,14 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class TableMemberRemovalService {
-    static class UnsettledBets extends Refusal {
-        UnsettledBets() {
-            super(409, "member_removal_unsettled", "Members can't be removed while bets are active, pending or awaiting points settlement.");
+    static class MemberInBets extends Refusal {
+        MemberInBets() {
+            super(409, "member_removal_open_bets", "They're still in a bet here that's open or in play. Try again once it ends.");
         }
     }
-    static class LeaveUnsettled extends Refusal {
-        LeaveUnsettled() {
-            super(409, "member_leave_unsettled", "You can't leave while bets here are active, pending or awaiting points settlement.");
+    static class LeaveInBets extends Refusal {
+        LeaveInBets() {
+            super(409, "member_leave_open_bets", "You're still in a bet here that's open or in play. Leave once it ends.");
         }
     }
     static class LastPlayer extends Refusal {
@@ -43,27 +44,29 @@ class TableMemberRemovalService {
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
     private final ChatMessageWriter chatMessages;
-    private final TableSettlementGuard settlementGuard;
+    private final OpenBets openBets;
+    private final Standings standings;
     private final Outbox outbox;
     private final HostSuccession succession;
 
     TableMemberRemovalService(JdbcTemplate jdbc, MutationAuthentication authentication,
-            IdempotencyGuard idempotency, ChatMessageWriter chatMessages, TableSettlementGuard settlementGuard,
+            IdempotencyGuard idempotency, ChatMessageWriter chatMessages, OpenBets openBets, Standings standings,
             Outbox outbox, HostSuccession succession) {
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
         this.chatMessages = chatMessages;
-        this.settlementGuard = settlementGuard;
+        this.openBets = openBets;
+        this.standings = standings;
         this.outbox = outbox;
         this.succession = succession;
     }
 
     /**
      * Removes {@code targetId} from the table: the host removing a member, or anyone removing themselves, which is
-     * leaving (owner decision, 2026-12-13). Either waits until no bet there is open or awaiting points settlement.
+     * leaving (owner decision, 2026-12-13). Either waits until nothing the member proposed, picked or joined there
+     * is still open or in play, and records their standing (domain rules, "Starting points").
      */
-
     @Transactional
     public WriteOutcome remove(Jwt jwt, UUID tableId, UUID targetId, String key) {
         UUID actorId = UUID.fromString(jwt.getSubject());
@@ -88,8 +91,8 @@ class TableMemberRemovalService {
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         Member target = members.stream().filter(member -> member.userId().equals(targetId)).findFirst().orElse(null);
         if (target == null) throw new MissingTarget();
-        boolean blocked = settlementGuard.hasUnsettledBets(tableId);
-        if (blocked) throw new UnsettledBets();
+        if (openBets.ofMember(tableId, targetId)) throw new MemberInBets();
+        standings.recordMember(tableId, targetId, Standings.Reason.REMOVED);
 
         jdbc.update("""
                 UPDATE table_invites SET status = 'CANCELLED'
@@ -104,8 +107,9 @@ class TableMemberRemovalService {
     }
 
     /**
-     * You leave the table. Your bets, ledger and receipts stay. If you're the host, the member with the most seniority
-     * takes over first; if nobody active is left to, the host deletes the table instead.
+     * You leave the table, which records your standing; your bets and ledger stay. If you're the host, the member with
+     * the most seniority takes over first, and your standing is against them; if nobody active is left to, the host
+     * deletes the table instead.
      */
     private WriteOutcome leave(UUID tableId, UUID userId, String key) {
         // Claimed before the membership check, so a retry of a leave that went through replays instead of a 404.
@@ -115,11 +119,12 @@ class TableMemberRemovalService {
                 SELECT role FROM table_members WHERE table_id = ? AND user_id = ? FOR UPDATE
                 """, (rs, row) -> rs.getString("role"), tableId, userId);
         if (roles.isEmpty()) throw Refusal.notFound("Table or member not found.");
-        if (settlementGuard.hasUnsettledBets(tableId)) throw new LeaveUnsettled();
+        if (openBets.ofMember(tableId, userId)) throw new LeaveInBets();
         if (roles.getFirst().equals("HOST")) {
             UUID next = succession.next(tableId, userId).orElseThrow(LastPlayer::new);
             succession.hand(tableId, userId, next);
         }
+        standings.recordMember(tableId, userId, Standings.Reason.LEFT);
         jdbc.update("""
                 UPDATE table_invites SET status = 'CANCELLED'
                 WHERE table_id = ? AND status IN ('PENDING', 'DECLINED') AND (from_id = ? OR user_id = ?)

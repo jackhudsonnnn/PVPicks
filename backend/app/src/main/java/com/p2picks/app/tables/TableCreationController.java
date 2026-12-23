@@ -8,6 +8,7 @@ import com.p2picks.app.common.RetryKey;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.common.AbusiveLanguage;
 import com.p2picks.app.common.PostgresText;
+import com.p2picks.app.points.StartingPoints;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -41,7 +42,11 @@ class TableCreationController {
         var problem = TableProfileValidation.nameProblem(name);
         if (problem.isPresent()) return error(400, "bad_request", problem.get());
         if (AbusiveLanguage.contains(name)) return error(400, "abusive_language", AbusiveLanguage.MESSAGE);
-        TableCreationService.Result result = tables.create(jwt, key, name, emoji, members);
+        if (!StartingPoints.valid(body.startingPointsCents())) {
+            return error(400, "bad_request", StartingPoints.MESSAGE);
+        }
+        TableCreationService.Result result = tables.create(jwt, key, name, emoji, body.startingPointsCents(),
+                members);
         ResponseEntity<?> table = tableReads.get(jwt, result.tableId());
         if (!table.getStatusCode().is2xxSuccessful()) return table;
         return ResponseEntity.status(201)
@@ -57,7 +62,7 @@ class TableCreationController {
     }
 
     record CreateBody(@JsonProperty(required = true) String name, @JsonProperty(required = true) String emoji,
-            List<String> memberIds) {}
+            @JsonProperty(required = true) Integer startingPointsCents, List<String> memberIds) {}
 
     record AddBody(@JsonProperty(required = true) List<String> userIds) {}
 

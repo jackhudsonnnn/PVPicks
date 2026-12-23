@@ -5,8 +5,10 @@ import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
+import com.p2picks.app.chat.ChatMessageWriter;
+import com.p2picks.app.points.OpenBets;
+import com.p2picks.app.points.Standings;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.TableSettlementGuard;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -16,13 +18,18 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Deleting a table (it's archived: members keep its History read-only for 90 days). It waits until no bet there is
+ * open or in play, then records a final standing for every member as Settle table does, posted to the chat as its
+ * last card (domain rules, "Starting points").
+ */
 @Service
 class TableArchiveService {
     record Archive(UUID id, String name, String emoji, OffsetDateTime archivedAt, OffsetDateTime expiresAt) {}
     private record PreliminaryAccess(String role) {}
-    static class UnsettledBets extends Refusal {
-        UnsettledBets() {
-            super(409, "table_archive_unsettled", "The table can't be deleted while bets are active, pending or awaiting points settlement.");
+    static class OpenBetsHere extends Refusal {
+        OpenBetsHere() {
+            super(409, "table_archive_open_bets", "Bets here are still open or in play. Delete the table once they end.");
         }
     }
     static class MembershipChanged extends Refusal {
@@ -39,14 +46,19 @@ class TableArchiveService {
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final TableSettlementGuard settlementGuard;
+    private final OpenBets openBets;
+    private final Standings standings;
+    private final ChatMessageWriter chatMessages;
     private final Outbox outbox;
 
-    TableArchiveService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency, TableSettlementGuard settlementGuard, Outbox outbox) {
+    TableArchiveService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
+                        OpenBets openBets, Standings standings, ChatMessageWriter chatMessages, Outbox outbox) {
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.settlementGuard = settlementGuard;
+        this.openBets = openBets;
+        this.standings = standings;
+        this.chatMessages = chatMessages;
         this.outbox = outbox;
     }
 
@@ -92,8 +104,9 @@ class TableArchiveService {
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, "table.archive.v1", tableId.toString());
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         if (tables.getFirst()) throw new AlreadyArchived();
-        boolean blocked = settlementGuard.hasUnsettledBets(tableId);
-        if (blocked) throw new UnsettledBets();
+        if (openBets.atTable(tableId)) throw new OpenBetsHere();
+        UUID session = standings.recordSession(tableId, actor, Standings.Reason.CLOSED);
+        chatMessages.settlementCard(tableId, session);
 
         jdbc.update("""
                 INSERT INTO table_archive_members (table_id, user_id)

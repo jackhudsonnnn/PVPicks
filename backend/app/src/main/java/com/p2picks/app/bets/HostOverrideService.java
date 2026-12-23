@@ -17,15 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A host's final say on a sports bet (domain rules, "Sports outcomes and host overrides"): wash it, or set its result
- * to one of its choices, while it's Active, Pending, or resolved with points not yet settled. An Active bet locks
+ * to one of its choices, while it's Active, Pending, or resolved and not yet in a standing. An Active bet locks
  * first. Corrections append compensating ledger entries. The server doesn't ask for a reason. Each override is
  * recorded on the bet and posted in chat, naming the host.
  */
 @Service
 class HostOverrideService {
-    static class PointsSettled extends Refusal {
-        PointsSettled() {
-            super(409, "points_settled", "This table's points are settled, so the result is final.");
+    static class ResultFinal extends Refusal {
+        ResultFinal() {
+            super(409, "result_final", "This result is in the table's standings now, so it's final.");
         }
     }
 
@@ -75,7 +75,7 @@ class HostOverrideService {
         String request = betId + "|" + (winningChoice == null ? "wash" : "choice:" + winningChoice);
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, "bet.override.v1", request);
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
-        if (bet.pointsSettled()) throw new PointsSettled();
+        if (bet.resultFinal()) throw new ResultFinal();
         if (winningChoice != null && !bet.terms().choices().contains(winningChoice)) throw new InvalidChoice();
         if (bet.status().equals("ACTIVE")) {
             locks.lockNow(betId);

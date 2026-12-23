@@ -64,7 +64,7 @@ export const table = {
   sportsModesOff: [] as Table["sportsModesOff"],
   leaguesOff: [] as Table["leaguesOff"],
   disabledPermissions: {},
-  pointsLimitCents: null,
+  startingPointsCents: 100000,
   betting: betting(),
 };
 export const bet = {
@@ -80,7 +80,7 @@ export const bet = {
   status: "ACTIVE",
   locksAt: "2026-11-11T12:00:00+00:00",
   createdAt: "2026-11-11T11:58:00+00:00",
-  pointsSettled: false,
+  resultFinal: false,
   pickCount: 1,
   myPick: "Yes",
   myParticipation: "picked",

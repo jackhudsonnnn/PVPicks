@@ -101,7 +101,7 @@ export function JackblackSetup({
   );
 }
 
-/** Under the wager slider: what a game can hold against your points limit, as the server works it out. */
+/** Under the wager slider: what a game can hold against your free points, as the server works it out. */
 export function JackblackWorstCase({
   rules,
   quote,
@@ -122,7 +122,7 @@ export function JackblackWorstCase({
           {rules.maxPlayers}
         </>
       )}{" "}
-      (every hand split, doubled and lost). It's held against each player's points limit while the
+      (every hand split, doubled and lost). It's held against each player's free points while the
       game is on.
     </p>
   );

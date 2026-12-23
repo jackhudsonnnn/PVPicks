@@ -106,9 +106,9 @@ public class BetLockService {
         for (Picker picker : pickers) {
             boolean eligible = picker.status().equals("ACTIVE") && picker.role().equals("PLAYER")
                     && Boolean.TRUE.equals(picker.canBet());
-            // No points-limit check here: every pick was checked when it went in, and no limit can drop below what's
-            // riding, so a check now could only drop picks because of someone else's action (a host's Settle points, a
-            // card game another player joined). Fairness audit, 2026-12-12.
+            // No free-points check here: every pick was checked when it went in, so a check now could only drop picks
+            // because of something else (a host's Settle table putting someone back at the start, another bet's
+            // result). Fairness audit, 2026-12-12.
             if (!eligible && jdbc.update("DELETE FROM picks WHERE bet_id = ? AND user_id = ?", betId, picker.id()) != 1) {
                 throw new IllegalStateException("Locked pick disappeared");
             }

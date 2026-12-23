@@ -82,7 +82,7 @@ Placeholder Google values let it start; signing in needs a real OAuth client wit
 
 ## Set up the server
 
-Done for the beta (step 5 on 2026-12-20: bucket `p2picks-backups-594532712203`, upload-only IAM user `p2picks-backup-uploader`; the first encrypted dump was restored from S3 as a check). The server is the Lightsail instance `Ubuntu-1` in us-east-2, static IP
+Done for the beta (step 5 on 2026-12-20: bucket `p2picks-backups-594532712203`, upload-only IAM user `p2picks-backup-uploader`; the first encrypted dump was restored from S3 as a check; step 7 on 2026-12-22). The server is the Lightsail instance `Ubuntu-1` in us-east-2, static IP
 `p2picks-ip`; the release lives in `~/p2picks` with its version in `~/p2picks/RELEASE`. The steps, in order:
 
 1. **Lightsail** (AWS Settings: confirm the project's Region): a Linux instance on the $12 plan (2 GB), Ubuntu LTS,
@@ -102,6 +102,9 @@ Done for the beta (step 5 on 2026-12-20: bucket `p2picks-backups-594532712203`, 
      only; put the public key in `PVPICKS_BACKUP_AGE_RECIPIENT`.
 6. **Settings:** copy `docker-compose.prod.yml` and a filled-in `.env.prod` to the server, then `up -d --wait`.
    Caddy gets the certificates on first start.
+7. **Cost alert:** an AWS Budgets monthly cost budget, `p2picks-monthly` ($20, credits not counted), emails the
+   owner when the forecast passes $20 or actual spend passes $16. It only alerts and never stops anything. Don't use
+   AWS Settings' spend limit for this: going over it pauses the project, and with it the site.
 
 ## Release cadence
 
@@ -175,12 +178,15 @@ Schema changes apply on start (Flyway). Take a backup first (below) when a relea
 P() { docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod "$@"; }
 P stop backend
 P exec backup sh -c 'ls -1t /backups/*.dump | head -1'       # or bring one from the bucket (below)
-P exec postgres sh -c 'dropdb -U postgres p2picks && createdb -U postgres -O p2picks p2picks'
+P exec postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE p2picks WITH (FORCE)' \
+  -c 'CREATE DATABASE p2picks OWNER p2picks' -c 'REVOKE ALL ON DATABASE p2picks FROM PUBLIC' \
+  -c 'GRANT CONNECT ON DATABASE p2picks TO p2picks, p2picks_backup'
 P exec -T backup cat /backups/<file>.dump | P exec -T postgres pg_restore -U p2picks --no-owner --exit-on-error -d p2picks
 P start backend
 ```
 
-The superuser recreates the database; the restore runs as `p2picks`, so the app owns what it restores. Inside the
+The superuser recreates the database with the same grants the first start gave it (`infra/postgres/02-roles.sh`);
+the restore runs as `p2picks`, so the app owns what it restores. Inside the
 database container, local connections need no password.
 
 **From the bucket** (a fresh server, or a dump older than the 3 kept locally): the server can't read the bucket, so

@@ -17,8 +17,8 @@ import { backendErrorMessage } from "@/lib/api-client";
 import { deleteAccount } from "./api";
 
 /**
- * Deleting your account, on the Account tab. Confirmed by typing your username; the server refuses until you're square
- * (no open bets, unsettled table points or open receipts) and says which. On success the session is gone.
+ * Deleting your account, on the Account tab. Confirmed by typing your username; the server refuses while you're in an
+ * Active or Pending bet and says so. On success the session is gone.
  */
 export function DeleteAccountSection({
   username,
@@ -50,7 +50,7 @@ export function DeleteAccountSection({
   return (
     <SettingsSection
       title="Delete account"
-      description="Removes your profile, friends, chat messages and preferences. Bets and receipts stay, shown as “Deleted user”. Tables you host pass to their longest-standing member."
+      description="Removes your profile, friends, chat messages and preferences. Bets and standings stay, shown as “Deleted user”. Tables you host pass to their longest-standing member."
     >
       <div className="px-4 py-3.5 sm:px-5">
         <AlertDialog
@@ -71,8 +71,8 @@ export function DeleteAccountSection({
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete your account?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This can't be undone. You need to be square first: no open bets, unsettled table
-                  points or open receipts.
+                  This can't be undone. Finish your bets first: you can't be in an Active or Pending
+                  bet. You leave every table, and your standing at each is recorded.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <div className="space-y-1.5">

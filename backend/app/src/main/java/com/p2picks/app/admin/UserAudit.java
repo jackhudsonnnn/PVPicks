@@ -50,12 +50,17 @@ class UserAudit {
     record Betting(int proposed, int picks, int pending, Record decided, int washed, Record fourFun,
             Double winRate, long netCents, Long biggestWinCents, Long biggestLossCents, List<ModeRow> byMode) {}
 
-    record Money(int settles, long paidCents, long collectedCents, int sendsRejectedByOthers, int rejectedTheirSends, int pendingRejectWindow) {}
+    /**
+     * Starting points (domain rules): the Settle tables they ran, their standings and how many still wait for a
+     * Settled tick on either side, and top-ups they got and gave.
+     */
+    record Points(int settles, int standings, int notSettledAsPlayer, int notSettledAsHost, int topUpsReceived,
+            long topUpsReceivedCents, int topUpsGiven) {}
 
     record Day(LocalDate date, int messages, int picks, int bets, int settles) {}
 
     record Audit(Profile profile, Moderation moderation, People people, List<TableRow> tables, int archivedTables,
-            Betting betting, Money money, List<Day> activity) {}
+            Betting betting, Points points, List<Day> activity) {}
 
     record Item(String kind, UUID id, UUID tableId, String tableName, String text, List<String> options,
             String mode, String status, Long wagerCents, Instant createdAt) {}
@@ -82,7 +87,7 @@ class UserAudit {
         int archived = jdbc.queryForObject(
                 "SELECT count(*) FROM table_archive_members WHERE user_id = ?", Integer.class, userId);
         return Optional.of(new Audit(profile.get(), moderation(userId), people(userId), tables, archived,
-                betting(userId), money(userId), activity(userId)));
+                betting(userId), points(userId), activity(userId)));
     }
 
     private Optional<Profile> profile(UUID userId) {
@@ -212,24 +217,21 @@ class UserAudit {
                 }, userId, userId, userId);
     }
 
-    private Money money(UUID userId) {
+    private Points points(UUID userId) {
         return jdbc.queryForObject("""
-                SELECT count(*) AS settles,
-                       COALESCE(sum(amount_cents) FILTER (WHERE payer_id = ? AND kind IN ('sent', 'received')
-                                                          AND rejected_at IS NULL), 0) AS paid,
-                       COALESCE(sum(amount_cents) FILTER (WHERE payee_id = ? AND kind IN ('sent', 'received')
-                                                          AND rejected_at IS NULL), 0) AS collected,
-                       count(*) FILTER (WHERE kind = 'sent' AND sender_id = ? AND rejected_at IS NOT NULL)
-                           AS sends_rejected,
-                       count(*) FILTER (WHERE kind = 'sent' AND other_id = ? AND rejected_at IS NOT NULL)
-                           AS rejected_theirs,
-                       count(*) FILTER (WHERE kind = 'sent' AND rejected_at IS NULL AND accepted_at IS NULL
-                                        AND reject_by > now()) AS pending_window
-                FROM settles WHERE sender_id = ? OR other_id = ?
-                """, (rs, row) -> new Money(rs.getInt("settles"), rs.getLong("paid"), rs.getLong("collected"),
-                        rs.getInt("sends_rejected"),
-                        rs.getInt("rejected_theirs"), rs.getInt("pending_window")),
-                userId, userId, userId, userId, userId, userId);
+                SELECT (SELECT count(*) FROM table_sessions WHERE host_id = ?) AS settles,
+                       (SELECT count(*) FROM standings WHERE user_id = ?) AS standings,
+                       (SELECT count(*) FROM standings WHERE user_id = ? AND host_id <> user_id AND net_cents <> 0
+                          AND settled_at IS NULL) AS waiting_as_player,
+                       (SELECT count(*) FROM standings WHERE host_id = ? AND user_id <> host_id AND net_cents <> 0
+                          AND settled_at IS NULL) AS waiting_as_host,
+                       (SELECT count(*) FROM top_ups WHERE user_id = ?) AS top_ups,
+                       (SELECT COALESCE(sum(amount_cents), 0) FROM top_ups WHERE user_id = ?) AS top_ups_cents,
+                       (SELECT count(*) FROM top_ups WHERE host_id = ?) AS top_ups_given
+                """, (rs, row) -> new Points(rs.getInt("settles"), rs.getInt("standings"),
+                        rs.getInt("waiting_as_player"), rs.getInt("waiting_as_host"), rs.getInt("top_ups"),
+                        rs.getLong("top_ups_cents"), rs.getInt("top_ups_given")),
+                userId, userId, userId, userId, userId, userId, userId);
     }
 
     /** One row per New York day for the last {@link #ACTIVITY_DAYS} days, oldest first, empty days included. */
@@ -250,8 +252,8 @@ class UserAudit {
                     SELECT (created_at AT TIME ZONE 'America/New_York')::date AS day, count(*) AS n FROM bets
                     WHERE proposer_id = ? AND created_at >= (SELECT at FROM since) GROUP BY 1
                 ), settles AS (
-                    SELECT (created_at AT TIME ZONE 'America/New_York')::date AS day, count(*) AS n FROM settles
-                    WHERE (sender_id = ? OR other_id = ?) AND created_at >= (SELECT at FROM since) GROUP BY 1
+                    SELECT (created_at AT TIME ZONE 'America/New_York')::date AS day, count(*) AS n FROM table_sessions
+                    WHERE host_id = ? AND created_at >= (SELECT at FROM since) GROUP BY 1
                 )
                 SELECT d.day, COALESCE(m.n, 0) AS messages, COALESCE(p.n, 0) AS picks, COALESCE(b.n, 0) AS bets,
                        COALESCE(s.n, 0) AS settles
@@ -260,7 +262,7 @@ class UserAudit {
                 ORDER BY d.day
                 """, (rs, row) -> new Day(rs.getObject("day", LocalDate.class), rs.getInt("messages"),
                         rs.getInt("picks"), rs.getInt("bets"), rs.getInt("settles")),
-                ACTIVITY_DAYS, userId, userId, userId, userId, userId);
+                ACTIVITY_DAYS, userId, userId, userId, userId);
     }
 
     /**

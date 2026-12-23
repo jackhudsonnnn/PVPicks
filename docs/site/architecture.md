@@ -6,7 +6,7 @@ counters.
 
 ```mermaid
 flowchart LR
-  Client["React frontend"] -- "HTTP: sessions, tables, U2Pick betting, receipts" --> App["Spring Boot application"]
+  Client["React frontend"] -- "HTTP: sessions, tables, bets, points, chat" --> App["Spring Boot application"]
   Docs["Local developer docs"] --> App
   App --> PG[("PostgreSQL 16")]
   PG -- "NOTIFY on commit" --> Listener["Realtime listener"]
@@ -16,7 +16,7 @@ flowchart LR
 
 Writers send each event with `pg_notify` inside their own transaction, so it
 goes out exactly when the change commits. Every instance's `delivery`
-listener hears every event and turns bet, chat and settlement events into
+listener hears every event and turns bet, chat, table and points events into
 invalidations that the WebSocket gateway sends to authorized subscribers.
 Events are not stored: if the listener loses its connection, it reconnects
 and closes its sockets so clients refetch. The
@@ -37,15 +37,15 @@ undeclared dependencies and calculators that use Spring or JDBC.
 ```mermaid
 flowchart LR
   tables --> chat
-  tables --> settlement
+  tables --> points
   social --> chat
-  settlement --> chat
-  bets --> settlement
-  accounts --> tables & chat & social & feedback & settlement & bets
+  points --> chat
+  bets --> points
+  accounts --> tables & chat & social & feedback & points & bets
   moderation --> accounts
   devdata --> sports
-  demo --> sports & bets & social & chat & settlement & moderation & feedback
-  users & social & tables & chat & bets & settlement & sports & delivery & feedback --> shared["common + security (open)"]
+  demo --> sports & bets & social & chat & points & moderation & feedback
+  users & social & tables & chat & bets & points & sports & delivery & feedback --> shared["common + security (open)"]
 ```
 
 | Module | Owns (writes) these tables |
@@ -57,7 +57,7 @@ flowchart LR
 | `chat` | `chat_messages` (other modules use `ChatMessageWriter`), `reactions`, `chat_read_positions`; the GIF library (`chat/gifs.json`, served at `GET /gifs`). Chat windows read each bet card's question, mode and status from `bets` in the same query. |
 | `bets` | `bets` (with `suggestion_id` when a proposal came from a suggested bet), `bet_participants`, `picks`, `ledger_entries`, `card_games`, `card_players` (reads games through `sports.GameLookup`; posts override notices through `chat.ChatMessageWriter`) |
 | `suggestions` | `suggestions` (each ticket served in a table's For you feed: its terms, features, score, position and time on screen; unsent ones deleted after 30 days, all of a player's with their account). Serves `POST /tables/{tableId}/suggestions` and `/suggestions/seen`; builds candidates through `bets.ProposalDrafts` and `sports` reads. `bets` checks a proposal's `suggestionId` through `common.SuggestionLinks`. |
-| `settlement` | `settlements`, `settlement_lines`, `settlement_bets`, `settlement_pair_reviews` (points limits live on `tables` and `table_members`) |
+| `points` | `top_ups`, `standings`, `table_sessions` and `tables.starting_points_cents` (written by `tables` at creation): each member's points (`TablePoints`, which bets ask before any new risk), top-ups, Settle table, Settled ticks and the standings reads. Posts top-up lines and the standings card through `chat.ChatMessageWriter`. |
 | `feedback` | `feedback` (submissions and the admin inbox) |
 | `admin` | `admin_audit_log`, `perf_minutes`: player audits (read-only across modules), request timings and runtime gauges |
 | `moderation` | `reports`, `admin_user_flags` (strikes): the admin queue, strikes and unfreezing |
@@ -65,16 +65,16 @@ flowchart LR
 | `common` | `http_idempotency`, `http_idempotency_key_guard`, `counters` (rate limits, `Counters`), `job_leases` (one runner per costly background job, `JobLeases`); sends events (modules call `Outbox.append`) |
 | `sports` | `games`, `game_snapshots`, `game_observations`, `players`, `player_game_stats`, `player_stat_snapshots`, `plays`, `game_lines`, `player_prop_lines`, `player_injuries`, `sports_feed_status`; the admin sports explorer |
 | `config` | Nothing: `GET /config` (the app mode), the mode check before Flyway, and the dev docs endpoint |
-| `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless dev sign-in (the demo admin, or any account from the admin portal) through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, settlement and moderation services |
+| `demo` | Nothing of its own: dev profile only (`pvpicks.demo.enabled`). Seeds the demo world and its history, resets app data (keeping sports data and request timings), serves the passwordless dev sign-in (the demo admin, or any account from the admin portal) through `security.PasswordlessSignIn`, runs the looping demo games through `sports.GameSync` and plays the demo users through the bets, social, chat, points and moderation services |
 | `devdata` | Nothing of its own: dev profile only, it writes `DEV-` games, stats, plays, lines and injury tags through `sports.GameSync`, `StatsSync`, `PlaySync`, `LineSync` and `InjurySync` from scenario files and recorded chunks |
-| `delivery` | Nothing of its own: listens for events and reads sessions, memberships, invitations, blocks and receipt parties to choose realtime audiences |
+| `delivery` | Nothing of its own: listens for events and reads sessions, memberships, invitations and blocks to choose realtime audiences |
 
 Every event type is listed in `common.OutboxEvent`; `common.Outbox` is the only
 code that sends events (`pg_notify`), and `chat.ChatMessageWriter` is the only way other modules
 add chat messages. A source-scan test enforces both.
 
 Reads are not yet divided: many queries read or lock other modules' tables
-inside one transaction (for example, `users` joins settlements and chat, and
+inside one transaction (for example, `users` joins standings and chat, and
 `tables` and `social` both write `table_invites`). This keeps lock order and
 checks atomic. Before a module is extracted, replace those joins with calls to
 the owning module and revisit the transaction boundaries.
@@ -101,7 +101,7 @@ can use it), read from its single Spring profile:
 How code is split (owner decision, 2026-11-18: reuse as much as possible):
 
 - **Shared code never asks which mode it's in.** Almost everything (bets,
-  tables, chat, settlement, accounts, admin) is the same everywhere. Admin
+  tables, chat, points, accounts, admin) is the same everywhere. Admin
   account deletion, for example, is in `accounts` and works in every mode.
 - **Dev-only features live in their own modules**, `demo` and `devdata`.
   Each is switched on by a property only `application-dev.yml` sets
@@ -120,10 +120,10 @@ How code is split (owner decision, 2026-11-18: reuse as much as possible):
 
 ## Shared betting and mode boundaries
 
-U2Pick and sports bets share table authorization, pick privacy, points-limit
-checks, locking, pot splitting, ledger and points settlement.
-The pot (`PayoutCalculator`) and table-settlement calculators are exposed through their modules'
-named APIs so both paths can use the same cent-safe rules. They do not perform
+U2Pick and sports bets share table authorization, pick privacy, free-points
+checks (`points.TablePoints`), locking, pot splitting and the ledger.
+The pot calculator (`PayoutCalculator`) is exposed through the bets module's
+named API so both paths use the same cent-safe rules. It does not perform
 authorization, database writes or event delivery.
 
 Keep mode-specific proposal validation and result authority separate: U2Pick
@@ -133,7 +133,8 @@ Feed freshness, baselines, overtime and chronology must not be inferred from a
 U2Pick result, and a member-called result must never authorize a sports bet.
 The only manual path for a sports bet is the host override, which records
 the host and announces the change (see the domain rules).
-U2Pick transactions and shared points settlement are exposed over HTTP. The
+U2Pick transactions and the table's points (top-ups, Settle table,
+standings) are exposed over HTTP. The
 `sports` module polls the feed (`FeedScheduler` running one `FeedJob` per dataset: games, stats, box scores,
 plays, lines, props, injuries, players, season averages, backfill) into game snapshots with change history and a
 fetch log, players and per-game player stats (also with history), play-by-play, line history and injury reports,
@@ -162,7 +163,7 @@ Selected mutations implement this pattern; it is not universal. Retry records
 are deleted after 7 days (`common.IdempotencyCleanup`, `pvpicks.idempotency.retention`);
 key rotation/recovery are unresolved. Future balance-affecting
 writers must acquire affected user rows in PostgreSQL UUID order before table,
-bet, ledger, or receipt locks. See the [domain rules](/reference/domain-rules)
+bet or ledger locks. See the [domain rules](/reference/domain-rules)
 for operation-specific invariants.
 
 ## Runtime and trust boundaries

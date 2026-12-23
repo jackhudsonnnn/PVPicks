@@ -25,14 +25,17 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, host, prefix + "h", alice, prefix + "a", bob, prefix + "b");
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Reads', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Reads', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, table, host, table, alice, table, bob);
     }
 
-    /** A U2Pick by the host that Alice picked "Yes" in and Bob picked "No" in, minutes ago, in the given state. */
-    private UUID bet(String status, int minutesAgo, boolean forFun, boolean pointsSettled) {
+    /**
+     * A U2Pick by the host that Alice picked "Yes" in and Bob picked "No" in, minutes ago, in the given state; a
+     * resolved one closed a minute after that. {@code settledAfter}: the host settled the table just after it closed.
+     */
+    private UUID bet(String status, int minutesAgo, boolean forFun, boolean settledAfter) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents,
@@ -46,11 +49,25 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
         if (!status.equals("ACTIVE")) {
             jdbc.update("""
                     UPDATE bets SET status = ?, locked_at = now(),
-                                    closed_at = CASE WHEN ? IN ('SETTLED', 'WASHED') THEN now() END,
-                                    winning_choice = CASE WHEN ? = 'SETTLED' THEN 'Yes' END,
-                                    points_settled_at = CASE WHEN ? THEN now() END
+                                    closed_at = CASE WHEN ? IN ('SETTLED', 'WASHED')
+                                        THEN now() - make_interval(mins => ? - 1) END,
+                                    winning_choice = CASE WHEN ? = 'SETTLED' THEN 'Yes' END
                     WHERE id = ?
-                    """, status, status, status, pointsSettled, id);
+                    """, status, status, minutesAgo, status, id);
+        }
+        if (settledAfter) {
+            UUID session = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO table_sessions (id, table_id, host_id, created_at)
+                    VALUES (?, ?, ?, now() - make_interval(mins => ? - 1) + interval '30 seconds')
+                    """, session, table, host, minutesAgo);
+            jdbc.update("""
+                    INSERT INTO standings (id, table_id, user_id, host_id, session_id, reason, net_cents,
+                                           top_ups_cents, created_at)
+                    SELECT gen_random_uuid(), ?, m.user_id, ?, ?, 'settle', 0, 0,
+                           now() - make_interval(mins => ? - 1) + interval '30 seconds'
+                    FROM table_members m WHERE m.table_id = ?
+                    """, table, host, session, minutesAgo, table);
         }
         return id;
     }
@@ -72,15 +89,18 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
         UUID active = bet("ACTIVE", 50, false, false);
         UUID pending = bet("PENDING", 40, false, false);
         UUID awaiting = bet("SETTLED", 30, false, false);
-        bet("SETTLED", 20, false, true);
+        UUID beforeSettle = bet("SETTLED", 60, false, true);
         bet("SETTLED", 10, true, false);
         bet("WASHED", 5, false, false);
         Cookie hostSession = loginAs("rmh");
         Cookie aliceSession = loginAs("rma");
 
         JsonNode live = read("/tables/" + table + "/bets", hostSession);
-        assertThat(ids(live)).as("open, plus resolved bets awaiting points settlement, oldest first")
+        assertThat(ids(live)).as("open, plus resolved bets since the table was last settled, oldest first")
                 .containsExactly(active.toString(), pending.toString(), awaiting.toString());
+        assertThat(live.get(2).path("resultFinal").asBoolean()).as("not in a standing yet").isFalse();
+        assertThat(read("/bets/" + beforeSettle, hostSession).path("resultFinal").asBoolean())
+                .as("its players have standings recorded since it closed").isTrue();
         var betSchema = OpenApiSchemas.load("Bet");
         live.forEach(bet -> assertThat(betSchema.validate(bet)).isEmpty());
         assertThat(live.get(1).path("viewerCanCall").asBoolean()).as("a host calls a hosts-settled U2Pick").isTrue();
@@ -118,7 +138,7 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
         seed("mb");
         UUID active = bet("ACTIVE", 40, false, false);
         UUID pending = bet("PENDING", 30, false, false);
-        UUID settled = bet("SETTLED", 20, false, true);
+        UUID settled = bet("SETTLED", 20, false, false);
         UUID washed = bet("WASHED", 10, false, false);
         Cookie hostSession = loginAs("mbh");
         Cookie aliceSession = loginAs("mba");
@@ -141,10 +161,10 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
     @Test
     void recordsCountResolvedNon4funBetsWithAPick() throws Exception {
         seed("rc");
-        UUID won = bet("SETTLED", 40, false, true);
-        appendDebtDelta(won, table, alice, bob, 100);
+        UUID won = bet("SETTLED", 40, false, false);
+        appendDelta(won, table, alice, bob, 100);
         UUID lost = bet("SETTLED", 30, false, false);
-        appendDebtDelta(lost, table, alice, bob, -50);
+        appendDelta(lost, table, alice, bob, -50);
         bet("SETTLED", 20, true, false);
         bet("WASHED", 10, false, false);
         bet("PENDING", 5, false, false);

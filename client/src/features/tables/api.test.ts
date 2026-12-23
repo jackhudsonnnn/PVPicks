@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackendError } from "@/lib/api-client";
 import { listTableBets } from "@/features/bets/api";
 import { bet, json, summaryOf, table, user } from "@/test/api-fixtures";
-import { getTable, listTableBalances, listTables } from "./api";
+import { getTable, listStandings, listTableBalances, listTables } from "./api";
 
 function respond(body: unknown) {
   const fetch = vi.fn(async () => json(body));
@@ -57,20 +57,49 @@ describe("tables API", () => {
 });
 
 describe("table balances", () => {
-  it("reads 64-bit balances exactly", async () => {
+  it("reads 64-bit points exactly", async () => {
     respond([
       {
         userId: user.id,
-        balanceCents: -9_007_199_254_740_991,
-        unsettledCents: 150,
+        pointsCents: -9_007_199_254_740_991,
+        resultsCents: 150,
+        topUpsCents: 500,
+        topUpAvailableCents: 0,
       },
     ]);
     const [balance] = await listTableBalances(table.id);
     expect(balance).toEqual({
       userId: user.id,
-      balanceCents: -9_007_199_254_740_991n,
-      unsettledCents: 150n,
+      pointsCents: -9_007_199_254_740_991n,
+      resultsCents: 150n,
+      topUpsCents: 500n,
+      topUpAvailableCents: 0n,
     });
+  });
+
+  it("reads standings with their filters and pages", async () => {
+    const fetch = respond({
+      items: [
+        {
+          id: user.id,
+          userId: user.id,
+          hostId: user.id,
+          reason: "settle",
+          netCents: -250,
+          topUpsCents: 0,
+          createdAt: "2026-12-20T20:00:00Z",
+          settled: false,
+        },
+      ],
+      nextCursor: "next",
+    });
+    const page = await listStandings(table.id, { open: true, cursor: "abc" });
+    expect(page.items[0]?.netCents).toBe(-250n);
+    expect(page.nextCursor).toBe("next");
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining(`/tables/${table.id}/standings?open=true&cursor=abc`),
+      expect.anything(),
+    );
   });
 
   it("refuses an invalid table id without a request", async () => {

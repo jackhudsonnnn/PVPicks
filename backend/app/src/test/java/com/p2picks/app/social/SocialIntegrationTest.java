@@ -68,6 +68,41 @@ class SocialIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void sharedTablesCountOnlyCurrentTablesTheCallerIsAt() throws Exception {
+        UUID viewer = UUID.randomUUID();
+        UUID peer = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'shviewer', 1, 'PLAYER', 'ACTIVE'), (?, 'shpeer', 1, 'PLAYER', 'ACTIVE'),
+                (?, 'shstranger', 1, 'PLAYER', 'ACTIVE')
+                """, viewer, peer, stranger);
+        UUID one = UUID.randomUUID();
+        UUID two = UUID.randomUUID();
+        UUID deleted = UUID.randomUUID();
+        UUID theirs = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO tables (id, name, emoji, starting_points_cents, archived_at) VALUES
+                (?, 'One', 'T', 1000, NULL), (?, 'Two', 'T', 1000, NULL), (?, 'Gone', 'T', 1000, now()),
+                (?, 'Theirs', 'T', 1000, NULL)
+                """, one, two, deleted, theirs);
+        jdbc.update("""
+                INSERT INTO table_members (table_id, user_id, role) VALUES
+                (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'HOST'), (?, ?, 'MEMBER'),
+                (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'HOST'), (?, ?, 'MEMBER')
+                """, one, viewer, one, peer, two, peer, two, viewer, deleted, viewer, deleted, peer,
+                theirs, peer, theirs, stranger);
+        Cookie session = loginAs("shviewer");
+        for (var expected : java.util.Map.of(peer, 2, stranger, 0, viewer, 0, UUID.randomUUID(), 0).entrySet()) {
+            JsonNode shared = json.readTree(mvc.perform(get("/me/shared-tables/" + expected.getKey()).cookie(session))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(shared.path("count").asInt()).isEqualTo(expected.getValue());
+        }
+        mvc.perform(get("/me/shared-tables/not-an-id").cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get("/me/shared-tables/" + peer)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void relationshipReadsKeepBlocksPrivateAndFilterStaleFollows() throws Exception {
         UUID viewer = UUID.randomUUID();
         UUID friend = UUID.randomUUID();
@@ -157,11 +192,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         UUID deletedTable = UUID.randomUUID();
         UUID accepted = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji) VALUES
-                (?, 'Older', 'T'), (?, 'Newer', 'T'),
-                (?, 'Blocked', 'T'), (?, 'Blocker', 'T'),
-                (?, 'Archived', 'T'), (?, 'Member', 'T'),
-                (?, 'Deleted', 'T'), (?, 'Accepted', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES
+                (?, 'Older', 'T', 1000000), (?, 'Newer', 'T', 1000000),
+                (?, 'Blocked', 'T', 1000000), (?, 'Blocker', 'T', 1000000),
+                (?, 'Archived', 'T', 1000000), (?, 'Member', 'T', 1000000),
+                (?, 'Deleted', 'T', 1000000), (?, 'Accepted', 'T', 1000000)
                 """, older, newer, blockedTable, blockerTable, archived, alreadyMember, deletedTable, accepted);
         jdbc.update("UPDATE tables SET archived_at = now() WHERE id = ?", archived);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')",
@@ -281,7 +316,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 (?, 'inviteprefs', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'prefspeer', 1, 'PLAYER', 'ACTIVE')
                 """, user, other);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Invite', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Invite', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
                 VALUES (?, ?, ?, ?, 'PENDING')
@@ -406,8 +441,8 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 (?, 'socialthird', 1, 'PLAYER', 'ACTIVE')
                 """, user, other, third);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji) VALUES
-                (?, 'Social', 'T'), (?, 'Other', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES
+                (?, 'Social', 'T', 1000000), (?, 'Other', 'T', 1000000)
                 """, table, otherTable);
         jdbc.update("""
                 INSERT INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)
@@ -558,7 +593,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 (?, 'socialexpire', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'socialexppeer', 1, 'PLAYER', 'ACTIVE')
                 """, user, other);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Social', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Social', 'T', 1000000)", table);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)", user, other, other, user);
         jdbc.update("""
                 INSERT INTO table_invites (id, table_id, from_id, user_id, status)
@@ -636,9 +671,9 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 (?, 'respondhost', 1, 'PLAYER', 'ACTIVE')
                 """, recipient, host);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji) VALUES
-                (?, 'Response', 'T'), (?, 'Decline', 'T'),
-                (?, 'Stale', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES
+                (?, 'Response', 'T', 1000000), (?, 'Decline', 'T', 1000000),
+                (?, 'Stale', 'T', 1000000)
                 """, table, declineTable, staleTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -703,7 +738,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'followinvitee', 1, 'PLAYER', 'ACTIVE'), (?, 'followinviter', 1, 'PLAYER', 'ACTIVE')
                 """, recipient, host);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Follow', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Follow', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
         jdbc.update("INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')",
@@ -740,7 +775,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'inviteracea', 1, 'PLAYER', 'ACTIVE'), (?, 'inviteraceb', 1, 'PLAYER', 'ACTIVE')
                 """, recipient, host);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", recipient, host);
         jdbc.update("INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')",

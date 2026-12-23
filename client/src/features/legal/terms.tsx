@@ -4,7 +4,7 @@ import { OPERATOR } from "./operator";
 /** `/terms`: the Terms, in plain language and the points language (draft until legal review). */
 export function TermsPage() {
   return (
-    <LegalPage title="Terms" updated="December 17, 2026">
+    <LegalPage title="Terms" updated="December 22, 2026">
       <p>
         P2Picks is a free-to-play game for friend groups: you sit at tables with friends, chat, and
         make picks on sports and other questions for points. These terms are the agreement between
@@ -23,8 +23,8 @@ export function TermsPage() {
         <li>P2Picks is free. There is nothing to buy.</li>
         <li>Points are a scorecard with no cash value. They can't be exchanged for anything.</li>
         <li>
-          Being up, down or even at a table, and Settle or Mark as settled, only change the points
-          record inside P2Picks.
+          Being up, down or even at a table, a top-up, Settle table and the Settled box only change
+          the points record inside P2Picks.
         </li>
         <li>
           Don't use P2Picks to set up stakes of any kind outside the app. Accounts that do may be

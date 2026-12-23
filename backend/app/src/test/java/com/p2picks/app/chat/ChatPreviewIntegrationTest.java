@@ -33,7 +33,7 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
 
     private UUID table(String name, UUID... members) {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, 'T')", id, name);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, ?, 'T', 1000000)", id, name);
         for (int i = 0; i < members.length; i++) {
             jdbc.update("INSERT INTO table_members (table_id, user_id, role, joined_at) "
                     + "VALUES (?, ?, ?, now() + make_interval(secs => ?))", id, members[i], i == 0 ? "HOST" : "MEMBER", i);
@@ -120,7 +120,7 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
                 .containsExactly("hype", "pain", "react", "roast");
         assertThat(catalog.path("gifs").get(0).path("id").asText()).isEqualTo("g1");
 
-        UUID bet = insertDebtBet(table, viewer, friend, "PENDING", false, false, false, 100, 0);
+        UUID bet = insertBet(table, viewer, friend, "PENDING", false, false, 100, 0);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id) VALUES (?, ?, 'bet', ?, ?)",
                 UUID.randomUUID(), table, viewer, bet);
         JsonNode card = chatWindow(table, session, null, null).path("items").get(0);
@@ -133,7 +133,7 @@ class ChatPreviewIntegrationTest extends IntegrationTestSupport {
     @Test
     void theDatabaseKeepsTableNamesToFourteenCharacters() {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, 'T')",
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, ?, 'T', 1000000)",
                 id, "🙂".repeat(14));
         assertThatThrownBy(() -> jdbc.update("UPDATE tables SET name = ? WHERE id = ?", "🙂".repeat(15), id))
                 .isInstanceOf(DataIntegrityViolationException.class);

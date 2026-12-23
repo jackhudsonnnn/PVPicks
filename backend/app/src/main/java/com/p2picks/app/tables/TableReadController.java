@@ -164,7 +164,7 @@ class TableReadController {
                 SELECT t.id, t.name, t.emoji, t.hosts_only_bets,
                        t.u2pick_enabled, t.polls_enabled, t.jackblack_enabled, t.holdem_enabled,
                        t.sports_modes_off, t.leagues_off,
-                       t.points_limit_cents, member.host_points_limit_cents,
+                       t.starting_points_cents,
                        me.role AS viewer_role, member.user_id AS member_id, member.role AS member_role,
                        member.can_bet, member.can_text, member.can_react, member.can_send_gifs, member.can_poll
                 FROM table_members me
@@ -198,10 +198,8 @@ class TableReadController {
             // Sports modes and leagues a host turned off (the Bet types setting).
             List<String> sportsModesOff, List<String> leaguesOff,
             Map<String, List<String>> disabledPermissions,
-            // The table's points limit; null: none (domain rules, "Points limits").
-            @JsonInclude(JsonInclude.Include.ALWAYS) Integer pointsLimitCents,
-            // Hosts only: the limit a host set for each member who has one. Never anyone's own limit.
-            @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Integer> memberPointsLimits,
+            // Everyone's starting points here (domain rules, "Starting points").
+            int startingPointsCents,
             ProposeRules.Betting betting,
             // The host only: who would host if they left (the most senior active player); absent when nobody could.
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID nextHostId,
@@ -209,8 +207,8 @@ class TableReadController {
             @JsonInclude(JsonInclude.Include.NON_NULL) List<UUID> invitedIds) {
         TableView forHost(UUID next, List<UUID> invited) {
             return new TableView(id, name, emoji, memberIds, hostId, hostsOnlyBets, u2pickEnabled, pollsEnabled,
-                    jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, disabledPermissions, pointsLimitCents,
-                    memberPointsLimits, betting, next, List.copyOf(invited));
+                    jackblackEnabled, holdemEnabled, sportsModesOff, leaguesOff, disabledPermissions, startingPointsCents,
+                    betting, next, List.copyOf(invited));
         }
     }
 
@@ -231,8 +229,7 @@ class TableReadController {
         private final List<UUID> memberIds = new ArrayList<>();
         private UUID hostId;
         private final Map<String, List<String>> disabledPermissions = new LinkedHashMap<>();
-        private final Integer pointsLimitCents;
-        private final Map<String, Integer> memberPointsLimits = new LinkedHashMap<>();
+        private final int startingPointsCents;
 
         private TableBuilder(ResultSet rs) throws SQLException {
             id = rs.getObject("id", UUID.class);
@@ -247,7 +244,7 @@ class TableReadController {
             leaguesOff = strings(rs, "leagues_off");
             viewerIsHost = rs.getString("viewer_role").equals("HOST");
             settings = settings(rs);
-            pointsLimitCents = rs.getObject("points_limit_cents", Integer.class);
+            startingPointsCents = rs.getInt("starting_points_cents");
         }
 
         private void addMember(ResultSet rs, UUID viewerId) throws SQLException {
@@ -255,8 +252,6 @@ class TableReadController {
             memberIds.add(memberId);
             if (rs.getString("member_role").equals("HOST")) hostId = memberId;
             if (memberId.equals(viewerId)) viewerCanBet = rs.getBoolean("can_bet");
-            Integer hostLimit = rs.getObject("host_points_limit_cents", Integer.class);
-            if (viewerIsHost && hostLimit != null) memberPointsLimits.put(memberId.toString(), hostLimit);
             if (viewerIsHost || memberId.equals(viewerId)) {
                 List<String> disabled = new ArrayList<>();
                 if (!rs.getBoolean("can_bet")) disabled.add("bets");
@@ -274,8 +269,7 @@ class TableReadController {
             }
             return new TableView(id, name, emoji, List.copyOf(memberIds), hostId,
                     hostsOnlyBets, u2pickEnabled, pollsEnabled, jackblackEnabled, holdemEnabled, sportsModesOff,
-                    leaguesOff, Map.copyOf(disabledPermissions), pointsLimitCents,
-                    viewerIsHost ? Map.copyOf(memberPointsLimits) : null,
+                    leaguesOff, Map.copyOf(disabledPermissions), startingPointsCents,
                     ProposeRules.betting(settings, new ProposeRules.Viewer(viewerIsHost, viewerCanBet)), null, null);
         }
     }

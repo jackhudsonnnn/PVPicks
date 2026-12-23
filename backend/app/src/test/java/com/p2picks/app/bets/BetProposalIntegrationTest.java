@@ -39,7 +39,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 (?, 'prophost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'propplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Proposal', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Proposal', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         Cookie cookie = loginAs("propplayer");
@@ -103,12 +103,14 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 (?, 'propcapuser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, hosts_only_bets)
-                VALUES (?, 'Proposal cap', 'T', true)
+                INSERT INTO tables (id, name, emoji, hosts_only_bets, starting_points_cents)
+                VALUES (?, 'Proposal cap', 'T', true, 100)
                 """, table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 99 WHERE user_id = ?", player);
+        // A point to start, and 0.1 of it lost already: 0.9 free, so a 1-point proposal doesn't fit.
+        UUID lost = insertBet(table, player, host, "SETTLED", false, true, 10, 0);
+        appendDelta(lost, table, player, host, -10);
         Jwt jwt = decoder.decode(loginAs("propcapuser").getValue());
         U2PickDefinition definition = new U2PickDefinition("Question?", List.of("Yes", "No"));
         var proposal = new U2PickProposalService.Proposal(definition, json.createObjectNode(), 100, 30,
@@ -117,13 +119,14 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 .isInstanceOfSatisfying(Refusal.class, refusal -> assertThat(refusal.status()).isEqualTo(403));
         jdbc.update("UPDATE tables SET hosts_only_bets = false WHERE id = ?", table);
         assertThatThrownBy(() -> u2PickProposals.create(jwt, table, proposal, "proposal-cap"))
-                .isInstanceOf(BetProposalWriter.DebtCapExceeded.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM bets WHERE table_id = ?", Integer.class, table)).isZero();
+                .isInstanceOf(BetProposalWriter.NotEnoughPoints.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bets WHERE table_id = ? AND id <> ?", Integer.class, table,
+                lost)).isZero();
         var fun = new U2PickProposalService.Proposal(definition, json.createObjectNode(), 0, 600,
                 U2PickSettler.Rule.ANYONE);
         assertThat(u2PickProposals.create(jwt, table, fun, "proposal-fun").outcome())
                 .isEqualTo(WriteOutcome.DONE);
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 100 WHERE user_id = ?", player);
+        jdbc.update("UPDATE tables SET starting_points_cents = 200 WHERE id = ?", table);
         assertThat(u2PickProposals.create(jwt, table, proposal, "proposal-cap").outcome())
                 .isEqualTo(WriteOutcome.DONE);
         assertThatThrownBy(() -> new U2PickProposalService.Proposal(definition, json.createObjectNode(), 9, 30,
@@ -152,7 +155,7 @@ class BetProposalIntegrationTest extends IntegrationTestSupport {
                 (?, 'propwaithost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'propwaituser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Proposal wait', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Proposal wait', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         Jwt jwt = decoder.decode(loginAs("propwaituser").getValue());

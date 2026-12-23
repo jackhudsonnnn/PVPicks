@@ -1,5 +1,6 @@
 -- P2Picks schema baseline. Until the MVP it is edited in place (owner decision, 2026-11-24): every database is wiped
--- when it changes, with no upgrade path. Squashed 2026-11-23 from V1–V47.
+-- when it changes, with no upgrade path. Squashed 2026-11-23 from V1–V47. The beta's V2 (suggested bets) was folded in
+-- with starting points (owner decision, 2026-12-22), at the reset that kept only accounts and follows.
 -- Tables appear in the order their features arrived, each with its constraints, indexes and triggers.
 
 CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;
@@ -52,42 +53,6 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION protect_settle() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    IF TG_OP = 'DELETE' THEN
-        RAISE EXCEPTION 'Settles are immutable' USING ERRCODE = '23514';
-    END IF;
-    IF ROW(NEW.id, NEW.sender_id, NEW.other_id, NEW.kind, NEW.payer_id, NEW.payee_id, NEW.amount_cents,
-           NEW.created_at, NEW.reject_by, NEW.note)
-       IS DISTINCT FROM
-       ROW(OLD.id, OLD.sender_id, OLD.other_id, OLD.kind, OLD.payer_id, OLD.payee_id, OLD.amount_cents,
-           OLD.created_at, OLD.reject_by, OLD.note)
-       OR (OLD.rejected_at IS NOT NULL AND NEW.rejected_at IS DISTINCT FROM OLD.rejected_at)
-       OR (OLD.rejected_at IS NOT NULL AND NEW.reject_note IS DISTINCT FROM OLD.reject_note)
-       OR (OLD.accepted_at IS NOT NULL AND NEW.accepted_at IS DISTINCT FROM OLD.accepted_at) THEN
-        RAISE EXCEPTION 'Only a settle''s rejection or acceptance can change' USING ERRCODE = '23514';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-CREATE FUNCTION protect_settlement_line_identity() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    IF ROW(NEW.id, NEW.settlement_id, NEW.table_id, NEW.host_id, NEW.payer_id,
-           NEW.payee_id, NEW.amount_cents, NEW.created_at)
-       IS DISTINCT FROM
-       ROW(OLD.id, OLD.settlement_id, OLD.table_id, OLD.host_id, OLD.payer_id,
-           OLD.payee_id, OLD.amount_cents, OLD.created_at) THEN
-        RAISE EXCEPTION 'Settlement line identity and amount are immutable' USING ERRCODE = '23514';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
 CREATE FUNCTION reject_account_role_change() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -107,11 +72,30 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION reject_settlement_history_mutation() RETURNS trigger
+CREATE FUNCTION reject_points_history_mutation() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-    RAISE EXCEPTION 'Settlement history is immutable' USING ERRCODE = '23514';
+    RAISE EXCEPTION 'Points history is append-only' USING ERRCODE = '23514';
+END;
+$$;
+
+-- A standing's net, top-ups and parties never change; only the host's Settled tick does.
+CREATE FUNCTION protect_standing() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Standings are kept' USING ERRCODE = '23514';
+    END IF;
+    IF ROW(NEW.id, NEW.table_id, NEW.user_id, NEW.host_id, NEW.session_id, NEW.reason, NEW.net_cents,
+           NEW.top_ups_cents, NEW.created_at)
+       IS DISTINCT FROM
+       ROW(OLD.id, OLD.table_id, OLD.user_id, OLD.host_id, OLD.session_id, OLD.reason, OLD.net_cents,
+           OLD.top_ups_cents, OLD.created_at) THEN
+        RAISE EXCEPTION 'Only a standing''s Settled tick can change' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
 END;
 $$;
 
@@ -203,13 +187,14 @@ CREATE TABLE tables (
     holdem_enabled boolean DEFAULT true NOT NULL,
     sports_modes_off text[] DEFAULT '{}'::text[] NOT NULL,
     leagues_off text[] DEFAULT '{}'::text[] NOT NULL,
-    points_limit_cents integer,
+    -- Starting points (owner decision, 2026-12-22): everyone at the table starts with them; the host enters them.
+    starting_points_cents integer NOT NULL,
     CONSTRAINT tables_emoji_check CHECK ((btrim(emoji) <> ''::text)),
     CONSTRAINT tables_sports_modes_off_check CHECK ((sports_modes_off <@ ARRAY['spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text, 'predict_drive'::text])),
     CONSTRAINT tables_leagues_off_check CHECK ((leagues_off <@ ARRAY['NBA'::text, 'NFL'::text])),
     CONSTRAINT tables_name_check CHECK ((btrim(name) <> ''::text)),
     CONSTRAINT tables_name_length CHECK ((char_length(name) <= 14)),
-    CONSTRAINT tables_points_limit_check CHECK (((points_limit_cents IS NULL) OR (points_limit_cents >= 0))),
+    CONSTRAINT tables_starting_points_check CHECK (((starting_points_cents >= 100) AND (starting_points_cents <= 10000000) AND ((starting_points_cents % 100) = 0))),
     CONSTRAINT tables_pkey PRIMARY KEY (id)
 );
 
@@ -230,6 +215,8 @@ CREATE TABLE table_invites (
 );
 CREATE UNIQUE INDEX table_invites_one_pending_per_user ON table_invites USING btree (table_id, user_id) WHERE (status = 'PENDING'::text);
 CREATE INDEX table_invites_recipient_status_idx ON table_invites USING btree (user_id, status);
+-- The host's Requested marks and the add flow's recent-decline check: one host's requests at one table.
+CREATE INDEX table_invites_table_sender_idx ON table_invites USING btree (table_id, from_id, created_at);
 
 -- table_members
 CREATE TABLE table_members (
@@ -242,12 +229,8 @@ CREATE TABLE table_members (
     can_send_gifs boolean DEFAULT true NOT NULL,
     joined_at timestamp with time zone DEFAULT now() NOT NULL,
     can_poll boolean DEFAULT true NOT NULL,
-    host_points_limit_cents integer,
-    own_points_limit_cents integer,
     CONSTRAINT hosts_have_all_permissions CHECK (((role <> 'HOST'::text) OR (can_bet AND can_text AND can_react AND can_send_gifs AND can_poll))),
     CONSTRAINT table_members_role_check CHECK ((role = ANY (ARRAY['HOST'::text, 'MEMBER'::text]))),
-    CONSTRAINT table_members_host_points_limit_check CHECK (((host_points_limit_cents IS NULL) OR (host_points_limit_cents >= 0))),
-    CONSTRAINT table_members_own_points_limit_check CHECK (((own_points_limit_cents IS NULL) OR (own_points_limit_cents >= 0))),
     CONSTRAINT table_members_pkey PRIMARY KEY (table_id, user_id),
     CONSTRAINT table_members_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id),
     CONSTRAINT table_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
@@ -297,7 +280,6 @@ CREATE TABLE bets (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     locked_at timestamp with time zone,
     closed_at timestamp with time zone,
-    points_settled_at timestamp with time zone,
     baseline jsonb,
     includes_overtime boolean,
     settler_rule text,
@@ -308,6 +290,8 @@ CREATE TABLE bets (
     overridden_by uuid,
     overridden_at timestamp with time zone,
     rematch_of uuid,
+    -- The suggested bet it was sent from, if any (suggestions, below): at most one bet per suggestion.
+    suggestion_id uuid,
     CONSTRAINT bets_baseline_check CHECK (((baseline IS NULL) OR (jsonb_typeof(baseline) = 'object'::text))),
     CONSTRAINT bets_choices_check CHECK (((jsonb_typeof(choices) = 'array'::text) AND (jsonb_array_length(choices) >= 2))),
     CONSTRAINT bets_config_check CHECK ((jsonb_typeof(config) = 'object'::text)),
@@ -318,7 +302,6 @@ CREATE TABLE bets (
     CONSTRAINT bets_question_check CHECK ((btrim(question) <> ''::text)),
     CONSTRAINT bets_settler_rule_check CHECK ((settler_rule = ANY (ARRAY['anyone'::text, 'non_participants'::text, 'hosts'::text, 'me'::text]))),
     CONSTRAINT bets_status_check CHECK ((status = ANY (ARRAY['ACTIVE'::text, 'PENDING'::text, 'SETTLED'::text, 'WASHED'::text]))),
-    CONSTRAINT bets_unresolved_points CHECK (((points_settled_at IS NULL) OR (status = ANY (ARRAY['SETTLED'::text, 'WASHED'::text])))),
     CONSTRAINT bets_version_check CHECK ((version >= 0)),
     CONSTRAINT bets_wager_cents_check CHECK ((wager_cents >= 0)),
     CONSTRAINT bets_wager_range CHECK (((wager_cents = 0) OR ((wager_cents >= 10) AND (wager_cents <= 1000)))),
@@ -341,9 +324,9 @@ CREATE INDEX bets_table_status_created_idx ON bets USING btree (table_id, status
 CREATE INDEX bets_pending_idx ON bets USING btree (mode, locked_at, id) WHERE (status = 'PENDING'::text);
 -- A game's data changed: resolve the Pending bets on that game.
 CREATE INDEX bets_pending_game_idx ON bets USING btree (game_id) WHERE (status = 'PENDING'::text);
--- Resolved bets whose points a host hasn't settled yet: the live list's newest few and the Settle panel's count.
-CREATE INDEX bets_awaiting_points_idx ON bets USING btree (table_id, closed_at DESC, id DESC)
-    WHERE ((status = 'SETTLED'::text) AND (NOT is_4fun) AND (points_settled_at IS NULL));
+-- The live list's results since the table was last settled: the newest few per table.
+CREATE INDEX bets_resolved_idx ON bets USING btree (table_id, closed_at DESC, id DESC)
+    WHERE ((status = 'SETTLED'::text) AND (NOT is_4fun));
 -- "Run it back": a finished card game has at most one rematch.
 CREATE UNIQUE INDEX bets_one_rematch ON bets USING btree (rematch_of) WHERE (rematch_of IS NOT NULL);
 
@@ -390,111 +373,85 @@ CREATE TABLE ledger_entries (
     CONSTRAINT ledger_entries_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
 );
 CREATE INDEX ledger_entries_bet_idx ON ledger_entries USING btree (bet_id);
-CREATE INDEX ledger_entries_user_table_idx ON ledger_entries USING btree (user_id, table_id);
+CREATE INDEX ledger_entries_user_table_idx ON ledger_entries USING btree (user_id, table_id) INCLUDE (delta_cents);
 CREATE TRIGGER ledger_entries_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON ledger_entries FOR EACH STATEMENT EXECUTE FUNCTION reject_ledger_mutation();
 CREATE TRIGGER ledger_entries_lock_bet BEFORE INSERT ON ledger_entries FOR EACH ROW EXECUTE FUNCTION lock_ledger_bet();
 CREATE CONSTRAINT TRIGGER ledger_entries_zero_sum AFTER INSERT ON ledger_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_ledger_zero_sum();
 
--- settlements
-CREATE TABLE settlements (
+-- table_sessions: one per Settle table (or table deletion), which records every member's standing at once and resets
+-- everyone to the starting points (owner decision, 2026-12-22). The chat card points at it.
+CREATE TABLE table_sessions (
     id uuid NOT NULL,
     table_id uuid NOT NULL,
     host_id uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT settlements_id_table_id_host_id_key UNIQUE (id, table_id, host_id),
-    CONSTRAINT settlements_id_table_id_key UNIQUE (id, table_id),
-    CONSTRAINT settlements_pkey PRIMARY KEY (id),
-    CONSTRAINT settlements_host_id_fkey FOREIGN KEY (host_id) REFERENCES users(id),
-    CONSTRAINT settlements_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id)
+    -- The moment it's recorded (not the transaction's start), as standings' and bets' times are: finality and the
+    -- live list compare them.
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT table_sessions_id_table_id_key UNIQUE (id, table_id),
+    CONSTRAINT table_sessions_pkey PRIMARY KEY (id),
+    CONSTRAINT table_sessions_host_id_fkey FOREIGN KEY (host_id) REFERENCES users(id),
+    CONSTRAINT table_sessions_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id)
 );
-CREATE TRIGGER settlements_immutable BEFORE DELETE OR UPDATE OR TRUNCATE ON settlements FOR EACH STATEMENT EXECUTE FUNCTION reject_settlement_history_mutation();
+CREATE INDEX table_sessions_table_idx ON table_sessions USING btree (table_id, created_at DESC, id DESC);
+-- The admin's player audit: Settle tables a person ran.
+CREATE INDEX table_sessions_host_idx ON table_sessions USING btree (host_id);
+CREATE TRIGGER table_sessions_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON table_sessions FOR EACH STATEMENT EXECUTE FUNCTION reject_points_history_mutation();
 
--- settlement_bets
-CREATE TABLE settlement_bets (
-    bet_id uuid NOT NULL,
-    table_id uuid NOT NULL,
-    settlement_id uuid NOT NULL,
-    CONSTRAINT settlement_bets_pkey PRIMARY KEY (bet_id),
-    CONSTRAINT settlement_bets_bet_id_table_id_fkey FOREIGN KEY (bet_id, table_id) REFERENCES bets(id, table_id),
-    CONSTRAINT settlement_bets_settlement_id_table_id_fkey FOREIGN KEY (settlement_id, table_id) REFERENCES settlements(id, table_id)
-);
-CREATE INDEX settlements_host_idx ON settlements USING btree (host_id);
-CREATE INDEX settlement_bets_settlement_idx ON settlement_bets USING btree (settlement_id);
-CREATE TRIGGER settlement_bets_immutable BEFORE DELETE OR UPDATE OR TRUNCATE ON settlement_bets FOR EACH STATEMENT EXECUTE FUNCTION reject_settlement_history_mutation();
-
--- settles
-CREATE TABLE settles (
+-- standings: a member's result at a table since their last standing, against the host (every result is), recorded by
+-- Settle table, leaving, removal or the table's deletion. Their unrecorded result is their ledger entries at the table
+-- minus their standings' net, so nothing marks the ledger. settled_at is the host's own tick: they've squared up.
+CREATE TABLE standings (
     id uuid NOT NULL,
-    sender_id uuid NOT NULL,
-    other_id uuid NOT NULL,
-    kind text NOT NULL,
-    payer_id uuid,
-    payee_id uuid,
+    table_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    host_id uuid NOT NULL,
+    session_id uuid,
+    reason text NOT NULL,
+    net_cents bigint NOT NULL,
+    top_ups_cents bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    settled_at timestamp with time zone,
+    settled_by uuid,
+    CONSTRAINT standings_reason_check CHECK ((reason = ANY (ARRAY['settle'::text, 'left'::text, 'removed'::text, 'closed'::text]))),
+    CONSTRAINT standings_session_check CHECK (((session_id IS NOT NULL) = (reason = ANY (ARRAY['settle'::text, 'closed'::text])))),
+    CONSTRAINT standings_top_ups_check CHECK ((top_ups_cents >= 0)),
+    CONSTRAINT standings_settled_check CHECK (((settled_at IS NULL) = (settled_by IS NULL))),
+    CONSTRAINT standings_pkey PRIMARY KEY (id),
+    CONSTRAINT standings_one_per_session UNIQUE (session_id, user_id),
+    CONSTRAINT standings_host_id_fkey FOREIGN KEY (host_id) REFERENCES users(id),
+    CONSTRAINT standings_session_id_table_id_fkey FOREIGN KEY (session_id, table_id) REFERENCES table_sessions(id, table_id),
+    CONSTRAINT standings_settled_by_fkey FOREIGN KEY (settled_by) REFERENCES users(id),
+    CONSTRAINT standings_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id),
+    CONSTRAINT standings_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
+);
+CREATE INDEX standings_member_idx ON standings USING btree (table_id, user_id, created_at DESC, id DESC) INCLUDE (net_cents, top_ups_cents);
+-- Who has a standing with whom, across tables: profile lookups and realtime audiences, from either side.
+CREATE INDEX standings_pair_idx ON standings USING btree (user_id, host_id);
+CREATE INDEX standings_host_pair_idx ON standings USING btree (host_id, user_id);
+-- The host's "Not settled yet" list.
+CREATE INDEX standings_unsettled_idx ON standings USING btree (table_id, created_at DESC, id DESC) WHERE (settled_at IS NULL);
+CREATE TRIGGER standings_protected BEFORE DELETE OR UPDATE ON standings FOR EACH ROW EXECUTE FUNCTION protect_standing();
+
+-- top_ups: the host brought a member below the starting points back up to them. They add to that member's points and
+-- show in their next standing; results don't change.
+CREATE TABLE top_ups (
+    id uuid NOT NULL,
+    table_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    host_id uuid NOT NULL,
     amount_cents bigint NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    reject_by timestamp with time zone,
-    rejected_at timestamp with time zone,
-    note text,
-    reject_note text,
-    accepted_at timestamp with time zone,
-    CONSTRAINT settles_amount_cents_check CHECK ((amount_cents >= 0)),
-    CONSTRAINT settles_note_length_check CHECK (((note IS NULL) OR ((char_length(note) >= 1) AND (char_length(note) <= 300)))),
-    CONSTRAINT settles_reject_note_length_check CHECK (((reject_note IS NULL) OR ((char_length(reject_note) >= 1) AND (char_length(reject_note) <= 300)))),
-    CONSTRAINT settles_reject_note_only_rejected_check CHECK (((reject_note IS NULL) OR (rejected_at IS NOT NULL))),
-    CONSTRAINT settles_distinct_parties CHECK ((sender_id <> other_id)),
-    CONSTRAINT settles_kind_check CHECK ((kind = ANY (ARRAY['sent'::text, 'received'::text]))),
-    CONSTRAINT settles_net_parties CHECK ((((amount_cents = 0) AND (payer_id IS NULL) AND (payee_id IS NULL)) OR ((amount_cents > 0) AND (payer_id IS NOT NULL) AND (payee_id IS NOT NULL) AND (payer_id <> payee_id) AND ((payer_id = sender_id) OR (payer_id = other_id)) AND ((payee_id = sender_id) OR (payee_id = other_id))))),
-    CONSTRAINT settles_reject_only_sent CHECK (((rejected_at IS NULL) OR (kind = 'sent'::text))),
-    CONSTRAINT settles_accept_only_sent CHECK (((accepted_at IS NULL) OR (kind = 'sent'::text))),
-    CONSTRAINT settles_accept_or_reject_check CHECK (((accepted_at IS NULL) OR (rejected_at IS NULL))),
-    CONSTRAINT settles_window_only_when_sent CHECK (((kind = 'sent'::text) = (reject_by IS NOT NULL))),
-    CONSTRAINT settles_pkey PRIMARY KEY (id),
-    CONSTRAINT settles_other_id_fkey FOREIGN KEY (other_id) REFERENCES users(id),
-    CONSTRAINT settles_payee_id_fkey FOREIGN KEY (payee_id) REFERENCES users(id),
-    CONSTRAINT settles_payer_id_fkey FOREIGN KEY (payer_id) REFERENCES users(id),
-    CONSTRAINT settles_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES users(id)
+    CONSTRAINT top_ups_amount_check CHECK ((amount_cents > 0)),
+    CONSTRAINT top_ups_pkey PRIMARY KEY (id),
+    CONSTRAINT top_ups_host_id_fkey FOREIGN KEY (host_id) REFERENCES users(id),
+    CONSTRAINT top_ups_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id),
+    CONSTRAINT top_ups_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
 );
-CREATE INDEX settles_pair_idx ON settles USING btree (LEAST(sender_id, other_id), GREATEST(sender_id, other_id), created_at DESC, id DESC);
-CREATE TRIGGER settles_protected BEFORE DELETE OR UPDATE ON settles FOR EACH ROW EXECUTE FUNCTION protect_settle();
-
--- settlement_lines
-CREATE TABLE settlement_lines (
-    id uuid NOT NULL,
-    settlement_id uuid NOT NULL,
-    table_id uuid NOT NULL,
-    host_id uuid NOT NULL,
-    payer_id uuid NOT NULL,
-    payee_id uuid NOT NULL,
-    amount_cents bigint NOT NULL,
-    status text DEFAULT 'unpaid'::text NOT NULL,
-    revision integer DEFAULT 0 NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    settle_id uuid,
-    CONSTRAINT settlement_lines_amount_cents_check CHECK ((amount_cents > 0)),
-    CONSTRAINT settlement_lines_closed_by_settle CHECK (((status = 'unpaid'::text) = (settle_id IS NULL))),
-    CONSTRAINT settlement_lines_distinct_parties CHECK ((payer_id <> payee_id)),
-    CONSTRAINT settlement_lines_include_host CHECK (((payer_id = host_id) OR (payee_id = host_id))),
-    CONSTRAINT settlement_lines_revision_check CHECK ((revision >= 0)),
-    CONSTRAINT settlement_lines_status_check CHECK ((status = ANY (ARRAY['unpaid'::text, 'paid'::text]))),
-    CONSTRAINT settlement_lines_pkey PRIMARY KEY (id),
-    CONSTRAINT settlement_lines_payee_id_fkey FOREIGN KEY (payee_id) REFERENCES users(id),
-    CONSTRAINT settlement_lines_payer_id_fkey FOREIGN KEY (payer_id) REFERENCES users(id),
-    CONSTRAINT settlement_lines_settle_id_fkey FOREIGN KEY (settle_id) REFERENCES settles(id),
-    CONSTRAINT settlement_lines_settlement_id_table_id_host_id_fkey FOREIGN KEY (settlement_id, table_id, host_id) REFERENCES settlements(id, table_id, host_id)
-);
-CREATE UNIQUE INDEX settlement_lines_one_per_counterparty ON settlement_lines USING btree (settlement_id, (
-CASE
-    WHEN (payer_id = host_id) THEN payee_id
-    ELSE payer_id
-END));
--- Undoing or rejecting a Settle finds its lines (SettleService).
-CREATE INDEX settlement_lines_settle_idx ON settlement_lines USING btree (settle_id) WHERE (settle_id IS NOT NULL);
-CREATE INDEX settlement_lines_payee_idx ON settlement_lines USING btree (payee_id, status);
-CREATE INDEX settlement_lines_payer_idx ON settlement_lines USING btree (payer_id, status);
-CREATE INDEX settlement_lines_table_idx ON settlement_lines USING btree (table_id, status);
-CREATE TRIGGER settlement_lines_identity_immutable BEFORE UPDATE ON settlement_lines FOR EACH ROW EXECUTE FUNCTION protect_settlement_line_identity();
-CREATE TRIGGER settlement_lines_no_removal BEFORE DELETE OR TRUNCATE ON settlement_lines FOR EACH STATEMENT EXECUTE FUNCTION reject_settlement_history_mutation();
+CREATE INDEX top_ups_member_idx ON top_ups USING btree (table_id, user_id) INCLUDE (amount_cents);
+-- The admin's player audit: top-ups a person got and gave.
+CREATE INDEX top_ups_user_idx ON top_ups USING btree (user_id);
+CREATE INDEX top_ups_host_idx ON top_ups USING btree (host_id);
+CREATE TRIGGER top_ups_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON top_ups FOR EACH STATEMENT EXECUTE FUNCTION reject_points_history_mutation();
 
 -- chat_messages
 CREATE TABLE chat_messages (
@@ -506,25 +463,25 @@ CREATE TABLE chat_messages (
     text text,
     gif_id text,
     bet_id uuid,
-    settlement_id uuid,
+    session_id uuid,
     created_at timestamp with time zone NOT NULL,
     system_event text,
     system_subject_id uuid,
     poll_options text[],
-    CONSTRAINT chat_message_shape CHECK ((((kind = 'text'::text) AND (author_id IS NOT NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (settlement_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'gif'::text) AND (author_id IS NOT NULL) AND (gif_id IS NOT NULL) AND (btrim(gif_id) <> ''::text) AND (text IS NULL) AND (bet_id IS NULL) AND (settlement_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'bet'::text) AND (author_id IS NOT NULL) AND (bet_id IS NOT NULL) AND (text IS NULL) AND (gif_id IS NULL) AND (settlement_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'system'::text) AND (author_id IS NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (settlement_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'settlement'::text) AND (author_id IS NULL) AND (settlement_id IS NOT NULL) AND (text IS NULL) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'poll'::text) AND (author_id IS NOT NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (poll_options IS NOT NULL) AND ((cardinality(poll_options) >= 2) AND (cardinality(poll_options) <= 6)) AND (array_position(poll_options, NULL::text) IS NULL) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (settlement_id IS NULL)))),
+    CONSTRAINT chat_message_shape CHECK ((((kind = 'text'::text) AND (author_id IS NOT NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (session_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'gif'::text) AND (author_id IS NOT NULL) AND (gif_id IS NOT NULL) AND (btrim(gif_id) <> ''::text) AND (text IS NULL) AND (bet_id IS NULL) AND (session_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'bet'::text) AND (author_id IS NOT NULL) AND (bet_id IS NOT NULL) AND (text IS NULL) AND (gif_id IS NULL) AND (session_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'system'::text) AND (author_id IS NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (session_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'settlement'::text) AND (author_id IS NULL) AND (session_id IS NOT NULL) AND (text IS NULL) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (poll_options IS NULL)) OR ((kind = 'poll'::text) AND (author_id IS NOT NULL) AND (text IS NOT NULL) AND (btrim(text) <> ''::text) AND (poll_options IS NOT NULL) AND ((cardinality(poll_options) >= 2) AND (cardinality(poll_options) <= 6)) AND (array_position(poll_options, NULL::text) IS NULL) AND (gif_id IS NULL) AND (bet_id IS NULL) AND (session_id IS NULL)))),
     CONSTRAINT chat_messages_kind_check CHECK ((kind = ANY (ARRAY['text'::text, 'gif'::text, 'bet'::text, 'system'::text, 'settlement'::text, 'poll'::text]))),
-    CONSTRAINT chat_system_attribution_shape CHECK ((((system_event IS NULL) AND (system_subject_id IS NULL)) OR ((kind = 'system'::text) AND (system_event IS NOT NULL) AND (system_subject_id IS NOT NULL) AND (((system_event = 'host_changed'::text) AND (text = 'A member is now the host'::text)) OR ((system_event = 'member_left'::text) AND (text = 'A member left'::text)) OR ((system_event = 'bet_override'::text) AND (text ~~ 'A host %'::text)))))),
+    CONSTRAINT chat_system_attribution_shape CHECK ((((system_event IS NULL) AND (system_subject_id IS NULL)) OR ((kind = 'system'::text) AND (system_event IS NOT NULL) AND (system_subject_id IS NOT NULL) AND (((system_event = 'host_changed'::text) AND (text = 'A member is now the host'::text)) OR ((system_event = 'member_left'::text) AND (text = 'A member left'::text)) OR ((system_event = 'bet_override'::text) AND (text ~~ 'A host %'::text)) OR ((system_event = 'top_up'::text) AND (text ~~ 'A member was topped up%'::text)))))),
     CONSTRAINT chat_messages_message_order_key UNIQUE (message_order),
     CONSTRAINT chat_messages_pkey PRIMARY KEY (id),
     CONSTRAINT chat_messages_author_id_fkey FOREIGN KEY (author_id) REFERENCES users(id),
     CONSTRAINT chat_messages_bet_id_table_id_fkey FOREIGN KEY (bet_id, table_id) REFERENCES bets(id, table_id),
-    CONSTRAINT chat_messages_settlement_id_table_id_fkey FOREIGN KEY (settlement_id, table_id) REFERENCES settlements(id, table_id),
+    CONSTRAINT chat_messages_session_id_table_id_fkey FOREIGN KEY (session_id, table_id) REFERENCES table_sessions(id, table_id),
     CONSTRAINT chat_messages_system_subject_id_fkey FOREIGN KEY (system_subject_id) REFERENCES users(id),
     CONSTRAINT chat_messages_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id)
 );
 ALTER SEQUENCE chat_message_order_seq OWNED BY chat_messages.message_order;
 CREATE INDEX chat_messages_author_idx ON chat_messages USING btree (author_id, created_at DESC, id DESC) WHERE (author_id IS NOT NULL);
-CREATE UNIQUE INDEX chat_messages_one_per_settlement ON chat_messages USING btree (settlement_id) WHERE (settlement_id IS NOT NULL);
+CREATE UNIQUE INDEX chat_messages_one_per_session ON chat_messages USING btree (session_id) WHERE (session_id IS NOT NULL);
 CREATE INDEX chat_messages_table_order_idx ON chat_messages USING btree (table_id, message_order);
 CREATE INDEX chat_messages_system_subject_idx ON chat_messages USING btree (system_subject_id) WHERE (system_subject_id IS NOT NULL);
 CREATE TRIGGER chat_messages_assign_position BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION assign_chat_message_position();
@@ -641,19 +598,6 @@ CREATE TABLE invite_preferences (
     CONSTRAINT invite_preferences_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
--- settlement_pair_reviews
-CREATE TABLE settlement_pair_reviews (
-    user_id uuid NOT NULL,
-    other_user_id uuid NOT NULL,
-    revision uuid NOT NULL,
-    reviewed_at timestamp with time zone,
-    updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    CONSTRAINT settlement_pair_reviews_check CHECK ((user_id <> other_user_id)),
-    CONSTRAINT settlement_pair_reviews_pkey PRIMARY KEY (user_id, other_user_id),
-    CONSTRAINT settlement_pair_reviews_other_user_id_fkey FOREIGN KEY (other_user_id) REFERENCES users(id),
-    CONSTRAINT settlement_pair_reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
-);
-
 -- games
 CREATE TABLE games (
     id text NOT NULL,
@@ -724,16 +668,21 @@ CREATE TABLE reports (
     note text NOT NULL,
     table_id uuid,
     message_id uuid,
+    -- A reported bet (its ticket); its question and choices go in message_snapshot.
+    bet_id uuid,
     message_snapshot text,
     status text DEFAULT 'OPEN'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT reports_check CHECK (((char_length(note) <= 500) AND ((reason <> 'other'::text) OR (char_length(btrim(note)) > 0)))),
     CONSTRAINT reports_message_needs_table CHECK (((message_id IS NULL) OR (table_id IS NOT NULL))),
+    CONSTRAINT reports_bet_needs_table CHECK (((bet_id IS NULL) OR (table_id IS NOT NULL))),
+    CONSTRAINT reports_one_item_check CHECK (((message_id IS NULL) OR (bet_id IS NULL))),
     CONSTRAINT reports_not_self CHECK ((reporter_id <> target_id)),
     CONSTRAINT reports_reason_check CHECK ((reason = ANY (ARRAY['harassment'::text, 'settlement'::text, 'spam'::text, 'offensive'::text, 'other'::text]))),
     CONSTRAINT reports_status_check CHECK ((status = ANY (ARRAY['OPEN'::text, 'RESOLVED'::text, 'DISMISSED'::text]))),
     CONSTRAINT reports_pkey PRIMARY KEY (id),
     CONSTRAINT reports_message_id_fkey FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE SET NULL,
+    CONSTRAINT reports_bet_id_fkey FOREIGN KEY (bet_id) REFERENCES bets(id),
     CONSTRAINT reports_reporter_id_fkey FOREIGN KEY (reporter_id) REFERENCES users(id),
     CONSTRAINT reports_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id),
     CONSTRAINT reports_target_id_fkey FOREIGN KEY (target_id) REFERENCES users(id)
@@ -938,17 +887,6 @@ CREATE TABLE poll_votes (
 );
 CREATE INDEX poll_votes_user_idx ON poll_votes USING btree (user_id);
 
--- settle_lines
-CREATE TABLE settle_lines (
-    settle_id uuid NOT NULL,
-    line_id uuid NOT NULL,
-    CONSTRAINT settle_lines_pkey PRIMARY KEY (settle_id, line_id),
-    CONSTRAINT settle_lines_line_id_fkey FOREIGN KEY (line_id) REFERENCES settlement_lines(id),
-    CONSTRAINT settle_lines_settle_id_fkey FOREIGN KEY (settle_id) REFERENCES settles(id)
-);
-CREATE INDEX settle_lines_line_idx ON settle_lines USING btree (line_id);
-CREATE TRIGGER settle_lines_immutable BEFORE DELETE OR UPDATE OR TRUNCATE ON settle_lines FOR EACH STATEMENT EXECUTE FUNCTION reject_settlement_history_mutation();
-
 -- bet_box_entries: every typed bet and what came of it (the bet entry log), kept 90 days (BetBoxRetention).
 -- The message has email addresses replaced; admins see no names.
 CREATE TABLE bet_box_entries (
@@ -1052,3 +990,43 @@ CREATE TABLE gif_favorites (
     CONSTRAINT gif_favorites_pkey PRIMARY KEY (user_id, gif_id),
     CONSTRAINT gif_favorites_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id)
 );
+
+-- suggestions: every ticket served in a table's suggested-bets feed (POST /tables/{tableId}/suggestions), one row per
+-- ticket per feed session. The features and score are what ranked it, kept so a later ranking can be judged against
+-- what was shown. seen_ms is how long the ticket was on screen (the client reports it; null until it was seen).
+-- edited is set when the bet sent from it changed its terms first (its game, config or overtime, in the mode's setup
+-- from the ticket's Edit button); the wager and window chips don't count.
+-- Unsent rows are deleted after 30 days (suggestions.SuggestionRetention) and with the viewer's account.
+CREATE TABLE suggestions (
+    id uuid NOT NULL,
+    table_id uuid NOT NULL,
+    viewer_id uuid NOT NULL,
+    feed_session uuid NOT NULL,
+    -- The kind of bet, without its line or targets ("spreads:NBA-123"): one per feed session.
+    candidate_key text NOT NULL,
+    mode text NOT NULL,
+    game_id text,
+    terms jsonb NOT NULL,
+    features double precision[] NOT NULL,
+    score double precision NOT NULL,
+    "position" integer NOT NULL,
+    served_at timestamp with time zone DEFAULT now() NOT NULL,
+    seen_ms integer,
+    seen_at timestamp with time zone,
+    edited boolean DEFAULT false NOT NULL,
+    CONSTRAINT suggestions_pkey PRIMARY KEY (id),
+    CONSTRAINT suggestions_position_check CHECK (("position" >= 1)),
+    CONSTRAINT suggestions_seen_check CHECK (((seen_ms IS NULL) = (seen_at IS NULL)) AND ((seen_ms IS NULL) OR (seen_ms >= 0))),
+    CONSTRAINT suggestions_terms_check CHECK ((jsonb_typeof(terms) = 'object'::text)),
+    CONSTRAINT suggestions_mode_check CHECK ((mode = ANY (ARRAY['spreads'::text, 'totals'::text, 'player_props'::text, 'king_of_the_hill'::text, 'next_score'::text, 'predict_drive'::text, 'jackblack'::text, 'holdem'::text]))),
+    CONSTRAINT suggestions_session_key UNIQUE (viewer_id, feed_session, candidate_key),
+    CONSTRAINT suggestions_table_id_fkey FOREIGN KEY (table_id) REFERENCES tables(id),
+    CONSTRAINT suggestions_viewer_id_fkey FOREIGN KEY (viewer_id) REFERENCES users(id)
+);
+CREATE INDEX suggestions_session_idx ON suggestions USING btree (viewer_id, feed_session, "position");
+CREATE INDEX suggestions_table_served_idx ON suggestions USING btree (table_id, served_at);
+CREATE INDEX suggestions_served_idx ON suggestions USING btree (served_at);
+
+-- bets.suggestion_id (declared with bets) points here.
+ALTER TABLE bets ADD CONSTRAINT bets_suggestion_id_fkey FOREIGN KEY (suggestion_id) REFERENCES suggestions(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX bets_suggestion_id_key ON bets USING btree (suggestion_id) WHERE (suggestion_id IS NOT NULL);

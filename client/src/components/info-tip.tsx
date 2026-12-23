@@ -12,7 +12,7 @@ export function InfoTip({
   children,
   className,
 }: {
-  /** What it's about, for the button's name: "About points limits". */
+  /** What it's about, for the button's name: "About points". */
   label: string;
   children: ReactNode;
   className?: string;

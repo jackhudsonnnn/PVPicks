@@ -301,13 +301,13 @@ export interface paths {
         };
         /**
          * List the table's live bets
-         * @description The live set, oldest first: Active and Pending bets, and the newest 30 resolved non-4fun bets whose points aren't settled yet (the set that blocks deleting the table). The cap keeps a table that never settles from growing this list without end; getTablePointsSettlement gives the exact count. Older bets are read one at a time (getBet), per member (listMemberBets) or paged (listMyBets with tableId).
+         * @description The live set, oldest first: Active and Pending bets, and the newest 30 resolved non-4fun bets since the table was last settled (Settle table). The cap keeps a table that never settles from growing this list without end. Older bets are read one at a time (getBet), per member (listMemberBets) or paged (listMyBets with tableId).
          */
         get: operations["listTableBets"];
         put?: never;
         /**
          * Propose a bet at a table
-         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score and predict_drive) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) and predict_drive (NFL, while the league's plan has play-by-play) take no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed, or its clock has run out on a settled result (the fourth quarter or an overtime over with one side ahead; with includesOvertime false, regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and the proposer's points limit at the table, and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically. A bet sent from a suggested bet names it in suggestionId.
+         * @description Proposes a U2Pick, a sports bet or a card game (Jackblack, Hold'em). Sports modes send gameId and includesOvertime (default true; ignored by next_score and predict_drive) and a config: score modes config.line in half points (the home team's spread for spreads, the total for totals); player modes config.players (player ids from that game: one for player_props, two for king_of_the_hill). player_props sends config.stat (a key from GET /games/{gameId}/players) and config.line (half points, above the player's current number); king_of_the_hill sends config.stats and config.targets, one per player in config.players order (they may differ: each player races to their own whole-number target in their own stat, above their current number); next_score (NFL and NBA) and predict_drive (NFL, while the league's plan has play-by-play) take no config. The server builds the question and choices from the stored game and players. Terms the game can't take answer 409 invalid_terms. A sports mode or league a host turned off at the table (sportsModesOff, leaguesOff) answers 403. A game bet can be proposed until its game is Final, canceled or postponed, or its clock has run out on a settled result (the fourth quarter or an overtime over with one side ahead; with includesOvertime false, regulation over at all) (409 game_unavailable); picks lock at the window's end or the game's start, whichever is first, and some picks wash at lock (domain rules, "Wash triggers"). The server checks table permissions, wager rules and, for a card game the proposer joins, their free points at the table (409 not_enough_points), and assigns the bet identity and lock time. The proposer is the visible author but does not join the bet automatically. A bet sent from a suggested bet names it in suggestionId.
          */
         post: operations["proposeBet"];
         delete?: never;
@@ -358,28 +358,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tables/{tableId}/points-settlement": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Count the resolved bets waiting for points settlement
-         * @description For the host's Settle panel: resolved non-4fun bets at the table whose points aren't settled yet. Members of the table only.
-         */
-        get: operations["getTablePointsSettlement"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tables/{tableId}/balances": {
         parameters: {
             query?: never;
@@ -390,8 +368,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Each current member's balance at the table
-         * @description balanceCents is the member's balance: ledger deltas from resolved bets whose points are not yet settled, minus their points in play (wagers in Pending, locked, non-4fun pots and each Jackblack game's worst case), so it assumes they lose everything still in play. unsettledCents is only the resolved part, what the next host settle moves; pending bets never enter a settle. Active picks are never counted. Members can already read every input through bet reads. Requires current membership of a non-archived table.
+         * Each current member's points at the table
+         * @description pointsCents is the member's points: the table's starting points plus topUpsCents (the host's top-ups since their last standing) plus resultsCents (their results since their last standing), minus their points in play (wagers in Pending, locked, non-4fun pots and each card game's worst case), so it assumes they lose everything still in play. Active picks are never counted. Members can already read every input through bet reads and chat. Requires current membership of a non-archived table.
          */
         get: operations["listTableBalances"];
         put?: never;
@@ -413,8 +391,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One member's balance with each ticket they have in play
-         * @description For the Peers tab's what-if view. Each ticket in play (Pending, non-4fun pots the member picked in, and Jackblack games they play) has loseCents, what it adds to the balance if it loses (already counted in balanceCents), and winCents, what it adds if it wins: the payout if the member's pick wins, from the resolution calculator, or a Jackblack game's best case. balanceCents is unsettledCents plus every loseCents. Oldest lock first. Requires current membership of a non-archived table; the member must be a current member too.
+         * One member's points with each ticket they have in play
+         * @description For the Peers tab's what-if view. Each ticket in play (Pending, non-4fun pots the member picked in, and Jackblack games they play) has loseCents, what it takes from their points if it loses (already counted in pointsCents), and winCents, what it adds if it wins: the payout if the member's pick wins, from the resolution calculator, or a card game's best case. pointsCents is the starting points plus topUpsCents and resultsCents, plus every loseCents. Oldest lock first. Requires current membership of a non-archived table; the member must be a current member too.
          */
         get: operations["getMemberBalance"];
         put?: never;
@@ -454,7 +432,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Add or change the current user's pick */
+        /**
+         * Add or change the current user's pick
+         * @description The wager must fit your free points at the table: your points less what you hold in other open bets (409 not_enough_points, its message saying how much you have free). 4fun bets always fit.
+         */
         put: operations["putMyPick"];
         post?: never;
         /**
@@ -501,7 +482,7 @@ export interface paths {
         get?: never;
         /**
          * Join a card game
-         * @description While the join window is open, within the proposer's players range. Your worst case over the whole game must fit your points limit (Jackblack: every hand split and doubled and lost, every round; Hold'em: losing your 10-big-blind stack in every hand, one hand per player counting you). It's checked again at the deal, where anyone who can't cover it is dropped, latest joiner first.
+         * @description While the join window is open, within the proposer's players range. Your worst case over the whole game must fit your free points here (Jackblack: every hand split and doubled and lost, every round; Hold'em: losing your 10-big-blind stack in every hand, one hand per player counting you; 409 not_enough_points). It's checked again at the deal, first come, first served: each joiner in turn is dealt in only if they and everyone already seated can cover the larger game.
          */
         put: operations["joinCardGame"];
         post?: never;
@@ -550,7 +531,7 @@ export interface paths {
         put?: never;
         /**
          * Run a finished card game back
-         * @description On a resolved or washed Jackblack or Hold'em game: the first call proposes the same game again (same rules and stakes) with a 30-second join window, the caller in it; later calls join that one rematch. Like any game it washes at the deal with fewer than its minimum players. 404 unless you're a current member of the game's table, so nobody else learns anything about the game. 409 rematch_refused when the game isn't over or its rematch has started; 409 debt_cap_exceeded when your points limit can't cover it.
+         * @description On a resolved or washed Jackblack or Hold'em game: the first call proposes the same game again (same rules and stakes) with a 30-second join window, the caller in it; later calls join that one rematch. Like any game it washes at the deal with fewer than its minimum players. 404 unless you're a current member of the game's table, so nobody else learns anything about the game. 409 rematch_refused when the game isn't over or its rematch has started; 409 not_enough_points when your free points here can't cover its worst case.
          */
         post: operations["runItBack"];
         delete?: never;
@@ -594,7 +575,7 @@ export interface paths {
         put?: never;
         /**
          * A host washes a sports bet or sets its result
-         * @description Sports bets. A current host may wash (winningChoice null) or set the result to one of the bet's choices while it is Active (it locks first), Pending, or resolved with the table's points not yet settled (409 points_settled after). A correction appends compensating ledger entries. No reason is asked for. The override is recorded on the bet (overriddenBy, overriddenAt) and posted in chat naming the host.
+         * @description Sports bets. A current host may wash (winningChoice null) or set the result to one of the bet's choices while it is Active (it locks first), Pending, or resolved and not yet in a standing (409 result_final once any of its players has a standing recorded since it resolved). A correction appends compensating ledger entries. No reason is asked for. The override is recorded on the bet (overriddenBy, overriddenAt) and posted in chat naming the host.
          */
         post: operations["overrideSportsBet"];
         delete?: never;
@@ -665,7 +646,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an eligible table
-         * @description Only a host may delete a table. Active or Pending bets and resolved non-4fun bets whose points have not been settled prevent deletion. The table is removed from normal active-table views; its chat remains read-only for members at deletion, subject to block filtering and account-deletion rules, for 90 days after deletion. Open receipts remain open; personal settlement-history actions are not implemented. Pending invitations are cancelled. An authorized matching retry succeeds without reapplying; a fresh key for an archived table returns 404. Concurrent membership changes can return a retryable 409.
+         * @description Only a host may delete a table. Active or Pending bets prevent deletion (409 table_archive_open_bets). Deleting records a final standing for every member, as Settle table does, posted to the chat as its last standings card. The table is removed from normal active-table views; its chat remains read-only for members at deletion, subject to block filtering and account-deletion rules, for 90 days after deletion. Pending invitations are cancelled. An authorized matching retry succeeds without reapplying; a fresh key for an archived table returns 404. Concurrent membership changes can return a retryable 409.
          */
         delete: operations["deleteTable"];
         options?: never;
@@ -740,7 +721,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a member, or leave the table
-         * @description The host may remove another current member, including a frozen member. Any member may remove themselves, which is leaving the table; if the host leaves, the most senior active player (earliest joined, then user id) becomes the host first, and with nobody to take over the host must delete the table instead (409 member_leave_last). Both are blocked while any table bet is Active or Pending, or any resolved non-4fun bet awaits points settlement (409 member_removal_unsettled for a removal, which lets a client offer permission controls; member_leave_unsettled for leaving). Records and receipts remain, pending invitations involving the member are cancelled, and their chat read position is retained. Matching retries replay without reapplying (a leave's retry replays even though you're no longer a member) and never remove a subsequently readded member. Members' live views are updated through the realtime feed.
+         * @description The host may remove another current member, including a frozen member. Any member may remove themselves, which is leaving the table; if the host leaves, the most senior active player (earliest joined, then user id) becomes the host first, and with nobody to take over the host must delete the table instead (409 member_leave_last). Both wait until nothing the member proposed, picked or joined at the table is still Active or Pending; other people's bets don't hold them (409 member_removal_open_bets for a removal, which lets a client offer permission controls; member_leave_open_bets for leaving). Either records the member's standing (reason removed or left, against the host after any handover), even when it's all even. Bets and the ledger remain, pending invitations involving the member are cancelled, and their chat read position is retained. Matching retries replay without reapplying (a leave's retry replays even though you're no longer a member) and never remove a subsequently readded member. Members' live views are updated through the realtime feed.
          */
         delete: operations["removeTableMember"];
         options?: never;
@@ -766,9 +747,9 @@ export interface paths {
          *     a frozen one; 409 host_already for themselves). The new host gets
          *     every permission; the old host becomes a member, keeps every
          *     permission, and their pending invitations for the table are
-         *     cancelled. Results not yet settled are settled by the new host;
-         *     settle-ups the old host already created stay between them and each
-         *     player. A system chat line names the new host by their current
+         *     cancelled. Standings already recorded stay with the host they were
+         *     recorded with, who alone ticks them Settled; later ones are recorded
+         *     with the new host. A system chat line names the new host by their current
          *     username (Deleted user once deleted). A matching retry replays even
          *     though the caller is no longer the host.
          */
@@ -810,77 +791,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tables/{tableId}/my-points-limit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Your points limits at a table and the room they leave
-         * @description Your three limits here (the table's, the one a host set for you and your own; null: none), which applies (the lowest; a tie goes to the table's, then the host's), what you're down at this table counting everything still riding on it (unsettled results, open and locked picks, card games' worst case, and open settle-ups from this table, sent ones until they're final), and the room left under the limit that applies. 4fun bets don't count. 404 for a table you aren't at or that was deleted.
-         */
-        get: operations["getMyPointsLimit"];
-        /**
-         * Set or remove your own points limit at a table
-         * @description Any member, at any time, but never below what you're down here counting open bets: 409 `points_limit_too_low` says the lowest it can go. Only you see it. A matching retry replays without reapplying.
-         */
-        put: operations["updateMyPointsLimit"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tables/{tableId}/points-limit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set or remove the table's points limit
-         * @description Hosts only (403 otherwise). It applies to everyone here, hosts included, and never goes below what anyone is down here counting open bets: 409 `points_limit_too_low` says the lowest it can go. A matching retry replays without reapplying.
-         */
-        put: operations["updateTablePointsLimit"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tables/{tableId}/members/{userId}/points-limit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set or remove the points limit a host sets for one member
-         * @description Hosts only (403 otherwise), for any member: hosts and themselves included. Never below what that member is down here counting open bets: 409 `points_limit_too_low` says the lowest it can go. Hosts and the member see it; a member's own limit stays private. 404 for a non-member. A matching retry replays without reapplying.
-         */
-        put: operations["updateMemberPointsLimit"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/chat/{tableId}/messages": {
         parameters: {
             query?: never;
@@ -892,7 +802,7 @@ export interface paths {
         };
         /**
          * Read a window of table chat
-         * @description Dev supports current members of non-archived tables and archive members within 90 days after deletion. Archived chat is read-only. With no parameter, returns up to the latest 30 visible messages. Use around with a visible message ID (such as firstUnreadMessageId) for up to five preceding messages and 25 from that message onward. Use before or after with returned opaque cursors for up to 25 older or newer messages. Supply at most one parameter. Items are ordered oldest first. Visible text and GIF messages exclude deleted authors and authors blocked by the caller; bet, system and settlement messages remain visible. Reactions from deleted users are omitted, but reactions on visible messages are not otherwise filtered by blocks. Bet messages contain no picks; settlement summaries contain original amounts and parties only. Previous cursors are null when no older visible messages exist. Every nonempty window has a next cursor, including at the current end, so clients can retain it and fetch later arrivals without gaps. An empty window has null cursors; retain the prior next cursor to poll again. Cursors are bound to the user and table and survive boundary-message deletion. An unavailable or hidden around anchor returns 404.
+         * @description Dev supports current members of non-archived tables and archive members within 90 days after deletion. Archived chat is read-only. With no parameter, returns up to the latest 30 visible messages. Use around with a visible message ID (such as firstUnreadMessageId) for up to five preceding messages and 25 from that message onward. Use before or after with returned opaque cursors for up to 25 older or newer messages. Supply at most one parameter. Items are ordered oldest first. Visible text and GIF messages exclude deleted authors and authors blocked by the caller; bet, system and settlement messages remain visible. Reactions from deleted users are omitted, but reactions on visible messages are not otherwise filtered by blocks. Bet messages contain no picks; standings cards contain each member's recorded result and top-ups only. Previous cursors are null when no older visible messages exist. Every nonempty window has a next cursor, including at the current end, so clients can retain it and fetch later arrivals without gaps. An empty window has null cursors; retain the prior next cursor to poll again. Cursors are bound to the user and table and survive boundary-message deletion. An unavailable or hidden around anchor returns 404.
          */
         get: operations["listChatMessages"];
         put?: never;
@@ -1011,98 +921,75 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Settle a table's resolved balances through the host
-         * @description A matching retry requires current host authorization and returns the settlement with current receipt statuses. Creates a separate settlement with immutable payer, payee and amount identities. The server atomically settles eligible results, creates receipt lines, and posts a static chat summary. When eligible resolved non-4fun bets net to zero for everyone, a host can still settle them; the settlement links and marks those bets without zero-amount receipts.
+         * Settle table (host only)
+         * @description Records a standing for every current member, all at once (a session): their result since their last standing and the top-ups they had since then. Posts the standings to the table chat as one card, and puts everyone back at the starting points less what they still have in play; Pending bets keep running and land in the next standings. Allowed any time, even with nothing to record (an all-even card). A matching retry replays the same session. Rate limited to 10 an hour (429).
          */
-        post: operations["settleTablePoints"];
+        post: operations["settleTable"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/people/{userId}/settles": {
+    "/tables/{tableId}/members/{userId}/top-up": {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                tableId: components["parameters"]["TableId"];
                 userId: components["parameters"]["UserId"];
             };
             cookie?: never;
         };
-        /**
-         * Settle history with one person
-         * @description Every settle between the caller and this person, newest first, 20 per page, including rejected ones (kept for audit). 404 when the two have no receipts.
-         */
-        get: operations["listSettles"];
+        get?: never;
         put?: never;
         /**
-         * Settle chosen open receipts with one person
-         * @description Closes the chosen open receipts between the caller and this person at once. Points have no cash value: a settle only records that the two consider those receipts closed. The selection nets, from the caller's side, to points they're down (negative) or up. `sent` ("Settle" in the app): the person down settles; it counts as closed at once, the other person can reject it for 48 hours (which reopens the receipts), and the points limit keeps counting it until then. `received` ("Mark as settled"): the person up, or either side at a zero net, closes them; final at once. At most 3 sent settles between the two in any 24 hours (both directions, rejected ones included): 429 `settle_limit`. Other refusals are 409: `stale_selection` (a receipt isn't open any more), `invalid_settle` (wrong side for this kind), `settlement_review_required` (a balance change to review first). A matching retry returns the same settle.
+         * Top up a member who is down (host only)
+         * @description Gives a member back what they're down since their last standing, less the top-ups they've had since (the balance's topUpAvailableCents), and posts the amount in the table chat. What they have in play doesn't count, so once their bets land they're at most at the start plus what they win. It adds to their top-ups, which their next standing shows; results don't change. 409 top_up_not_needed when they aren't down; 409 top_up_self for the host, whose way back is Settle table. A matching retry replays with the same amount.
          */
-        post: operations["createSettle"];
+        post: operations["topUpMember"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/settles/{settleId}/reject": {
+    "/tables/{tableId}/starting-points": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                settleId: string;
+                tableId: components["parameters"]["TableId"];
             };
             cookie?: never;
         };
         get?: never;
-        put?: never;
         /**
-         * Reject a sent settle within its window
-         * @description Only the receiver of a `sent` settle, before `rejectBy`. Its receipts reopen; the settle stays in History as rejected. 409 `not_rejectable` once the window has passed or it was already rejected. An optional note says why, for the sender to see.
+         * Change the starting points (host only)
+         * @description Everyone's points move by the same amount at once; results and top-ups don't change. Whole points from 1 to 100,000 (400 otherwise). Never so low that anyone's free points go below zero (409 starting_points_too_low, its message naming the lowest it can go). A matching retry replays. Rate limited to 20 an hour (429).
          */
-        post: operations["rejectSettle"];
+        put: operations["setStartingPoints"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/settles/{settleId}/accept": {
+    "/tables/{tableId}/standings": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                settleId: string;
+                tableId: components["parameters"]["TableId"];
             };
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Accept a sent settle early, ending its window
-         * @description Only the receiver of a `sent` settle, before `rejectBy`. It's final at once: it can no longer be rejected and stops counting toward the sender's points limits. 409 `not_acceptable` once the window has passed or it was rejected or accepted.
+         * Standings at the table you're part of
+         * @description Newest first, 20 a page: your own standings, and those recorded with you as their host. open=true lists only those still for you to tick Settled (yours as the host, not even, not your own); mine=true only your own. A Settled tick is between that host and that player, so nobody else sees it. Current members of a non-archived table only. Not cached (no-store).
          */
-        post: operations["acceptSettle"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/people/settle-groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get the current user's settle-up groups
-         * @description Everyone the caller has open receipts with, or a sent settle still inside its reject window (either direction). If any open group net exceeds the signed 64-bit range, the entire response fails with 409 and code group_net_out_of_range. Groups with a nonzero net come first, newest activity first; groups at a zero net come last.
-         */
-        get: operations["listSettlementGroups"];
+        get: operations["listStandings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1111,44 +998,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/users/{userId}/settlement-review": {
+    "/standings/{standingId}/settled": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Read the caller's balance-change warning for one person
-         * @description Accessible only to a direct receipt party, including after all receipts close. A null revision means there is no unreviewed warning. This read is independent of group net size.
-         */
-        get: operations["getSettlementReview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/users/{userId}/settlement-review/acknowledge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: components["parameters"]["UserId"];
+                standingId: string;
             };
             cookie?: never;
         };
         get?: never;
-        put?: never;
         /**
-         * Acknowledge the caller's current balance-change warning
-         * @description Acknowledges only the caller's warning at the supplied revision. A changed warning returns 409 with code stale_review; a matching retry never acknowledges a newer warning.
+         * Tick or untick Settled on a standing
+         * @description Only the host the standing was recorded with ticks it, while they're at the table (hosting or not); never on a host's own standing. Their record of whose results they've gone over; it never blocks anything. Rate limited to 60 a minute (429).
          */
-        post: operations["acknowledgeSettlementReview"];
+        put: operations["setStandingSettled"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1167,6 +1032,28 @@ export interface paths {
          * @description Excludes follows across blocks in either direction and relationships to deleted users. blockedIds contains only the caller's own blocks, not accounts that have blocked the caller. Frozen users' existing relationships remain visible. Every list is newest first: following and followers by follow time, friends by when the second follow happened, blocks by block time.
          */
         get: operations["getMyRelationships"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/shared-tables/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Count the current tables the caller shares with someone
+         * @description For the block confirm: at shared tables a block hides their chat while bets and points go on. Counts only non-archived tables the caller is a member of, so it reveals nothing the caller can't already see; an unknown, unrelated or own id is 0.
+         */
+        get: operations["getSharedTables"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1337,7 +1224,7 @@ export interface paths {
         };
         /**
          * What a card game's settings put at risk
-         * @description The most one player could lose in a card game with these settings, the number the server holds against their points limit. `wagerCents` is the ante or big blind (0 for 4fun); the game's rules are further query parameters in the proposal's `rules` names (`doubling=true`, `minPlayers=3`), missing ones at their defaults; `players` asks for a game already dealt. Without it the answer is the fewest and most players the rules allow. A refused setting is 400 `invalid_settings` with what's allowed.
+         * @description The most one player could lose in a card game with these settings, the number the server holds against their free points. `wagerCents` is the ante or big blind (0 for 4fun); the game's rules are further query parameters in the proposal's `rules` names (`doubling=true`, `minPlayers=3`), missing ones at their defaults; `players` asks for a game already dealt. Without it the answer is the fewest and most players the rules allow. A refused setting is 400 `invalid_settings` with what's allowed.
          */
         get: operations["quoteCardGame"];
         put?: never;
@@ -1440,7 +1327,7 @@ export interface paths {
         };
         /**
          * The latest visible chat message at each of your current tables
-         * @description For the table cards on Home. One entry per current (not archived) table you belong to, in table id order. Visibility matches the chat window: deleted authors' and blocked authors' text and GIF messages are skipped, so the preview is the newest message you would see in that table's chat. Only text and system messages carry `text` (system text names host-event subjects as in the window); for GIF, bet and settlement messages the client describes the kind. Refetch when a table's chat feed reports a change.
+         * @description For the table cards on Home. One entry per current (not archived) table you belong to, in table id order. Visibility matches the chat window: deleted authors' and blocked authors' text and GIF messages are skipped, so the preview is the newest message you would see in that table's chat. Only text and system messages carry `text` (system text names host-event subjects as in the window); for GIF, bet and standings-card (settlement) messages the client describes the kind. Refetch when a table's chat feed reports a change.
          */
         get: operations["listLatestChatMessages"];
         put?: never;
@@ -1484,7 +1371,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a report for the moderation queue
-         * @description The target must be another player. tableId must be a non-archived table the caller is a member of; messageId requires tableId and must be a text or GIF message the target wrote there (its content is kept with the report). One open report per caller per target: reporting the same person again while your report is open updates it (reason and note, and the attached table and message when tableId is given) instead of adding another. At most 10 report calls an hour and 20 new reports per rolling day per caller (429).
+         * @description The target must be another player. tableId must be a non-archived table the caller is a member of; messageId requires tableId and must be a text, GIF or poll the target posted there; betId requires tableId and must be a bet the target proposed there. At most one of the two. The content is kept with the report (a bet's question and choices). One open report per caller per target: reporting the same person again while your report is open updates it (reason and note, and the attached table and message when tableId is given) instead of adding another. At most 10 report calls an hour and 20 new reports per rolling day per caller (429).
          */
         post: operations["submitReport"];
         delete?: never;
@@ -1507,28 +1394,6 @@ export interface paths {
          * @description Stores feedback for the authenticated user. Text and an optional link are trimmed using JavaScript whitespace rules. NUL and unpaired surrogates are rejected because PostgreSQL cannot store them safely. At most 5 an hour per caller (429).
          */
         post: operations["submitFeedback"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/users/{userId}/settlements": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Read authorized settlement receipts for a user
-         * @description Your receipts with this person, including archived-table history, optionally at one table. Every open (unpaid) receipt comes in full, newest first; closed ones (paid) come newest first, 20 at a time. Pass nextCursor to continue the closed list; that response's open list is empty. An unrelated or unknown user yields empty lists.
-         */
-        get: operations["getUserSettlementHistory"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1632,7 +1497,7 @@ export interface paths {
         };
         /**
          * Get a visible user or deleted-user placeholder
-         * @description Dev lookup includes the caller and frozen users without revealing status. A caller can resolve someone they blocked, even if the block is mutual. An incoming-only block hides the identity unless both users are current members of the same active table or are parties to the same receipt. Deleted identities return a placeholder only for shared current membership, an unexpired shared archive, a direct receipt, or an identity referenced by visible historical chat in an accessible table or archive. Other deleted, blocked and nonexistent identities return the same 404. Receipt history and account deletion are not yet implemented.
+         * @description Dev lookup includes the caller and frozen users without revealing status. A caller can resolve someone they blocked, even if the block is mutual. An incoming-only block hides the identity unless both users are current members of the same active table or one has a standing recorded with the other as its host at a table the caller can still read (a current one, or a deleted one's 90 days). Deleted identities return a placeholder only for shared current membership, an unexpired shared archive, such a standing between the two, or an identity referenced by visible historical chat (including a standings card) in an accessible table or archive. Other deleted, blocked and nonexistent identities return the same 404.
          */
         get: operations["getVisibleUser"];
         put?: never;
@@ -1674,7 +1539,7 @@ export interface paths {
         put?: never;
         /**
          * Delete your own account
-         * @description Confirm by typing your own username (case and surrounding spaces don't matter). Blocked (409 account_not_square, its message listing what's left) while you're in an Active or Pending bet, have unsettled table points, or have open receipts. Deletion removes personal data (profile, relationships, invite preferences, chat text and GIFs, reactions, read positions, feedback, memberships (with their points limits) and invitations) and turns the account into "Deleted user", which bets, the ledger and receipts keep referencing. Moderation records are kept. Tables you hosted pass to their earliest-joined active member, or are archived if nobody active is left. Ends every session and clears the session cookie. Not idempotency-keyed: after success a retry can only fail authentication.
+         * @description Confirm by typing your own username (case and surrounding spaces don't matter). Blocked (409 account_not_square, its message saying what's left) while you're in an Active or Pending bet. You leave every table, which records your standing at each; Settled ticks don't hold it up. Deletion removes personal data (profile, relationships, invite preferences, chat text and GIFs, reactions, read positions, feedback, memberships and invitations) and turns the account into "Deleted user", which bets, the ledger and standings keep referencing. Moderation records are kept. Tables you hosted pass to their earliest-joined active member, or are archived if nobody active is left. Ends every session and clears the session cookie. Not idempotency-keyed: after success a retry can only fail authentication.
          */
         post: operations["deleteMyAccount"];
         delete?: never;
@@ -1798,7 +1663,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a player outright
-         * @description Admin only, in every mode. Unlike a player deleting themselves, the player needn't be square: every Active or Pending bet they proposed or picked in, at a current table, washes for everyone ("A player's account was deleted", posted in that table's chat; Active bets lock first). Then their account is deleted the same way (personal data removed, memberships ended with host recovery, sessions revoked) and their username becomes free. Points already won or lost, settle-ups and receipts stay, under "Deleted user".
+         * @description Admin only, in every mode. Unlike a player deleting themselves, the player needn't be square: every Active or Pending bet they proposed or picked in, at a current table, washes for everyone ("A player's account was deleted", posted in that table's chat; Active bets lock first). Then their account is deleted the same way (personal data removed, memberships ended with host recovery, sessions revoked) and their username becomes free. Points already won or lost and standings stay, under "Deleted user".
          */
         delete: operations["deletePlayer"];
         options?: never;
@@ -1965,7 +1830,7 @@ export interface paths {
         };
         /**
          * Everything an admin sees about one player
-         * @description Admin only. Account, moderation (read-only), people counts, current tables, betting record, settle-ups, the last 30 New York days of activity (who audited them is GET /admin/audit-log?subject=). Picks and participation on bets still Active are left out of every count until the bet locks. Opening an audit is recorded in the admin audit log (once per admin and player per 10 minutes).
+         * @description Admin only. Account, moderation (read-only), people counts, current tables, betting record, starting points (Settle tables, standings, Settled ticks and top-ups), the last 30 New York days of activity (who audited them is GET /admin/audit-log?subject=). Picks and participation on bets still Active are left out of every count until the bet locks. Opening an audit is recorded in the admin audit log (once per admin and player per 10 minutes).
          */
         get: operations["getUserAudit"];
         put?: never;
@@ -2384,7 +2249,6 @@ export interface components {
             reportNote: components["schemas"]["TextRule"];
             /** @description The note when the reason is "other", where one is required. */
             reportNoteOther: components["schemas"]["TextRule"];
-            settleNote: components["schemas"]["TextRule"];
             tableName: components["schemas"]["TextRule"];
             u2pickOptions: components["schemas"]["OptionsRule"];
             u2pickQuestion: components["schemas"]["TextRule"];
@@ -2471,100 +2335,6 @@ export interface components {
             /** @description Everyone at the table, including members the preview leaves out. */
             memberCount: number;
         };
-        Settlement: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            tableId: string;
-            /** Format: uuid */
-            hostId: string;
-            /** Format: date-time */
-            createdAt: string;
-            lines: components["schemas"]["SettlementLine"][];
-        };
-        /** @description A receipt: one table's points settlement between two people. Unpaid until a settle closes it. */
-        SettlementLine: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            settlementId: string;
-            /** Format: uuid */
-            tableId: string;
-            /** Format: uuid */
-            payerId: string;
-            /** Format: uuid */
-            payeeId: string;
-            amountCents: number;
-            /** @enum {string} */
-            status: "unpaid" | "paid";
-            revision: number;
-            /**
-             * Format: uuid
-             * @description The settle that closed it; null while unpaid.
-             */
-            settleId: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        /** @description One action that closed a set of a pair's receipts. */
-        Settle: {
-            /** @description The settler's optional note; only the two of them see it. */
-            note: string | null;
-            /** @description The receiver's optional reason for rejecting; null unless rejected. */
-            rejectNote: string | null;
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "sent" | "received";
-            /**
-             * Format: uuid
-             * @description Who settled.
-             */
-            senderId: string;
-            /** Format: uuid */
-            otherId: string;
-            /**
-             * Format: uuid
-             * @description Who pays the selection's net; null when it netted to zero.
-             */
-            payerId: string | null;
-            /** Format: uuid */
-            payeeId: string | null;
-            amountCents: number;
-            /** Format: date-time */
-            createdAt: string;
-            /**
-             * Format: date-time
-             * @description Sent settles only; the receiver can reject until then.
-             */
-            rejectBy: string | null;
-            /** Format: date-time */
-            rejectedAt: string | null;
-            /**
-             * Format: date-time
-             * @description When the receiver accepted a sent settle early, making it final.
-             */
-            acceptedAt: string | null;
-            /** @description Whether the caller can reject it now. */
-            canReject: boolean;
-            /** @description Whether the caller can accept it now (the receiver, within the window). */
-            canAccept: boolean;
-            lines: {
-                /** Format: uuid */
-                id: string;
-                /** Format: uuid */
-                tableId: string;
-                /** Format: uuid */
-                payerId: string;
-                /** Format: uuid */
-                payeeId: string;
-                amountCents: number;
-                /** Format: date-time */
-                createdAt: string;
-            }[];
-        };
         BetPage: {
             items: components["schemas"]["Bet"][];
             nextCursor: string | null;
@@ -2573,17 +2343,26 @@ export interface components {
             /** Format: uuid */
             userId: string;
             /** Format: int64 */
-            balanceCents: number;
+            pointsCents: number;
             /** Format: int64 */
-            unsettledCents: number;
+            resultsCents: number;
+            /** Format: int64 */
+            topUpsCents: number;
+            /**
+             * Format: int64
+             * @description What the host's Top up would add now: what they're down since their last standing, less those top-ups. Never what's in play; 0 for the host and for anyone who isn't down.
+             */
+            topUpAvailableCents: number;
         };
         MemberBalance: {
             /** Format: uuid */
             userId: string;
             /** Format: int64 */
-            balanceCents: number;
+            pointsCents: number;
             /** Format: int64 */
-            unsettledCents: number;
+            resultsCents: number;
+            /** Format: int64 */
+            topUpsCents: number;
             tickets: {
                 /** Format: uuid */
                 betId: string;
@@ -2596,42 +2375,6 @@ export interface components {
                 /** Format: int64 */
                 winCents: number;
             }[];
-        };
-        SettlementGroup: {
-            /** @description The pair's newest settle with a note (the settler's or a rejection's), or null. */
-            latestNote: components["schemas"]["Settle"] | null;
-            /** @description Which settle a selection of receipts takes from its net, seen from the caller: down, up or even. The app adds up the chosen receipts and reads the action here; the server refuses any other. */
-            actionByNet: {
-                /** @enum {string} */
-                down: "sent" | "received";
-                /** @enum {string} */
-                up: "sent" | "received";
-                /** @enum {string} */
-                even: "sent" | "received";
-            };
-            /** Format: uuid */
-            otherUserId: string;
-            /**
-             * Format: int64
-             * @description Of the open receipts. Positive means the caller is owed points; negative means the caller owes.
-             */
-            netCents: number;
-            /**
-             * Format: uuid
-             * @description The caller's unreviewed balance-change warning; settling waits until it's reviewed.
-             */
-            pendingReviewRevision: string | null;
-            /** @description The open receipts. */
-            lines: components["schemas"]["SettlementLine"][];
-            /** @description Sent settles between the two still inside their reject window, newest first. */
-            pendingSettles: components["schemas"]["Settle"][];
-        };
-        SettlementReview: {
-            /**
-             * Format: uuid
-             * @description The caller's current unreviewed warning, or null.
-             */
-            pendingReviewRevision: string | null;
         };
         ChatUnreadState: {
             /** Format: uuid */
@@ -2739,10 +2482,14 @@ export interface components {
             gifId?: string;
             /** Format: uuid */
             betId?: string;
-            /** Format: uuid */
-            settlementId?: string;
-            settlementSummary?: components["schemas"]["ChatSettlementSummary"];
+            /**
+             * Format: uuid
+             * @description A standings card's session (one Settle table or table deletion).
+             */
+            sessionId?: string;
+            sessionSummary?: components["schemas"]["ChatSessionSummary"];
             poll?: components["schemas"]["ChatPoll"];
+            /** @description Every reaction except those from people the viewer blocked. */
             reactions?: {
                 /** Format: uuid */
                 userId: string;
@@ -2755,8 +2502,8 @@ export interface components {
             text: unknown;
             gifId?: never;
             betId?: never;
-            settlementId?: never;
-            settlementSummary?: never;
+            sessionId?: never;
+            sessionSummary?: never;
             poll?: never;
         } | {
             /** @constant */
@@ -2765,8 +2512,8 @@ export interface components {
             gifId: unknown;
             text?: never;
             betId?: never;
-            settlementId?: never;
-            settlementSummary?: never;
+            sessionId?: never;
+            sessionSummary?: never;
             poll?: never;
         } | {
             /** @constant */
@@ -2775,8 +2522,8 @@ export interface components {
             betId: unknown;
             text?: never;
             gifId?: never;
-            settlementId?: never;
-            settlementSummary?: never;
+            sessionId?: never;
+            sessionSummary?: never;
             poll?: never;
         } | {
             /** @constant */
@@ -2785,14 +2532,14 @@ export interface components {
             authorId?: never;
             gifId?: never;
             betId?: never;
-            settlementId?: never;
-            settlementSummary?: never;
+            sessionId?: never;
+            sessionSummary?: never;
             poll?: never;
         } | {
             /** @constant */
             kind?: "settlement";
-            settlementId: unknown;
-            settlementSummary: unknown;
+            sessionId: unknown;
+            sessionSummary: unknown;
             authorId?: never;
             text?: never;
             gifId?: never;
@@ -2806,30 +2553,74 @@ export interface components {
             poll: unknown;
             gifId?: never;
             betId?: never;
-            settlementId?: never;
-            settlementSummary?: never;
+            sessionId?: never;
+            sessionSummary?: never;
         });
-        /** @description A poll's options and every vote from a non-deleted member, oldest first. Votes are visible to everyone at the table; polls never close. */
+        /** @description A poll's options and every vote from a non-deleted member, oldest first. Votes are visible to everyone at the table; polls never close. A vote from someone the viewer blocked still counts but has no userId. */
         ChatPoll: {
             options: string[];
             votes: {
-                /** Format: uuid */
-                userId: string;
+                /**
+                 * Format: uuid
+                 * @description Null when the viewer blocked the voter.
+                 */
+                userId: string | null;
                 /** @description Index into options. */
                 option: number;
             }[];
         };
-        /** @description Static amounts and parties from the original settlement, not current receipt statuses or live balances. */
-        ChatSettlementSummary: {
+        PointsSession: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tableId: string;
             /** Format: uuid */
             hostId: string;
-            lines: {
+            /** Format: date-time */
+            createdAt: string;
+            standings: {
                 /** Format: uuid */
-                payerId: string;
-                /** Format: uuid */
-                payeeId: string;
+                userId: string;
                 /** Format: int64 */
-                amountCents: number;
+                netCents: number;
+                /** Format: int64 */
+                topUpsCents: number;
+            }[];
+        };
+        /** @description A member's result against the host since their last standing (up positive, down negative), and their top-ups since then. */
+        Standing: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            hostId: string;
+            /** @enum {string} */
+            reason: "settle" | "left" | "removed" | "closed";
+            /** Format: int64 */
+            netCents: number;
+            /** Format: int64 */
+            topUpsCents: number;
+            /** Format: date-time */
+            createdAt: string;
+            settled: boolean;
+        };
+        /** @description A standings card: every member's standing recorded by one Settle table (or the table's deletion), with the host it was recorded with, then the standings recorded as players left or were removed since the previous card (marked departed), so the lines add up to exactly zero. Each is a result since that player's last standing (up positive, down negative, even 0) and the top-ups they had since then. Static; Settled ticks aren't part of it. */
+        ChatSessionSummary: {
+            /** Format: uuid */
+            hostId: string;
+            standings: {
+                /** Format: uuid */
+                userId: string;
+                /** Format: int64 */
+                netCents: number;
+                /** Format: int64 */
+                topUpsCents: number;
+                /**
+                 * @description Only on a standing recorded as the player left or was removed since the previous card.
+                 * @enum {string}
+                 */
+                departed?: "left" | "removed";
             }[];
         };
         TableArchive: {
@@ -3014,37 +2805,9 @@ export interface components {
             disabledPermissions: {
                 [key: string]: ("bets" | "text" | "react" | "gifs" | "polls")[];
             };
-            /** @description The table's points limit, for everyone here; null when there is none. */
-            pointsLimitCents: number | null;
-            /** @description Present only for current table hosts: the limit a host set for each member who has one. Never anyone's own limit. */
-            memberPointsLimits?: {
-                [key: string]: number;
-            };
+            /** @description What everyone here starts at (whole points); the host sets it. */
+            startingPointsCents: number;
             betting: components["schemas"]["Betting"];
-        };
-        PointsLimitBody: {
-            /** @description Whole points in cents; null removes the limit. */
-            limitCents: number | null;
-        };
-        MyPointsLimit: {
-            tableCents: number | null;
-            /** @description The limit a host set for you. */
-            hostCents: number | null;
-            ownCents: number | null;
-            /** @description The lowest of the three; null when none is set. */
-            effectiveCents: number | null;
-            /** @enum {string|null} */
-            appliedBy: "table" | "host" | "own" | null;
-            /**
-             * Format: int64
-             * @description What you're down here counting everything still riding on it.
-             */
-            downCents: number;
-            /**
-             * Format: int64
-             * @description How much more you can put at risk here; null with no limit.
-             */
-            roomCents: number | null;
         };
         BetProposal: {
             modeId: components["schemas"]["BetMode"];
@@ -3074,7 +2837,7 @@ export interface components {
         } & (unknown & unknown);
         /** @enum {string} */
         BetMode: "u2pick" | "spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive" | "jackblack" | "holdem";
-        /** @description No-limit Texas hold'em over one full cycle (a hand per player, the button going round once; "Run it back" plays another). wagerCents is the big blind (the small blind is half; every hand starts everyone on the same 10-big-blind stack, so nobody busts out), or 0 for a 4fun game, which plays with chips worth nothing. durationSec is the join window. A whole stack lost in every hand, for the fewest players, must fit the proposer's points limit. */
+        /** @description No-limit Texas hold'em over one full cycle (a hand per player, the button going round once; "Run it back" plays another). wagerCents is the big blind (the small blind is half; every hand starts everyone on the same 10-big-blind stack, so nobody busts out), or 0 for a 4fun game, which plays with chips worth nothing. durationSec is the join window. A whole stack lost in every hand, for the fewest players, must fit the proposer's free points. */
         HoldemProposal: {
             /** @constant */
             modeId: "holdem";
@@ -3243,7 +3006,7 @@ export interface components {
             wagerCents: number;
             windowSec: number;
         };
-        /** @description Everyone who joins deals once, in a random order, and banks that round against the rest. wagerCents is the ante per hand, or 0 for a 4fun game (hands still win, lose or push; totals stay at 0); durationSec is the join window. Rules left out take their defaults (shown). The proposer joins their own game, so their worst case against one other player must fit their points limit. */
+        /** @description Everyone who joins deals once, in a random order, and banks that round against the rest. wagerCents is the ante per hand, or 0 for a 4fun game (hands still win, lose or push; totals stay at 0); durationSec is the join window. Rules left out take their defaults (shown). The proposer joins their own game, so their worst case against one other player must fit their free points. */
         JackblackProposal: {
             /** @constant */
             modeId: "jackblack";
@@ -3404,7 +3167,7 @@ export interface components {
         Bet: {
             /** @description The caller may call this Pending U2Pick's result now, by its settler rule. Computed with the rule the result call enforces. */
             viewerCanCall: boolean;
-            /** @description The caller is a host and this sports bet's points aren't settled, so they may wash it or set its result. */
+            /** @description The caller is a host and this sports bet's result isn't final (in a standing) yet, so they may wash it or set its result. */
             viewerCanOverride: boolean;
             /** @description The caller can get into this bet now: it's Active and before locksAt, they may bet at the table, and they haven't picked yet (pick bets) or aren't seated and a seat is free (card games). The client hides Join once locksAt passes; the write rechecks all of it. */
             viewerCanJoin: boolean;
@@ -3449,13 +3212,8 @@ export interface components {
             lockedAt?: string;
             /** Format: date-time */
             closedAt?: string;
-            /**
-             * Format: date-time
-             * @description Time the table host settled this bet's points, not when its outcome resolved.
-             */
-            settledAt?: string;
-            /** @description Whether the host has settled this bet's points. Distinct from status SETTLED, which means the bet outcome has resolved. */
-            pointsSettled: boolean;
+            /** @description Whether the result is final: one of its players has a standing recorded since it resolved, so no host can override it any more. Distinct from status SETTLED, which means the outcome has resolved. */
+            resultFinal: boolean;
             baseline?: components["schemas"]["BetBaseline"];
             includesOvertime?: boolean;
             /** @enum {string} */
@@ -3677,13 +3435,15 @@ export interface components {
                     open: number;
                 }[];
             };
-            money: {
+            /** @description Starting points: Settle tables they ran, their standings, standings still waiting for a Settled tick (as the player, and as the host), and top-ups they got (count and points) and gave. */
+            points: {
                 settles: number;
-                paidCents: number;
-                collectedCents: number;
-                sendsRejectedByOthers: number;
-                rejectedTheirSends: number;
-                pendingRejectWindow: number;
+                standings: number;
+                notSettledAsPlayer: number;
+                notSettledAsHost: number;
+                topUpsReceived: number;
+                topUpsReceivedCents: number;
+                topUpsGiven: number;
             };
             activity: {
                 /** Format: date */
@@ -4097,7 +3857,7 @@ export interface components {
         GameId: string;
         /** @description Opaque cursor from the preceding response. */
         Cursor: string;
-        /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+        /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
         IdempotencyKey: string;
     };
     requestBodies: never;
@@ -4364,7 +4124,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -4602,7 +4362,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4688,32 +4448,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getTablePointsSettlement: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The count. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        waitingBets: number;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     listTableBalances: {
         parameters: {
             query?: never;
@@ -4725,7 +4459,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One balance per current member. */
+            /** @description One entry per current member. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4752,7 +4486,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The member's balance and tickets in play. */
+            /** @description The member's points and tickets in play. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4796,7 +4530,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4830,7 +4564,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4881,7 +4615,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4909,7 +4643,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4937,7 +4671,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -4980,7 +4714,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5019,7 +4753,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5054,7 +4788,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5109,7 +4843,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -5122,6 +4856,8 @@ export interface operations {
                     name: string;
                     /** @description One ICU-supported RGI emoji sequence. */
                     emoji: string;
+                    /** @description What everyone starts at, in whole points from 1 to 100,000 (100 to 10,000,000 cents, a multiple of 100). Required; no default (400 otherwise). */
+                    startingPointsCents: number;
                     /** @description Optional requested members; eligibility is evaluated individually. */
                     memberIds?: string[];
                 };
@@ -5194,7 +4930,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5215,7 +4951,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Unsettled bets, a membership race, or an idempotency conflict. */
+            /** @description Open bets, a membership race, or an idempotency conflict. */
             409: components["responses"]["Conflict"];
         };
     };
@@ -5223,7 +4959,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5262,7 +4998,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5344,7 +5080,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5381,7 +5117,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5410,7 +5146,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5439,7 +5175,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5459,127 +5195,6 @@ export interface operations {
         };
         responses: {
             /** @description Permission updated. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    getMyPointsLimit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Your limits here. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MyPointsLimit"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    updateMyPointsLimit: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PointsLimitBody"];
-            };
-        };
-        responses: {
-            /** @description Limit saved. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    updateTablePointsLimit: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PointsLimitBody"];
-            };
-        };
-        responses: {
-            /** @description Limit saved. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    updateMemberPointsLimit: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                tableId: components["parameters"]["TableId"];
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PointsLimitBody"];
-            };
-        };
-        responses: {
-            /** @description Limit saved. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -5634,7 +5249,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5679,7 +5294,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5716,7 +5331,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5750,7 +5365,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5828,11 +5443,11 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    settleTablePoints: {
+    settleTable: {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -5842,84 +5457,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Settlement created. */
+            /** @description The session and its standings. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Settlement"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    listSettles: {
-        parameters: {
-            query?: {
-                cursor?: string;
-            };
-            header?: never;
-            path: {
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A page of settles. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["Settle"][];
-                        nextCursor: string | null;
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    createSettle: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @enum {string} */
-                    kind: "sent" | "received";
-                    lineIds: string[];
-                    /** @description Optional, for the other person to see with this settle (form rule `settleNote`). */
-                    note?: string | null;
-                };
-            };
-        };
-        responses: {
-            /** @description The settle. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Settle"];
+                    "application/json": components["schemas"]["PointsSession"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -5930,33 +5474,31 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
-    rejectSettle: {
+    topUpMember: {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
-                settleId: string;
+                tableId: components["parameters"]["TableId"];
+                userId: components["parameters"]["UserId"];
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    note?: string | null;
-                };
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description The rejected settle. */
+            /** @description How much the top-up added. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Settle"];
+                    "application/json": {
+                        /** Format: int64 */
+                        amountCents: number;
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -5966,106 +5508,27 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    acceptSettle: {
+    setStartingPoints: {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
-                settleId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The accepted settle. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Settle"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    listSettlementGroups: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Groups with their open receipts and net, the caller's pending review, and in-window settles. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettlementGroup"][];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    getSettlementReview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The caller's current pending review, if any. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettlementReview"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    acknowledgeSettlementReview: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                userId: components["parameters"]["UserId"];
+                tableId: components["parameters"]["TableId"];
             };
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": {
-                    /** Format: uuid */
-                    revision: string;
+                    startingPointsCents: number;
                 };
             };
         };
         responses: {
-            /** @description Warning acknowledged or the original acknowledgment replayed. */
+            /** @description Starting points changed (or already that). */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -6077,6 +5540,73 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listStandings: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                open?: boolean;
+                mine?: boolean;
+            };
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of standings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Standing"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setStandingSettled: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                standingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    settled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Settled state saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
     getMyRelationships: {
@@ -6100,11 +5630,37 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    getSharedTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The number of shared current tables. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        count: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     followUser: {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6132,7 +5688,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6160,7 +5716,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6188,7 +5744,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6237,7 +5793,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -6538,7 +6094,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6572,7 +6128,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -6591,6 +6147,8 @@ export interface operations {
                     tableId?: string;
                     /** Format: uuid */
                     messageId?: string;
+                    /** Format: uuid */
+                    betId?: string;
                 };
             };
         };
@@ -6612,7 +6170,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -6636,40 +6194,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
-        };
-    };
-    getUserSettlementHistory: {
-        parameters: {
-            query?: {
-                tableId?: components["parameters"]["OptionalTableId"];
-                /** @description Opaque cursor from the preceding response. */
-                cursor?: components["parameters"]["Cursor"];
-            };
-            header?: never;
-            path: {
-                userId: components["parameters"]["UserId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Settlement receipts. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        open: components["schemas"]["SettlementLine"][];
-                        closed: components["schemas"]["SettlementLine"][];
-                        nextCursor: string | null;
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
         };
     };
     getChatUnreadState: {
@@ -6701,7 +6225,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -6919,7 +6443,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not square yet (code `account_not_square`); the message lists what's left, e.g. "Settle up first: you're in an Active or Pending bet." */
+            /** @description Bets not done yet (code `account_not_square`); the message says what's left, e.g. "Finish your bets first: you're in an Active or Pending bet." */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6966,7 +6490,7 @@ export interface operations {
             header: {
                 /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -7003,7 +6527,7 @@ export interface operations {
             header: {
                 /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -7156,7 +6680,7 @@ export interface operations {
             header: {
                 /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -7193,7 +6717,7 @@ export interface operations {
             header: {
                 /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, points-limit PUTs, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
+                /** @description A client-generated key reused only to retry the same operation. The draft guarantee is 24 hours after commit, scoped to the authenticated user across operations. A different operation, target or payload with the same key returns 409. Concurrent matching requests must not apply the effect twice. Authentication, current authorization and visibility are rechecked before a recorded outcome is returned; after the window, reconcile state rather than retrying blindly. The dev invite preferences PUT, feedback POST, invitation response POST and follow/block POST/DELETE implement this protection, with bodyless 201 or 204 outcomes and no pruning. Other operations remain drafts. Retention, key rotation and replay of other response shapes need review. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {

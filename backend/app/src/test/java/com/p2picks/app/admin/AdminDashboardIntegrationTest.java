@@ -37,7 +37,7 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         UUID id = UUID.randomUUID();
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < 6; i++) code.append(CODE_ALPHABET.charAt(ThreadLocalRandom.current().nextInt(31)));
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, '🎲')", id, name);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, ?, '🎲', 1000000)", id, name);
         for (int i = 0; i < members.length; i++) {
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, ?)", id, members[i],
                     i == 0 ? "HOST" : "MEMBER");
@@ -68,14 +68,14 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         user("aud_admin", "ADMIN");
         UUID table = table("Audit", player, other);
         // Won one, lost one (u2pick, settled), one washed, one 4fun win, one still Active.
-        UUID won = insertDebtBet(table, player, other, "SETTLED", false, true, false, 100, 100);
-        UUID lost = insertDebtBet(table, player, other, "SETTLED", false, true, false, 100, -100);
+        UUID won = insertBet(table, player, other, "SETTLED", false, true, 100, 100);
+        UUID lost = insertBet(table, player, other, "SETTLED", false, true, 100, -100);
         jdbc.update("UPDATE bets SET winning_choice = 'Yes' WHERE id = ?", won);
         jdbc.update("UPDATE bets SET winning_choice = 'No' WHERE id = ?", lost);
-        insertDebtBet(table, player, other, "WASHED", false, true, false, 100, 0);
-        UUID fun = insertDebtBet(table, player, other, "SETTLED", true, true, false, 0, 0);
+        insertBet(table, player, other, "WASHED", false, true, 100, 0);
+        UUID fun = insertBet(table, player, other, "SETTLED", true, true, 0, 0);
         jdbc.update("UPDATE bets SET winning_choice = 'Yes' WHERE id = ?", fun);
-        insertDebtBet(table, player, other, "ACTIVE", false, true, false, 100, 0);
+        insertBet(table, player, other, "ACTIVE", false, true, 100, 0);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, ?)",
                 UUID.randomUUID(), table, player, "Meet me at the 50% line");
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, ?)",
@@ -87,7 +87,13 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         jdbc.update("""
                 INSERT INTO reports (id, reporter_id, target_id, reason, note, table_id) VALUES (?, ?, ?, 'spam', '', ?)
                 """, UUID.randomUUID(), other, player, table);
-        insertDebtReceipt(table, other, player, other, 250, "paid");
+        // Starting points: a top-up the player got and a standing of theirs against the host still to tick.
+        jdbc.update("INSERT INTO top_ups (id, table_id, user_id, host_id, amount_cents) VALUES (?, ?, ?, ?, 250)",
+                UUID.randomUUID(), table, player, other);
+        jdbc.update("""
+                INSERT INTO standings (id, table_id, user_id, host_id, reason, net_cents, top_ups_cents)
+                VALUES (?, ?, ?, ?, 'left', -250, 250)
+                """, UUID.randomUUID(), table, player, other);
 
         Cookie admin = loginAs("aud_admin");
         JsonNode audit = read(get("/admin/users/" + player + "/audit"), admin);
@@ -107,7 +113,10 @@ class AdminDashboardIntegrationTest extends IntegrationTestSupport {
         assertThat(picksPerDay).isEqualTo(4);
         assertThat(audit.at("/betting/netCents").asLong()).isZero();
         assertThat(audit.at("/moderation/against/open").asInt()).isEqualTo(1);
-        assertThat(audit.at("/money/paidCents").asLong()).isEqualTo(250);
+        assertThat(audit.at("/points/topUpsReceived").asInt()).isEqualTo(1);
+        assertThat(audit.at("/points/topUpsReceivedCents").asLong()).isEqualTo(250);
+        assertThat(audit.at("/points/standings").asInt()).isEqualTo(1);
+        assertThat(audit.at("/points/notSettledAsPlayer").asInt()).isEqualTo(1);
         assertThat(audit.at("/tables/0/messages").asInt()).isEqualTo(2);
         assertThat(audit.at("/tables/0/polls").asInt()).isEqualTo(1);
         assertThat(audit.path("activity")).hasSize(30);

@@ -37,7 +37,7 @@ export function previewBetFrom({
     status: "ACTIVE",
     locksAt: new Date(at + windowSec * 1000).toISOString(),
     createdAt: new Date(at).toISOString(),
-    pointsSettled: false,
+    resultFinal: false,
     pickCount: 0,
     myPick: null,
     myParticipation: "not_joined",

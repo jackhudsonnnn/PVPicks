@@ -10,7 +10,7 @@ export interface TableName {
 }
 
 /**
- * Names for tables you're at or recently deleted, for receipts that point at a table. Shares the table list and
+ * Names for tables you're at or recently deleted, for anything that points at a table. Shares the table list and
  * archive queries with Home, so it costs no extra requests there. Returns null for tables you've left.
  */
 export function useTableNames(userId: string): (tableId: string) => TableName | null {

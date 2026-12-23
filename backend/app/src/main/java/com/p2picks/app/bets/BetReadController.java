@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.points.TablePoints;
 import static com.p2picks.app.common.ApiErrors.error;
 
 import com.p2picks.app.common.ApiErrors;
@@ -40,16 +41,15 @@ class BetReadController {
     }
 
     /**
-     * Most resolved bets awaiting points settlement the live list carries: the newest ones. A table that never
-     * settles would otherwise grow this list without end; older ones are read paged ({@code /me/bets?tableId=}) or
-     * one at a time, and {@code GET /tables/{id}/points-settlement} gives the exact count.
+     * Most resolved bets from this session (since the last Settle table) the live list carries: the newest ones. A
+     * table that never settles would otherwise grow this list without end; older ones are read paged
+     * ({@code /me/bets?tableId=}) or one at a time.
      */
     static final int LIVE_RESOLVED = 30;
 
     /**
      * The table's live bets, oldest first: Active, Pending, and the newest {@link #LIVE_RESOLVED} resolved non-4fun
-     * bets whose points aren't settled yet (the set that blocks deleting the table). Older bets are read one at a
-     * time, per member or paged.
+     * bets since the table was last settled. Older bets are read one at a time, per member or paged.
      */
     @GetMapping("/tables/{tableId}/bets")
     ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
@@ -240,7 +240,7 @@ class BetReadController {
                         'modeId', b.mode, 'config', b.config, 'question', b.question,
                         'choices', b.choices, 'wagerCents', b.wager_cents, 'forFun', b.is_4fun,
                         'status', b.status, 'locksAt', b.locks_at, 'createdAt', b.created_at,
-                        'pointsSettled', b.points_settled_at IS NOT NULL,
+                        'resultFinal', %7$s,
                         -- Leaves in the exit window stay counted until lock, so nobody sees them one by one.
                         'pickCount', (SELECT count(*) FROM picks p WHERE p.bet_id = b.id)
                             + (SELECT count(*) FROM bet_participants bp
@@ -284,7 +284,7 @@ class BetReadController {
                     END ||
                     CASE WHEN b.status IN ('SETTLED', 'WASHED') THEN
                         jsonb_strip_nulls(jsonb_build_object(
-                            'closedAt', b.closed_at, 'settledAt', b.points_settled_at,
+                            'closedAt', b.closed_at,
                             'calledBy', b.called_by, 'winningChoice', b.winning_choice,
                             'washReason', b.wash_reason
                         )) || jsonb_build_object('deltasCents', (
@@ -310,7 +310,10 @@ class BetReadController {
                           AND (NOT ?::boolean OR bet.status IN ('ACTIVE', 'PENDING')
                                OR bet.id IN (SELECT waiting.id FROM bets waiting
                                              WHERE waiting.table_id = m.table_id AND waiting.status = 'SETTLED'
-                                               AND NOT waiting.is_4fun AND waiting.points_settled_at IS NULL
+                                               AND NOT waiting.is_4fun
+                                               AND waiting.closed_at > COALESCE((
+                                                   SELECT max(ts.created_at) FROM table_sessions ts
+                                                   WHERE ts.table_id = m.table_id), '-infinity')
                                              ORDER BY waiting.closed_at DESC, waiting.id DESC
                                              LIMIT %3$d))
                           AND (?::uuid IS NULL OR bet.proposer_id = ?::uuid OR EXISTS (
@@ -329,7 +332,7 @@ class BetReadController {
                 -- Stated again: the joins above may return rows in any order.
                 ORDER BY %4$s
                 """.formatted(order, status, LIVE_RESOLVED, order.replace("bet.", "b."), search,
-                        BetLockService.EXIT_INTERVAL), rs -> {
+                        BetLockService.EXIT_INTERVAL, TablePoints.RESULT_FINAL), rs -> {
                     if (!rs.next()) return new ReadResult(false, List.of());
                     boolean accessible = rs.getBoolean("table_accessible");
                     List<JsonNode> bets = new ArrayList<>();

@@ -17,14 +17,14 @@ import org.springframework.stereotype.Component;
 
 /**
  * Authorizes inbound STOMP frames. CSRF is checked on CONNECT before this runs. Clients may only subscribe to
- * their own personal and settlement feeds or to the feeds of a table they currently belong to, and may never
+ * their own personal feeds or to the feeds of a table they currently belong to, and may never
  * SEND.
  */
 @Component
 class SubscriptionGuard implements ChannelInterceptor {
     static final Pattern TABLE_FEED = Pattern.compile("^/user/queue/tables/([0-9a-fA-F-]{36})(/bets|/chat)?$");
     static final Set<String> PERSONAL_FEEDS = Set.of(
-            "/user" + RealtimeGateway.SETTLEMENTS_DESTINATION, "/user" + RealtimeGateway.PERSONAL_DESTINATION,
+            "/user" + RealtimeGateway.PERSONAL_DESTINATION,
             "/user" + RealtimeGateway.TICKER_DESTINATION);
 
     /**

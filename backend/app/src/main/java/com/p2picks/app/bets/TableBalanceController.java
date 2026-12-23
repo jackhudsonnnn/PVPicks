@@ -21,14 +21,17 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Each current member's points at a table, for the seats, the Peers tab and host settle (domain rules, "Balances").
+ * Each current member's points at a table, for the seats, the Peers tab and the host's Settle section (domain rules,
+ * "Starting points").
  *
- * <p>{@code balanceCents} is the member's balance: their ledger deltas from resolved bets whose points are not
- * settled yet, minus what they have in play (wagers in locked, Pending pots and each Jackblack game's worst case),
- * so it assumes they lose everything still in play. {@code unsettledCents} is only the resolved part, what the next
- * host settle moves; pending bets never enter a settle. Members can already read every input here (resolved deltas
- * and post-lock picks are part of each bet's projection), so this exposes nothing new; Active picks are never
- * counted.
+ * <p>{@code pointsCents} is the starting points plus the host's top-ups and the member's results since their last
+ * standing, minus what they have in play (wagers in locked, Pending pots and each card game's worst case), so it
+ * assumes they lose everything still in play. {@code resultsCents} is the results part, what their next standing
+ * records; {@code topUpsCents} the top-ups since then; {@code topUpAvailableCents} what the host's Top up would add
+ * now (what they're down, net of those top-ups; never what's in play, and 0 for the host). Members can already read
+ * every input here (resolved deltas
+ * and post-lock picks are part of each bet's projection, top-ups are posted in chat), so this exposes nothing new;
+ * Active picks are never counted.
  */
 @RestController
 class TableBalanceController {
@@ -53,12 +56,18 @@ class TableBalanceController {
             )
             """;
 
-    /** A member's unsettled results and points in play; {@code ?} order: table. Reads {@code m} (table_members). */
+    /** A member's starting points, top-ups, results and points in play. Reads {@code m} (table_members). */
     private static final String MEMBER_POINTS = """
+            (SELECT t.starting_points_cents FROM tables t WHERE t.id = m.table_id) AS start,
+            m.role::text = 'HOST' AS hosting,
+            COALESCE((SELECT sum(u.amount_cents) FROM top_ups u
+                      WHERE u.table_id = m.table_id AND u.user_id = m.user_id), 0)
+            - COALESCE((SELECT sum(s.top_ups_cents) FROM standings s
+                        WHERE s.table_id = m.table_id AND s.user_id = m.user_id), 0) AS top_ups,
             COALESCE((SELECT sum(le.delta_cents) FROM ledger_entries le
-                      JOIN bets b ON b.id = le.bet_id
-                      WHERE le.table_id = m.table_id AND le.user_id = m.user_id
-                        AND b.status = 'SETTLED' AND b.points_settled_at IS NULL), 0) AS unsettled,
+                      WHERE le.table_id = m.table_id AND le.user_id = m.user_id), 0)
+            - COALESCE((SELECT sum(s.net_cents) FROM standings s
+                        WHERE s.table_id = m.table_id AND s.user_id = m.user_id), 0) AS unsettled,
             COALESCE((SELECT sum(b.wager_cents) FROM bets b
                       JOIN picks p ON p.bet_id = b.id
                       WHERE b.table_id = m.table_id AND p.user_id = m.user_id
@@ -71,29 +80,11 @@ class TableBalanceController {
                         AND b.status = 'PENDING' AND NOT b.is_4fun), 0) AS staked
             """;
 
-    /**
-     * How many resolved bets at the table wait for points settlement: the host's Settle panel. The live bet list
-     * carries only the newest of them (BetReadController.LIVE_RESOLVED), so the count comes from here.
-     */
-    @GetMapping("/tables/{tableId}/points-settlement")
-    ResponseEntity<?> pointsSettlement(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
-        List<Long> waiting = jdbc.query(ACCESS + """
-                SELECT CASE WHEN access.ok THEN (
-                    SELECT count(*) FROM bets b
-                    WHERE b.table_id = ? AND b.status = 'SETTLED' AND NOT b.is_4fun AND b.points_settled_at IS NULL
-                ) END AS waiting
-                FROM access
-                """, (rs, row) -> rs.getObject("waiting", Long.class),
-                UUID.fromString(jwt.getSubject()), tableId, tableId);
-        if (waiting.getFirst() == null) return error(404, "not_found", "Table not found.");
-        return ResponseEntity.ok().body(Map.of("waitingBets", waiting.getFirst()));
-    }
-
     @GetMapping("/tables/{tableId}/balances")
     ResponseEntity<?> balances(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID tableId) {
         UUID userId = UUID.fromString(jwt.getSubject());
         Result result = jdbc.query(ACCESS + """
-                SELECT access.ok, member.user_id, member.unsettled, member.staked
+                SELECT access.ok, member.user_id, member.hosting, member.start, member.top_ups, member.unsettled, member.staked
                 FROM access
                 LEFT JOIN LATERAL (
                     SELECT m.user_id,
@@ -108,8 +99,7 @@ class TableBalanceController {
             List<Row> rows = new ArrayList<>();
             do {
                 String id = rs.getString("user_id");
-                if (id != null) rows.add(new Row(UUID.fromString(id), rs.getBigDecimal("unsettled"),
-                        rs.getBigDecimal("staked")));
+                if (id != null) rows.add(row(rs));
             } while (rs.next());
             return new Result(ok, rows);
         }, userId, tableId, tableId);
@@ -137,7 +127,7 @@ class TableBalanceController {
                                     @PathVariable UUID memberId) {
         UUID userId = UUID.fromString(jwt.getSubject());
         Result result = jdbc.query(ACCESS + """
-                SELECT access.ok, member.user_id, member.unsettled, member.staked
+                SELECT access.ok, member.user_id, member.hosting, member.start, member.top_ups, member.unsettled, member.staked
                 FROM access
                 LEFT JOIN LATERAL (
                     SELECT m.user_id,
@@ -149,8 +139,7 @@ class TableBalanceController {
             if (!rs.next()) return new Result(false, List.of());
             boolean ok = rs.getBoolean("ok");
             String id = rs.getString("user_id");
-            List<Row> rows = id == null ? List.of() : List.of(new Row(UUID.fromString(id),
-                    rs.getBigDecimal("unsettled"), rs.getBigDecimal("staked")));
+            List<Row> rows = id == null ? List.of() : List.of(row(rs));
             return new Result(ok, rows);
         }, userId, tableId, tableId, memberId);
         if (result == null || !result.accessible() || result.rows().isEmpty()) return notFound();
@@ -158,7 +147,7 @@ class TableBalanceController {
         List<Map<String, Object>> tickets = new ArrayList<>();
         Map<String, Object> body = new LinkedHashMap<>();
         try {
-            long balance = member.unsettled().longValueExact();
+            long balance = member.start().add(member.topUps()).add(member.unsettled()).longValueExact();
             for (Ticket ticket : tickets(tableId, memberId)) {
                 balance = Math.addExact(balance, ticket.loseCents());
                 Map<String, Object> view = new LinkedHashMap<>();
@@ -171,8 +160,9 @@ class TableBalanceController {
                 tickets.add(view);
             }
             body.put("userId", member.userId());
-            body.put("balanceCents", balance);
-            body.put("unsettledCents", member.unsettled().longValueExact());
+            body.put("pointsCents", balance);
+            body.put("resultsCents", member.unsettled().longValueExact());
+            body.put("topUpsCents", member.topUps().longValueExact());
         } catch (ArithmeticException outOfRange) {
             return outOfRange();
         }
@@ -250,9 +240,18 @@ class TableBalanceController {
     private static Map<String, Object> view(Row row) {
         Map<String, Object> balance = new LinkedHashMap<>();
         balance.put("userId", row.userId());
-        balance.put("balanceCents", row.unsettled().subtract(row.staked()).longValueExact());
-        balance.put("unsettledCents", row.unsettled().longValueExact());
+        balance.put("pointsCents", row.start().add(row.topUps()).add(row.unsettled()).subtract(row.staked())
+                .longValueExact());
+        balance.put("resultsCents", row.unsettled().longValueExact());
+        balance.put("topUpsCents", row.topUps().longValueExact());
+        balance.put("topUpAvailableCents", row.hosting() ? 0
+                : row.topUps().add(row.unsettled()).negate().max(BigDecimal.ZERO).longValueExact());
         return balance;
+    }
+
+    private static Row row(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new Row(UUID.fromString(rs.getString("user_id")), rs.getBoolean("hosting"), rs.getBigDecimal("start"),
+                rs.getBigDecimal("top_ups"), rs.getBigDecimal("unsettled"), rs.getBigDecimal("staked"));
     }
 
     private static ResponseEntity<?> notFound() {
@@ -260,10 +259,11 @@ class TableBalanceController {
     }
 
     private static ResponseEntity<?> outOfRange() {
-        return error(409, "balance_out_of_range", "A table balance is outside the supported range.");
+        return error(409, "points_out_of_range", "Someone's points here are outside the supported range.");
     }
 
-    private record Row(UUID userId, BigDecimal unsettled, BigDecimal staked) {}
+    private record Row(UUID userId, boolean hosting, BigDecimal start, BigDecimal topUps, BigDecimal unsettled,
+                       BigDecimal staked) {}
 
     private record Ticket(UUID betId, String mode, String question, String choice, long loseCents, long winCents) {}
 

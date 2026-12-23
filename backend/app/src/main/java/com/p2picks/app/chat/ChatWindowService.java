@@ -22,18 +22,26 @@ public class ChatWindowService {
     public record Result(boolean accessible, boolean anchorFound, Window window) {}
     public record Window(List<Message> items, String previousCursor, String nextCursor) {}
     record Reaction(UUID userId, String emoji) {}
-    record SettlementLine(UUID payerId, UUID payeeId, long amountCents) {}
-    public record SettlementSummary(UUID hostId, List<SettlementLine> lines) {}
+    /** One member's standing in a Settle table card: their result against the host and their top-ups. */
+    /**
+     * One line of a standings card. {@code departed} ("left" or "removed") marks a player's standing recorded as they
+     * left or were removed since the previous card: listed so every card adds up to exactly zero by itself (owner
+     * decision, 2026-12-22).
+     */
+    record StandingLine(UUID userId, long netCents, long topUpsCents,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) String departed) {}
+    public record SessionSummary(UUID hostId, List<StandingLine> standings) {}
     /** What a bet card shows without loading the bet: its question, mode and status now. */
     public record BetSummary(String question, String modeId, String status) {}
+    /** One vote; {@code userId} is null when the viewer blocked the voter (it still counts). */
     record Vote(UUID userId, int option) {}
-    /** A poll's options and every visible vote; the question is the message's text. Polls never close. */
+    /** A poll's options and every vote; the question is the message's text. Polls never close. */
     public record Poll(List<String> options, List<Vote> votes) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Message(UUID id, UUID tableId, String kind, OffsetDateTime createdAt, UUID authorId,
-            String text, String gifId, UUID betId, UUID settlementId, BetSummary bet,
-            SettlementSummary settlementSummary, Poll poll, List<Reaction> reactions) {}
+            String text, String gifId, UUID betId, UUID sessionId, BetSummary bet,
+            SessionSummary sessionSummary, Poll poll, List<Reaction> reactions) {}
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
@@ -85,8 +93,13 @@ public class ChatWindowService {
                 SELECT viewer.id AS viewer_id, access.id AS access_id, anchor.message_order AS anchor_order,
                        m.id, m.table_id, m.kind, m.created_at, m.author_id,
                        %s AS text, m.gif_id, m.bet_id,
-                       m.settlement_id, m.message_order, s.host_id, m.poll_options,
-                       COALESCE((SELECT jsonb_agg(jsonb_build_object('userId', v.user_id, 'option', v.option_index)
+                       m.session_id, m.message_order, s.host_id, m.poll_options,
+                       -- A vote from someone the viewer blocked still counts, without their name.
+                       COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                                         'userId', CASE WHEN EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = viewer.id
+                                                                     AND b.blocked_id = v.user_id)
+                                                        THEN NULL ELSE v.user_id END,
+                                         'option', v.option_index)
                                                   ORDER BY v.voted_at, v.user_id)
                                  FROM poll_votes v JOIN users voter ON voter.id = v.user_id
                                  WHERE v.message_id = m.id AND voter.status <> 'DELETED'), '[]'::jsonb)::text AS votes,
@@ -94,17 +107,30 @@ public class ChatWindowService {
                        COALESCE((SELECT jsonb_agg(jsonb_build_object('userId', r.user_id, 'emoji', r.emoji)
                                                   ORDER BY r.user_id)
                                  FROM reactions r JOIN users reactor ON reactor.id = r.user_id
-                                 WHERE r.message_id = m.id AND reactor.status <> 'DELETED'), '[]'::jsonb)::text AS reactions,
-                       COALESCE((SELECT jsonb_agg(jsonb_build_object('payerId', line.payer_id,
-                                     'payeeId', line.payee_id, 'amountCents', line.amount_cents)
-                                     ORDER BY line.created_at, line.id)
-                                 FROM settlement_lines line WHERE line.settlement_id = m.settlement_id),
+                                 WHERE r.message_id = m.id AND reactor.status <> 'DELETED'
+                                   -- Not from someone the viewer blocked, as their texts aren't (block audit, 2026-12-22).
+                                   AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = viewer.id
+                                                   AND b.blocked_id = r.user_id)), '[]'::jsonb)::text AS reactions,
+                       -- The session's standings, then the Left and Removed ones recorded since the previous
+                       -- session (after it, up to this one), so the card adds up to zero by itself.
+                       COALESCE((SELECT jsonb_agg(jsonb_build_object('userId', st.user_id,
+                                     'netCents', st.net_cents, 'topUpsCents', st.top_ups_cents,
+                                     'departed', CASE WHEN st.session_id IS NULL THEN st.reason END)
+                                     ORDER BY st.session_id IS NULL, st.net_cents DESC, st.user_id, st.created_at)
+                                 FROM standings st
+                                 WHERE st.session_id = m.session_id
+                                    OR st.session_id IS NULL AND st.table_id = m.table_id
+                                       AND st.reason IN ('left', 'removed') AND st.created_at <= s.created_at
+                                       AND st.created_at > COALESCE(
+                                           (SELECT max(prev.created_at) FROM table_sessions prev
+                                            WHERE prev.table_id = m.table_id AND prev.created_at < s.created_at),
+                                           '-infinity'::timestamptz)),
                                 '[]'::jsonb)::text AS lines,
                        EXISTS (SELECT 1 FROM visible older, bounds b WHERE older.message_order < b.first) AS has_older
                 FROM viewer LEFT JOIN access ON true LEFT JOIN anchor ON true
                 LEFT JOIN chosen m ON true
                 LEFT JOIN users subject ON subject.id = m.system_subject_id
-                LEFT JOIN settlements s ON s.id = m.settlement_id AND s.table_id = m.table_id
+                LEFT JOIN table_sessions s ON s.id = m.session_id AND s.table_id = m.table_id
                 LEFT JOIN bets bet ON bet.id = m.bet_id AND bet.table_id = m.table_id
                 ORDER BY m.message_order
                 """).formatted(ChatVisibility.VISIBLE, selection, ChatVisibility.TEXT);
@@ -134,14 +160,14 @@ public class ChatWindowService {
             if (messages.isEmpty()) first = order;
             last = order;
             UUID host = rs.getObject("host_id", UUID.class);
-            SettlementSummary summary = host == null ? null : new SettlementSummary(host, parseLines(rs.getString("lines")));
+            SessionSummary summary = host == null ? null : new SessionSummary(host, parseLines(rs.getString("lines")));
             String question = rs.getString("bet_question");
             BetSummary bet = question == null ? null
                     : new BetSummary(question, rs.getString("bet_mode"), rs.getString("bet_status"));
             messages.add(new Message(id, tableId, rs.getString("kind"),
                     rs.getObject("created_at", OffsetDateTime.class), rs.getObject("author_id", UUID.class),
                     rs.getString("text"), rs.getString("gif_id"), rs.getObject("bet_id", UUID.class),
-                    rs.getObject("settlement_id", UUID.class), bet, summary, poll(rs),
+                    rs.getObject("session_id", UUID.class), bet, summary, poll(rs),
                     parseReactions(rs.getString("reactions"))));
         } while (rs.next());
         return new Result(true, true, new Window(List.copyOf(messages),
@@ -168,11 +194,11 @@ public class ChatWindowService {
         }
     }
 
-    private List<SettlementLine> parseLines(String value) throws SQLException {
+    private List<StandingLine> parseLines(String value) throws SQLException {
         try {
-            return json.readValue(value, new TypeReference<List<SettlementLine>>() {});
+            return json.readValue(value, new TypeReference<List<StandingLine>>() {});
         } catch (JsonProcessingException exception) {
-            throw new SQLException("Invalid settlement projection", exception);
+            throw new SQLException("Invalid standings projection", exception);
         }
     }
 }

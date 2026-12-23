@@ -10,7 +10,6 @@ import com.p2picks.app.bets.BetAccountChecks;
 import com.p2picks.app.chat.ChatAccountCleanup;
 import com.p2picks.app.feedback.FeedbackAccountCleanup;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.SettlementAccountChanges;
 import com.p2picks.app.social.SocialAccountCleanup;
 import com.p2picks.app.tables.TableAccountChanges;
 import java.util.ArrayList;
@@ -23,18 +22,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Deleting your own account. You must be square first: no Active or Pending bets, no unsettled table points and
- * no open receipts. Then personal data goes (profile, relationships, preferences, chat text and GIFs, reactions,
- * feedback, debt cap, memberships and invitations) and the account becomes "Deleted user", which bets, the ledger
- * and receipts keep referring to. Moderation records (reports, strikes) are kept. Tables you hosted are recovered.
+ * Deleting your own account. Your bets must be done first: no Active or Pending bet you proposed or joined. Then you
+ * leave every table, which records your standing at each (domain rules, "Starting points"), personal data goes
+ * (profile, relationships, preferences, chat text and GIFs, reactions, feedback, memberships and invitations) and the
+ * account becomes "Deleted user", which bets, the ledger and standings keep referring to. Moderation records
+ * (reports, strikes) are kept. Tables you hosted are recovered.
  */
 @Service
 class AccountDeletionService {
     /** Why deletion is blocked, in the words the refusal lists. */
     enum Blocker {
-        OPEN_BETS("you're in an Active or Pending bet"),
-        UNSETTLED_POINTS("the host hasn't settled points from a bet you won or lost"),
-        OPEN_RECEIPTS("you have receipts that aren't settled");
+        OPEN_BETS("you're in an Active or Pending bet");
 
         final String reason;
 
@@ -47,7 +45,6 @@ class AccountDeletionService {
     private final MutationAuthentication authentication;
     private final AccountStatus status;
     private final BetAccountChecks bets;
-    private final SettlementAccountChanges settlement;
     private final TableAccountChanges tables;
     private final ChatAccountCleanup chat;
     private final SocialAccountCleanup social;
@@ -58,7 +55,7 @@ class AccountDeletionService {
     private final SuggestionAccountCleanup suggestions;
 
     AccountDeletionService(JdbcTemplate jdbc, MutationAuthentication authentication,
-            AccountStatus status, BetAccountChecks bets, SettlementAccountChanges settlement,
+            AccountStatus status, BetAccountChecks bets,
             TableAccountChanges tables, ChatAccountCleanup chat, SocialAccountCleanup social,
             FeedbackAccountCleanup feedback, AccountBetWashes washes, AdminAuditLog auditLog,
             BetBoxAccountCleanup betBox, SuggestionAccountCleanup suggestions) {
@@ -69,7 +66,6 @@ class AccountDeletionService {
         this.authentication = authentication;
         this.status = status;
         this.bets = bets;
-        this.settlement = settlement;
         this.tables = tables;
         this.chat = chat;
         this.social = social;
@@ -79,7 +75,7 @@ class AccountDeletionService {
 
     /**
      * Deletes the caller's account once they've typed their own username (there's no password to confirm
-     * with). Refused while they're in open bets or owe or are owed anything.
+     * with). Refused while they're in an open bet.
      */
     @Transactional
     public WriteOutcome delete(Jwt jwt, String typedUsername) {
@@ -93,10 +89,8 @@ class AccountDeletionService {
         }
         List<Blocker> blockers = new ArrayList<>();
         if (bets.inOpenBets(user)) blockers.add(Blocker.OPEN_BETS);
-        if (bets.hasUnsettledPoints(user)) blockers.add(Blocker.UNSETTLED_POINTS);
-        if (settlement.hasOpenReceipts(user)) blockers.add(Blocker.OPEN_RECEIPTS);
         if (!blockers.isEmpty()) {
-            throw new Refusal(409, "account_not_square", "Settle your points first: "
+            throw new Refusal(409, "account_not_square", "Finish your bets first: "
                     + String.join("; ", blockers.stream().map(blocker -> blocker.reason).toList()) + ".");
         }
 
@@ -110,7 +104,7 @@ class AccountDeletionService {
     /**
      * The admin deletes a player outright (domain rules, "Admin account deletion"), with no need to be square:
      * every open bet they proposed or picked in is washed for everyone, then their account is deleted as if they'd
-     * done it themselves. Points already won or lost, settle-ups and receipts stay, under "Deleted user". Their
+     * done it themselves. Points already won or lost and standings stay, under "Deleted user". Their
      * username becomes free. Returns {@code UNAUTHORIZED} for a bad admin session and {@code NOT_FOUND} when
      * there's no such player.
      */
@@ -138,7 +132,6 @@ class AccountDeletionService {
         feedback.deleted(user);
         betBox.deleted(user);
         suggestions.deleted(user);
-        settlement.deleted(user);
         status.revokeSessions(user);
         jdbc.update("""
                 UPDATE users SET status = 'DELETED', deleted_at = clock_timestamp(), username = NULL, hue = NULL,

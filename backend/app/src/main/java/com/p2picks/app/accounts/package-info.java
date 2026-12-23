@@ -6,5 +6,5 @@
  * <p>Public types in this package are the module API; everything else is package-private.
  */
 @org.springframework.modulith.ApplicationModule(
-        allowedDependencies = {"tables", "chat", "social", "feedback", "settlement", "bets", "common", "security"})
+        allowedDependencies = {"tables", "chat", "social", "feedback", "points", "bets", "common", "security"})
 package com.p2picks.app.accounts;

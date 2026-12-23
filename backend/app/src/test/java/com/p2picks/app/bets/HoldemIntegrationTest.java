@@ -48,7 +48,7 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
         for (int i = 0; i < 6; i++) {
             code.append(CODE_ALPHABET.charAt(ThreadLocalRandom.current().nextInt(CODE_ALPHABET.length())));
         }
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Poker', '♠')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Poker', '♠', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host.id());
         for (Player member : members) {
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table,
@@ -247,14 +247,14 @@ class HoldemIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void theProposersWorstCaseMustFitTheirLimit() throws Exception {
+    void theProposersWorstCaseMustFitTheirFreePoints() throws Exception {
         Player pat = player("pat");
         UUID table = table(pat, player("ann"));
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 10000 WHERE user_id = ?", pat.id());
-        // A 6.00 big blind: a 60.00 stack in each of two hands is 120.00, over the 100.00 limit.
+        jdbc.update("UPDATE tables SET starting_points_cents = 10000 WHERE id = ?", table);
+        // A 6.00 big blind: a 60.00 stack in each of two hands is 120.00, over the 100 starting points.
         MockHttpServletResponse full = propose(pat, table, 600);
         assertThat(full.getStatus()).isEqualTo(409);
-        assertThat(full.getContentAsString()).contains("debt_cap_exceeded");
+        assertThat(full.getContentAsString()).contains("not_enough_points");
         proposed(propose(pat, table, 400));
     }
 

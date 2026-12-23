@@ -1,9 +1,9 @@
 # Test guide
 
 Run frontend tests with `npm --prefix client test`. They cover backend session,
-tables, betting, receipts, chat, the ticker, realtime handling, the dev
-sign-in and Dev page, storage isolation, betting calculations, chat unread
-state, settlement warnings and toasts. A test renders with `testQueryClient()`
+tables, betting, starting points and standings, chat, the ticker, realtime
+handling, the dev sign-in and Dev page, storage isolation, betting
+calculations, chat unread state and toasts. A test renders with `testQueryClient()`
 (`src/test/render.tsx`: the app's query client without retries) and signs
 in with `signInForTests(user)` (`src/test/signed-in.ts`); components read that
 user through `useUser()` as they do in the app.
@@ -61,23 +61,15 @@ fails there.
     Jackblack: `JackblackGameTest` (the pure game, including 400 random games
     checked zero-sum and inside the worst case) and `JackblackIntegrationTest`
     (propose, join, deal, turns in order and who sees what, timeouts, the
-    dealer's turn, the points limit, the host setting);
+    dealer's turn, free points and first-come seating, the host setting);
     `demo.JackblackBotTest` covers the bots' strategy.
   - `common.AbusiveLanguageTest` and `AbusiveLanguageIntegrationTest`: the
     slur filter and every endpoint it guards.
-  - `settlement`: `PointsSettlementIntegrationTest`, `SettleIntegrationTest`
-    (settles, rejection windows, the daily send limit, history and
-    balance-change reviews, accepting early), `SettleRulesTest` (who may
-    settle what) and `DebtCalculatorTest`.
-  - `tables.TablePointsLimitIntegrationTest`: what you're down at a table,
-    the lowest of three limits, the floor on changes, who sees what, the
-    events and the race with a pick in flight.
   - `SchemaIntegrationTest`: the schema's constraints and triggers. `PlatformIntegrationTest`: health, developer docs and
     infrastructure connectivity.
-  - `bets.BettingFrontendIntegrationTest` and
-    `settlement.SettlementFrontendIntegrationTest`: opt-in runs of the React
-    app over HTTP against the containers. The betting run creates and picks,
-    lets the backend lock the bet, then calls the result and settles points.
+  - `bets.BettingFrontendIntegrationTest`: an opt-in run of the React app
+    over HTTP against the containers. It creates and picks, lets the backend
+    lock the bet, then calls the result and settles the table.
     Their invocation and prerequisites are in the
     [Frontend](/frontend). These use jsdom, not a browser.
 - `demo`: `DemoProfileTest` and `BotMindTest` (roster, archetypes, bot
@@ -92,8 +84,11 @@ fails there.
   worker and its recovery; integration tests turn the worker off and lock
   bets explicitly. `bets.MyBetsAndBalancesIntegrationTest` covers balances,
   the cross-table bet pages and a table's live list (capped at the newest 30
-  results awaiting points, with `GET /tables/{id}/points-settlement` counting
-  all of them).
+  results since the table was last settled). `points.PointsIntegrationTest`
+  covers points, top-ups (what a member is down, never what's in play, never
+  the host), Settle table (one zero-sum card, everyone back at the start),
+  starting-points changes, standings on leave and removal, who ticks
+  Settled and who sees standings.
 - `betbox`: `BetBoxPipelineTest` (landings, notes such as "no game today",
   the dropdown hints, with scripted model answers), `BetBoxPrinciplesTest`
   (the owner's reading principles on a real-shaped slate: a player, team or
@@ -117,18 +112,16 @@ fails there.
   checks hints against the fixture rules in `src/test/form-rules.ts`, and
   `tables/can-bet.test.ts` the `betting` lookups. `common.ConditionalReadsIntegrationTest`: an unchanged
   read revalidates to `304` with no body and stays `no-store`; refusals carry
-  no `ETag`. `settlement.SettleIntegrationTest` covers sends and
-  rejections, Mark as settled, the daily send cap, balance reviews (private to
-  the pair) and the settle-groups list.
+  no `ETag`.
 - `ReadCostIntegrationTest` holds the reads Home and the table page make to
   flat costs (see [Performance](/performance#checked-on-every-test-run)):
   the same SQL statements for a small and a bigger world, and no scan of the
   whole bets table once history is at the caps. `StatementLog`, which every
   integration test's DataSource passes through, records what a request
   sends; it only records inside `StatementLog.record`.
-- Plain unit tests cover the pure pot split and U2Pick settler (`bets`) and points-down
-  and table-settlement (`settlement`) calculators; `shared/kernel` tests cover
-  `Money`.
+- Plain unit tests cover the pure pot split and U2Pick settler (`bets`);
+  `shared/kernel` tests cover `Money`. Points math runs against the database
+  in `points.PointsIntegrationTest`.
 - `ModuleArchitectureTest` verifies the Modulith modules, their declared
   dependencies and acyclicity, that shared modules and the kernel do not
   depend on features, and that calculators stay pure Java. Negative fixtures
@@ -145,7 +138,7 @@ fails there.
   events reach which feeds, amount-free envelopes, stable event IDs) and
   `RealtimeIntegrationTest` (a real STOMP client: CSRF on CONNECT, origin,
   member-only and own-feed subscriptions, rejected SEND, delivery rechecks after
-  removal, session revocation, private settlement delivery, table changes
+  removal, session revocation, table changes
   mirrored to members' personal feed with a burst arriving as one or two),
   `RealtimeCoalescerTest` (the one-second leading and trailing window per table
   feed; changes to different bets fold into `bets.changed`) and

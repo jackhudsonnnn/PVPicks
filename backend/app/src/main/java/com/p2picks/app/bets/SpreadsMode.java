@@ -7,7 +7,10 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
-/** Spreads: the line is the home team's spread; home covers when its score plus the spread beats the away score. */
+/**
+ * Spreads: the line is the home team's spread; home covers when its score plus the spread beats the away score. The
+ * choices run away then home, as the scoreboard and the cover widget show them.
+ */
 final class SpreadsMode extends ScoreMode {
     @Override
     public String id() {
@@ -32,8 +35,8 @@ final class SpreadsMode extends ScoreMode {
     @Override
     SportsProposalService.Terms wording(BigDecimal line, String home, String away) {
         // A 0 spread is who wins outright (a tie pushes).
-        return new SportsProposalService.Terms(line.signum() == 0 ? "Who wins, " + home + " or " + away + "?"
-                : home + " " + signed(line) + ", who covers?", List.of(home, away));
+        return new SportsProposalService.Terms(line.signum() == 0 ? "Who wins, " + away + " or " + home + "?"
+                : home + " " + signed(line) + ", who covers?", List.of(away, home));
     }
 
     private static String signed(BigDecimal value) {
@@ -43,7 +46,8 @@ final class SpreadsMode extends ScoreMode {
 
     @Override
     int compare(int home, int away, BigDecimal line) {
-        return BigDecimal.valueOf(home).add(line).compareTo(BigDecimal.valueOf(away));
+        // Above 0 is the first choice, the away side: it covers when it beats the home score plus the spread.
+        return BigDecimal.valueOf(away).compareTo(BigDecimal.valueOf(home).add(line));
     }
 
     @Override

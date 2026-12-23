@@ -140,7 +140,8 @@ final class SocialBots extends BotPlanner {
                 if (random().nextDouble() < bot.profile().reportChance()) {
                     plan(now.plus(BotMind.delay(random(), bot.profile(), null)), "report", () -> act(bot.id(),
                             jwt -> reports.submit(jwt, key(),
-                                    new ReportService.Submission(author, "harassment", "", table, message)).name()));
+                                    new ReportService.Submission(author, "harassment", "", table, message, null))
+                                    .name()));
                 }
                 if (random().nextDouble() < bot.profile().blockChance()) {
                     plan(now.plus(BotMind.delay(random(), bot.profile(), null)), "block", () -> act(bot.id(),

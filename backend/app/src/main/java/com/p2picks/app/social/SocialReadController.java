@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -74,6 +75,24 @@ class SocialReadController {
                 UUID.fromString(jwt.getSubject()));
         return ResponseEntity.ok().body(result.getFirst());
     }
+
+    /**
+     * How many current (not deleted) tables the caller shares with someone, for the block confirm: their chat is
+     * hidden there, while bets and points go on (block audit, 2026-12-22). It counts only tables the caller is at,
+     * whose members they already see, so it reveals nothing; an unknown or unrelated id is 0.
+     */
+    @GetMapping("/me/shared-tables/{userId}")
+    ResponseEntity<?> sharedTables(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
+        Integer count = jdbc.queryForObject("""
+                SELECT count(*) FROM table_members mine
+                JOIN table_members theirs ON theirs.table_id = mine.table_id AND theirs.user_id = ?
+                JOIN tables t ON t.id = mine.table_id AND t.archived_at IS NULL
+                WHERE mine.user_id = ? AND mine.user_id <> theirs.user_id
+                """, Integer.class, userId, UUID.fromString(jwt.getSubject()));
+        return ResponseEntity.ok().body(new SharedTables(count == null ? 0 : count));
+    }
+
+    record SharedTables(int count) {}
 
     @GetMapping("/me/invites")
     ResponseEntity<?> invitations(@AuthenticationPrincipal Jwt jwt) {

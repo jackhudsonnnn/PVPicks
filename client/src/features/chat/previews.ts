@@ -22,7 +22,7 @@ export function previewText(message: PreviewMessage | null, author: string | nul
     case "bet":
       return `${who} sent a ticket`;
     case "settlement":
-      return "Points settled";
+      return "Table settled";
     case "poll":
       return `${who} started a poll: ${message.text ?? ""}`;
     case "system":

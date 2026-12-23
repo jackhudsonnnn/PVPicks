@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Ban, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,26 +10,20 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/empty-state";
 import { ScrollContainer } from "@/components/scroll-container";
-import { SegmentedTabs } from "@/components/segmented-tabs";
 import { MODES, StatusBadge, ticketStatus, useMemberBets, useMemberRecord } from "@/features/bets";
 import { LoadMore } from "@/components/load-more";
 import { formatCents } from "@/lib/money";
-import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { backendErrorMessage } from "@/lib/api-client";
 import { type Table } from "@/features/tables";
 import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { BlockDialog, ReportDialog, type SocialActions } from "./safety";
-import { keys } from "@/lib/query-keys";
-import { listSettlementGroups, receiptHistory } from "@/features/settlements";
 import { useRelationships } from "./queries";
 import { LoadingList } from "@/components/loading";
 
-type Tab = "bets" | "settlements";
-
 /**
- * Someone at this table: their record here, your receipts with them, and Report or Block. Bets you can't see yet
- * (their Active picks) never show.
+ * Someone at this table: their record and bets here, and Report or Block. Bets you can't see yet (their Active
+ * picks) never show.
  */
 export function ProfileDialog({
   userId,
@@ -46,7 +39,6 @@ export function ProfileDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const user = useUser();
-  const [tab, setTab] = useState<Tab>("bets");
   const id = userId ?? user.id;
   const self = id === user.id;
   const person = usePerson(id);
@@ -55,21 +47,9 @@ export function ProfileDialog({
   const history = useMemberBets(user.id, table.id, id);
   const theirs = history.data?.pages.flatMap((page) => page.items) ?? [];
   const stats = record.data ?? { played: 0, won: 0, lost: 0, netCents: 0 };
-  const groups = useQuery({
-    queryKey: [...keys.settlements(user.id), "groups"],
-    queryFn: ({ signal }) => listSettlementGroups(user.id, signal),
-    enabled: !!userId && !self,
-  });
-  const net = groups.data?.find((group) => group.otherUserId === id)?.netCents;
 
   return (
-    <Dialog
-      open={!!userId}
-      onOpenChange={(open) => {
-        onOpenChange(open);
-        if (!open) setTab("bets");
-      }}
-    >
+    <Dialog open={!!userId} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85dvh] flex-col gap-4">
         <DialogHeader className="flex-row items-center gap-4 space-y-0 text-left">
           <PersonAvatar id={id} size="lg" className="ring-0" />
@@ -78,15 +58,6 @@ export function ProfileDialog({
               {name}
             </DialogTitle>
             <DialogDescription className="mt-1 flex flex-wrap gap-x-3 font-mono text-xs">
-              {!self && net !== undefined && (
-                <span
-                  className={
-                    net > 0n ? "text-win" : net < 0n ? "text-loss" : "text-muted-foreground"
-                  }
-                >
-                  {formatCents(net, true)} settle-ups
-                </span>
-              )}
               <span className="text-muted-foreground">{stats.played} played</span>
               <span className="text-muted-foreground">
                 {stats.won}W {stats.lost}L
@@ -107,25 +78,8 @@ export function ProfileDialog({
 
         {!self && userId && <SafetyButtons userId={id} name={name} table={table} social={social} />}
 
-        <SegmentedTabs
-          size="sm"
-          ariaLabel="Profile history"
-          tabs={
-            self
-              ? [{ id: "bets", label: "Bets" }]
-              : [
-                  { id: "bets", label: "Bets" },
-                  { id: "settlements", label: "Receipts" },
-                ]
-          }
-          value={self ? "bets" : tab}
-          onChange={setTab}
-        />
-
         <ScrollContainer isVisible={false} className="-mx-1 min-h-0 flex-1 px-1">
-          {tab === "settlements" && !self && userId ? (
-            <Receipts otherId={id} tableId={table.id} />
-          ) : history.isPending ? (
+          {history.isPending ? (
             <LoadingList label="Loading bets" rows={3} rowClassName="h-20" className="py-4" />
           ) : history.isError ? (
             <p role="alert">{backendErrorMessage(history.error)}</p>
@@ -240,48 +194,5 @@ function SafetyButtons({
         onOpenChange={setBlock}
       />
     </div>
-  );
-}
-
-/** Your receipts with this person from this table: open ones first, then closed ones, newest first and paged. */
-function Receipts({ otherId, tableId }: { otherId: string; tableId: string }) {
-  const user = useUser();
-  const query = useInfiniteQuery({
-    queryKey: [...keys.settlements(user.id), "history", otherId, tableId],
-    queryFn: ({ pageParam, signal }) =>
-      receiptHistory(user.id, otherId, { tableId, cursor: pageParam }, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.nextCursor,
-  });
-  if (query.isPending)
-    return <LoadingList label="Loading receipts" rows={2} rowClassName="h-14" className="py-4" />;
-  if (query.isError) return <p role="alert">{backendErrorMessage(query.error)}</p>;
-  const lines = query.data.pages.flatMap((page) => [...page.open, ...page.closed]);
-  if (lines.length === 0)
-    return <EmptyState className="py-8">No receipts between you here.</EmptyState>;
-  return (
-    <ul className="divide-y rounded-xl border bg-surface">
-      {lines.map((line) => {
-        const youreDown = line.payerId === user.id;
-        return (
-          <li key={line.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
-            <span className="min-w-0">
-              <span className="block font-semibold">{youreDown ? "You're down" : "You're up"}</span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                {line.status === "paid" ? "Settled" : "Open"} {dateTimeLabel(line.createdAt)}
-              </span>
-            </span>
-            <span className={cn("scoreboard text-lg", youreDown ? "text-loss" : "text-win")}>
-              {formatCents(line.amountCents)}
-            </span>
-          </li>
-        );
-      })}
-      {query.hasNextPage && (
-        <li className="p-3">
-          <LoadMore loading={query.isFetchingNextPage} onLoad={() => void query.fetchNextPage()} />
-        </li>
-      )}
-    </ul>
   );
 }

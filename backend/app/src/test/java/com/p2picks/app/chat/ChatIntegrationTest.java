@@ -55,11 +55,11 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'reactauthor', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'reactoutside', 1, 'PLAYER', 'ACTIVE')
                 """, actor, author, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Reactions', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Reactions', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, actor, table, author);
-        UUID bet = insertDebtBet(table, actor, author, "ACTIVE", false, false, false, 100, 0);
+        UUID bet = insertBet(table, actor, author, "ACTIVE", false, false, 100, 0);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, author_id, text)
                 VALUES (?, ?, 'text', ?, 'Hello'), (?, ?, 'system', NULL, 'System')
@@ -124,6 +124,10 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", author, actor);
         mvc.perform(reactionPut(gif, session, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNoContent());
+        // The author blocked the actor, so the actor's reactions don't show to the author; others still see them.
+        assertThat(reactors(table, authorSession, gif)).doesNotContain(actor.toString());
+        assertThat(reactors(table, authorSession, betMessage)).doesNotContain(actor.toString());
+        assertThat(reactors(table, session, gif)).contains(actor.toString());
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, actor);
         mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👍🏽\"}"))
                 .andExpect(status().isNotFound());
@@ -141,7 +145,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'reactexpiry', 1, 'PLAYER', 'ACTIVE')
                 """, user);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Expiry', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Hi')",
                 message, table, user);
@@ -213,11 +217,11 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'readchatauthor', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'readchatoutside', 1, 'PLAYER', 'ACTIVE')
                 """, user, author, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Unread', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Unread', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, user, table, author);
-        UUID bet = insertDebtBet(table, user, author, "ACTIVE", false, false, false, 100, 0);
+        UUID bet = insertBet(table, user, author, "ACTIVE", false, false, 100, 0);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, author_id, text)
                 VALUES (?, ?, 'text', ?, 'Own'), (?, ?, 'text', ?, 'First')
@@ -311,7 +315,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'readexpire', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'readexpirepeer', 1, 'PLAYER', 'ACTIVE')
                 """, user, author);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Expiry', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Previous')",
                 previous, table, author);
@@ -382,8 +386,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'windowoutside', 1, 'PLAYER', 'ACTIVE')
                 """, user, author, outsider);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji) VALUES
-                (?, 'Window', 'T'), (?, 'Other', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES
+                (?, 'Window', 'T', 1000000), (?, 'Other', 'T', 1000000)
                 """, table, otherTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -482,17 +486,18 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'projectionpeer', 1, 'PLAYER', 'ACTIVE')
                 """, user, author);
         jdbc.update("INSERT INTO users (id, role, status, deleted_at) VALUES (?, 'PLAYER', 'DELETED', now())", deleted);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Projection', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Projection', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, user, table, author);
-        UUID bet = insertDebtBet(table, user, author, "ACTIVE", false, false, false, 100, 0);
-        UUID settlement = UUID.randomUUID();
-        jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)", settlement, table, author);
+        UUID bet = insertBet(table, user, author, "ACTIVE", false, false, 100, 0);
+        UUID pointsSession = UUID.randomUUID();
+        jdbc.update("INSERT INTO table_sessions (id, table_id, host_id) VALUES (?, ?, ?)", pointsSession, table, author);
         jdbc.update("""
-                INSERT INTO settlement_lines (id, settlement_id, table_id, host_id, payer_id, payee_id, amount_cents, status)
-                VALUES (?, ?, ?, ?, ?, ?, 123, 'unpaid')
-                """, UUID.randomUUID(), settlement, table, author, user, author);
+                INSERT INTO standings (id, table_id, user_id, host_id, session_id, reason, net_cents, top_ups_cents)
+                VALUES (?, ?, ?, ?, ?, 'settle', -123, 200), (?, ?, ?, ?, ?, 'settle', 123, 0)
+                """, UUID.randomUUID(), table, user, author, pointsSession, UUID.randomUUID(), table, author, author,
+                pointsSession);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Hello')",
                 text, table, author);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, gif_id) VALUES (?, ?, 'gif', ?, 'gif')",
@@ -500,8 +505,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id) VALUES (?, ?, 'bet', ?, ?)",
                 betMessage, table, author, bet);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, text) VALUES (?, ?, 'system', 'System')", system, table);
-        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, settlement_id) VALUES (?, ?, 'settlement', ?)",
-                settlementMessage, table, settlement);
+        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, session_id) VALUES (?, ?, 'settlement', ?)",
+                settlementMessage, table, pointsSession);
         jdbc.update("""
                 INSERT INTO reactions (message_id, user_id, emoji) VALUES (?, ?, '😀'), (?, ?, '👍'), (?, ?, '🔥')
                 """, betMessage, user, betMessage, author, betMessage, deleted);
@@ -515,14 +520,20 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         assertThat(projectedBet.path("betId").asText()).isEqualTo(bet.toString());
         assertThat(projectedBet.has("picks")).isFalse();
         assertThat(projectedBet.path("reactions").size()).isEqualTo(2);
-        JsonNode summary = window.path("items").get(4).path("settlementSummary");
+        JsonNode summary = window.path("items").get(4).path("sessionSummary");
         assertThat(summary.path("hostId").asText()).isEqualTo(author.toString());
-        assertThat(summary.path("lines").get(0).path("amountCents").asLong()).isEqualTo(123);
-        assertThat(summary.path("lines").get(0).has("status")).isFalse();
+        // Up first: the host's +1.23, then the user's -1.23 with their 2.00 of top-ups.
+        assertThat(summary.path("standings").get(0).path("netCents").asLong()).isEqualTo(123);
+        assertThat(summary.path("standings").get(1).path("netCents").asLong()).isEqualTo(-123);
+        assertThat(summary.path("standings").get(1).path("topUpsCents").asLong()).isEqualTo(200);
+        assertThat(summary.path("standings").get(1).has("settled")).isFalse();
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", user, author);
         JsonNode filtered = chatWindow(table, session, null, null);
         assertWindowItems(filtered, List.of(betMessage, system, settlementMessage));
-        assertThat(filtered.path("items").get(0).path("reactions").size()).isEqualTo(2);
+        // The bet card stays, but the blocked author's own reaction on it doesn't show to the blocker.
+        JsonNode reactions = filtered.path("items").get(0).path("reactions");
+        assertThat(reactions.size()).isEqualTo(1);
+        assertThat(reactions.get(0).path("userId").asText()).isEqualTo(user.toString());
     }
 
     @Test
@@ -537,8 +548,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 (?, 'sendchatother', 1, 'PLAYER', 'ACTIVE')
                 """, user, other);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji) VALUES
-                (?, 'Chat', 'T'), (?, 'Other', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES
+                (?, 'Chat', 'T', 1000000), (?, 'Other', 'T', 1000000)
                 """, table, otherTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -640,7 +651,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'sendchatrace', 1, 'PLAYER', 'ACTIVE')
                 """, user);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, user);
         Jwt validated = decoder.decode(loginAs("sendchatrace").getValue());
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -704,6 +715,19 @@ class ChatIntegrationTest extends IntegrationTestSupport {
             executor.shutdownNow();
             assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    /** Who has a reaction on {@code message} in {@code session}'s view of the chat. */
+    private List<String> reactors(UUID table, Cookie session, UUID message) throws Exception {
+        JsonNode window = json.readTree(mvc.perform(get("/chat/" + table + "/messages").cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        List<String> result = new java.util.ArrayList<>();
+        for (JsonNode item : window.path("items")) {
+            if (item.path("id").asText().equals(message.toString())) {
+                item.path("reactions").forEach(reaction -> result.add(reaction.path("userId").asText()));
+            }
+        }
+        return result;
     }
 
     private void assertUnread(UUID table, Cookie session, UUID first, long count) throws Exception {

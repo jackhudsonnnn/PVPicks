@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.points.TablePoints;
 import com.p2picks.app.common.Refusal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 class SportsBetLoader {
-    record Loaded(BetResolutionWriter.LockedBet bet, String mode, String gameId, String status, boolean pointsSettled,
+    record Loaded(BetResolutionWriter.LockedBet bet, String mode, String gameId, String status, boolean resultFinal,
                   SportsBet terms, UUID proposerId) {}
 
     /** Players changed while the users were being locked; the caller (or the worker's next run) retries. */
@@ -74,10 +75,10 @@ class SportsBetLoader {
             return null;
         }
         Row row = jdbc.queryForObject("""
-                SELECT mode, game_id, status, points_settled_at IS NOT NULL AS settled, choices::text, config::text,
-                       wager_cents, is_4fun, includes_overtime, proposer_id,
+                SELECT mode, game_id, status, """ + TablePoints.RESULT_FINAL + """
+                       AS settled, choices::text, config::text, wager_cents, is_4fun, includes_overtime, proposer_id,
                        locked_at
-                FROM bets WHERE id = ? AND table_id = ? FOR UPDATE
+                FROM bets b WHERE id = ? AND table_id = ? FOR UPDATE
                 """, (rs, n) -> new Row(rs.getString("mode"), rs.getString("game_id"), rs.getString("status"),
                 rs.getBoolean("settled"), rs.getString("choices"), rs.getString("config"), rs.getLong("wager_cents"),
                 rs.getBoolean("is_4fun"), (Boolean) rs.getObject("includes_overtime"),

@@ -24,7 +24,6 @@
         "tables.changed",
         "invitations.changed",
         "profile.changed",
-        "settlements.changed",
         "ticker.changed",
         "game.changed"
       ]
@@ -122,8 +121,7 @@
           "type": {
             "enum": [
               "ticker.changed",
-              "settlements.changed",
-              "tables.changed",
+                    "tables.changed",
               "invitations.changed"
             ]
           }

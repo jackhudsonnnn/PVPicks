@@ -1,7 +1,7 @@
 # Realtime contract
 
 Realtime delivery is implemented for every committed event: table view, bet and
-chat feeds, a private settlement feed and a personal feed. The transport is STOMP over a WebSocket at `/ws`
+chat feeds and a personal feed. The transport is STOMP over a WebSocket at `/ws`
 (`/api/ws` through the Vite dev proxy). Messages are invalidations only: HTTP
 reads remain authoritative and provide recovery when realtime delivery is
 interrupted.
@@ -22,7 +22,7 @@ interrupted.
   connections whose session is no longer valid.
 - Every subscription is authorized when it is made, and every delivery
   rechecks it. A table feed is restricted to current members of the
-  non-archived table; the settlement and personal feeds are the caller's own. There are no
+  non-archived table; the personal and ticker feeds are the caller's own. There are no
   shared broadcast topics: each message is sent to one connection after the
   checks, so a removed member stops receiving immediately.
 - Never rely on the client to hide data. A table message cannot contain an
@@ -42,10 +42,9 @@ subscribing connection only.
 
 | Subscribe to | Audience | Payload | Source events |
 |---|---|---|---|
-| `/user/queue/tables/{id}` | Current table members; hosts and the affected member only for permission changes and member points-limit changes (the member alone for their own limit) | `table.changed`: refetch the table | `table.profile.changed`, `table.settings.changed`, `table.host.changed`, `table.member.joined`, `table.member.removed`, `table.member.permission.changed`, `table.member.points_limit.changed` |
-| `/user/queue/tables/{id}/bets` | Current table members | `bet.changed` with the bet ID, or `bets.changed` for the whole list | `bet.created`, `bet.pick_count.changed`, `bet.locked`, `bet.resolved`, `bet.jackblack.changed` (someone joined, chose, dealt or timed out); `settlement.created` (list) |
+| `/user/queue/tables/{id}` | Current table members; hosts and the affected member only for permission changes; only the standing's player and the host it's with for a Settled tick | `table.changed`: refetch the table (and its points and standings) | `table.profile.changed`, `table.settings.changed`, `table.host.changed`, `table.member.joined`, `table.member.removed`, `table.member.permission.changed`, `table.points.changed` (a top-up, Settle table, a starting-points change), `table.standing.settled` |
+| `/user/queue/tables/{id}/bets` | Current table members | `bet.changed` with the bet ID, or `bets.changed` for the whole list | `bet.created`, `bet.pick_count.changed`, `bet.locked`, `bet.resolved`, `bet.jackblack.changed` (someone joined, chose, dealt or timed out); `table.points.changed` (list: everyone's points) |
 | `/user/queue/tables/{id}/chat` | Current table members | `chat.changed`, without a message identity; fetch the filtered HTTP window | `chat.message.created`, `chat.reaction.changed`, `chat.poll.voted` |
-| `/user/queue/settlements` | The two parties to a receipt or net | `settlements.changed`, with no IDs or amounts; refetch reviews, groups and history | `settlement.created` (each party), `settlement.group.changed` (a settle or a rejection), `settlement.net.changed`; `settlement.line.changed` is no longer written |
 | `/user/queue/me` | The user only | `tables.changed`, `invitations.changed` (no IDs), `profile.changed` with the user ID, and every bet and chat change at the user's tables (`bet.changed`, `bets.changed`, `chat.changed` with `tableId`) | see below |
 | `/user/queue/ticker` | Every signed-in player | `ticker.changed`, no IDs; refetch `GET /ticker`. `game.changed` with `gameId` only (no table, bet or user); views following that game refetch (a bet's `GET /bets/{id}/live`) | `sports.games.changed` (one per feed poll that changed a game); `sports.game.changed` (one per changed game: its snapshot, player lines or plays) |
 
@@ -58,7 +57,7 @@ Personal-feed audiences, looked up when each event is delivered:
   invitee when the table's name or emoji changes. Invitees never gain access to
   table feeds.
 - `profile.changed`: the user and everyone who shares a current table or a
-  receipt with them, excluding anyone in a block relationship with them in
+  standing with them, excluding anyone in a block relationship with them in
   either direction. It names only the user whose profile changed.
 - `bet.changed`, `bets.changed`, `chat.changed`: every current member of the
   table, the same message as the table's bets or chat feed. Home listens here
@@ -101,8 +100,8 @@ lifecycle changes do not add bet activity to this shared topic.
 derived from the event ID and the invalidation type, so the same event always
 gives the same ID. `resourceId` is the affected bet for `bet.changed` and
 the affected user for `profile.changed`. `bets.changed` and `table.changed`
-name only the table; `settlements.changed`, `tables.changed` and
-`invitations.changed` carry no table or resource ID. The envelope contains no pick, message
+name only the table; `tables.changed` and `invitations.changed` carry no
+table or resource ID. The envelope contains no pick, message
 identity or text, username, credential or financial amount. The schema and its
 tests define the contract the gateway sends.
 

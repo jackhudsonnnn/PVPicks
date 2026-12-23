@@ -1,12 +1,11 @@
 import { START_LABELS, type ProposeStart } from "@/features/bets/propose-starts";
-import { UNDO_MS } from "@/features/bets/use-suggested-feed";
 import { Section } from "./form-parts";
 
 /** A few lines on each tab, the first saying what it's for. */
 const ABOUT: Record<ProposeStart, readonly string[]> = {
   "for-you": [
     "Bets picked for this table from what it bets on, ready to send.",
-    `Tap the arrow on a ticket to send it to the table. You have ${UNDO_MS / 1000} seconds to undo.`,
+    "Tap the arrow on a ticket to see its preview, then send it from there.",
     "The chips at the bottom of a ticket change its wager and window before you send it.",
     "The pencil beside the arrow opens the bet's setup, to change anything else first.",
     "League, Game and Mode narrow the list.",

@@ -23,14 +23,14 @@ class FormRulesIntegrationTest extends IntegrationTestSupport {
         assertThat(forms.path("pollOptions").path("count").path("max").intValue()).isEqualTo(6);
         assertThat(forms.path("username").path("pattern").textValue()).isEqualTo("[a-z0-9_]+");
         assertThat(forms.fieldNames()).toIterable().containsExactlyInAnyOrder("chatMessage", "feedbackLink",
-                "feedbackText", "pollOptions", "pollQuestion", "reportNote", "reportNoteOther", "settleNote",
+                "feedbackText", "pollOptions", "pollQuestion", "reportNote", "reportNoteOther",
                 "tableName",
                 "u2pickOptions", "u2pickQuestion", "username");
 
         UUID user = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'formrules', 1, 'PLAYER', 'ACTIVE')", user);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Forms', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Forms', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, user);
         Cookie session = loginAs("formrules");
         Csrf csrf = csrf();

@@ -7,5 +7,5 @@ export { INVITE_MODES } from "./invites";
 export { ProfileDialog } from "./profile";
 export { useInvites, useRelationships } from "./queries";
 export { searchTerm } from "./rules";
-export { SafetyMenu } from "./safety";
+export { ReportDialog, SafetyMenu } from "./safety";
 export type { SocialActions } from "./safety";

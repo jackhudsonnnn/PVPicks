@@ -46,7 +46,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, host, prefix + "h", alice, prefix + "a", bob, prefix + "b");
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Sports', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Sports', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
                 """, table, host, table, alice, table, bob);
@@ -175,10 +175,12 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT status || ':' || wash_reason FROM bets WHERE id = ?", String.class,
                 betId)).isEqualTo("WASHED:Washed by the host");
 
-        // After points settlement the result is final.
-        jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", betId);
-        mvc.perform(send(post("/bets/" + betId + "/override"), hostSession, csrf,
-                "{\"winningChoice\":\"Over\"}")).andExpect(status().isConflict());
+        // Once the host settles the table, the result is in the standings, so it's final.
+        mvc.perform(send(post("/tables/" + table + "/settle-points"), hostSession, csrf, "{}"))
+                .andExpect(status().isCreated());
+        org.springframework.test.web.servlet.MvcResult finalResult = mvc.perform(send(post("/bets/" + betId + "/override"),
+                hostSession, csrf, "{\"winningChoice\":\"Over\"}")).andExpect(status().isConflict()).andReturn();
+        assertThat(finalResult.getResponse().getContentAsString()).contains("result_final");
 
         // The game is over: no new bets on it.
         mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf, proposal("spreads", "-3.5")))
@@ -203,7 +205,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         JsonNode bet = json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession, csrf,
                 proposal("spreads", "-3.5"))).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString());
-        assertThat(bet.path("choices").toString()).isEqualTo("[\"BOS\",\"NYK\"]");
+        assertThat(bet.path("choices").toString()).isEqualTo("[\"NYK\",\"BOS\"]");
         UUID spread = UUID.fromString(bet.path("id").asText());
 
         // A host can wash a bet still taking picks: it locks, then washes.
@@ -300,7 +302,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo("The line must be above the current combined score.");
         assertThat(draft(session, "spreads", "gameId=" + gameId + "&line=-3").path("problems").size()).isZero();
         assertThat(draft(session, "spreads", "gameId=" + gameId + "&line=0").path("question").asText())
-                .isEqualTo("Who wins, BOS or NYK?");
+                .isEqualTo("Who wins, NYK or BOS?");
         assertThat(draft(session, "spreads", "gameId=" + gameId + "&line=-3.25").at("/problems/0/field").asText())
                 .isEqualTo("line");
         assertThat(draft(session, "totals", "gameId=" + gameId).at("/line/step").decimalValue())

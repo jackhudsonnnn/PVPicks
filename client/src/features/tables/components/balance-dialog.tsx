@@ -20,17 +20,17 @@ import { type BalanceTicket, getMemberBalance } from "@/features/tables/api";
 
 interface Props {
   tableId: string;
-  /** The member whose balance is open, or null when closed. */
+  /** The member whose points are open, or null when closed. */
   memberId: string | null;
-  /** The table's bets key: every bet change refreshes this along with the table's balances. */
+  /** The table's bets key: every bet change refreshes this along with everyone's points. */
   betsKey: readonly string[];
   onOpenChange: (open: boolean) => void;
 }
 
 /**
- * A member's balance with a what-if (domain rules, "Balances"): the balance assumes every ticket in play loses;
+ * A member's points with a what-if (domain rules, "Starting points"): the points assume every ticket in play loses;
  * checking a ticket under "Win?" adds what it pays if it wins instead. Select all shows the best case, none the
- * balance itself. Nothing here is saved or shared.
+ * points themselves. Nothing here is saved or shared.
  */
 export function BalanceDialog({ memberId, onOpenChange, ...props }: Props) {
   return (
@@ -64,7 +64,7 @@ function BalanceBody({
     balance.data &&
     checked.reduce(
       (sum, ticket) => sum + ticket.winCents - ticket.loseCents,
-      balance.data.balanceCents,
+      balance.data.pointsCents,
     );
   const toggle = (betId: string) =>
     setWins((current) => {
@@ -79,7 +79,7 @@ function BalanceBody({
         <div className="flex items-center gap-3">
           <PersonAvatar id={memberId} size="md" />
           <div className="min-w-0 text-left">
-            <DialogTitle className="break-words">{name} balance</DialogTitle>
+            <DialogTitle className="break-words">{name} points</DialogTitle>
             <DialogDescription>
               Assumes every pending ticket loses. Check the ones that win to see what{" "}
               {own ? "you'd" : "they'd"} be at.
@@ -96,21 +96,21 @@ function BalanceBody({
           </button>
         </p>
       ) : !balance.data ? (
-        <LoadingList label="Loading balance" rows={3} rowClassName="h-10" />
+        <LoadingList label="Loading points" rows={3} rowClassName="h-10" />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <Total label="Balance" cents={balance.data.balanceCents} />
+            <Total label="Points" cents={balance.data.pointsCents} />
             <Total
               label={allChecked ? "If all win" : "What-if"}
-              cents={whatIf ?? balance.data.balanceCents}
+              cents={whatIf ?? balance.data.pointsCents}
               live
             />
           </div>
           {tickets.length === 0 ? (
             <EmptyState className="py-6">
-              Nothing in play. {own ? "Your" : "Their"} balance only changes when a bet locks or
-              resolves.
+              Nothing in play. {own ? "Your" : "Their"} points change when a bet locks or resolves,
+              and with a top-up or a Settle table.
             </EmptyState>
           ) : (
             <>
@@ -168,12 +168,9 @@ function Total({ label, cents, live }: { label: string; cents: bigint; live?: bo
       </span>
       <span
         aria-live={live ? "polite" : undefined}
-        className={cn(
-          "scoreboard text-2xl",
-          cents === 0n ? "text-muted-foreground" : cents > 0n ? "text-win" : "text-loss",
-        )}
+        className={cn("scoreboard text-2xl", cents < 0n && "text-loss")}
       >
-        {formatCents(cents, true)}
+        {formatCents(cents)}
       </span>
     </div>
   );

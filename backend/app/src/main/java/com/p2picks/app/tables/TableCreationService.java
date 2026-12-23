@@ -46,10 +46,12 @@ class TableCreationService {
     }
 
     @Transactional
-    public Result create(Jwt jwt, String key, String name, String emoji, List<UUID> requested) {
+    public Result create(Jwt jwt, String key, String name, String emoji, int startingPointsCents,
+                         List<UUID> requested) {
         UUID actor = UUID.fromString(jwt.getSubject());
         Map<UUID, String> statuses = authentication.lockActiveWithTargets(jwt, requested);
-        String canonical = name.length() + ":" + name + emoji.length() + ":" + emoji + requested;
+        String canonical = name.length() + ":" + name + emoji.length() + ":" + emoji + startingPointsCents + ":"
+                + requested;
         IdempotencyGuard.Claim claim = idempotency.claim(actor, key, CREATE, canonical,
                 IdempotencyGuard.SuccessStatus.CREATED);
         if (claim == IdempotencyGuard.Claim.REPLAY) {
@@ -65,7 +67,7 @@ class TableCreationService {
             throw new Refusal(409, "table_limit", MembershipLimits.TABLE_LIMIT_MESSAGE);
         }
         UUID tableId = UUID.randomUUID();
-        insertTable(jdbc, tableId, name, emoji);
+        insertTable(jdbc, tableId, name, emoji, startingPointsCents);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", tableId, actor);
         outbox.append(OutboxEvent.TABLE_CREATED, tableId, Map.of("tableId", tableId));
         chatMessages.system(tableId, "Table created");
@@ -199,7 +201,8 @@ class TableCreationService {
         return new Result(outcome, null, List.of());
     }
 
-    private static void insertTable(JdbcTemplate jdbc, UUID tableId, String name, String emoji) {
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, ?)", tableId, name, emoji);
+    private static void insertTable(JdbcTemplate jdbc, UUID tableId, String name, String emoji, int startCents) {
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, ?, ?, ?)", tableId, name,
+                emoji, startCents);
     }
 }

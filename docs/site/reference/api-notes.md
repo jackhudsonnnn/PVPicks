@@ -19,7 +19,8 @@ only a stale or broken client sends one. A write takes no body it doesn't use: o
 sent anyway is ignored. Codes with their own handling include
 `bad_idempotency_key` (a missing, empty or over-255-character `Idempotency-Key`), `bad_cursor`, `conflict` (a retry key reused with
 different details), `invalid_settings` (a card game setting out of range),
-`last_host`, `host_permissions`, `points_down`,
+`last_host`, `host_permissions`, `not_enough_points`,
+`starting_points_too_low`, `top_up_self`, `top_up_not_needed`, `result_final`,
 `invite_unavailable`, `account_not_square`, `wrong_username`, `bad_csrf` (403:
 the CSRF token was rotated by a sign-in or sign-out; the client fetches a new
 one and sends the write once more).
@@ -66,7 +67,9 @@ one and sends the write once more).
   one `hostId`: the host sees all disabled permissions and `nextHostId`, other members see only
   their own, and missing, archived and non-member tables all return 404. `GET /me/relationships` returns the caller's private
   relationship view (following, followers, friends and blocks, each newest
-  first), suppressing follows across blocks and to deleted users, and
+  first), suppressing follows across blocks and to deleted users,
+  `GET /me/shared-tables/{userId}` counts the current tables the caller
+  shares with someone (for the block confirm), and
   `GET /me/invites` returns visible pending invitations, newest first,
   leaving out requests older than 30 days. `GET /tables/archives`
   lists available read-only chat archives. Other reads remain incomplete.
@@ -85,9 +88,10 @@ one and sends the write once more).
   and before/after (up to 25) windows. Its opaque cursors are encrypted and
   user/table-bound, with a key derived from the dev idempotency secret; every
   nonempty page has a next cursor for later arrivals. Around takes a visible
-  message ID. Bet cards contain no picks and settlement cards only static
-  amounts and parties. Deleted users' reactions are excluded; blocked users'
-  reactions on visible messages remain.
+  message ID. Bet cards contain no picks and standings cards only the
+  session's players and amounts. Reactions from deleted users and from people
+  the caller blocked are excluded; a blocked voter's poll vote counts with a
+  null `userId`.
   Archive members may read for 90 days after deletion.
   Chat changes publish a `chat.changed` invalidation on the table's chat feed.
 - Dev reaction PUT and DELETE require current membership and react permission,
@@ -111,10 +115,11 @@ one and sends the write once more).
   neutral system messages for actual changes, and returns the current table.
   Retries recheck host access and do not reapply; existing bets are unchanged.
   Future proposals enforce the switches.
-- Dev member removal requires a current host and a non-host target; self-removal
-  is not provided. It rejects removal while any bet is Active or Pending or a
-  resolved non-4fun bet awaits points settlement. It preserves records, open
-  receipts and chat read position, cancels pending target invitations and
+- Member removal requires a current host and a non-host target (leaving is
+  removing yourself). It's refused while anything the target picked, joined or
+  proposed at the table is Active or Pending (409 `member_removal_open_bets`).
+  It records their standing (domain rules, "Starting points"), preserves
+  bets, the ledger, standings and chat read position, cancels pending target invitations and
   writes a neutral notice. A matching retry rechecks actor access but never
   removes a subsequently readded member. Realtime deliveries recheck membership,
   so the removed member's table feeds stop; no table-list invalidation exists yet.
@@ -135,9 +140,10 @@ one and sends the write once more).
   Search is limited to 30 a minute per account.
 - Dev individual-user lookup resolves outgoing blocks, including mutual
   blocks, and incoming-only blocks only for shared current table members or
-  direct receipt parties. Deleted identities are placeholders only for
-  shared current membership, unexpired archive membership, direct receipts,
-  or identities referenced by accessible historical chat. Unavailable
+  a standing between the two at a table the caller can still read. Deleted
+  identities are placeholders only for shared current membership, unexpired
+  archive membership, such a standing, or
+  identities referenced by accessible historical chat. Unavailable
   identities return the same 404. Deleted accounts keep their authorized
   historical identity as `Deleted user`. `GET /profiles?ids=` resolves up to
   50 people by the same rule in one call (one query, `UserLookupController`),
@@ -156,7 +162,9 @@ one and sends the write once more).
   over (or the table is archived). A realtime table-view invalidation for host
   changes is still missing.
 - Reports, feedback and admin: `POST /reports` (one open report per person,
-  a repeat updates it; 20 new a day and 10 calls an hour per reporter)
+  a repeat updates it; 20 new a day and 10 calls an hour per reporter; it can
+  attach a text, GIF or poll the reported person posted (`messageId`) or a
+  bet they proposed (`betId`), at a table the reporter is at)
   feeds the moderation queue: `GET /admin/reports`, `GET /admin/users/flagged`
   and `GET /admin/players` page 50 at a time (`{items, nextCursor}`),
   dismiss or strike a report (the third strike freezes the account and ends
@@ -177,19 +185,20 @@ one and sends the write once more).
   [Admin dashboard](/admin#perf).
 - Sports explorer: `GET /admin/sports/...` reads stored games, snapshots and
   player stats by New York day; read-only.
-- Points limits (domain rules, "Points limits"): `GET /tables/{id}/my-points-limit`
-  returns your three limits, which applies, what you're down there and the
-  room left. `PUT /tables/{id}/points-limit` (the host), `PUT
-  /tables/{id}/members/{userId}/points-limit` (the host, any member) and `PUT
-  /tables/{id}/my-points-limit` (you) take `{limitCents}` in whole points or
-  null; 409 `points_limit_too_low` names the lowest allowed. `GET /tables/{id}`
-  carries `pointsLimitCents` for everyone and `memberPointsLimits` for the host.
-  The table's limit changes as a table settings change; a member's limit as
-  `table.member.points_limit.changed.v1` (hosts and the member, or only the
-  member for their own).
-- `POST /settles/{id}/accept`: the receiver of a send still in its window
-  makes it final at once (`acceptedAt`, `canAccept` on settles); 409
-  `not_acceptable` afterwards.
+- Starting points (domain rules, "Starting points"): `POST /tables` requires
+  `startingPointsCents` (whole points, 1–100,000). `GET /tables/{id}` carries
+  `startingPointsCents`. `PUT /tables/{id}/starting-points`
+  `{startingPointsCents}` (host; 409 `starting_points_too_low` names the
+  lowest allowed). `POST /tables/{id}/members/{userId}/top-up` (host; returns
+  `{amountCents}`; 409 `top_up_not_needed`, `top_up_self`). `POST
+  /tables/{id}/settle-points` (host; 201 with the session and its standings).
+  `GET /tables/{id}/standings?open=&mine=&cursor=` pages 20 standings, newest
+  first: your own and those recorded with you as their host. `open=true` only
+  those still for you to tick (yours as the host, not even, not your own);
+  `mine=true` only your own.
+  `PUT /standings/{id}/settled` `{settled}` (only the host it was recorded
+  with). `GET /tables/{id}/balances` gives each member's `pointsCents`,
+  `resultsCents`, `topUpsCents` and `topUpAvailableCents`.
 - Dev `GET`/`PUT /me/invite-preferences` read or replace the caller's policy.
   Defaults are friends `open` and following `request`; updates cancel
   ineligible pending invitations. Dev invitation responses enforce current
@@ -213,12 +222,12 @@ one and sends the write once more).
   works until then. Current
   pick storage is plaintext and accessible to an operator with infrastructure access.
 - HTTP idempotency has a draft minimum 24-hour per-user guarantee, independent
-  of event-consumer markers. The dev invite-preference PUT, points-limit PUTs,
+  of event-consumer markers. The dev invite-preference PUT,
   feedback POST, invitation response
   POST, follow/block POST/DELETE, chat POST, last-read PUT
   member-permission PUT, host PUT/DELETE, bet proposal,
-  pick/clear and result POSTs, points-settlement POST, and receipt, group and
-  review-acknowledgment POSTs implement it
+  pick/clear and result POSTs, and the starting-points, top-up, Settle table
+  and Settled writes implement it
   using a PostgreSQL transaction, keyed fingerprints and bodyless 201 or 204
   outcomes, plus a resource reference for the original chat-creation response.
   The guard checks the current account and session before
@@ -230,24 +239,16 @@ one and sends the write once more).
   frontend keeps an uncertain action's key in per-user local storage, shared by
   the browser's tabs, and refuses to retry it after 23 hours; other devices
   reconcile from reads.
-- Bet outcome resolution (`SETTLED`) is distinct from the host's later
-  settlement of table points (`pointsSettled`); clients need both for balances
-  and archiving.
+- Bet outcome resolution (`SETTLED`) is distinct from a result being in a
+  standing (`resultFinal`), after which the host can't override it.
 - Dev table deletion snapshots members, cancels
   pending invitations and retains a read-only chat archive for those members
-  for 90 days; afterwards the archive is hidden but its data remains. It
-  preserves receipts. It requires
-  settlement of all resolved non-4fun bet points. Zero-net points
-  settlement exists internally; retained-data cleanup remains unimplemented.
-- Settle-ups: `GET /people/settle-groups` (open receipts, net, pending review
-  and sends still in their window, per person), `POST /people/{id}/settles`
-  (`sent` or `received` over chosen receipt ids),
-  `POST /settles/{id}/reject` (the receiver, within 48 hours) and
-  `GET /people/{id}/settles` (history, paged). Rules and limits are in the
-  domain rules ("Settle-ups").
+  for 90 days; afterwards the archive is hidden but its data remains. It's
+  refused while any bet is Active or Pending (409 `table_archive_open_bets`)
+  and records a final standing for every member.
 - Realtime: STOMP at `/ws` with per-user destinations
   `/user/queue/tables/{id}`, `/user/queue/tables/{id}/bets`,
-  `/user/queue/tables/{id}/chat`, `/user/queue/settlements`, `/user/queue/me`
+  `/user/queue/tables/{id}/chat`, `/user/queue/me`
   and `/user/queue/ticker`. There is no replay or gap detection; clients
   refetch on (re)connect.
 
@@ -274,8 +275,8 @@ one and sends the write once more).
 - Jackblack (domain rules, "Jackblack"): `POST /tables/{id}/bets` with
   `{modeId: "jackblack", wagerCents, durationSec, rules}` proposes
   (the wager is the ante, the duration the join window; the proposer is the
-  first player; rules outside their limits are 400; a worst case past the
-  points limit at the table is 409 `debt_cap_exceeded`). Hold'em proposes the same way
+  first player; rules outside their limits are 400; a worst case past your
+  free points at the table is 409 `not_enough_points`). Hold'em proposes the same way
   with `modeId: "holdem"` (the wager is the big blind).
 
 - Card games share one surface, served by the bet's mode (`CardGameController`
@@ -296,10 +297,6 @@ one and sends the write once more).
   whose turn it is or what's allowed. `PUT /bets/{id}/pick` on a card game
   is 400.
 
-- `GET /users/{id}/settlements?tableId=&cursor=`: your receipts with one
-  person, `{open, closed, nextCursor}`. Every open receipt comes in full (you
-  need them all to settle); closed ones (settled) page 20 at a time,
-  and a cursor's page has no open ones.
 - `EndpointCoverageTest` keeps the contract honest: every served endpoint is
   in `openapi.yaml`, and every operation there is served. Dev-only `/dev/**` endpoints may
   be absent in tests, and the developer docs (`/docs`) are outside the

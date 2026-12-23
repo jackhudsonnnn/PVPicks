@@ -22,7 +22,6 @@ import org.springframework.stereotype.Component;
 @Component
 class RealtimeGateway {
     static final String TABLE_DESTINATION = "/queue/tables/%s%s";
-    static final String SETTLEMENTS_DESTINATION = "/queue/settlements";
     static final String PERSONAL_DESTINATION = "/queue/me";
     /** Sports scores only, the same for every signed-in player. */
     static final String TICKER_DESTINATION = "/queue/ticker";

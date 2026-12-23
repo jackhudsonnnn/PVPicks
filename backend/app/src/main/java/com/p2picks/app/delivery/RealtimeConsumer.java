@@ -70,14 +70,12 @@ class RealtimeConsumer {
             case BET_CREATED, BET_PICK_COUNT_CHANGED, BET_CARD_GAME_CHANGED, BET_LOCKED, BET_RESOLVED ->
                     routes.table(uuid(payload, "tableId"), RealtimeGateway.TableFeed.BETS, Invalidation.BET_CHANGED,
                             uuid(payload, "betId"), null);
-            case SETTLEMENT_CREATED -> {
-                routes.table(uuid(payload, "tableId"), RealtimeGateway.TableFeed.BETS, Invalidation.BETS_CHANGED,
-                        null, null);
-                routes.settlements(audiences.settlementParties(uuid(payload, "settlementId")));
+            case TABLE_POINTS_CHANGED -> {
+                // Everyone's points (the balances read) and the table view (starting points, standings).
+                UUID table = uuid(payload, "tableId");
+                routes.table(table, RealtimeGateway.TableFeed.BETS, Invalidation.BETS_CHANGED, null, null);
+                routes.tableView(table, null);
             }
-            case SETTLEMENT_LINE_CHANGED -> routes.settlements(Set.of(uuid(payload, "payerId"), uuid(payload, "payeeId")));
-            case SETTLEMENT_GROUP_CHANGED, SETTLEMENT_NET_CHANGED ->
-                    routes.settlements(Set.of(uuid(payload, "userId"), uuid(payload, "otherUserId")));
             case CHAT_MESSAGE_CREATED, CHAT_REACTION_CHANGED, CHAT_POLL_VOTED ->
                     routes.table(uuid(payload, "tableId"), RealtimeGateway.TableFeed.CHAT, Invalidation.CHAT_CHANGED,
                             null, null);
@@ -113,13 +111,10 @@ class RealtimeConsumer {
                 audience.add(uuid(payload, "userId"));
                 routes.tableView(table, audience);
             }
-            case TABLE_MEMBER_POINTS_LIMIT_CHANGED -> {
-                // A host-set limit: hosts and the member see it. Your own limit: only you (domain rules).
+            case TABLE_STANDING_SETTLED -> {
+                // A Settled tick: between the standing's host and that player only (domain rules).
                 UUID table = uuid(payload, "tableId");
-                Set<UUID> audience = new HashSet<>();
-                if (!payload.path("own").asBoolean()) audience.addAll(audiences.tableHosts(table));
-                audience.add(uuid(payload, "userId"));
-                routes.tableView(table, audience);
+                routes.tableView(table, Set.of(uuid(payload, "userId"), uuid(payload, "hostId")));
             }
             case TABLE_ARCHIVED -> routes.personal(audiences.archiveMembers(uuid(payload, "tableId")),
                     Invalidation.TABLES_CHANGED, null);
@@ -163,13 +158,6 @@ class RealtimeConsumer {
 
         void tableView(UUID table, Set<UUID> onlyUsers) {
             table(table, RealtimeGateway.TableFeed.VIEW, Invalidation.TABLE_CHANGED, null, onlyUsers);
-        }
-
-        void settlements(Set<UUID> users) {
-            for (UUID user : users) {
-                list.add(new Route(null, null, null, user, RealtimeGateway.SETTLEMENTS_DESTINATION,
-                        Invalidation.of(outboxId, Invalidation.SETTLEMENTS_CHANGED, occurredAt, null, null)));
-            }
         }
 
         void everyone(String destination, String type) {

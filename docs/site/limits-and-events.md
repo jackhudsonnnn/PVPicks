@@ -53,8 +53,8 @@ needs the answer, or the effect must commit atomically with the change.
 
 | Flow | Treat as | Reason |
 |---|---|---|
-| Proposals, picks, locks, results, ledger, points settlement, receipts | Request, one PostgreSQL transaction | Points limits, results and ledger must commit together (ADR 0001) |
-| Bet and settlement cards posted to chat (`chat.ChatMessageWriter`) | Same transaction | The card must exist exactly when the bet or settlement does |
+| Proposals, picks, locks, results, ledger, top-ups, Settle table | Request, one PostgreSQL transaction | Free-points checks, results and ledger must commit together (ADR 0001) |
+| Bet cards and standings cards posted to chat (`chat.ChatMessageWriter`) | Same transaction | The card must exist exactly when the bet or the session does |
 | Account freeze and deletion (`accounts.AccountDeletionService`) | Request | The cleanup across modules must be all or nothing |
 | Login, logout, idempotency claims | Request | The caller needs the result; the records stay in PostgreSQL tables |
 | Realtime invalidations | Event (built) | Best effort, after commit, fan-out to many sockets |
@@ -262,7 +262,10 @@ limits directly.
 | New tables | `POST /tables` | 10 an hour |
 | Adding members or sending requests | `POST /tables/*/members` | 30 an hour (each call up to 100 people) |
 | Member search | `GET /tables/*/members` | 60 a minute |
-| WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 330 a minute: five times a full connect (3 personal feeds and the open table's 3) plus 20 table switches. Home hears every table on the personal feed, so the number of tables doesn't count. Refused before the authorization queries, with an `ERROR` that says when to retry |
+| Settle table | `POST /tables/*/settle-points` | 10 an hour (each posts a card to everyone; a host settles a few times a night at most) |
+| Starting points changes | `PUT /tables/*/starting-points` | 20 an hour (each moves everyone's points) |
+| Settled ticks | `PUT /standings/*/settled` | 60 a minute (ticking down a list after a settle) |
+| WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 325 a minute: five times a full connect (2 personal feeds and the open table's 3) plus 20 table switches. Home hears every table on the personal feed, so the number of tables doesn't count. Refused before the authorization queries, with an `ERROR` that says when to retry |
 | Every write (backstop) | `POST`/`PUT`/`PATCH`/`DELETE /**` | 120 a minute |
 | Every read (backstop) | `GET`/`HEAD /**` | 1,200 a minute |
 
@@ -295,15 +298,15 @@ Cache only shared, read-heavy data, in memory, invalidated by a
 - **Table balances** (`bets/TableBalanceController.java`). Sums over
   `ledger_entries` and pending picks for every member, on each table view.
   Cache the computed rows per table and invalidate from the ledger and
-  settlement events. Keep the session and membership check in PostgreSQL on
+  points events. Keep the session and membership check in PostgreSQL on
   every request.
 
 Do not cache these:
 
-- **Points down for limit checks** (`settlement/PointsLimits.java`, used by
-  the pick, proposal and card-game services and the limit changes). It runs
-  inside the transaction that enforces the limit. A stale value breaks the
-  rule.
+- **Free points for risk checks** (`points/TablePoints.java`, used by the
+  pick, proposal and card-game services, top-ups and starting-points
+  changes). It runs inside the transaction that enforces the rule. A stale
+  value breaks it.
 - **Chat windows and Home previews** (`chat/ChatWindowService.java`,
   `ChatPreviewService.java`). They are filtered per viewer by blocks, so hit
   rates are low and a mistake leaks a blocked user's message. The existing
@@ -328,6 +331,6 @@ in the logs.
 | Redis for counters, caches or events | Everything it did (rate limits, the ticker cache, the event stream) now runs on PostgreSQL or in memory. | Keep one store. Bring a second one in only when a measured load outgrows PostgreSQL. |
 | CDC (Debezium) or a stored event stream | Events go out with `NOTIFY` on commit, in commit order. The sports feed is an external API, which CDC can't capture. | Keep `NOTIFY` until a reader needs history (#6). A stalled CDC connector holds a replication slot and grows the WAL. |
 | Session store outside PostgreSQL | Sessions are signed JWT cookies plus `auth_sessions` rows. The app is stateless across instances (CSRF uses a cookie repository; there is no `HttpSession`). Revocation is checked in the same SQL as each read. | Keep PostgreSQL. Caching validity elsewhere would delay revocation by the cache's lifetime. |
-| Distributed locks for critical sections | Points paths lock user rows in UUID order, then table, bet, ledger and receipt rows, in PostgreSQL. | Keep the row locks: they are atomic with the writes. Use leases only for job scheduling (#3). |
+| Distributed locks for critical sections | Points paths lock user rows in UUID order, then table, bet and ledger rows, in PostgreSQL. | Keep the row locks: they are atomic with the writes. Use leases only for job scheduling (#3). |
 | Sorted sets for leaderboards | The only ranking is the Peers panel sorting a table's balances in the browser (`client/src/features/tables/components/peers.tsx`), over one table's members. | `ORDER BY` or a client sort is enough. |
 | A message broker between modules | The modules share one process and, where needed, one transaction (ADR 0001). | Add events only where the caller doesn't need the result, such as sports resolution after a feed change. Revisit when a module is extracted. |

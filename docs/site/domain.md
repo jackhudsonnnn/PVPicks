@@ -11,14 +11,16 @@ this" is never ambiguous.
 
 | Term | Meaning | Scope |
 |---|---|---|
-| **Table** (or **group**) | A set of members who bet together, with its own chat, one host, balances and settle-ups. "Table" and "group" are synonyms; the app and code say table. | One table |
+| **Table** (or **group**) | A set of members who bet together, with its own chat, one host, starting points and standings. "Table" and "group" are synonyms; the app and code say table. | One table |
 | **Member** | Anyone who belongs to a table, the host included. | One table |
 | **Peer** | Another member of the same table as you. Peerhood is always tied to a table: "I'm Alex's peer at the Sunday table." Two people can be peers at one table and strangers at another. The table's Peers panel lists them. | One table |
 | **Follow** | A one-way link from one account to another. | Account-wide |
 | **Friend** | Two accounts that follow each other (a mutual follow). Friendship doesn't depend on any table: friends need not share one, and peers need not be friends. The Friends page lists them. | Account-wide |
 | **Host** | The one member with a table's management powers, handed over by the host or, when they go, to the most senior active player. The host is still a peer to the other members. | One table |
+| **Starting points** | What everyone at a table starts with, set by the host. Your **points** there are the start plus top-ups and results since your last standing, minus what's in play. | One table |
+| **Standing** | A record of how far a player ended up or down at a table, made when the host taps **Settle table** (or when they leave, are removed or the table is deleted). The host it was recorded with ticks **Settled** once they've gone over it with the player. | One table |
 
-Table-scoped rules (picks, balances, settle-ups, chat, removal) are about
+Table-scoped rules (picks, points, standings, chat, removal) are about
 peers. Account-scoped rules (invite preferences, follows, blocks, profiles)
 are about friends and follows: the "friends" invite preference, for example,
 means mutual follows, not people you already share a table with.
@@ -37,15 +39,15 @@ means mutual follows, not people you already share a table with.
 - Winners split the losers' pot; cents that don't divide go one each to
   winners at random. Every mode is fair to everyone in it: no information
   advantage, no edge for the proposer or dealer, neutral ties.
-- Points limits are per table: the table's, one the host sets for each member
-  and each member's own, all off by default; the lowest applies, against what
-  you're down at that table counting open bets. None can go below what's
-  already riding. Proposal, pick, card-game join and deal, and lock enforce
-  them (domain rules, "Points limits").
+- Points are per table. Everyone starts at the table's starting points, and
+  nobody can risk more than they have free there: proposal, pick, card-game
+  join and deal check it, lock doesn't. The host tops up a player who is
+  down (never themselves), and Settle table records everyone's standing and
+  puts them back at the start (domain rules, "Starting points").
 
 Every mode is available over HTTP and in the frontend:
-U2Pick, the score modes, the player modes, Next Score, Jackblack and Hold'em, with points
-settlement and receipts. When a bet washes, at lock or at resolution, is listed
+U2Pick, the score modes, the player modes, Next Score, Jackblack and Hold'em, with
+starting points, top-ups and standings. When a bet washes, at lock or at resolution, is listed
 in the domain rules ("Wash triggers").
 
 ## Sports outcomes
@@ -55,11 +57,11 @@ in the domain rules ("Wash triggers").
   for players who did not play wash automatically; a Final settles after a
   short grace period, and an outage never settles anything.
 - **The host has the final say.** They're trusted by the table and run
-  its settle-ups, so the host may wash a sports bet or set its result,
-  without giving a reason, until the table's points are settled, even on bets
-  they joined. Overrides apply immediately, are announced in chat and can
-  overrule an automatic wash or correct an earlier result. After points
-  settlement every result is final.
+  its points, so the host may wash a sports bet or set its result, without
+  giving a reason, until the result is in a standing, even on bets they
+  joined. Overrides apply immediately, are announced in chat and can
+  overrule an automatic wash or correct an earlier result. Once one of the
+  bet's players has a standing recorded after it, the result is final.
 
 ## Privacy
 
@@ -81,16 +83,15 @@ ids in the paths are discarded and nothing is tied to the account.
   confirm; the new host's restrictions are cleared and the old host becomes a
   member. If the host leaves, is frozen or is deleted, the most senior active
   player (earliest joined) takes over.
-- The host may remove a member, and any member may leave. Both are blocked
-  while any bet is active or pending, or a resolved non-4fun bet awaits points
-  settlement; the host can adjust a member's permissions instead. Records and
-  receipts remain; chat read positions are retained.
-- Table deletion has the same unsettled-bet gate. Members at deletion can find
-  their read-only chat archive for 90 days; afterward it is hidden, and a year
-  after archiving its chat, read positions, invites and member snapshot are
-  deleted (`ArchiveRetention`); its members, bets and points records stay. Open
-  receipts continue
-  counting toward points down and can still be settled.
+- The host may remove a member, and any member may leave, once nothing that
+  person picked, joined or proposed at the table is Active or Pending. Either
+  records their standing. Bets, the ledger and standings remain; chat read
+  positions are retained.
+- Table deletion waits for every Active or Pending bet and records a final
+  standing for every member. Members at deletion can find their read-only
+  chat archive for 90 days; afterward it is hidden, and a year after
+  archiving its chat, read positions, invites and member snapshot are deleted
+  (`ArchiveRetention`); its members, bets and points records stay.
 - Betting switches affect future proposals, not existing bets.
 - Text/GIF messages from authors blocked by the caller are hidden; bet cards
   and system messages follow their own visibility rules.

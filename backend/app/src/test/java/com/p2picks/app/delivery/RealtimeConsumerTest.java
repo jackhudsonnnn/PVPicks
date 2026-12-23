@@ -19,18 +19,11 @@ class RealtimeConsumerTest {
     private static final UUID BET = UUID.randomUUID();
     private static final UUID HOST = UUID.randomUUID();
     private static final UUID MEMBER = UUID.randomUUID();
-    private static final UUID PAYER = UUID.randomUUID();
-    private static final UUID PAYEE = UUID.randomUUID();
     private static final UUID INVITEE = UUID.randomUUID();
     private static final UUID FORMER = UUID.randomUUID();
-    private static final UUID SETTLEMENT = UUID.randomUUID();
 
     /** A fixed table with a host, a member, a pending invitee and an archive snapshot. */
     private static final Audiences AUDIENCES = new Audiences() {
-        public Set<UUID> settlementParties(UUID settlement) {
-            return settlement.equals(SETTLEMENT) ? Set.of(PAYER, PAYEE) : Set.of();
-        }
-
         public Set<UUID> tableMembers(UUID table) {
             return Set.of(HOST, MEMBER);
         }
@@ -66,31 +59,27 @@ class RealtimeConsumerTest {
     }
 
     @Test
-    void pointsSettlementInvalidatesTheBetListAndEachPartysReceipts() {
-        List<RealtimeConsumer.Route> routes = routes(OutboxEvent.SETTLEMENT_CREATED,
-                Map.of("tableId", TABLE, "settlementId", SETTLEMENT));
-        assertThat(routes).hasSize(3);
-        assertThat(routes.getFirst().invalidation().type()).isEqualTo("bets.changed");
-        assertThat(routes.subList(1, 3)).extracting(RealtimeConsumer.Route::userId).containsExactlyInAnyOrder(PAYER, PAYEE);
-        assertThat(routes.subList(1, 3)).extracting(RealtimeConsumer.Route::destination)
-                .containsOnly(RealtimeGateway.SETTLEMENTS_DESTINATION);
+    void pointsChangesInvalidateTheBetListAndEveryonesTableView() {
+        List<RealtimeConsumer.Route> routes = routes(OutboxEvent.TABLE_POINTS_CHANGED, Map.of("tableId", TABLE));
+        assertThat(routes).anySatisfy(route -> {
+            assertThat(route.tableFeed()).isEqualTo(RealtimeGateway.TableFeed.BETS);
+            assertThat(route.invalidation().type()).isEqualTo("bets.changed");
+        });
+        assertThat(routes).anySatisfy(route -> {
+            assertThat(route.tableFeed()).isEqualTo(RealtimeGateway.TableFeed.VIEW);
+            assertThat(route.onlyUsers()).isNull();
+        });
     }
 
     @Test
-    void privateSettlementChangesReachOnlyTheTwoPartiesWithoutAmounts() {
-        List<RealtimeConsumer.Route> routes = routes(OutboxEvent.SETTLEMENT_NET_CHANGED,
-                Map.of("userId", PAYER, "otherUserId", PAYEE, "beforeCents", 100, "afterCents", -25));
-        assertThat(routes).extracting(RealtimeConsumer.Route::userId).containsExactlyInAnyOrder(PAYER, PAYEE);
-        for (RealtimeConsumer.Route route : routes) {
-            com.fasterxml.jackson.databind.node.ObjectNode sent = JSON.valueToTree(route.invalidation());
-            // The eventId comes from a random event id, so it can contain "100" by chance; no amount goes there.
-            sent.remove("eventId");
-            assertThat(sent.toString())
-                    .doesNotContain("100").doesNotContain("-25").doesNotContain(PAYEE.toString());
-        }
-        assertThat(routes(OutboxEvent.SETTLEMENT_LINE_CHANGED,
-                Map.of("lineId", UUID.randomUUID(), "payerId", PAYER, "payeeId", PAYEE)))
-                .extracting(RealtimeConsumer.Route::userId).containsExactlyInAnyOrder(PAYER, PAYEE);
+    void aSettledTickReachesOnlyItsHostAndPlayer() {
+        UUID former = UUID.randomUUID();
+        assertThat(routes(OutboxEvent.TABLE_STANDING_SETTLED, Map.of("tableId", TABLE, "userId", MEMBER,
+                "hostId", former))).singleElement().satisfies(route -> {
+                    assertThat(route.tableFeed()).isEqualTo(RealtimeGateway.TableFeed.VIEW);
+                    assertThat(route.onlyUsers()).containsExactlyInAnyOrder(MEMBER, former);
+                    assertThat(JSON.valueToTree(route.invalidation()).toString()).doesNotContain(MEMBER.toString());
+                });
     }
 
     @Test
@@ -194,7 +183,8 @@ class RealtimeConsumerTest {
     void everyInvalidationMatchesTheContract() {
         Map<OutboxEvent, Map<String, ?>> payloads = Map.ofEntries(
                 Map.entry(OutboxEvent.BET_LOCKED, Map.of("tableId", TABLE, "betId", BET)),
-                Map.entry(OutboxEvent.SETTLEMENT_CREATED, Map.of("tableId", TABLE, "settlementId", SETTLEMENT)),
+                Map.entry(OutboxEvent.TABLE_POINTS_CHANGED, Map.of("tableId", TABLE)),
+                Map.entry(OutboxEvent.TABLE_STANDING_SETTLED, Map.of("tableId", TABLE, "userId", MEMBER, "hostId", HOST)),
                 Map.entry(OutboxEvent.CHAT_REACTION_CHANGED, Map.of("tableId", TABLE)),
                 Map.entry(OutboxEvent.CHAT_POLL_VOTED, Map.of("tableId", TABLE, "messageId", MEMBER)),
                 Map.entry(OutboxEvent.TABLE_PROFILE_CHANGED, Map.of("tableId", TABLE)),

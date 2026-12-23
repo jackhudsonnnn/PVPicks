@@ -68,10 +68,8 @@ const tableSchema = z.object({
     z.string(),
     z.array(z.enum(["bets", "text", "react", "gifs", "polls"])),
   ),
-  /** The table's points limit for everyone here, in cents; null when there is none. */
-  pointsLimitCents: z.number().int().min(0).nullable(),
-  /** Hosts only: the limit a host set for each member who has one (never anyone's own). */
-  memberPointsLimits: z.record(z.string(), z.number().int().min(0)).optional(),
+  /** What everyone here starts with, in cents (whole points); the host sets it. */
+  startingPointsCents: z.number().int().min(100),
   betting: bettingSchema,
 });
 
@@ -143,8 +141,16 @@ const archiveSchema = z.object({
 });
 
 const cents = z.union([z.number().int().safe(), z.bigint()]).transform((value) => BigInt(value));
-const balanceSchema = z.object({ userId: uuid, balanceCents: cents, unsettledCents: cents });
-const memberBalanceSchema = balanceSchema.extend({
+const pointsFields = z.object({
+  userId: uuid,
+  pointsCents: cents,
+  resultsCents: cents,
+  topUpsCents: cents.refine((value) => value >= 0n),
+});
+const balanceSchema = pointsFields.extend({
+  topUpAvailableCents: cents.refine((value) => value >= 0n),
+});
+const memberBalanceSchema = pointsFields.extend({
   tickets: z.array(
     z.object({
       betId: uuid,
@@ -159,11 +165,13 @@ const memberBalanceSchema = balanceSchema.extend({
 
 export type MemberOutcome = z.infer<typeof outcomeSchema>;
 /**
- * A member's points at a table. `balanceCents` is their balance: unsettled results minus everything in play (it
- * assumes every pending ticket loses). `unsettledCents` is only the resolved part, what the next host settle moves.
+ * A member's points at a table: the starting points plus top-ups and results since their last standing, minus
+ * everything in play (it assumes every pending ticket loses). `resultsCents` is the results part, what their next
+ * standing records; `topUpsCents` the host's top-ups since then; `topUpAvailableCents` what the host's Top up would add
+ * now (0 for the host and anyone who isn't down).
  */
 export type TableBalance = z.infer<typeof balanceSchema>;
-/** One member's balance with each ticket in play: what it adds if it loses (already in the balance) or wins. */
+/** One member's points with each ticket in play: what it adds if it loses (already counted) or wins. */
 type MemberBalance = z.infer<typeof memberBalanceSchema>;
 export type BalanceTicket = MemberBalance["tickets"][number];
 type TableArchive = z.infer<typeof archiveSchema>;
@@ -171,7 +179,7 @@ export type Permission = "bets" | "text" | "react" | "gifs" | "polls";
 
 /** Creates a table; requested members are added, invited or not added according to their preferences. */
 export async function createTable(
-  input: { name: string; emoji: string; memberIds: string[] },
+  input: { name: string; emoji: string; startingPointsCents: number; memberIds: string[] },
   key: string,
 ): Promise<{ tableId: string; outcomes: MemberOutcome[] }> {
   const result = await read(
@@ -250,75 +258,93 @@ export async function setPermission(
   );
 }
 
-const myPointsLimitSchema = z.object({
-  tableCents: z.number().int().min(0).nullable(),
-  /** The limit a host set for you. */
-  hostCents: z.number().int().min(0).nullable(),
-  ownCents: z.number().int().min(0).nullable(),
-  /** The lowest of the three; null when none is set. */
-  effectiveCents: z.number().int().min(0).nullable(),
-  appliedBy: z.enum(["table", "host", "own"]).nullable(),
-  /** What you're down here counting everything still riding on it. */
-  downCents: z.number().int().min(0),
-  /** How much more you can put at risk here; null with no limit. */
-  roomCents: z.number().int().min(0).nullable(),
+const standingSchema = z.object({
+  id: uuid,
+  userId: uuid,
+  /** The host it was recorded with: every result is against the host. */
+  hostId: uuid,
+  reason: z.enum(["settle", "left", "removed", "closed"]),
+  /** Up positive, down negative, even 0. */
+  netCents: cents,
+  topUpsCents: cents.refine((value) => value >= 0n),
+  createdAt: z.string().datetime({ offset: true }),
+  /** The host's own tick: they've gone over this result with the player. */
+  settled: z.boolean(),
+});
+const standingPageSchema = z.object({
+  items: z.array(standingSchema).max(50),
+  nextCursor: z.string().nullable(),
 });
 
-/** Your points limits at one table (the server works out which applies and the room left). */
-export type MyPointsLimit = z.infer<typeof myPointsLimitSchema>;
+/** One recorded standing: a member's result since their last one, and their top-ups. */
+export type Standing = z.infer<typeof standingSchema>;
 
-export type PointsLimitChecks = AllParse<
+export type PointsChecks = AllParse<
   [
-    ParsesSpec<Spec["MyPointsLimit"], typeof myPointsLimitSchema>,
     ParsesSpec<Spec["Table"], typeof tableSchema>,
+    ParsesSpec<Spec["TableBalance"], typeof balanceSchema>,
+    ParsesSpec<Spec["Standing"], typeof standingSchema>,
   ]
 >;
 
-/** Your three limits at a table, which applies, what you're down there and the room left. */
-export async function getMyPointsLimit(
-  tableId: string,
-  signal?: AbortSignal,
-): Promise<MyPointsLimit> {
+/** Settle table (host only): records everyone's standing, posts the card and puts everyone back at the start. */
+export async function settleTable(tableId: string, key: string) {
+  await mutationRequest(`${tablePath(tableId)}/settle-points`, "POST", key);
+}
+
+/** The host changes the starting points for everyone at once. */
+export async function setStartingPoints(tableId: string, startingPointsCents: number, key: string) {
+  await mutationRequest(`${tablePath(tableId)}/starting-points`, "PUT", key, {
+    startingPointsCents,
+  });
+}
+
+/** The host tops a member up to the starting points; returns how much it added. */
+export async function topUpMember(tableId: string, userId: string, key: string) {
   return read(
-    await request(`${tablePath(tableId)}/my-points-limit`, signal ? { signal } : undefined),
-    myPointsLimitSchema,
+    await mutationRequest(
+      `${tablePath(tableId)}/members/${personSegment(userId)}/top-up`,
+      "POST",
+      key,
+    ),
+    z.object({ amountCents: z.number().int().min(0) }),
   );
 }
 
-/** Sets or (null) removes a points limit: the table's, one member's (a host's call) or your own. */
-export async function setPointsLimit(
-  target: { scope: "table" } | { scope: "member"; userId: string } | { scope: "own" },
+/** The host it was recorded with ticks or unticks a standing's Settled box. */
+export async function setStandingSettled(standingId: string, settled: boolean, key: string) {
+  await mutationRequest(
+    `/standings/${idSegment(standingId, "Standing not found.")}/settled`,
+    "PUT",
+    key,
+    { settled },
+  );
+}
+
+/**
+ * Standings at a table, newest first, 20 at a time: your own, and those recorded with you as the host.
+ * `open`: only those still for you to tick (not even, not your own). `mine`: only your own.
+ */
+export async function listStandings(
   tableId: string,
-  limitCents: number | null,
-  key: string,
-) {
-  const path =
-    target.scope === "table"
-      ? `${tablePath(tableId)}/points-limit`
-      : target.scope === "own"
-        ? `${tablePath(tableId)}/my-points-limit`
-        : `${tablePath(tableId)}/members/${personSegment(target.userId)}/points-limit`;
-  await mutationRequest(path, "PUT", key, { limitCents });
+  options: { open?: boolean; mine?: boolean; cursor?: string | null },
+  signal?: AbortSignal,
+): Promise<{ items: Standing[]; nextCursor: string | null }> {
+  const params = new URLSearchParams();
+  if (options.open) params.set("open", "true");
+  if (options.mine) params.set("mine", "true");
+  if (options.cursor) params.set("cursor", options.cursor);
+  const query = params.size ? `?${params}` : "";
+  return read(
+    await request(`${tablePath(tableId)}/standings${query}`, signal ? { signal } : undefined),
+    standingPageSchema,
+  );
 }
 
 export async function listArchives(signal?: AbortSignal): Promise<TableArchive[]> {
   return read(
     await request("/tables/archives", signal ? { signal } : undefined),
     z.array(archiveSchema),
-  );
-}
-
-/**
- * How many resolved bets at the table wait for points settlement, for the host's Settle panel. The live bet list
- * carries only the newest of them, so the count comes from the server.
- */
-export async function getPointsSettlement(
-  tableId: string,
-  signal?: AbortSignal,
-): Promise<{ waitingBets: number }> {
-  return read(
-    await request(`${tablePath(tableId)}/points-settlement`, signal ? { signal } : undefined),
-    z.object({ waitingBets: z.number().int().min(0) }),
   );
 }
 

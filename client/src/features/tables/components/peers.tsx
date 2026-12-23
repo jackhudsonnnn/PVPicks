@@ -15,8 +15,8 @@ import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { InfoTip } from "@/components/info-tip";
 
 /**
- * Everyone at the table with their balance here, biggest first. A name opens the profile; a balance opens the
- * what-if view of that member's tickets in play.
+ * Everyone at the table with their points here, most first. A name opens the profile; the points open the what-if
+ * view of that member's tickets in play.
  */
 export function PeersPanel({
   table,
@@ -35,8 +35,8 @@ export function PeersPanel({
   const [query, setQuery] = useState("");
   const byId = new Map((balances.data ?? []).map((b) => [b.userId, b]));
   const rows = [...table.memberIds].sort((a, b) => {
-    const x = byId.get(a)?.balanceCents ?? 0n;
-    const y = byId.get(b)?.balanceCents ?? 0n;
+    const x = byId.get(a)?.pointsCents ?? 0n;
+    const y = byId.get(b)?.pointsCents ?? 0n;
     return x === y ? 0 : x < y ? 1 : -1;
   });
   // Up to 500 people: mount them 20 at a time as you scroll. A search asks the server for matching usernames, 50 at
@@ -63,8 +63,11 @@ export function PeersPanel({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <InfoTip label="About balances">
-          <p>Each balance assumes every pending ticket loses. Tap one to check which win.</p>
+        <InfoTip label="About points">
+          <p>
+            Everyone started with {formatCents(table.startingPointsCents)} points. Each number
+            assumes every pending ticket loses. Tap one to check which win.
+          </p>
         </InfoTip>
       </div>
       {balances.error ? <p role="alert">{backendErrorMessage(balances.error)}</p> : null}
@@ -85,6 +88,7 @@ export function PeersPanel({
                 key={id}
                 id={id}
                 balance={byId.get(id)}
+                startCents={table.startingPointsCents}
                 onSelect={() => onSelectUser(id)}
                 onSelectBalance={() => onSelectBalance(id)}
               />
@@ -106,19 +110,21 @@ export function PeersPanel({
   );
 }
 
-function Points({ cents }: { cents: bigint | undefined }) {
+/** A member's points, green above the starting points and red below. */
+function Points({ cents, startCents }: { cents: bigint | undefined; startCents: number }) {
+  const start = BigInt(startCents);
   return (
     <span
       className={cn(
         "scoreboard text-lg",
-        cents === undefined || cents === 0n
+        cents === undefined || cents === start
           ? "text-muted-foreground"
-          : cents > 0n
+          : cents > start
             ? "text-win"
             : "text-loss",
       )}
     >
-      {cents === undefined ? "-" : formatCents(cents, true)}
+      {cents === undefined ? "-" : formatCents(cents)}
     </span>
   );
 }
@@ -126,6 +132,7 @@ function Points({ cents }: { cents: bigint | undefined }) {
 function PeerRow({
   id,
   balance,
+  startCents,
   onSelect,
   onSelectBalance,
 }: {
@@ -133,6 +140,7 @@ function PeerRow({
   onSelectBalance: () => void;
   id: string;
   balance: TableBalance | undefined;
+  startCents: number;
 }) {
   const person = usePerson(id);
   const name = person?.name ?? "…";
@@ -152,10 +160,10 @@ function PeerRow({
       <button
         type="button"
         onClick={onSelectBalance}
-        aria-label={`${name}'s balance${balance ? `, ${formatCents(balance.balanceCents, true)} points` : ""}`}
+        aria-label={`${name}'s points${balance ? `, ${formatCents(balance.pointsCents)}` : ""}`}
         className="flex w-24 shrink-0 items-center justify-end rounded-lg border bg-surface px-3 transition-colors hover:border-primary/60"
       >
-        <Points cents={balance?.balanceCents} />
+        <Points cents={balance?.pointsCents} startCents={startCents} />
       </button>
     </AnimatedItem>
   );

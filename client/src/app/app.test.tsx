@@ -10,7 +10,6 @@ import { currentUser, signInAs, signOut } from "@/features/auth/api";
 import { getProfile } from "@/features/people/api";
 import { getTable, listTables, listTableBalances } from "@/features/tables/api";
 import { listMyBets, listTableBets, type Bet } from "@/features/bets/api";
-import { listSettlementGroups } from "@/features/settlements/api";
 import { getRelationships, listInvites } from "@/features/social/api";
 import type { Invalidation } from "@/lib/realtime-connection";
 import { getChatUnread, getChatWindow } from "@/features/chat/api";
@@ -109,14 +108,6 @@ vi.mock("@/features/devdata/api", async (importOriginal) => ({
   getDemo: vi.fn(),
   getDevSports: vi.fn(),
 }));
-vi.mock("@/features/settlements/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/features/settlements/api")>()),
-  listSettlementGroups: vi.fn(),
-  receiptHistory: vi.fn(),
-  acknowledgeReview: vi.fn(),
-  transitionLine: vi.fn(),
-  transitionGroup: vi.fn(),
-}));
 
 const user = {
   id: "123e4567-e89b-42d3-a456-426614174000",
@@ -140,7 +131,7 @@ const table = {
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
   disabledPermissions: {},
-  pointsLimitCents: null,
+  startingPointsCents: 100000,
   betting: betting(),
 };
 const bet: Bet = {
@@ -156,7 +147,7 @@ const bet: Bet = {
   status: "ACTIVE",
   locksAt: "2026-11-11T12:00:00Z",
   createdAt: "2026-11-11T11:58:00Z",
-  pointsSettled: false,
+  resultFinal: false,
   pickCount: 2,
   myPick: "Yes",
   myParticipation: "picked",
@@ -193,7 +184,6 @@ beforeEach(() => {
     blockedIds: [],
   });
   vi.mocked(listInvites).mockResolvedValue([]);
-  vi.mocked(listSettlementGroups).mockResolvedValue([]);
   vi.mocked(listTables).mockResolvedValue([]);
   vi.mocked(listTableBalances).mockResolvedValue([]);
   vi.mocked(getChatUnread).mockResolvedValue({ firstUnreadMessageId: null, unreadCount: 0 });
@@ -420,7 +410,7 @@ describe("backend app", () => {
     expect(getProfile).not.toHaveBeenCalled();
   });
 
-  it("shows locked picks and distinguishes resolved outcomes from points settlement", async () => {
+  it("shows locked picks and a resolved outcome's result in Details", async () => {
     const locked: Bet = {
       ...bet,
       status: "SETTLED",
@@ -457,8 +447,7 @@ describe("backend app", () => {
     expect(await within(dialog).findByText("Deleted user")).toBeInTheDocument();
     expect(within(dialog).getByText("No")).toBeInTheDocument();
     expect(within(dialog).getByText("-1.25")).toBeInTheDocument();
-    expect(within(dialog).getByText("Points settled")).toBeInTheDocument();
-    expect(within(dialog).getAllByText("Not yet")).toHaveLength(1);
+    expect(within(dialog).queryByText("Points settled")).not.toBeInTheDocument();
     expect(getProfile).toHaveBeenCalledTimes(1);
   });
 

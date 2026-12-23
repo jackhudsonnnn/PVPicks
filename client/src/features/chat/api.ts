@@ -8,7 +8,7 @@ import {
   unexpectedResponse,
   write,
 } from "@/lib/api-client";
-import { exactCents, readExact } from "@/features/settlements";
+import { exactInteger, readExact } from "@/lib/exact-json";
 
 const uuid = idSchema;
 const timestamp = z.string().datetime({ offset: true });
@@ -47,17 +47,29 @@ const messageSchema = z.discriminatedUnion("kind", [
     text: z.string().min(1),
     poll: z.object({
       options: z.array(z.string().min(1)).min(2).max(6),
-      /** Every vote, oldest first; one per person, and polls never close. */
-      votes: z.array(z.object({ userId: uuid, option: z.number().int().min(0).max(5) })),
+      /** Every vote, oldest first; one per person, and polls never close. No userId: someone you blocked. */
+      votes: z.array(z.object({ userId: uuid.nullable(), option: z.number().int().min(0).max(5) })),
     }),
   }),
   z.object({
     ...base,
     kind: z.literal("settlement"),
-    settlementId: uuid,
-    settlementSummary: z.object({
+    sessionId: uuid,
+    /**
+     * The standings card: each member's result since their last standing (up positive) and their top-ups, then those who
+     * left or were removed since the previous card, so it adds up to zero.
+     */
+    sessionSummary: z.object({
       hostId: uuid,
-      lines: z.array(z.object({ payerId: uuid, payeeId: uuid, amountCents: exactCents })),
+      standings: z.array(
+        z.object({
+          userId: uuid,
+          netCents: exactInteger,
+          topUpsCents: exactInteger.refine((value) => value >= 0n),
+          /** Recorded as they left or were removed since the previous card. */
+          departed: z.enum(["left", "removed"]).optional(),
+        }),
+      ),
     }),
   }),
 ]);

@@ -50,7 +50,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @ActiveProfiles("dev")
 @Import(DemoBotsIntegrationTest.TestClock.class)
 // The seeded history is checked before any test lets the bots act: they share this database, and bots acting at
-// a clock-dependent moment can settle a table's points (a new open settle-up) before the history checks run.
+// a clock-dependent moment can settle a table (a new session of standings) before the history checks run.
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class DemoBotsIntegrationTest {
     private static final String DATABASE = "demo_bots";
@@ -160,7 +160,7 @@ class DemoBotsIntegrationTest {
             bets.add(u2picks.create(pro, gameNight, proposal, UUID.randomUUID().toString()).betId());
         }
 
-        // A seeded world gives the bots a backlog (receipts, chat); they work through it 50 actions a tick.
+        // A seeded world gives the bots a backlog (standings to tick, chat); they work through it 50 actions a tick.
         bots.tick();
         for (int i = 0; i < 12; i++) {
             clock.now = clock.now.plus(Duration.ofSeconds(15));
@@ -202,12 +202,18 @@ class DemoBotsIntegrationTest {
                 SELECT count(DISTINCT (created_at AT TIME ZONE 'UTC')::date) FROM bets b
                 JOIN picks p ON p.bet_id = b.id WHERE p.user_id = ?
                 """, DemoWorld.PRO)).as("spread over the last 90 days").isGreaterThan(60);
+        // The pro's tables were settled every couple of weeks: older standings mostly ticked, the latest still open.
         assertThat(count("""
-                SELECT count(*) FROM settlement_lines WHERE (payer_id = ? OR payee_id = ?) AND status = 'paid'
+                SELECT count(*) FROM standings WHERE (user_id = ? OR host_id = ?) AND settled_at IS NOT NULL
                 """, DemoWorld.PRO, DemoWorld.PRO)).isPositive();
         assertThat(count("""
-                SELECT count(*) FROM settlement_lines WHERE (payer_id = ? OR payee_id = ?) AND status = 'unpaid'
-                """, DemoWorld.PRO, DemoWorld.PRO)).as("some settle-ups still open").isPositive();
+                SELECT count(*) FROM standings WHERE (user_id = ? OR host_id = ?) AND settled_at IS NULL
+                  AND net_cents <> 0 AND user_id <> host_id
+                """, DemoWorld.PRO, DemoWorld.PRO)).as("some standings still to tick").isPositive();
+        assertThat(count("""
+                SELECT count(*) FROM (SELECT session_id FROM standings WHERE session_id IS NOT NULL
+                                      GROUP BY session_id HAVING sum(net_cents) <> 0) x
+                """)).as("every standings card adds up to zero").isZero();
 
         assertThat(count("""
                 SELECT count(*) FROM picks p JOIN bets b ON b.id = p.bet_id
@@ -218,8 +224,9 @@ class DemoBotsIntegrationTest {
                 WHERE p.user_id = ? AND b.status IN ('ACTIVE', 'PENDING')
                 """, DemoWorld.INTERMEDIATE)).isZero();
         assertThat(count("""
-                SELECT count(*) FROM settlement_lines WHERE (payer_id = ? OR payee_id = ?) AND status <> 'paid'
-                """, DemoWorld.INTERMEDIATE, DemoWorld.INTERMEDIATE)).isZero();
+                SELECT count(*) FROM standings WHERE (user_id = ? OR host_id = ?) AND settled_at IS NULL
+                  AND net_cents <> 0 AND user_id <> host_id
+                """, DemoWorld.INTERMEDIATE, DemoWorld.INTERMEDIATE)).as("everything he's in is ticked").isZero();
         assertThat(count("SELECT count(*) FROM picks WHERE user_id = ?", DemoWorld.NEWBIE)).isZero();
 
         assertThat(count("SELECT count(*) FROM reports")).as("open reports for the admin").isGreaterThanOrEqualTo(3);
@@ -228,8 +235,8 @@ class DemoBotsIntegrationTest {
                 """)).as("every bet's ledger is zero-sum").isZero();
         assertThat(count("""
                 SELECT count(*) FROM pg_trigger WHERE tgname IN ('chat_messages_position_immutable',
-                    'settlement_lines_identity_immutable') AND tgenabled = 'O'
-                """)).as("guards back on after backdating").isEqualTo(2);
+                    'table_sessions_append_only', 'standings_protected') AND tgenabled = 'O'
+                """)).as("guards back on after backdating").isEqualTo(3);
         assertThat(count("SELECT count(*) FROM games WHERE provider_id LIKE 'DEV-demo-%'"))
                 .as("the looping demo games are on the board").isPositive();
     }

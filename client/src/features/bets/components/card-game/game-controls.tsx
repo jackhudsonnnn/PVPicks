@@ -121,8 +121,8 @@ export function useGameControls({
 /**
  * The focused card game's in-game buttons for the table's felt, from the same game cache and the same decision as its
  * ticket, when one of them is yours to tap now (moves on your turn, the dealer's button, pre-moves while you wait);
- * otherwise nothing, and the felt keeps Bet and Open ticket (Jackblack's greyed moves stay on the ticket). Joining
- * and running it back have their own place there. Nothing for a pick bet.
+ * or a finished game's Run it back; otherwise nothing, and the felt keeps Bet and Open ticket (Jackblack's greyed
+ * moves stay on the ticket). Joining has its own place there. Nothing for a pick bet.
  */
 export function useFeltGameControls(
   bet: Bet | undefined,
@@ -139,5 +139,10 @@ export function useFeltGameControls(
     actions,
     left: bet ? secondsLeft(bet, now) : 0,
   });
-  return controls.inGame ? controls : NONE;
+  // A finished game's Run it back (or the rematch you're in) takes the same strip, so the table can play it again
+  // without opening the ticket; the server says when it's offered.
+  const finished = !!bet && (bet.status === "SETTLED" || bet.status === "WASHED");
+  const runItBack =
+    finished && (bet.viewerCanRematch || (bet.rematch?.status === "ACTIVE" && bet.rematch.joined));
+  return controls.inGame || runItBack ? controls : NONE;
 }

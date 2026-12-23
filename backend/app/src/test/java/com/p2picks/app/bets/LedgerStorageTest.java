@@ -1,4 +1,4 @@
-package com.p2picks.app.settlement;
+package com.p2picks.app.bets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -83,7 +83,7 @@ class LedgerStorageTest {
     void rejectsFourFunAndWrongTableEntries() {
         Fixture fixture = fixture("56BCDE");
         UUID otherTable = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Other', 'T')",
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Other', 'T', 1000000)",
                 otherTable);
         assertThatThrownBy(() -> entry(
                         UUID.randomUUID(), fixture.funBet(), fixture.table(), fixture.first(), 100))
@@ -181,7 +181,7 @@ class LedgerStorageTest {
                        (?, ?, 2, 'PLAYER', 'ACTIVE')
                 """, first, "u" + first.toString().substring(0, 12).replace("-", ""),
                 second, "u" + second.toString().substring(0, 12).replace("-", ""));
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Ledger', 'T')",
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Ledger', 'T', 1000000)",
                 table);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,

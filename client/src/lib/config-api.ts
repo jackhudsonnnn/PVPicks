@@ -38,7 +38,6 @@ const formRules = z.object({
   pollQuestion: textRule,
   reportNote: textRule,
   reportNoteOther: textRule,
-  settleNote: textRule,
   tableName: textRule,
   u2pickOptions: optionsRule,
   u2pickQuestion: textRule,

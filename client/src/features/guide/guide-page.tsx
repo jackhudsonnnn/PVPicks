@@ -172,17 +172,17 @@ function SettlingUpSection() {
     <section id="settling-up" className="scroll-mt-20 space-y-5">
       <div>
         <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-primary">
-          Settle-ups
+          Points
         </p>
-        <h2 className="mt-1 text-4xl font-black uppercase leading-none">Settling up</h2>
+        <h2 className="mt-1 text-4xl font-black uppercase leading-none">Starting points</h2>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Settle-ups clear the points between you and a friend after a host settles a table. Points
-          are only a score, so clearing them is all a settle-up does. If you disagree about a
-          result, talk it out or bring in the host. Only report it if it turns into harassment or
-          pressure.
+          Points are only a score. Everyone at a table starts with the same points, and the host
+          settles the table now and then to record who ended up or down and start everyone over. If
+          you disagree about a result, talk it out or bring in the host. Only report it if it turns
+          into harassment or pressure.
         </p>
       </div>
-      <IconCards items={SETTLE_POINTS} label="Settling up" />
+      <IconCards items={SETTLE_POINTS} label="Starting points" />
     </section>
   );
 }

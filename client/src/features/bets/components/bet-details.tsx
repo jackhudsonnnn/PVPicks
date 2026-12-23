@@ -1,7 +1,7 @@
 import { STATUSES } from "@/features/bets/statuses";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Info } from "lucide-react";
+import { Flag, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,6 +27,7 @@ import {
   JackblackPlayers,
 } from "@/features/bets/components/jackblack/jackblack-details";
 import { HoldemFacts, HoldemPlayers } from "@/features/bets/components/holdem/holdem-details";
+import { useReportBet } from "@/features/bets/report-bet";
 
 const SETTLER = {
   anyone: "Anyone at the table",
@@ -148,6 +149,7 @@ export function BetDetailsBody({
   onNavigate?: (() => void) | undefined;
 }) {
   const user = useUser();
+  const reportBet = useReportBet();
   const { bet } = props;
   const status = ticketStatus(bet);
   const mode = MODES.find((m) => m.id === bet.modeId)!;
@@ -165,12 +167,6 @@ export function BetDetailsBody({
       reached: done,
     },
   ];
-  if (status === "resolved")
-    steps.push({
-      label: "Points settled",
-      at: bet.settledAt ? dateTimeLabel(bet.settledAt) : undefined,
-      reached: bet.pointsSettled,
-    });
 
   const Title = dialog ? DialogTitle : "h3";
   const Description = dialog ? DialogDescription : "p";
@@ -271,6 +267,21 @@ export function BetDetailsBody({
               <p className="py-1.5 text-sm text-muted-foreground">Nobody's in yet.</p>
             )}
           </FactSection>
+        )}
+
+        {/* Someone else's bet, where the page can take a report: a custom question is free text. */}
+        {!preview && reportBet && bet.proposerId !== user.id && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
+            onClick={() => {
+              onNavigate?.();
+              reportBet(bet);
+            }}
+          >
+            <Flag className="size-3.5" /> Report this bet
+          </Button>
         )}
       </ScrollContainer>
     </>

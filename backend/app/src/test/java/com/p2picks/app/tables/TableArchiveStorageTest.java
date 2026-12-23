@@ -115,7 +115,7 @@ class TableArchiveStorageTest {
 
     private static UUID table(String code) {
         UUID table = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Table', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Table', 'T', 1000000)", table);
         return table;
     }
 }

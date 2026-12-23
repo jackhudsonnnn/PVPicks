@@ -186,7 +186,7 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                         .header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", actionCsrf.token())
                         .header("Idempotency-Key", "admin-create")
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Blocked\",\"emoji\":\"🏈\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Blocked\",\"emoji\":\"🏈\",\"startingPointsCents\":10000}"))
                 .andExpect(status().isForbidden());
         JsonNode live = json.readTree(mvc.perform(get("/admin/perf/live").cookie(session))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

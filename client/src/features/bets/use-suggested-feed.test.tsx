@@ -4,8 +4,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { BackendError } from "@/lib/api-client";
-import { executeBetAction, type BetIntent } from "./actions";
 import {
   nextSuggestedBets,
   reportSuggestedBetsSeen,
@@ -13,7 +11,7 @@ import {
   type SuggestedBetsFilters,
   type SuggestedBetsPage,
 } from "./api";
-import { UNDO_MS, useSuggestedFeed } from "./use-suggested-feed";
+import { useSuggestedFeed } from "./use-suggested-feed";
 
 vi.mock("sonner", async (importOriginal) => {
   const real = await importOriginal<typeof import("sonner")>();
@@ -24,7 +22,6 @@ vi.mock("@/features/people", () => ({
   useUser: () => ({ id: "33333333-3333-4333-8333-333333333333" }),
 }));
 vi.mock("./api", () => ({ nextSuggestedBets: vi.fn(), reportSuggestedBetsSeen: vi.fn() }));
-vi.mock("./actions", () => ({ executeBetAction: vi.fn() }));
 
 const TABLE = "11111111-1111-4111-8111-111111111111";
 const id = (n: number) => `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`;
@@ -56,29 +53,11 @@ function page(items: SuggestedBet[], more = true): SuggestedBetsPage {
   };
 }
 
-const intent: BetIntent = {
-  kind: "propose-sports",
-  tableId: TABLE,
-  proposal: {
-    modeId: "totals",
-    gameId: "NBA-1",
-    line: 220.5,
-    stat: null,
-    stats: [],
-    players: [],
-    targets: [],
-    includesOvertime: true,
-    wagerCents: 500,
-    durationSec: 120,
-    suggestionId: id(1),
-  },
-};
-
 function renderFeed(active = true) {
   const client = testQueryClient();
   return renderHook(
     ({ active, filters }: { active: boolean; filters: SuggestedBetsFilters }) =>
-      useSuggestedFeed({ tableId: TABLE, tableName: "Wild Bunch", active, filters }),
+      useSuggestedFeed({ tableId: TABLE, active, filters }),
     {
       initialProps: { active, filters: {} as SuggestedBetsFilters },
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -95,7 +74,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(nextSuggestedBets).mockReset();
   vi.mocked(reportSuggestedBetsSeen).mockReset().mockResolvedValue();
-  vi.mocked(executeBetAction).mockReset().mockResolvedValue();
   vi.mocked(toast).mockClear();
   vi.mocked(toast.error).mockClear();
 });
@@ -159,56 +137,5 @@ describe("the suggested bets feed", () => {
     // Already reported: the next flush has nothing new.
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(reportSuggestedBetsSeen).toHaveBeenCalledTimes(1);
-  });
-
-  it("proposes a sent bet only once its Undo time is up", async () => {
-    vi.mocked(nextSuggestedBets).mockResolvedValue(page([item(1)]));
-    const { result } = renderFeed();
-    await settle();
-    act(() => result.current.send(id(1), intent));
-    expect(result.current.sends.get(id(1))).toBe("waiting");
-    expect(toast).toHaveBeenCalledWith(
-      "Sent to Wild Bunch.",
-      expect.objectContaining({ duration: UNDO_MS }),
-    );
-    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS - 1));
-    expect(executeBetAction).not.toHaveBeenCalled();
-    await act(() => vi.advanceTimersByTimeAsync(1));
-    expect(executeBetAction).toHaveBeenCalledWith(
-      "33333333-3333-4333-8333-333333333333",
-      intent,
-      expect.any(String),
-    );
-    expect(result.current.sends.get(id(1))).toBe("sent");
-  });
-
-  it("never proposes a bet taken back with Undo", async () => {
-    vi.mocked(nextSuggestedBets).mockResolvedValue(page([item(1)]));
-    const { result } = renderFeed();
-    await settle();
-    act(() => result.current.send(id(1), intent));
-    await act(() => vi.advanceTimersByTimeAsync(2_000));
-    act(() => result.current.undo(id(1)));
-    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS));
-    expect(executeBetAction).not.toHaveBeenCalled();
-    expect(result.current.sends.has(id(1))).toBe(false);
-  });
-
-  it("brings a refused send's ticket back with the server's reason", async () => {
-    vi.mocked(nextSuggestedBets).mockResolvedValue(page([item(1)]));
-    vi.mocked(executeBetAction).mockRejectedValue(
-      new BackendError(
-        "refused",
-        409,
-        "suggestion_sent",
-        "That suggested bet was already sent to this table.",
-      ),
-    );
-    const { result } = renderFeed();
-    await settle();
-    act(() => result.current.send(id(1), intent));
-    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS));
-    expect(result.current.sends.has(id(1))).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("That suggested bet was already sent to this table.");
   });
 });

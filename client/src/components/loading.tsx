@@ -30,7 +30,7 @@ function Status({
   );
 }
 
-/** Rows like a list of tickets, people or receipts. */
+/** Rows like a list of tickets, people or standings. */
 export function LoadingList({
   label,
   rows = 3,

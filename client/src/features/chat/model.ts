@@ -25,7 +25,7 @@ export function prependOlder(items: ChatMessage[], loaded: ChatMessage[]): ChatM
   return fresh.length ? [...fresh, ...loaded] : loaded;
 }
 
-// Settlement amounts are bigints, which JSON.stringify rejects on its own.
+// Standings amounts are bigints, which JSON.stringify rejects on its own.
 const bigintSafe = (_key: string, value: unknown) =>
   typeof value === "bigint" ? `${value}n` : value;
 
@@ -94,10 +94,22 @@ export function nextReaction(message: ChatMessage, me: string, emoji: string): s
 
 type Poll = Extract<ChatMessage, { kind: "poll" }>;
 
-/** Each option with its voters (oldest vote first), plus the viewer's own choice. */
+/**
+ * Each option with its vote count and named voters (oldest vote first), plus the viewer's own choice. A vote from
+ * someone you blocked counts but comes without a name.
+ */
 export function pollResults(message: Poll, me: string) {
-  const options = message.poll.options.map((label) => ({ label, voters: [] as string[] }));
-  for (const vote of message.poll.votes) options[vote.option]?.voters.push(vote.userId);
+  const options = message.poll.options.map((label) => ({
+    label,
+    count: 0,
+    voters: [] as string[],
+  }));
+  for (const vote of message.poll.votes) {
+    const option = options[vote.option];
+    if (!option) continue;
+    option.count += 1;
+    if (vote.userId) option.voters.push(vote.userId);
+  }
   const mine = message.poll.votes.find((vote) => vote.userId === me)?.option ?? null;
   return { options, total: message.poll.votes.length, mine };
 }

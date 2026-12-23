@@ -5,7 +5,7 @@ export const REPORT_REASONS: { id: ReportReason; label: string; description: str
   {
     id: "settlement",
     label: "Won't settle",
-    description: "Refusing to settle up, or pressuring someone to.",
+    description: "Refusing to settle a standing, or pressuring someone to.",
   },
   { id: "spam", label: "Spam", description: "Ads, scams, links or flooding the chat." },
   { id: "offensive", label: "Offensive", description: "Hateful, sexual or violent content." },

@@ -22,7 +22,7 @@ import { useFormRules } from "@/lib/app-mode";
 import { textProblem } from "@/lib/form-rules";
 import { BetTypesSetting } from "./bet-types-setting";
 import { usePerson, useUser } from "@/features/people";
-import { PanelProps, SWITCHES, busy, hasOpenBets } from "./host-shared";
+import { PanelProps, SWITCHES, busy } from "./host-shared";
 
 export function TableDetailsSection(props: PanelProps) {
   const { table, tableActions } = props;
@@ -113,33 +113,29 @@ export function TableDetailsSection(props: PanelProps) {
   );
 }
 
-/** Deleting is final; the chat stays readable for 90 days. */
 /**
- * Leaving the table (owner decision, 2026-12-13): once no bet here is open or awaiting points settlement, like
- * removal. The host's confirm names who takes over, the most senior player (`nextHostId`, the server's pick); with
- * nobody to, the host deletes the table instead.
+ * Leaving the table (owner decision, 2026-12-13): once your own bets here have ended (the server's rule, and its
+ * refusal says so). The host's confirm names who takes over, the most senior player (`nextHostId`, the server's
+ * pick); with nobody to, the host deletes the table instead.
  */
-export function LeaveTableSection({ table, bets, tableActions }: PanelProps) {
+export function LeaveTableSection({ table, tableActions }: PanelProps) {
   const user = useUser();
   const hosting = table.hostId === user.id;
   const next = usePerson(table.nextHostId ?? "")?.name ?? "…";
   const stuck = hosting && !table.nextHostId;
-  const allowed = !hasOpenBets(bets) && !stuck;
   return (
     <SettingsSection
       title="Leave table"
       description={
         stuck
           ? "Nobody else here could host, so delete the table instead."
-          : allowed
-            ? "Your bets, ledger and receipts stay. The host can add you back."
-            : "Finish every active and pending bet and settle points before leaving."
+          : "Once your bets here have ended. Your standing is recorded, and the host can add you back."
       }
     >
       <div className="px-4 py-3.5 sm:px-5">
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button size="sm" variant="outline" disabled={!allowed || busy(tableActions)}>
+            <Button size="sm" variant="outline" disabled={stuck || busy(tableActions)}>
               <LogOut /> Leave table
             </Button>
           </AlertDialogTrigger>
@@ -148,7 +144,7 @@ export function LeaveTableSection({ table, bets, tableActions }: PanelProps) {
               <AlertDialogTitle>Leave {table.name}?</AlertDialogTitle>
               <AlertDialogDescription>
                 {hosting ? `${next} becomes the host, as the longest-standing player here. ` : ""}
-                Your bets, ledger and receipts stay.
+                Your result here is recorded as your standing, and your bet history stays.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -166,21 +162,17 @@ export function LeaveTableSection({ table, bets, tableActions }: PanelProps) {
   );
 }
 
-export function DeleteTableSection({ table, bets, tableActions }: PanelProps) {
-  const allowed = !hasOpenBets(bets);
+/** Deleting is final: once every bet here has ended, everyone's standing is recorded; the chat stays 90 days. */
+export function DeleteTableSection({ table, tableActions }: PanelProps) {
   return (
     <SettingsSection
       title="Delete table"
-      description={
-        allowed
-          ? "Everyone loses access. The chat stays readable for 90 days. This can't be undone."
-          : "Finish every active and pending bet and settle points before deleting the table."
-      }
+      description="Once every bet here has ended. Everyone's standing is recorded and everyone loses access. The chat stays readable for 90 days. This can't be undone."
     >
       <div className="px-4 py-3.5 sm:px-5">
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button size="sm" variant="destructive" disabled={!allowed || busy(tableActions)}>
+            <Button size="sm" variant="destructive" disabled={busy(tableActions)}>
               <Trash2 /> Delete table
             </Button>
           </AlertDialogTrigger>
@@ -188,8 +180,8 @@ export function DeleteTableSection({ table, bets, tableActions }: PanelProps) {
             <AlertDialogHeader>
               <AlertDialogTitle>Delete {table.name}?</AlertDialogTitle>
               <AlertDialogDescription>
-                Everyone loses access to this table. Its chat stays readable for 90 days. This can't
-                be undone.
+                Everyone's standing is recorded and posted, and everyone loses access to this table.
+                Its chat stays readable for 90 days. This can't be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

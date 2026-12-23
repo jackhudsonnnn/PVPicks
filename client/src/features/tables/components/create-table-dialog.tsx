@@ -22,9 +22,10 @@ import { useTableActions } from "@/features/tables/actions";
 import { useFormRules } from "@/lib/app-mode";
 import { charCount, textProblem } from "@/lib/form-rules";
 import { useNewcomer } from "@/features/tables/newcomer";
+import { wholePointsCents } from "@/features/tables/rules";
 import { FindFriendsDialog } from "@/components/find-friends-dialog";
 
-/** "New table": name, icon, and people who follow you to ask along. */
+/** "New table": name, icon, starting points, and people who follow you to ask along. */
 export function CreateTableDialog() {
   const user = useUser();
   const relationships = useRelationships(user.id);
@@ -33,6 +34,8 @@ export function CreateTableDialog() {
   const actions = useTableActions();
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState(TABLE_EMOJIS[0]!);
+  // No default: the host always chooses what everyone starts with (owner decision, 2026-12-22).
+  const [start, setStart] = useState("");
   const [members, setMembers] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
@@ -42,11 +45,21 @@ export function CreateTableDialog() {
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const invalid = textProblem(nameRule, name);
+    const startingPointsCents = wholePointsCents(start);
+    const invalid =
+      textProblem(nameRule, name) ??
+      (startingPointsCents === null ? "Enter the starting points as a whole number." : null);
     setProblem(invalid);
-    if (invalid) return;
-    actions.start({ kind: "create", name: name.trim(), emoji, memberIds: members });
+    if (invalid || startingPointsCents === null) return;
+    actions.start({
+      kind: "create",
+      name: name.trim(),
+      emoji,
+      startingPointsCents,
+      memberIds: members,
+    });
     setName("");
+    setStart("");
     setMembers([]);
     setOpen(false);
   }
@@ -97,6 +110,21 @@ export function CreateTableDialog() {
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                 />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="table-start">Starting points</Label>
+                <Input
+                  id="table-start"
+                  inputMode="numeric"
+                  placeholder="Points"
+                  value={start}
+                  onChange={(event) => setStart(event.target.value)}
+                  aria-describedby="table-start-hint"
+                  className="max-w-40"
+                />
+                <p id="table-start-hint" className="text-xs text-muted-foreground">
+                  What everyone here starts with. You can top players up and settle the table later.
+                </p>
               </div>
               <div className="space-y-1">
                 <p className="text-sm font-medium">Icon</p>

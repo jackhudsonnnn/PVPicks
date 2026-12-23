@@ -24,7 +24,7 @@ const locked: Bet = {
   status: "PENDING",
   locksAt: "2026-11-13T12:02:00Z",
   createdAt: "2026-11-13T12:00:00Z",
-  pointsSettled: false,
+  resultFinal: false,
   pickCount: 2,
   myPick: "Yes",
   myParticipation: "picked",

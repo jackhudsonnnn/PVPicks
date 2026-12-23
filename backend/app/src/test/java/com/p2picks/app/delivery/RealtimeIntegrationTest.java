@@ -54,7 +54,7 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE'), (?, ?, 1, 'PLAYER', 'ACTIVE')
                 """, host, "rh" + suffix, member, "rm" + suffix, outsider, "ro" + suffix);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Live', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Live', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
     }
@@ -66,7 +66,7 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
 
     @Test
     void membersReceiveBetInvalidationsWithoutPicks() throws Exception {
-        UUID bet = insertDebtBet(table, member, host, "ACTIVE", false, false, false, 100, 0);
+        UUID bet = insertBet(table, member, host, "ACTIVE", false, false, 100, 0);
         jdbc.update("UPDATE bets SET locks_at = now() + interval '10 minutes' WHERE id = ?", bet);
         Cookie memberSession = loginAs("rm" + suffix);
         BlockingQueue<JsonNode> hostFeed = connect("rh" + suffix).subscribe(tableFeed("bets"));
@@ -96,7 +96,7 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
         assertThat(outsiderClient.ended.get(10, TimeUnit.SECONDS)).contains("error");
 
         StompTestClient other = connect("ro" + suffix);
-        other.subscribe("/user/" + host + "/queue/settlements");
+        other.subscribe("/user/" + host + "/queue/me");
         assertThat(other.ended.get(10, TimeUnit.SECONDS)).contains("error");
 
         StompTestClient sender = connect("rm" + suffix);
@@ -161,23 +161,6 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
                 UUID.fromString(decoder.decode(memberSession.getValue()).getId()));
         sessions.sweep();
         assertThat(memberClient.ended.get(10, TimeUnit.SECONDS)).isNotNull();
-    }
-
-    @Test
-    void settlementChangesReachOnlyTheTwoParties() throws Exception {
-        BlockingQueue<JsonNode> hostFeed = connect("rh" + suffix).subscribe("/user/queue/settlements");
-        BlockingQueue<JsonNode> memberFeed = connect("rm" + suffix).subscribe("/user/queue/settlements");
-        BlockingQueue<JsonNode> outsiderFeed = connect("ro" + suffix).subscribe("/user/queue/settlements");
-        awaitSubscribers("/user/queue/settlements", 3);
-
-        append(OutboxEvent.SETTLEMENT_NET_CHANGED, host + ":" + member,
-                Map.of("userId", host, "otherUserId", member, "beforeCents", 100, "afterCents", 25));
-        for (BlockingQueue<JsonNode> feed : List.of(hostFeed, memberFeed)) {
-            JsonNode message = next(feed);
-            assertThat(message.path("type").asText()).isEqualTo("settlements.changed");
-            assertThat(RealtimeSchema.SCHEMA.validate(message)).isEmpty();
-        }
-        assertThat(outsiderFeed.poll(1, TimeUnit.SECONDS)).isNull();
     }
 
     @Test

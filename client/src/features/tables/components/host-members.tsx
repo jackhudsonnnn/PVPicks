@@ -1,6 +1,5 @@
 /** The Host panel's members: roles and permissions per member, and adding players. */
 import { plural } from "@/lib/plural";
-import { useRef } from "react";
 import { ChevronRight, Crown, Heart, Plus, UserMinus } from "lucide-react";
 import {
   AlertDialog,
@@ -32,9 +31,8 @@ import { addableFollowers } from "@/features/tables/rules";
 import { refusedAddsKey } from "@/features/tables/actions";
 import { useQuery } from "@tanstack/react-query";
 import { useRelationships } from "@/features/social";
-import { PERMISSIONS, PanelProps, busy, hasOpenBets } from "./host-shared";
+import { PERMISSIONS, PanelProps, busy } from "./host-shared";
 import { PersonLabel } from "./host-panel";
-import { PointsLimitControl } from "./points-limit";
 import { ActionStatus } from "@/components/action-status";
 import { ConfirmAction } from "@/components/confirm-action";
 import { LoadingList } from "@/components/loading";
@@ -70,7 +68,7 @@ export function MemberButton({
 }
 
 /**
- * The host's popup for one member: their permissions and points limit, making them the host (after a confirm) and
+ * The host's popup for one member: their permissions, making them the host (after a confirm) and
  * removing them from the table.
  */
 export function MemberSettingsDialog({
@@ -79,8 +77,7 @@ export function MemberSettingsDialog({
   ...props
 }: PanelProps & { userId: string | null; onOpenChange: (open: boolean) => void }) {
   const user = useUser();
-  const { table, bets, tableActions } = props;
-  const focusPermissions = useRef(false);
+  const { table, tableActions } = props;
   const open = !!userId && table.memberIds.includes(userId);
   const id = userId ?? user.id;
   const person = usePerson(id);
@@ -90,7 +87,6 @@ export function MemberSettingsDialog({
   const disabled = busy(tableActions);
   const canLimit = !host;
   const off = table.disabledPermissions[id] ?? [];
-  const removalBlocked = hasOpenBets(bets);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -117,7 +113,7 @@ export function MemberSettingsDialog({
           {!you && (
             <SettingsSection
               title="Host"
-              description="A table has one host, who changes its settings, adds and removes players and settles points."
+              description="A table has one host, who changes its settings, adds and removes players, tops players up and settles the table."
             >
               <div className="px-4 py-3.5 sm:px-5">
                 <AlertDialog>
@@ -130,8 +126,8 @@ export function MemberSettingsDialog({
                     <AlertDialogHeader>
                       <AlertDialogTitle>Make {name} the host?</AlertDialogTitle>
                       <AlertDialogDescription>
-                        You become a member and only they can make you host again. They settle
-                        results from now on; settle-ups you already made stay with you.
+                        You become a member and only they can make you host again. They settle the
+                        table from now on; you still tick Settled on standings recorded with you.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -185,31 +181,6 @@ export function MemberSettingsDialog({
               />
             ))}
           </SettingsSection>
-          <SettingsSection
-            title="Points limit"
-            info={
-              <p>
-                {you
-                  ? "Only you see this. The lowest of the table's, this one and your own applies. It can't go below what you have riding here."
-                  : `Only you and ${name} see this. The lowest of the table's, this one and their own applies. It can't go below what they have riding here.`}
-              </p>
-            }
-          >
-            <PointsLimitControl
-              label={you ? "For you" : `For ${name}`}
-              valueCents={table.memberPointsLimits?.[id] ?? null}
-              disabled={disabled}
-              onSave={(limitCents) =>
-                tableActions.start({
-                  kind: "points-limit",
-                  tableId: table.id,
-                  scope: "member",
-                  userId: id,
-                  limitCents,
-                })
-              }
-            />
-          </SettingsSection>
           {!you && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
@@ -221,41 +192,24 @@ export function MemberSettingsDialog({
                   <UserMinus /> Remove from table
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent
-                onCloseAutoFocus={(event) => {
-                  if (focusPermissions.current) {
-                    event.preventDefault();
-                    focusPermissions.current = false;
-                    const control = document.getElementById("perm-bets");
-                    control?.scrollIntoView({ block: "center" });
-                    control?.focus();
-                  }
-                }}
-              >
+              <AlertDialogContent>
                 <AlertDialogHeader>
                   <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    {removalBlocked
-                      ? "Members can't be removed while bets are active, pending or awaiting points settlement. You can turn off their permissions instead."
-                      : `They leave ${table.name} right away. Their bets, ledger and receipts stay. You can add them back later.`}
+                    They leave {table.name} right away, once their bets here have ended. Their
+                    standing is recorded and their bet history stays. You can add them back later.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  {removalBlocked ? (
-                    <AlertDialogCancel onClick={() => (focusPermissions.current = true)}>
-                      Adjust permissions
-                    </AlertDialogCancel>
-                  ) : (
-                    <AlertDialogAction
-                      onClick={() => {
-                        tableActions.start({ kind: "remove", tableId: table.id, userId: id });
-                        onOpenChange(false);
-                      }}
-                    >
-                      Remove
-                    </AlertDialogAction>
-                  )}
+                  <AlertDialogAction
+                    onClick={() => {
+                      tableActions.start({ kind: "remove", tableId: table.id, userId: id });
+                      onOpenChange(false);
+                    }}
+                  >
+                    Remove
+                  </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>

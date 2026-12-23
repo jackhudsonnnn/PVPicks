@@ -1,8 +1,8 @@
 import { Pencil } from "lucide-react";
 
 /**
- * A suggested ticket's Edit button, beside its send arrow: opens the bet's mode on its setup, filled in from the
- * ticket, to change more than the chips do before the usual Preview and Send. Lighter than the arrow, which sends.
+ * A suggested ticket's Edit button, beside its arrow (Preview): opens the bet's mode on its setup, filled in from the
+ * ticket, to change more than the chips do before the usual Preview and Send. Lighter than the arrow.
  */
 export function EditButton({ disabled, onEdit }: { disabled?: boolean; onEdit: () => void }) {
   return (

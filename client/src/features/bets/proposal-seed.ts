@@ -85,14 +85,15 @@ export function seedFromFill(entryId: string, fill: BetBoxFill): ProposalSeed {
 }
 
 /**
- * A suggested bet opened on its mode's setup (the ticket's Edit button), with the wager and window left on its chips.
- * `handover` tells apart two openings of the same ticket.
+ * A suggested bet opened in the sheet, with the wager and window left on its chips: on Preview (the ticket's send
+ * arrow) or its mode's setup (its Edit button). `handover` tells apart two openings of the same ticket.
  */
 export function seedFromSuggestion(
   item: SuggestedBet,
   wagerCents: number,
   windowSec: number,
   handover: number,
+  land: "preview" | "setup",
 ): ProposalSeed {
   const card = CARD_GAMES.includes(item.modeId);
   return {
@@ -107,7 +108,7 @@ export function seedFromSuggestion(
     wagerCents,
     durationSec: windowSec,
     rules: card ? item.rules : null,
-    land: "setup",
+    land,
     needs: [],
     source: "suggested",
     suggestionId: item.suggestionId,

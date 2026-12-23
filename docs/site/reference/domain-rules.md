@@ -9,8 +9,7 @@ are server-only, so the backend tests are authoritative).
 | Splitting the pot | Integer cents; losers fund winners; zero sum; No guess excluded; wash for insufficient pot, same side, unpicked winner or invalid outcome. Leftover cents go one each to winners at random ([Splitting the pot](#splitting-the-pot)). | None (server only) | `PayoutCalculatorTest`, `BetResolutionIntegrationTest`, `LedgerStorageTest` |
 | Lifecycle | ACTIVE accepts picks (and card-game joins and leaves) right up to the pick deadline, with no late-entry cutoff (owner decision, 2026-11-24); a pick bet then has a 10-second [exit window](#exit-window) in which anyone in can only leave, before it locks; a resolved or washed bet can be resent: a new proposal with the same terms, validated like any other (owner decision, 2026-11-24); who's in is public from the start (owner decision, 2026-11-24), but until lock only the caller's own pick and aggregate counts are visible, never anyone else's pick. Lock moves to PENDING. Game outcomes come from the feed unless the host overrides them; authorized people settle U2Pick. | `bets/ticket-model.test.ts`, `bets/u2pick.test.ts` | `BetLifecycleIntegrationTest`, `BetPickIntegrationTest`, `BetLockIntegrationTest`, `BetReadModelIntegrationTest` |
 | Bets | Wagers are 0.10–10.00 points, or 0 for a 4fun bet (no separate flag: the server derives 4fun from the wager); validate each mode and overtime behavior; 4fun creates no tracked pot. | `bets/wager.test.ts`, `bets/sports-model.test.ts`, `bets/betting.test.tsx` | `BetProposalIntegrationTest`, `SportsBetIntegrationTest`, `SportsOutcomeTest`, `PlayerModeTest`, `NextScoreOutcomeTest`, `SportsModesTest`, `U2PickDefinitionTest` |
-| Balances and points limits | One balance per table: unsettled results minus points in play ([Balances](#balances)). Host settle moves only unsettled results. Points limits are per table ([Points limits](#points-limits)): the table's, the host's for each member and each member's own, the lowest applying, measured against what you're down at that table counting open bets and open settle-ups from it; any can change at any time but never below what's already riding; enforced on propose, pick, join and deal (not again at lock); 4fun is exempt. | `tables/api.test.ts` (balances), `tables/table-page.test.tsx` (what-if), `tables/management.test.tsx` (points limits) | `MyBetsAndBalancesIntegrationTest`, `DebtCalculatorTest`, `TablePointsLimitIntegrationTest` |
-| Settle-ups | Host creates separate receipts per settlement; a settle closes chosen open receipts with one person at once, netted; the person down settles (`sent`: settled at once, rejectable by the other for 48 hours, still counted toward the table's points limits until then, unless the other accepts it early, which makes it final); the person up, or either side when even, marks as settled (`received`, final); no forgive; a settle, a mark as settled and a rejection each carry an optional note (up to 300 characters, only the two people see it, never edited after); at most 3 sent settles per pair per rolling 24 hours; a changed balance must be reviewed before settling; cards are yellow, red, green, neutral. | `settlements/api.test.ts`, `settlements/settlements.test.tsx`, `settlements/ledger-model.test.ts`, `settlements/settlement-integration.test.tsx` | `SettleRulesTest`, `SettleIntegrationTest`, `PointsSettlementIntegrationTest`, `TableSettlementCalculatorTest`, `SchemaIntegrationTest` |
+| Starting points | Each table's host-set starting points. Points = start + top-ups + results not yet in a standing − what's in play, shown to everyone at the table. Nobody risks more than their free points (checked on propose, pick, join and deal, not again at lock; open picks count by who's in; 4fun exempt). The host tops up what a member is down (never what's in play, never themselves). Settle table records a zero-sum standing per member and puts everyone back at the start; only the host a standing is with ticks Settled; leaving, removal and table deletion record standings; a result in a standing is final ([Starting points](#starting-points)). | `tables/api.test.ts`, `tables/management.test.tsx`, `tables/table-page.test.tsx` (what-if), `chat/chat.test.tsx` (standings card) | `PointsIntegrationTest`, `MyBetsAndBalancesIntegrationTest`, `TableMembershipIntegrationTest`, `JackblackIntegrationTest` |
 | Identity and deletion | Case-insensitive unique username, 3–15 lowercase alphanumeric/underscore characters; deletion removes personal data, preserves ledger identity as Deleted user and hands off hosted tables. | `preferences/profile-rules.test.ts`, `auth/api.test.ts` | `UserIntegrationTest`, `AccountLifecycleIntegrationTest`, `AdminDeletionIntegrationTest` |
 | Social and safety | Mutual follows are friends (account-wide; table members are peers, see [Terms](/domain#terms)); enforce invite preferences and blocks; reports reach admin; three strikes freeze the account. | `tables/management.test.tsx`, `tables/table-page.test.tsx` (reports) | `SocialIntegrationTest`, `ReportsIntegrationTest`, `AccountLifecycleIntegrationTest` |
 | Membership limits | 100 open tables per account (deleted tables don't count), 500 members per table, 100 waiting requests per account; requests expire after 30 days. Enforced on create, on every add (open or request) and on accept. List reads carry summaries and member previews, never whole member lists. | `tables/api.test.ts`, `tables/management.test.tsx`, `tables/table-order.test.ts`, `tables/can-bet.test.ts` | `MembershipLimitsIntegrationTest`, `TableMembershipIntegrationTest` |
@@ -33,13 +32,16 @@ Owner decisions, 2026-11-14:
   day per reporter, and report calls at 10 an hour (owner decision,
   2026-11-17).
 - **Moderation queue.** Admins see reports (`GET /admin/reports`, 50 a page)
-  with the reported message as it was when reported. They dismiss each one, or resolve
+  with the reported message as it was when reported. A report can attach a
+  text, GIF or poll the reported person posted, or a bet they proposed
+  (reported from its Details; the report keeps its question and choices,
+  since custom questions are free text). They dismiss each one, or resolve
   it with a strike against the reported player. Strikes stop at three, and
   reaching three freezes the account (again after an unfreeze). Clearing
   strikes doesn't unfreeze, and unfreezing doesn't clear strikes. Admin
   actions are one-shot: repeating one answers `already_handled`.
 - **Player audits** (owner decision, 2026-11-17). Admins can see everything a
-  player did and wrote: tables, record, settle-ups, reports, and a keyword
+  player did and wrote: tables, record, points, reports, and a keyword
   search over their messages, polls and proposed bets. Bets still Active are
   left out of every pick and participation count until they lock. Every audit
   opened and every search run is recorded in `admin_audit_log` with the admin,
@@ -64,22 +66,25 @@ Owner decisions, 2026-11-14:
   from sign-in; admin sessions last 12 hours. Deleting the account removes its
   Google id and email.
   Signing in answers 403 `account_frozen`. Bets, picks
-  and receipts are untouched. Hosted tables follow host recovery.
+  and standings are untouched. Hosted tables follow host recovery.
 - **Account deletion** (`POST /me/delete`, confirmed by typing your own
   username):
-  - It's blocked until you're square: no Active or Pending bet you proposed or
-    joined, no unsettled table points, and no open receipts. The 409
-    `account_not_square` message lists what's left.
+  - It's blocked until your bets are done: no Active or Pending bet you
+    proposed or joined (409 `account_not_square`, "Finish your bets first:
+    you're in an Active or Pending bet."). Settled boxes and standings don't
+    hold it up.
+  - You leave every table, which records your standing at each
+    ([Starting points](#starting-points)).
   - It then removes personal data: profile, relationships, invite
     preferences, chat text, GIFs and polls, reactions, poll votes, read positions, starred GIFs, feedback,
-    points limit, memberships and archive access, and invitations.
-  - The account becomes "Deleted user", which bets, the ledger and receipts
+    memberships and archive access, and invitations.
+  - The account becomes "Deleted user", which bets, the ledger and standings
     keep referencing. Moderation records (reports, strikes) are kept.
   - Hosted tables follow host recovery. Every session ends.
 - `accounts` coordinates freezing and deletion. Each module removes its own
   data through its own API (`TableAccountChanges`, `ChatAccountCleanup`,
-  `SocialAccountCleanup`, `FeedbackAccountCleanup`,
-  `SettlementAccountChanges`; the checks are in `BetAccountChecks`).
+  `SocialAccountCleanup`, `FeedbackAccountCleanup`, `BetBoxAccountCleanup`,
+  `SuggestionAccountCleanup`; the checks are in `BetAccountChecks`).
 
 ### Abusive language filter
 
@@ -104,7 +109,7 @@ Tests: `AbusiveLanguageTest`, `AbusiveLanguageIntegrationTest`.
 
 Owner decisions, 2026-11-18. The admin can delete any player outright
 (`DELETE /admin/players/{playerId}`, **Delete account** on their card after
-a warning), in every mode, without them being square:
+a warning), in every mode, without waiting for their bets:
 
 - Every Active or Pending bet they proposed or picked in, at a current table,
   washes for everyone: "A player's account was deleted", with a chat line in
@@ -116,12 +121,9 @@ a warning), in every mode, without them being square:
 - Then the account is deleted exactly as above: personal data removed,
   memberships ended with host recovery, sessions revoked, code forgotten, and
   the username freed.
-- Points already won or lost on settled bets, settle-ups and receipts stay,
-  under "Deleted user". The host can still settle the table's points, and
-  whoever is up on a receipt with them can close it with Mark as settled
+- Points already won or lost and their standings stay, under "Deleted user"
   (tested in `AdminDeletionIntegrationTest`). The disruption the warning means
-  is the washed bets, the player vanishing from their tables mid-game, and
-  points with them that can only be closed one-sidedly.
+  is the washed bets and the player vanishing from their tables mid-game.
 
 ## What the client may decide
 
@@ -130,15 +132,15 @@ the client never re-derives permissions:
 
 - Bets carry `viewerCanCall` (call a Pending U2Pick's result under its settler
   rule, using the same `U2PickSettler` the result call enforces),
-  `viewerCanOverride` (the host, a sports bet, points not yet settled),
+  `viewerCanOverride` (the host, a sports bet, the result not yet in a
+  standing),
   `viewerCanJoin` (picks or the join window open, betting not off for you, and
   a card game not full) and `viewerCanRematch` (a finished card game whose
   rematch you can start or join).
-- Settles: each settle-up group carries `actionByNet` (which settle a
-  selection takes when you're down, up or even, from `SettleRules`); the
-  client only adds up the chosen receipts and reads the action there, and the
-  server refuses any other. Each settle says whether the caller `canReject` it
-  now.
+- Points: each balance row carries `topUpAvailableCents` (what the host's Top
+  up would add now, 0 when there's nothing to give back or for the host), so
+  the client offers Top up only where the server says; standings carry
+  `settled` and only reach the host they're with and their player.
 - `GET /modes` says which bet modes accept proposals and holds every proposal
   limit and starting value: the wager range, the pick windows, each card
   game's setup ranges, stack and default rules, and each sports mode's
@@ -155,14 +157,14 @@ the client never re-derives permissions:
 - `GET /gifs` serves the GIF library; sending accepts only its ids.
 
 Reads are bounded: `GET /tables/{id}/bets` returns the live set (Active,
-Pending, and the newest 30 resolved non-4fun bets whose points aren't
-settled; `GET /tables/{id}/points-settlement` counts all of those for the
-Host panel), older bets are read one at a time, and a member's bets at a table are paged
+Pending, and the newest 30 resolved non-4fun bets since the table was last
+settled), older bets are read one at a time, standings are paged 20 at
+a time (`GET /tables/{id}/standings`), and a member's bets at a table are paged
 (`GET /tables/{id}/members/{userId}/bets`) with their record computed by the
 server (`.../record`: resolved, non-4fun bets with a pick; washed and 4fun
 bets don't count). Chat bet messages embed the bet's question, mode and status.
-A receipt group whose net exceeds the 64-bit range still fails with
-`group_net_out_of_range`; there is no separate fallback.
+Points outside the 64-bit range fail with `points_out_of_range`; there is no
+separate fallback.
 
 "No guess" is the only reserved choice text.
 
@@ -170,11 +172,11 @@ A receipt group whose net exceeds the 64-bit range still fails with
 
 A wash ends a bet with no points moving. Triggers run at two moments, general
 ones first, then the bet's mode. The host can still override a sports bet's
-outcome (including a wash) until points are settled.
+outcome (including a wash) until the result is in a standing.
 
 **At lock** (when picks close; the bet goes straight to Washed, never Pending).
-Picks from accounts that can't bet (frozen, betting permission off, over their
-points limit at the table) are dropped first. "No guess" isn't a pick.
+Picks from accounts that can't bet (frozen, betting permission off) are
+dropped first; free points aren't checked again. "No guess" isn't a pick.
 
 | Trigger | Modes | Wash reason | Status |
 |---|---|---|---|
@@ -352,29 +354,27 @@ Tests: `BetPickIntegrationTest.theExitWindowLetsPlayersLeaveWithPicksHidden`,
 
 U2Pick, the first bet mode, is available end to end over HTTP and in the
 frontend: proposal, pick/clear, deadline locking by the dev lock worker,
-member-called resolution, host points settlement and individual/group receipt
-history and actions. Balance-change warnings are delivered privately through
-the pending-review list, and the private settlement realtime feed tells both
-parties when to refetch it.
+member-called resolution, and the table's points and standings
+([Starting points](#starting-points)).
 The score modes are covered under "Sports outcomes and host overrides".
 
-Both mode families use the same pick, privacy, limit, lock, pot-splitting and points
-settlement invariants. U2Pick validates custom questions and choices and uses
+Both mode families use the same pick, privacy, points, lock and pot-splitting
+invariants. U2Pick validates custom questions and choices and uses
 an authorized member-called result. Sports modes validate game-specific data,
 baselines and applicable overtime rules; their outcomes come from the feed,
 and only the host may override them (see Sports outcomes and host overrides).
 Neither mode may bypass the shared transactional lifecycle.
 Every mode proposes through one shared transaction (`bets/BetProposalWriter`):
 authorization, the retry key, the table's betting switches (a mode gate for
-U2Pick and Jackblack), the points limit and the deadline. Modes supply only the
+U2Pick and Jackblack), the free-points check and the deadline. Modes supply only the
 validated bet row; U2Pick's custom definition and settler rules stay
 U2Pick's.
-The owner chose points limits as the only limit on wagers: the prototype's separate
-100-point virtual-balance checks on proposal and joining will not be enforced.
+A table's starting points are the only limit on wagers beyond the wager
+range: nobody risks more than their free points there.
 
 - **Propose:** authenticate a player, lock and recheck the account, session,
   table, membership and applicable betting settings. Validate the mode, wager,
-  duration and points limit, then atomically create an Active bet and its outbox
+  duration and free points, then atomically create an Active bet and its outbox
   event. The server assigns the deadline using database time and the requested
   whole-second window of 30–600 seconds. The proposer does not join automatically.
   For U2Pick, top-level question and choices are authoritative: the server
@@ -385,14 +385,14 @@ The owner chose points limits as the only limit on wagers: the prototype's separ
 - **Pick or clear:** authorize the current member and betting permission;
   accept valid choices only while Active and before the server-side deadline,
   and a clear until the [exit window](#exit-window) ends.
-  Serialize updates per bet, enforce the points limit and preserve first
+  Serialize updates per bet, check free points and preserve first
   participation order. Clearing after joining keeps a No guess participant
   while the bet is open; clearing before joining does not create one. Retry claims and changes must
   commit together. The internal transaction emits an aggregate-count
   invalidation only when the count changes; it does not emit another player's
   identity or selection, or signal a selection-only change.
-- **Lock:** due once the deadline and the exit window have passed. Serialize with picks, membership and table-setting changes. Points
-  limits aren't checked again ([Points limits](#points-limits)). If a participant is frozen
+- **Lock:** due once the deadline and the exit window have passed. Serialize with picks, membership and table-setting changes. Free
+  points aren't checked again ([Starting points](#starting-points)). If a participant is frozen
   or lacks betting permission at lock, remove their pick. Everyone without a
   pick at lock (No guess, or a removed pick) is then out of the bet: not in
   its counts, its players or their tickets (owner decision, 2026-11-24). Commit the Pending transition and outbox event
@@ -432,21 +432,18 @@ The owner chose points limits as the only limit on wagers: the prototype's separ
   The internal resolver locks and rechecks eligible membership and picked
   users before calling `U2PickSettler`. A null winning
   choice explicitly washes; a non-null choice must match an available option.
-- **Settle points and receipts:** a current host settles the table's eligible
-  resolved non-4fun bets, including a zero-net group, atomically recording
-  settlement history, bet links and any payer/payee receipts. Resolution alone
-  does not clear table deletion or member-removal guards; applicable points
-  must also be settled. The settlement adapter rechecks current host
-  access and returns current line statuses on an authorized retry. Sent receipts
-  remain outstanding until confirmed.
+- **Settle table:** a current host records a standing for every current
+  member in one session, posts the standings card and puts everyone back at
+  the starting points; pending bets keep running. A matching retry returns
+  the same session ([Starting points](#starting-points)).
 
 Affected user rows must be locked in PostgreSQL UUID order before table and bet
 rows, with fresh checks after locking. Integration tests need to cover deadline,
 permission and cap boundaries, concurrent pick/lock and setting changes,
 idempotent retries, privacy, permission revocation and frozen accounts, and
-lock-time snapshot persistence. Resolution and settlement tests must cover
-settler authorization, zero-sum ledger writes, duplicate requests, stale
-receipt revisions and concurrent net changes. The worker has log-based error
+lock-time snapshot persistence. Resolution and points tests must cover
+settler authorization, zero-sum ledger writes, duplicate requests and
+zero-sum standings. The worker has log-based error
 visibility but no operational dashboard or alerting.
 
 Table and bet reads never send another table's ids (owner decision,
@@ -487,9 +484,9 @@ role to another member whose account is active (`PUT /tables/{id}/host/{userId}`
 which the client confirms first): the new host's restrictions are cleared, and
 the old host becomes a member who keeps every permission, with their pending
 invitations for the table cancelled in the same transaction (accepted ones stay).
-Results not yet settled are the new host's to settle; settle-ups the old host
-already created stay between them and each player until settled or marked. The
-ledger is never rewritten. A handover locks the actor and target user rows in
+Standings stay with the table: the old host keeps ticking Settled on the ones
+recorded with them, and the next Settle table records standings with the new
+host. The ledger is never rewritten. A handover locks the actor and target user rows in
 PostgreSQL UUID order, then the actor's session, the active table and both
 memberships; the table lock serializes it with every other host change. A
 matching retry replays even though the caller is no longer the host. Freeze,
@@ -560,23 +557,23 @@ member. **Leaving** (owner decision, 2026-12-13) is removing yourself, open to
 every member: `DELETE /tables/{id}/members/{yourId}`, confirmed in the client. A
 host who leaves hands the table to the most senior active player first (the
 host's table read names them as `nextHostId`, for the confirm); with nobody to,
-the host deletes the table instead (`member_leave_last`). Both wait while any
-table bet is Active or Pending or any resolved non-4fun bet awaits points
-settlement, so a membership change can't hide points someone is down at the
-table under the current calculation (`member_removal_unsettled`, which lets a
-client offer permissions instead; `member_leave_unsettled`). Cancel pending
-invitations involving the person, retain their chat read position and existing
-bets, ledger and receipts, and post a chat notice (neutral for a removal,
+the host deletes the table instead (`member_leave_last`). Both wait while
+anything the person picked, joined or proposed at the table is Active or
+Pending (`member_removal_open_bets`, `member_leave_open_bets`); other people's
+bets don't hold them. Both record the person's standing, even when it's all
+even, so every result they were in is final ([Starting points](#starting-points)).
+Cancel pending invitations involving the person, retain their chat read
+position and existing bets, ledger and standings, and post a chat notice (neutral for a removal,
 "{name} left" for a leave). An authorized matching retry replays (a leave's
 even once you're gone) and never removes a subsequently readded member.
-Future bet and settlement writers must cooperate with the user/table locking
-protocol so the gate cannot race those changes.
+Every writer of bets and points follows the user, then table, locking
+protocol, so the gate can't race those changes.
 
 Ledger deltas for a bet must be inserted in one database transaction whose
 entries balance to zero. Corrections append compensating entries instead of changing or deleting old entries.
 The schema serializes ledger writers by bet (`ledger_entries_lock_bet`) and checks the sum at commit; transactions
 touching multiple bets must lock them in a consistent order and retry deadlocks.
-This storage check does not implement settlement authorization, idempotency
+This storage check does not implement resolution authorization, idempotency
 or the required transactional outbox producer. The internal shared resolution
 writer invokes the bets module's pure pot calculator (`PayoutCalculator`) and posts its results;
 `POST /bets/{id}/settle` exposes it.
@@ -591,47 +588,14 @@ bet ID and inputs from manipulation, and authorize the result. The internal
 writer atomically persists the outcome, ledger and outbox event. The calculator
 does not validate authorization.
 
-Points-limit storage: `tables.points_limit_cents` (the table's) and
-`table_members.host_points_limit_cents` / `own_points_limit_cents` (the host's
-for that member, and their own) each hold a nonnegative integer-cent limit or
-NULL for none; the API accepts only whole points. Leaving a table drops your
-two. See [Points limits](#points-limits). Settlement records and receipt identities are
-retained separately for each settlement; receipt status and revision remain
-mutable. The service must atomically keep settlement-bet links consistent
-with the bet's points-settled timestamp and enforce receipt authorization,
-revision checks, cooldowns and group net reconciliation.
-The settlement module's pure points-down calculator (`DebtCalculator`) takes
-one table's balance (unsettled non-4fun results minus what's riding) and that
-table's open receipts, and adds the negative balance to the negative nets per
-counterparty, without offsets between them. `settlement/PointsLimits` feeds
-it from one query per table, counting corrections on unsettled results, open
-and locked picks, card games' held worst case, and receipts from the table
-that are open or closed by a send still in its window (not accepted).
-Settled receipts (status `paid`), No guess and 4fun wagers don't count.
+Points storage: `tables.starting_points_cents`, `top_ups`, `standings` and
+`table_sessions` ([Starting points](#starting-points)). A member's points are
+computed from them and the ledger on every read (`points/TablePoints`); no
+column holds a running total.
 
-The settlement module has a pure calculator that nets supplied bet deltas and
-produces positive-amount receipts routed through the settling host. It checks
-each supplied bet is zero-sum, rejects duplicate or absent bets, and rejects
-final amounts outside the stored integer range. Exact per-bet aggregates may
-exceed that range before later bets offset them. The internal shared host
-settlement transaction selects resolved, unsettled, non-4fun bets with all
-ledger corrections, checks current host authorization, and atomically writes
-the settlement, bet links and timestamps, receipts, static chat and outbox.
-It locks initially discovered ledger users and the actor before the table and
-bets, and fails retryably if a newly relevant user appears. Matching retries
-recheck current host authorization and return the original settlement ID.
-No eligible bets and unrepresentable totals fail without retaining the
-idempotency claim or partial writes.
-
-Settling those receipts afterwards is described in [Settle-ups](#settle-ups).
-
-Table deletion is the host's action blocked while any bet is ACTIVE or PENDING or
-any resolved non-4fun bet has not had its points settled. Washed and 4fun
-bets do not require financial settlement. The host must be able to settle
-eligible resolved bets even when their combined balance is zero for every
-person: record the settlement and mark and link the bets atomically, without
-creating zero-amount receipts. This avoids trapping a table when results cancel
-out.
+Table deletion is the host's action, blocked while any bet is Active or
+Pending (`table_archive_open_bets`). It records a final standing for every
+member (reason `closed`, one session) before the table is archived.
 
 Dev deletion removes the table from normal active-table views and disables
 normal mutations. `GET /tables/archives` lists it for the active users who
@@ -639,17 +603,15 @@ were members at deletion; the existing chat window endpoint grants them
 read-only access with current block filtering. Former members cannot access it.
 Listing and chat access expire 90 days (2160 hours) after deletion. Expiry
 hides the archive but does not delete retained data; a separate deletion
-policy and account-deletion implementation remain future work. Open
-receipts continue to count toward points down; receipt-history and action APIs are not
-implemented. Retained points history is not a promise of indefinite
+policy and account-deletion implementation remain future work. Retained points history is not a promise of indefinite
 personal-data retention.
 
 Deletion preserves financial records. It cancels pending invitations
 and snapshots membership atomically. The service locks member users in UUID
 order before locking the table, and rejects a concurrent membership change.
-Future bet, settlement, subscription and event writers must use compatible
+Future bet, points, subscription and event writers must use compatible
 locking and preserve committed source-result propagation. Account deletion
-("Moderation and account lifecycle") requires the user to be square first.
+("Moderation and account lifecycle") requires the user's bets to be done first.
 
 `GET /me/chat/latest` returns, for each current table, the newest message the
 viewer would see in its chat window (the same block and deleted-author
@@ -673,9 +635,9 @@ so clients can retain it for later arrivals; empty windows return null cursors.
 Cursors are encrypted, scoped to user and table and remain valid if a boundary
 message is deleted. They use a domain-separated key derived from the dev
 idempotency secret, so replacing that secret invalidates them. Bet projections
-contain no picks; settlement projections contain only static parties and
-amounts. Reactions from deleted users are hidden; blocked users' reactions on
-otherwise visible messages remain visible. Archive
+contain no picks; standings cards contain only the session's players and
+amounts. Reactions from deleted users are hidden, and so are reactions from
+people the viewer blocked, on any message (block audit, 2026-12-22). Archive
 members can read these windows for 90 days after deletion; last-read endpoints
 remain restricted to active tables. A year after archiving, the table's chat
 is deleted (`ArchiveRetention`, owner decision 2026-12-20); its points records
@@ -685,7 +647,7 @@ Dev reaction PUT replaces the caller's single reaction on a visible text, GIF
 or bet message; DELETE removes it if present. A current, non-archived table
 membership and react permission are required. The caller's outgoing blocks hide
 the blocked author's text and GIF messages, but not bet cards. System and
-settlement messages are not reactable. PUT accepts exactly one RGI emoji
+standings-card messages are not reactable. PUT accepts exactly one RGI emoji
 sequence according to ICU4J 76.1 (Emoji 16.0), not arbitrary text or newer
 sequences. Reactions keep no retry record: repeating a request leaves the same
 state and announces nothing. Changed rows write a table-only invalidation, delivered as `chat.changed` on the
@@ -739,9 +701,11 @@ all trimmed like text. Owner decisions (2026-11-15):
   never close. Turning polls off or taking the permission stops new polls
   only; existing polls keep taking votes.
 - **Visibility.** Results and voter names are visible to everyone at the
-  table, always. A blocked author's polls are hidden like their texts; deleted
-  users' votes are hidden like reactions, and account deletion removes their
-  polls and votes. Polls can be reacted to and reported.
+  table, always, except that a vote from someone the viewer blocked counts
+  without their name (`userId` null). A blocked author's polls are hidden like
+  their texts; deleted users' votes are hidden like reactions, and account
+  deletion removes their polls and votes. Polls can be reacted to and
+  reported.
 - A changed vote writes `chat.poll.voted.v1`, delivered as `chat.changed` on
   the table's chat feed.
 
@@ -812,18 +776,23 @@ relations remain visible without exposing account status (an add answers a froze
 follower like a Closed setting). Blocking serializes
 both users, removes follows in both directions and cancels their pending
 invitations atomically. Unblocking removes only the caller's block and cannot
-restore old follows or invitations. The user chose to allow following frozen
+restore old follows or invitations. The block confirm says how many current
+tables the two share (`GET /me/shared-tables/{userId}`, counting only tables
+the caller is at, so it reveals nothing): their chat is hidden there, while
+bets and points go on (block audit, 2026-12-22). The user chose to allow following frozen
 users and to return the same not-found response for a blocked follow and an
 unavailable user. A follow retry rechecks the block before replay.
 
 Dev individual-user lookup allows a caller to resolve people they blocked,
 even for mutual blocks, so a private block list can display names. If only the
 other person blocked the caller, lookup returns the identity only when they
-share a current, non-archived table or are direct parties to a receipt. Frozen
+share a current, non-archived table or a standing (one was the other's host
+when it was recorded) at a table the caller can still read: a current one, or
+a deleted one within its 90 days. Frozen
 identities are returned without status. Deleted-user placeholders require
-shared current membership, shared unexpired archive membership, a direct
-receipt, or a reference in accessible bet, system-attribution or settlement
-chat. The same 404 covers other deleted users, hidden blocks and missing IDs.
+shared current membership, shared unexpired archive membership, such a
+standing, or a reference in accessible bet, system-attribution or
+standings-card chat. The same 404 covers other deleted users, hidden blocks and missing IDs.
 Deleted identities referenced only by future history APIs will need their own
 authorization design.
 Social transactions lock both user rows in PostgreSQL UUID order before the
@@ -1042,23 +1011,24 @@ The server builds, filters and orders the suggestions
   suggested until it closes. No custom questions.
 - **The ticket.** The mode's own ticket as a preview, with a send arrow
   where the status and clock sit, and the wager and window as chips in the
-  footer. They start at the table's usual ones (the most common over its
-  newest 30 bets that aren't card games, or for a card game its newest 30 of
-  that game; the window snapped to the offered choices; else the starting
-  values) and change with the form's own controls and limits
-  (`GET /modes`). A pencil beside the arrow (**Edit bet**) opens the bet's
-  mode on its setup, filled in from the ticket (its chips' wager and window
-  too), then the usual Preview and Send; Back returns to For you at that
-  ticket.
-- **Sending.** The arrow sends the ticket as shown, after 5 seconds with
-  "Sent to {table}." and Undo in a toast; the ticket shrinks to a line with
-  Undo meanwhile. The bet is then proposed like any other
-  (`POST /tables/{tableId}/bets` with `suggestionId`), by the sender, under
-  every proposal rule (points limits, Bet types, the game's state). The
-  server refuses a suggestion from another table or viewer, one sent in
+  footer. Its choices are greyed out and can't be tapped: it isn't a bet
+  until it's sent. The chips start at the table's usual ones (the most
+  common over its newest 30 bets that aren't card games, or for a card game
+  its newest 30 of that game; the window snapped to the offered choices;
+  else the starting values) and change with the form's own controls and
+  limits (`GET /modes`). A pencil beside the arrow (**Edit bet**) opens the
+  bet's mode on its setup, filled in from the ticket (its chips' wager and
+  window too), then the usual Preview and Send; Back returns to For you at
+  that ticket.
+- **Sending.** The arrow opens the ticket as shown on Preview (owner
+  decision, 2026-12-22: no one-tap send), and Send there proposes it like
+  any other bet (`POST /tables/{tableId}/bets` with `suggestionId`), by the
+  sender, under every proposal rule (free points, Bet types, the game's
+  state). Terms that no longer work (a game that stopped taking bets)
+  start the mode over with a toast instead. The server refuses a
+  suggestion from another table or viewer, one sent in
   another mode, and one already sent ("That suggested bet was
-  already sent to this table."); a refused send's ticket comes back with
-  the server's message. Sends carry on after the sheet closes. A bet sent
+  already sent to this table."), with its message on Preview. A bet sent
   from an edited ticket's setup stays linked to its suggestion when it keeps
   the mode (owner decision, 2026-12-22), and the server marks the suggestion
   edited when the game, line, players, stats, targets, card rules or
@@ -1096,60 +1066,144 @@ The server builds, filters and orders the suggestions
   seen reports a minute, per account ([Limits and events](/limits-and-events)); sends count
   as proposals.
 
-## Settle-ups
+## Starting points
 
-Implemented 2026-11-16 (owner decisions), replacing per-receipt and
-all-at-once actions; Forgive removed 2026-11-18. Points are only a score:
-a settle only records that two people consider those receipts closed, and
-the app never asks anyone for anything. The internal names (`payer`,
-`payee`, `sent`, `received`, `paid`, `debt`, the `debt_cap_exceeded` error code) predate that wording; the app says
-down, up, Settle and Mark as settled. A points settlement leaves one receipt
-per person and table: who's down to whom, open. A **settle** closes a chosen set of one pair's
-open receipts in one action (`settlement/SettleService`, rules in
-`SettleRules`).
+Owner decisions, 2026-12-22, replacing settle-ups, receipts and the three
+points limits. Every table has **starting points**, which the host enters when
+creating it, and everyone at the table starts with that many. Bets and card games move points between players, and nobody can
+risk more than they have. **Settle table** records how far each player ended
+up or down and puts everyone back at the start. What happens outside the app
+stays outside it: the app records results and a Settled tick, never an amount
+anyone hands over. Internal names (`ledger_entries`, the `settle-points` path,
+the `settlement` chat kind and report reason) predate that wording.
 
-- **Netting.** A selection can mix both directions. Seen from the person
-  settling, it nets to points they're down (negative) or up (positive, or
-  zero when it evens out).
-- **Settle** (`sent`): only the person down. It counts as settled at once: the
-  receipts close, the cards and balances move. The other person can **reject**
-  it for 48 hours, which reopens every receipt in it; the rejected settle
-  stays in History for audit. After 48 hours it's final. The other person
-  can instead **accept** it early, which makes it final at once (History
-  says who accepted), so friends can start a fresh session without waiting
-  out the window.
-- **Mark as settled** (`received`): the person up, or either side when the
-  selection is even. Final at once, since it only gives up points they're
-  up. There is no forgive.
-- **Points limits.** A sent settle still counts toward the settler's points
-  down at the receipts' tables until its window closes or the other person
-  accepts it, so settling can't free room to keep betting. Account deletion
-  also waits for open windows.
-- **Limit.** At most 3 sent settles between two people in any 24 hours,
-  both directions and rejected ones included (429 `settle_limit`). Marking
-  as settled isn't limited.
-- **Review gate.** When a new points settlement changes an existing open
-  balance between two people, both must review it before settling again
-  (409 `settlement_review_required`), so nobody settles against an
-  out-of-date total. A pair's first receipts need no review. Settles never
-  reset each other: receipts in one settle can't be in another.
-- **Stale picks.** A selection must be all open receipts between the two
-  (409 `stale_selection` otherwise). Matching retries return the same
-  settle.
-- **Storage**: `settles` (sender, kind, the net and its direction,
-  `reject_by` for sends, `rejected_at`) and `settle_lines`; a receipt is
-  open (`unpaid`) or settled (`paid`) and points at the settle that closed it.
-  Only a settle's rejection can change after it's written.
+- **Points** at a table = starting points + top-ups + results not yet in a
+  standing − what's in play.
+  - Results come from each bet's ledger entries. A member's unrecorded result
+    is their ledger sum at the table minus the net of their standings, so
+    nothing ever marks the ledger. Top-ups work the same way.
+  - In play is the wager in every locked (Pending) non-4fun pot they picked
+    in, plus each card game's worst case ([Jackblack](#jackblack),
+    [Hold'em](#hold-em)). It assumes every pending ticket loses.
+  - Everyone at the table sees everyone's points (seats, Peers). Active picks
+    are never in them.
+- **Nobody risks more than their free points**: their points minus what they
+  hold in Active bets.
+  - Checked when proposing, picking (the bet's own pick is replaced, not
+    added), joining a card game and at its deal (409 `not_enough_points`:
+    "You have 2 points free here; this needs 3 points."). 4fun bets never
+    count and are never refused.
+  - An Active pick bet counts its wager for everyone in it, by who's in
+    (public), never by pick rows. So free points, and the refusals and deals
+    that use them, never show who cleared to No guess or left in the exit
+    window (fairness audit, 2026-12-22).
+  - Not checked again at lock: every pick was checked when it went in, so a
+    check then could only drop picks because of something else (a Settle
+    table, another bet's result).
+  - Points can go below 0: after a host's override, or when Settle table
+    finds someone with more in play than the starting points (a big card
+    game). It's the same for everyone, host included; they just can't add
+    risk until their bets land, a top-up gives back what they're down, or the
+    host raises the starting points.
+- **Starting points** are required when creating a table, in whole points from
+  1 to 100,000, with no default. The host changes them at any time in the Host
+  tab (`PUT /tables/{id}/starting-points`), and everyone's points move by the
+  same amount at once.
+  - They can't go below the lowest value that keeps everyone's free points at
+    0 or more, counting results, top-ups and what's held. The refusal (409
+    `starting_points_too_low`) names it in whole points, rounded up.
+- **Top up** (host only, `POST /tables/{id}/members/{userId}/top-up`): gives a
+  member back what they're down since their last standing, less the top-ups
+  they've had since.
+  - What's in play doesn't count, so once their bets land they're at most at
+    the start plus what they win. The one exception: if the host later
+    overrides a result the top-up covered, the extra room lasts until the next
+    Settle table (overrides are posted in chat too).
+  - The balance read carries the amount (`topUpAvailableCents`), and the Host
+    tab offers Top up only when it's above 0.
+  - It's posted in table chat ("fadequin20 was topped up by 4 points") and
+    adds to their top-ups. Results don't change, so they still add up to zero.
+  - The host can't top themselves up (409 `top_up_self`): they'd be the one
+    player who can't run out, so their way back is Settle table (fairness
+    audit, 2026-12-22). Nothing to give back: 409 `top_up_not_needed`.
+- **Settle table** (host only, any time; `POST /tables/{id}/settle-points`):
+  - It records a **standing** for every current member: their net result
+    since their last standing (up, down or even) and their top-ups. One
+    session (`table_sessions`) holds them. Together with the Left and Removed
+    standings recorded since the previous session, they add up to zero.
+  - Table chat shows one card ("Table settled", each player's up, down or
+    even and their top-ups), which everyone at the table sees. Under them it
+    lists the standings recorded as players left or were removed since the
+    previous card, each marked Left or Removed, so the card alone adds up to
+    zero (owner decision, 2026-12-22: a leaver's result is shown to the
+    whole table on that card).
+  - Results and top-ups start again, so everyone is back at the starting
+    points minus what they still have in play. Pending bets keep running and
+    land in the next standings, so a host can't time a settle to cut a bet
+    short.
+  - Settling with nothing to record is allowed and posts an all-even card. A
+    matching retry returns the same session.
+- **Settled.** Each standing except a host's own has a Settled box for the
+  host it was recorded with (`standings.host_id`).
+  - Only that host ticks or unticks it (`PUT /standings/{id}/settled`),
+    while they're at the table, whether or not they still host, and only they
+    and that player see it. So
+    a new host can't tick the old host's standings (fairness audit,
+    2026-12-22).
+  - It never blocks anything: leaving, deleting an account and a handover all
+    ignore it.
+- **Results become final.** A bet's result is final once one of its players
+  has a standing recorded after it resolved (`TablePoints.RESULT_FINAL`). The
+  host's override is refused from then on
+  ([Sports outcomes and host overrides](#sports-outcomes-and-host-overrides)).
+- **Leaving and Remove** work once nothing the person picked, joined or
+  proposed at the table is Active or Pending; other people's bets don't hold
+  them. Either one records their standing, even when it's all even, so every
+  result they were in is final ("Left" or "Removed"). A host who leaves hands
+  over first, so their standing is recorded with the new host.
+- **Deleting a table** needs no Active or Pending bet. It records a final
+  standing for every member ("Table deleted"), and the History stays readable
+  to the members for 90 days.
+- **Account deletion** needs no Active or Pending bet you're in. You leave
+  every table, which records your standing at each. A host hands over first,
+  as leaving does; with nobody active to take over, the table closes as a
+  host's delete would ("Table deleted").
+- **Handover**: standings stay with the table. The old host keeps the ticks on
+  standings recorded with them; standings after the handover are the new
+  host's.
+- **Where it shows.** Seats and Peers show each member's points. The Host
+  tab's Settle section has the starting points, each player's points and
+  result with Top up, Settle table, and "Not settled yet" (standings without
+  a tick, newest first). About shows the starting points, your points and
+  "Your results here" (your standings at the table, each with its Settled
+  state). Amounts are exact to the cent ("up 4.37"), so a card (which lists
+  the Left and Removed standings since the previous one) adds up to exactly
+  zero.
+- **What-if** (Peers tab: tap a member's points, yours or a peer's): that
+  member's tickets in play, each with a "Win?" checkbox, plus All win (best
+  case) and All lose (their points). A checked pot adds its winnings if the
+  member's pick wins, from the resolution calculator (leftover cents
+  included); a checked card game adds its best case. Only locked tickets are
+  listed, so it shows nothing a member couldn't already read. Nothing is
+  saved.
+- **No overall total.** Points are per table, never one number across tables
+  (owner decision, 2026-12-12).
+- **Storage.** `tables.starting_points_cents` (a multiple of 100, from 100 to
+  10,000,000); `top_ups` (append-only); `standings` (reason `settle`, `left`,
+  `removed` or `closed`; net, top-ups, `settled_at` and `settled_by`);
+  `table_sessions` (one per Settle table or table deletion; the chat card
+  points at it). Only a standing's Settled tick changes after it's written.
+- **Realtime.** A top-up, Settle table or a starting-points change sends
+  `bets.changed` and `table.changed` to the table; leaving or a removal sends
+  `table.changed` (nobody else's points move). A Settled
+  tick sends `table.changed` only to that player and the host it's with.
 
-Cards on Friends, Settle-ups (one per person with open receipts or a send
-still in its window): **yellow** when something needs you (a balance change
-to review, or a send to you that you can still reject), else **red** (you're
-down), **green** (you're up) or **neutral** (even, including a pair who are
-down equal amounts to each other). Sorted yellow, red, green, neutral.
-
-Realtime: every settle and rejection sends the private `settlements.changed`
-invalidation to the two people. The pending-review list, each person's
-review, and group reads stay private to the pair.
+In code: `points/` (`TablePoints`, `Standings`, `PointsHostService`,
+`PointsController`) and `bets/TableBalanceController` (`GET
+/tables/{id}/balances`, `GET /tables/{id}/members/{userId}/balance`). Tests:
+`PointsIntegrationTest`, `MyBetsAndBalancesIntegrationTest`,
+`TableMembershipIntegrationTest`, `tables/management.test.tsx`,
+`tables/table-page.test.tsx`, `chat/chat.test.tsx`.
 
 ## Fairness
 
@@ -1175,66 +1229,6 @@ Owner rule, 2026-11-21: every mode is fair to everyone in it.
   reason: the dealer moves one seat a round and everyone deals once, so each
   player sits in every position (first to act through last) exactly once a
   game.
-
-## Points limits
-
-Owner decisions, 2026-12-12. Points limits belong to a table, not an
-account: an accountability net with a balance of power between the host and
-players.
-
-- **Three limits, the lowest applies.** The table's (the host sets it; it
-  applies to everyone, the host included), the one the host sets for a member
-  (for anyone at the table, themselves included) and your own. Each defaults to none. A tie names the table's, then the host's.
-- **Measured at this table only.** What you're down here counting
-  everything still riding on it: unsettled results, open and locked picks,
-  card games' worst case ([Jackblack](#jackblack), [Hold'em](#hold-em)),
-  and open settle-ups from this table (a sent one counts until its window
-  closes or it's accepted). 4fun bets don't count and are never limited.
-- **Checked** when proposing, picking (the bet's own pick is replaced, not
-  added), and joining and dealing a card game. Refusals say which limit
-  stopped you. Not checked again at lock: every pick was checked when it went
-  in, so a check then could only drop picks because of someone else's action
-  (the host's Settle points, another player joining a card game you're in).
-  Those can leave you over your limit; you just can't add more until you're
-  back under it.
-- **Changing.** The host changes theirs and members their own at any time, but
-  never to below what that person is down here counting open bets (for the
-  table's limit, anyone here). The refusal (409 `points_limit_too_low`) names
-  the lowest it can go, in whole points; only your own refusal gives the
-  exact amount, since someone else's includes their private settle-ups. A
-  change never cancels a pick that's already in.
-  Every writer that adds risk locks the table row before checking, and a
-  limit change locks it first too, so the two can't race.
-- **Who sees what.** Everyone sees the table's limit. The host and the member
-  see the limit the host set for them. Your own limit is private: the host
-  never sees it, nor the limit that applies to you. You see all three, which
-  applies, what you're down here and the room left (About, or the Host tab
-  for the host).
-
-## Balances
-
-Owner decisions, 2026-11-22. There is one balance.
-
-- **A table balance** is your results from resolved bets whose points aren't
-  settled yet, minus everything you have in play: your wager in every Pending
-  (locked) non-4fun pot you picked in, and each Jackblack game's worst case.
-  It assumes every pending ticket loses. Active picks never count.
-- **Host settle** moves only the resolved results into settle-ups; pending
-  bets keep running and stay in the balance.
-- **What-if** (Peers tab: tap a balance, yours or a peer's): that member's
-  tickets in play, each with a "Win?" checkbox, plus All win (best case) and
-  All lose (the balance). A checked pot adds its winnings if the member's pick
-  wins, from the resolution calculator (leftover cents included); a checked
-  Jackblack game adds its best case, the mirror of the worst case. Only
-  locked tickets are listed, so it shows nothing a member couldn't already
-  read. Nothing is saved.
-- **No overall total.** The app shows balances per table and nets per person
-  (settle-ups), never one number across everything (owner decision,
-  2026-12-12).
-
-In code: `bets/TableBalanceController` (`GET /tables/{id}/balances`,
-`GET /tables/{id}/members/{userId}/balance`); test
-`MyBetsAndBalancesIntegrationTest`.
 
 ## Splitting the pot
 
@@ -1307,14 +1301,17 @@ one game of several rounds:
   6:5 (rounded down to the cent), push 0, lose or bust −stake. Each player's
   results add up over the game; the ledger gets each player's total at the
   end (zero-sum).
-- **Points limit** (owner: assume the worst): each player's worst case is
+- **Free points** (owner: assume the worst): each player's worst case is
   held as pending while the game is on: every round they sit, a hand split
   (when splitting is on) and both hands doubled and lost; every round they deal, every other seat
   winning the most a seat can (that worst case, or a natural). That is
   (hand worst case + dealer's worst per seat) × (players − 1).
-  It's checked when someone joins (and when proposing, for two players), and
-  again at the deal for the final count: anyone who can no longer cover it is
-  dropped, latest joiner first, which lowers it for the rest.
+  It's checked against the joiner's free points when they join (and when
+  proposing, for two players). At the deal, players are seated first come,
+  first served for the final count: each joiner in turn is dealt in only if
+  they and everyone already seated can cover the worst case for the larger
+  game, so a later joiner never pushes out an earlier one (fairness audit,
+  2026-12-22).
 - **Between rounds** (owner decision, 2026-11-22): the finished round stays up
   for 4 seconds (phase `results`): the dealer's final hand and every player's
   result for that round, no seat's cards, then the next round deals. The
@@ -1365,7 +1362,7 @@ Owner decision, 2026-11-24. A finished Jackblack or Hold'em game (resolved or
 washed) offers **Run it back**: the first tap proposes the same game again,
 same rules and stakes, with the default 1-minute join window and the tapper in it
 (`POST /bets/{id}/rematch`, which needs the same proposal permission and
-points limit as proposing). Later taps join that one rematch, so a game has at
+free points as proposing). Later taps join that one rematch, so a game has at
 most one (`bets.rematch_of`, unique). It deals like any game: with fewer than
 its minimum players when the window closes, it's called off. The finished
 game's reads carry `rematch` (its id, status, join deadline and whether you're
@@ -1421,11 +1418,11 @@ like Jackblack:
 - **Result.** What each player won or lost over the hands (each hand's end
   stack minus the starting stack), shown as it adds up (`totals`); the ledger
   gets everyone's total at the end (zero-sum).
-- **Points limit.** Losing the whole stack every hand is the worst case:
+- **Free points.** Losing the whole stack every hand is the worst case:
   10 big blinds × the number of players (one hand each). It's held while the
-  game is on: checked when proposing (for the fewest players), when joining
-  and again at the deal for the final count, where anyone who can't cover it
-  is dropped. The balance what-if shows a Hold'em game's best case as every
+  game is on: checked when proposing (for the fewest players) and when
+  joining, and at the deal players are seated first come, first served, as in
+  Jackblack. The balance what-if shows a Hold'em game's best case as every
   other player's worst case.
 - **Who sees what.** Never the deck; only your own hole cards while a hand is
   on. Stacks, bets, the board, the pot and whose turn it is are public, as at
@@ -1489,8 +1486,8 @@ Implementation notes:
 
 - The server builds a score-mode bet's question and choices from the stored
   game: Totals "AWY + HOM combined: over or under L?" with Over and
-  Under; Spreads "HOM ±S, who covers?" (a 0 spread: "Who wins, HOM or
-  AWY?") with the team abbreviations as choices, home first. Choices never carry the line or a target; the question
+  Under; Spreads "HOM ±S, who covers?" (a 0 spread: "Who wins, AWY or
+  HOM?") with the team abbreviations as choices, away then home, in the scoreboard's and the cover widget's order (owner decision, 2026-12-22). Choices never carry the line or a target; the question
   does (owner decision, 2026-12-09). Lines
   go in steps of 0.5 (owner decision, 2026-12-18; they ended in .5 before), so
   a whole-number line can push, which washes; the form steps a half point at
@@ -1516,10 +1513,12 @@ Implementation notes:
   `<host> washed “<question>”`.
 
 **The host has the final say.** The host is the person the table trusts to be fair
-and to run the table's settle-ups, so the host may override any sports bet
-outcome until the table's points are settled, including on bets they are part
-of (owner decision, 2026-12-03; the sports modes' (i) info says so). After
-points settlement the result is final.
+and to run the table's points, so the host may override any sports bet
+outcome until the result is in a standing, including on bets they are part
+of (owner decision, 2026-12-03; the sports modes' (i) info says so). A result
+is final once one of the bet's players has a standing recorded after it
+resolved (`TablePoints.RESULT_FINAL`; 409 `result_final`): Settle table, or
+one of them leaving or being removed, which always records a standing.
 
 Automatic resolution, before any override:
 
@@ -1616,7 +1615,7 @@ Open:
 
 - A table setting for whether the host may override bets they're in may be
   added later.
-- Showing host-modified outcomes in the settlement message (for example a
+- Showing host-modified outcomes on the standings card (for example a
   details popup) may be added later.
 - Whether the same host override applies to U2Pick results is not decided;
   U2Pick follows its settler rule.

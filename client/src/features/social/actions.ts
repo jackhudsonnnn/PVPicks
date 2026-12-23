@@ -17,6 +17,7 @@ const intentSchema = z.discriminatedUnion("kind", [
     note: z.string().max(500),
     tableId: uuid.optional(),
     messageId: uuid.optional(),
+    betId: uuid.optional(),
   }),
 ]);
 

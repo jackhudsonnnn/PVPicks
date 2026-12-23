@@ -24,9 +24,9 @@ The demo is on exactly when `pvpicks.demo.enabled` is true, which only
 
 | Account | State after a reset |
 |---|---|
-| `newbie` | Completely fresh: no friends, follows, tables, tickets, chat or settle-ups. |
-| `intermediate` | 9 friends, 3 tables, 8 settled tickets from the last 45 days, all settled up. No Active or Pending bets, no blocks or reports. |
-| `pro` | 60 friends and 15 tables (2 more inviting him), including Mosh Pit, the big table (below). Blocks people and is blocked by people who share his tables. About 300 tickets over 90 days of evenings, points settled every two weeks per table, older receipts mostly settled (some still open), the latest open. A reset between midnight and about 5 a.m. New York time leaves out yesterday's evening when its games aren't over yet, so every past ticket is settled or washed. Kept near **20 Pending and 5 Active** bets. |
+| `newbie` | Completely fresh: no friends, follows, tables, tickets, chat or standings. |
+| `intermediate` | 9 friends, 3 tables, 8 settled tickets from the last 45 days; his own table was settled once and every standing he's in is ticked Settled. No Active or Pending bets, no blocks or reports. |
+| `pro` | 60 friends and 15 tables (2 more inviting him), including Mosh Pit, the big table (below). Blocks people and is blocked by people who share his tables. About 300 tickets over 90 days of evenings. Friend tables start everyone at 100, 200 or 500 points and are settled every two weeks; standings older than a week are mostly ticked Settled (some still open), the latest open. A reset between midnight and about 5 a.m. New York time leaves out yesterday's evening when its games aren't over yet, so every past ticket is settled or washed. Kept near **20 Pending and 5 Active** bets. |
 | `admin` | The [admin dashboard](/admin): 6 open reports, 5 pieces of feedback, every demo player to audit, the bots' traffic in Perf, and the demo games in Sports. |
 
 Active means a bet is still taking picks (a 30–600 second window); Pending
@@ -74,7 +74,7 @@ variation from a fixed seed, so a reset rebuilds the same world.
 | Chat | `messagesPerHour` | 0.5 | Messages in each of their tables while online. |
 | | `gifChance`, `reactionChance` | 0.15, 0.2 | GIFs instead of text; reacting to messages. |
 | | `trashTalkChance` | 0.3 | A canned line after a win or loss. |
-| Settling and activity | `settleStyle` | `PROMPT` | `PROMPT`, `SLOW`, `LENIENT` or `REJECTS` when settling up. |
+| Settling and activity | `settleStyle` | `PROMPT` | `PROMPT`, `SLOW`, `LENIENT` or `STRICT` as a host: how soon they tick Settled and top players up. |
 | | `activeHours` | all day | When they act (New York time; the same start and end means all day). |
 | | `onlineChance` | 0.9 | Share of their active hours they're actually around. |
 
@@ -86,7 +86,7 @@ Archetypes (each changes only what's listed):
 | Degen | `joinBetChance` 0.9, `proposalsPerHour` 1.5, `wager` 5–10, `messagesPerHour` 1.5. |
 | Lurker | `joinBetChance` 0.2, `messagesPerHour` 0.05. |
 | Sharp | `pickStyle` `FAVORITE`, `settleStyle` `PROMPT`, `trashTalkChance` 0.05. |
-| Troll | `trashTalkChance` 0.8, `blockChance` 0.1, `reportChance` 0.1, `settleStyle` `REJECTS`. |
+| Troll | `trashTalkChance` 0.8, `blockChance` 0.1, `reportChance` 0.1, `settleStyle` `STRICT`. |
 | Friendly | `followBackChance` 0.95, `inviteAcceptChance` 0.9, `settleStyle` `LENIENT`. |
 | Maniac | The crowd only, never drawn for regulars: `joinBetChance` 0.95, `proposalsPerHour` 2, `wager` 5–10, `reactionSeconds` 3–30, `messagesPerHour` 4, `gifChance` 0.25, `reactionChance` 0.3, `trashTalkChance` 0.9, `onlineChance` 1, and `blockChance` and `reportChance` 0 so the noise stays in the table instead of the moderation queue. |
 
@@ -109,8 +109,8 @@ pro's friends.
   Otherwise each one would wait on him.
 - **Chat.** About 200 messages an hour, plus reactions. Trash talk is capped
   at three lines per settled bet in every table.
-- **Points.** No demo user hosts Mosh Pit, so its points wait for the pro to
-  settle them. Settle often or the settle-up gets long.
+- **Points.** Everyone starts at 500. No demo user hosts Mosh Pit, so its
+  top-ups and Settle table wait for the pro.
 - **History.** It has none. The seeded past and Pending bets stay in the
   pro's other tables, so his story above is unchanged and it starts empty
   after a reset. The bots fill it within a minute or two.
@@ -124,8 +124,7 @@ random source, so adding them left the rest of the world exactly as it was.
 `demo/DemoBots.java` wakes every `pvpicks.demo.bots.tick` (5 s) and lets
 demo users act through the same services real requests use. Each bot signs in
 for a real session (`PasswordlessSignIn.session`), so every rule applies to
-it: pick windows, permissions, blocks, invite preferences, points limits and
-settle-up reviews. Online status comes from `activeHours` and `onlineChance`,
+it: pick windows, permissions, blocks, invite preferences and free points. Online status comes from `activeHours` and `onlineChance`,
 and holds for 15-minute stretches. Decisions are made once per thing (a bet,
 a follow, an invitation) and carried out after the bot's reaction delay. What
 they do:
@@ -135,13 +134,14 @@ they do:
 | An open bet they can see | Join it (`joinBetChance`), picking a side by `pickStyle`, before it locks | Tables with newbie, intermediate or pro |
 | At their own pace, or to top up | Propose a sports bet on a live or upcoming game (dev or real) in any mode they like (`modes`): score modes, Player Props, King Of The Hill (games with players; each player's own stat half the time), Next Score (live NFL); or a canned U2Pick | The pro's tables only, so intermediate keeps a quiet history |
 | A U2Pick locked 5–30 minutes ago | Call the result, if its settler rule allows them | Tables with a main account |
-| Six or more bets waiting for points settlement | The demo host settles the table's points, at most hourly | Tables a demo user hosts |
+| Six or more results since the table was last settled | The demo host taps Settle table, at most hourly | Tables a demo user hosts |
+| A player down by more than three quarters of the start | The demo host tops them up a few minutes later (a `STRICT` host half the time) | Same |
+| A standing recorded with them, not ticked | Tick Settled: `PROMPT` and `LENIENT` within minutes, `SLOW` and `STRICT` within hours. Players who are up on the host are often left for later, except by a `LENIENT` host | Same |
 | Online | Chat (`messagesPerHour`, `gifChance`), react to recent messages (`reactionChance`) | Tables with a main account |
 | A bet they were in settles | Trash talk (`trashTalkChance`); others may report or block the talker | Same |
 | Someone follows them (after the bots started) | Follow (`followBackChance`) | Anywhere |
 | An invitation | Accept (`inviteAcceptChance`) or decline | Anywhere |
 | Now and then | Follow someone (`followsPerDay`): other demo users, sometimes the pro | Anywhere |
-| Open receipts with someone | Settle them all when down (`PROMPT` within minutes, `SLOW` and `REJECTS` within hours), mark an even pair as settled, and sometimes mark what they're up as settled (`LENIENT`). A `REJECTS` bot sometimes rejects a settle a few minutes in. | Anywhere |
 
 The seeded world stays as seeded: follows that existed before the bots
 started never get followed back, and newbie only gets bots if you put him in
@@ -200,14 +200,13 @@ reset seeds), `demo/DemoHistory.java` (the past), `demo/DemoGames.java`,
 backdates it: someone at the table proposes (a canned U2Pick, or a score bet
 on a made-up past game, `NBA-DEV-history-<n>`), the main account and some
 demo users pick, the bet locks, and the host calls it or the game settles it.
-Every two weeks each of the pro's tables settles points, and older receipts
-are marked settled or left open. Bets, picks, ledger, settlements and receipts
-are consistent by construction; only timestamps are rewritten afterwards.
-Chat positions and receipt lines are normally immutable, so their guards are
-off only inside the backdating transaction. Ledger and settlement rows keep
-the time of the reset (nothing shows them).
-
-Tables start with no points limits, so a losing streak can't stop the story.
+Every two weeks each of the pro's tables taps Settle table, standings older
+than a week are mostly ticked Settled, and the host tops up anyone who ran
+low. Bets, picks, ledger, top-ups and standings are consistent by
+construction; only timestamps are rewritten afterwards. Chat positions,
+sessions and standings are normally immutable, so their guards are off only
+inside the backdating transaction. Ledger rows keep the time of the reset
+(nothing shows them).
 One main account's history never includes
 another's picks, which keeps intermediate's short. A reset takes about 15
 seconds.
@@ -218,16 +217,17 @@ seconds.
 
 1. pauses the bots;
 2. wipes app data: users, sessions, social, tables, bets, chat, ledger,
-   settlements, moderation, feedback and the limit counters, in one transaction that retries up to 5 times if it deadlocks with a background job;
+   points, moderation, feedback and the limit counters, in one transaction that retries up to 5 times if it deadlocks with a background job;
 3. keeps sports data (real games, players and stats) so the ticker isn't
    empty, and request timings (`perf_minutes`);
 4. reseeds the world in one transaction, then the history through the
    services, and clears the bots' sessions, plans and decisions;
 5. signs everyone out, you included, and returns you to the sign-in page.
 
-The backend also seeds an empty database (no users) on startup. Ledger and
-settlement tables are append-only and refuse TRUNCATE; reset turns their
-user triggers off only inside its own transaction.
+The backend also seeds an empty database (no users) on startup. The ledger,
+`table_sessions` and `standings` are append-only (a standing's Settled tick
+aside) and refuse TRUNCATE; reset turns their user triggers off only inside
+its own transaction.
 
 ## Not covered
 

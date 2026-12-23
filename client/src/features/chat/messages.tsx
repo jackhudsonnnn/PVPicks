@@ -1,4 +1,4 @@
-/** Chat message rows: text and GIF bubbles, bet, settlement and poll cards, and reactions. */
+/** Chat message rows: text and GIF bubbles, bet, standings and poll cards, and reactions. */
 import { useState } from "react";
 import { ChartBar, Check, ChevronRight, Scale, SmilePlus } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,7 +9,7 @@ import { AvatarStack, PersonAvatar, usePerson, PersonName, useUser } from "@/fea
 import { SafetyMenu, type SocialActions } from "@/features/social";
 import { type ChatMessage } from "./api";
 import { QUICK_REACTIONS, pollResults, reactionChips } from "./model";
-import { formatPoints } from "@/features/settlements";
+import { formatCents } from "@/lib/money";
 import { timeLabel } from "@/lib/time";
 
 interface RowProps {
@@ -24,7 +24,7 @@ interface RowProps {
   onVote: (option: number) => void;
 }
 
-/** Cards (bets, polls, points settlements) stay readable-width on wide screens instead of spanning the chat. */
+/** Cards (bets, polls, standings) stay readable-width on wide screens instead of spanning the chat. */
 const CARD_WIDTH = "max-w-md";
 
 export function MessageRow({ message, ...props }: RowProps & { message: ChatMessage }) {
@@ -214,15 +214,15 @@ function PollCard({
           <ul className="mt-2 space-y-1.5">
             {results.options.map((option, index) => {
               const chosen = results.mine === index;
-              const share = results.total ? option.voters.length / results.total : 0;
+              const share = results.total ? option.count / results.total : 0;
               return (
                 <li key={index}>
                   <button
                     type="button"
                     disabled={!canVote}
                     aria-pressed={chosen}
-                    aria-label={`${option.label}: ${option.voters.length} ${
-                      option.voters.length === 1 ? "vote" : "votes"
+                    aria-label={`${option.label}: ${option.count} ${
+                      option.count === 1 ? "vote" : "votes"
                     }${chosen ? ", your vote" : ""}`}
                     onClick={() => onVote(index)}
                     className={cn(
@@ -242,7 +242,7 @@ function PollCard({
                       {chosen && <Check className="size-3.5 shrink-0 text-primary" />}
                       <span className="min-w-0 flex-1 break-words">{option.label}</span>
                       {option.voters.length > 0 && <AvatarStack ids={option.voters} max={3} />}
-                      <span className="scoreboard shrink-0 text-xs">{option.voters.length}</span>
+                      <span className="scoreboard shrink-0 text-xs">{option.count}</span>
                     </span>
                   </button>
                   {option.voters.length > 0 && (
@@ -280,40 +280,65 @@ function PollCard({
   );
 }
 
-/** The host's points settlement, posted for everyone: who's down to whom. Settle-ups live on Friends. */
+/** The standings the host's Settle table recorded, posted for everyone: who ended up, down or even. */
 function SettlementCard({
   message,
 }: RowProps & { message: Extract<ChatMessage, { kind: "settlement" }> }) {
-  const lines = message.settlementSummary.lines;
+  const { hostId, standings } = message.sessionSummary;
   return (
     <div className={cn("mx-auto rounded-xl border bg-surface p-3", CARD_WIDTH)}>
       <p className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
-        <Scale className="size-3.5" /> Points settled {timeLabel(message.createdAt)}
+        <Scale className="size-3.5" /> Table settled {timeLabel(message.createdAt)}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
-        Settled by <PersonName id={message.settlementSummary.hostId} />.{" "}
-        {lines.length === 0 ? "Everyone's even." : "Settle up on the Friends page."}
+        Settled by <PersonName id={hostId} />. Everyone is back at the starting points.
       </p>
-      {lines.length > 0 && (
+      {standings.length > 0 && (
         <ul className="mt-2 divide-y">
-          {lines.map((line) => (
+          {/* Those who left or were removed since the previous card come last, marked, so the card adds up to zero
+              (owner decision, 2026-12-22). Someone can be on it twice: they left, came back and are here now. */}
+          {standings.map((standing, index) => (
             <li
-              key={`${line.payerId}-${line.payeeId}`}
+              key={`${standing.userId}-${standing.departed ?? "here"}-${index}`}
               className="flex items-center justify-between gap-3 py-1.5 text-sm"
             >
               <span className="min-w-0 break-words">
-                <PersonName id={line.payerId} />
-                <span className="text-muted-foreground"> → </span>
-                <PersonName id={line.payeeId} />
+                <PersonName id={standing.userId} />
+                {standing.departed && (
+                  <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 align-middle font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {standing.departed === "left" ? "Left" : "Removed"}
+                  </span>
+                )}
+                {standing.topUpsCents > 0n && (
+                  <span className="text-xs text-muted-foreground">
+                    {" "}
+                    · topped up {formatCents(standing.topUpsCents)}
+                  </span>
+                )}
               </span>
-              <span className="scoreboard shrink-0 text-base">
-                {formatPoints(line.amountCents)} points
-              </span>
+              <StandingAmount cents={standing.netCents} />
             </li>
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+/** "up 4.37", "down 3.00" or "even": a standing's exact result. */
+function StandingAmount({ cents, className }: { cents: bigint; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "scoreboard shrink-0 text-base",
+        cents > 0n ? "text-win" : cents < 0n ? "text-loss" : "text-muted-foreground",
+        className,
+      )}
+    >
+      {cents === 0n
+        ? "even"
+        : `${cents > 0n ? "up" : "down"} ${formatCents(cents < 0n ? -cents : cents)}`}
+    </span>
   );
 }
 

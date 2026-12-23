@@ -239,7 +239,7 @@ class BetLockWorkerTest {
 
     private UUID table(String code) {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Worker', 'T')", id);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Worker', 'T', 1000000)", id);
         return id;
     }
 

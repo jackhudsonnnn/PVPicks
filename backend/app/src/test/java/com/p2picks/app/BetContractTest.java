@@ -70,16 +70,16 @@ class BetContractTest {
     }
 
     @Test
-    void requiresSeparateTablePointsSettlementState() {
+    void requiresSeparateResultFinalState() {
         ObjectNode bet = bet("SETTLED");
-        bet.put("pointsSettled", true);
+        bet.put("resultFinal", true);
         assertThat(betSchema.validate(bet)).isEmpty();
-        bet.remove("pointsSettled");
+        bet.remove("resultFinal");
         assertThat(betSchema.validate(bet)).isNotEmpty();
 
         for (String status : new String[] {"ACTIVE", "PENDING"}) {
             ObjectNode unresolved = bet(status);
-            unresolved.put("pointsSettled", true);
+            unresolved.put("resultFinal", true);
             assertThat(betSchema.validate(unresolved)).as(status).isNotEmpty();
         }
     }
@@ -155,7 +155,7 @@ class BetContractTest {
         bet.put("wagerCents", 100);
         bet.put("forFun", false);
         bet.put("status", status);
-        bet.put("pointsSettled", false);
+        bet.put("resultFinal", false);
         bet.put("pickCount", 0);
         bet.put("myParticipation", "not_joined");
         bet.putArray("participantIds");

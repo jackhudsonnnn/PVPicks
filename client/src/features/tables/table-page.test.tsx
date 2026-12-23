@@ -10,12 +10,12 @@ import { PeersPanel } from "@/features/tables/components/peers";
 import { BalanceDialog } from "@/features/tables/components/balance-dialog";
 import { ProfileDialog } from "@/features/social/profile";
 import { getChatUnread, getChatWindow, markRead } from "@/features/chat/api";
-import { listSettlementGroups } from "@/features/settlements/api";
 import { useSocialActions } from "@/features/social/actions";
 import { getRelationships, submitReport } from "@/features/social/api";
 import { Felt } from "./components/felt";
 import { bet as baseBet, betting } from "@/test/api-fixtures";
 import type { Bet } from "@/features/bets/api";
+import { ReportDialog } from "@/features/social/safety";
 
 vi.mock("@/features/people/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/people/api")>()),
@@ -31,10 +31,6 @@ vi.mock("@/features/social/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/social/api")>()),
   getRelationships: vi.fn(),
   submitReport: vi.fn(),
-}));
-vi.mock("@/features/settlements/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/features/settlements/api")>()),
-  listSettlementGroups: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -70,7 +66,7 @@ const table: Table = {
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
   disabledPermissions: {},
-  pointsLimitCents: null,
+  startingPointsCents: 100000,
   betting: betting(),
 };
 
@@ -106,7 +102,6 @@ beforeEach(() => {
     friendIds: [],
     blockedIds: [],
   });
-  vi.mocked(listSettlementGroups).mockResolvedValue([]);
   vi.mocked(submitReport).mockResolvedValue();
   vi.mocked(markRead).mockResolvedValue();
 });
@@ -149,6 +144,34 @@ describe("reports", () => {
       ),
     );
     expect(await screen.findByText("Report sent")).toBeInTheDocument();
+  });
+
+  it("sends a bet with the report, as its question", async () => {
+    function BetReport() {
+      const social = useSocialActions();
+      return (
+        <ReportDialog
+          userId={friend}
+          name="friend"
+          viewerId={me.id}
+          actions={social}
+          context={{ tableId: table.id, betId: baseBet.id, messageText: "Bet: Who wins?" }}
+          open
+          onOpenChange={() => {}}
+        />
+      );
+    }
+    wrap(<BetReport />);
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/^About this bet\./)).toBeInTheDocument();
+    expect(dialog.getByText("“Bet: Who wins?”")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: /Send report/ }));
+    await waitFor(() =>
+      expect(submitReport).toHaveBeenCalledWith(
+        { targetId: friend, reason: "harassment", note: "", tableId: table.id, betId: baseBet.id },
+        expect.any(String),
+      ),
+    );
   });
 
   it("needs details for an 'Other' report", async () => {
@@ -194,7 +217,7 @@ describe("peers", () => {
     expect(await screen.findByText(/up to 15 letters/)).toBeInTheDocument();
   });
 
-  it("opens a peer's profile from their name and their balance's what-if from the balance", async () => {
+  it("opens a peer's profile from their name and their points' what-if from the points", async () => {
     vi.mocked(getProfile).mockImplementation(async (id) => ({
       id,
       username: id === friend ? "friend" : "me",
@@ -207,8 +230,20 @@ describe("peers", () => {
         table={table}
         balances={{
           data: [
-            { userId: me.id, balanceCents: 0n, unsettledCents: 0n },
-            { userId: friend, balanceCents: -250n, unsettledCents: 50n },
+            {
+              userId: me.id,
+              pointsCents: 100000n,
+              resultsCents: 0n,
+              topUpsCents: 0n,
+              topUpAvailableCents: 0n,
+            },
+            {
+              userId: friend,
+              pointsCents: 99750n,
+              resultsCents: 50n,
+              topUpsCents: 0n,
+              topUpAvailableCents: 0n,
+            },
           ],
           error: null,
         }}
@@ -218,19 +253,20 @@ describe("peers", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "friend's profile" }));
     expect(onSelectUser).toHaveBeenCalledWith(friend);
-    fireEvent.click(screen.getByRole("button", { name: "friend's balance, -2.50 points" }));
+    fireEvent.click(screen.getByRole("button", { name: "friend's points, 997.50" }));
     expect(onSelectBalance).toHaveBeenCalledWith(friend);
     expect(onSelectUser).toHaveBeenCalledTimes(1);
-    // One balance: no Settle/True split.
+    // One number per person: no Settle/True split.
     expect(screen.queryByText("True")).not.toBeInTheDocument();
   });
 
-  it("adds each checked ticket's win to the balance, with all win and all lose", async () => {
+  it("adds each checked ticket's win to the points, with all win and all lose", async () => {
     vi.mocked(getProfile).mockResolvedValue({ id: friend, username: "friend", hue: 1 });
     vi.mocked(getMemberBalance).mockResolvedValue({
       userId: friend,
-      balanceCents: -950n,
-      unsettledCents: 150n,
+      pointsCents: 8950n,
+      resultsCents: 150n,
+      topUpsCents: 0n,
       tickets: [
         {
           betId: "123e4567-e89b-42d3-a456-426614174020",
@@ -261,23 +297,23 @@ describe("peers", () => {
     expect(await dialog.findByText("Rain today?")).toBeInTheDocument();
     expect(getMemberBalance).toHaveBeenCalledWith(table.id, friend, expect.anything());
     expect(dialog.getByText("Win?")).toBeInTheDocument();
-    // Nothing checked: the what-if is the balance, every ticket at its loss.
-    expect(dialog.getAllByText("-9.50")).toHaveLength(2);
+    // Nothing checked: the what-if is the points, every ticket at its loss.
+    expect(dialog.getAllByText("89.50")).toHaveLength(2);
     expect(dialog.getByText("Worst case")).toBeInTheDocument();
 
     fireEvent.click(dialog.getByLabelText("Rain today?: wins"));
-    expect(dialog.getByText("-9.50")).toBeInTheDocument();
-    expect(dialog.getByText("-2.00")).toBeInTheDocument();
+    expect(dialog.getByText("89.50")).toBeInTheDocument();
+    expect(dialog.getByText("97.00")).toBeInTheDocument();
     expect(dialog.getByText("+4.50")).toBeInTheDocument();
 
     fireEvent.click(dialog.getByRole("button", { name: "All win" }));
     expect(dialog.getByText("If all win")).toBeInTheDocument();
-    expect(dialog.getByText("+14.00")).toBeInTheDocument();
+    expect(dialog.getByText("113.00")).toBeInTheDocument();
     expect(dialog.getByText("Best case")).toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "All win" })).toBeDisabled();
 
     fireEvent.click(dialog.getByRole("button", { name: "All lose" }));
-    expect(dialog.getAllByText("-9.50")).toHaveLength(2);
+    expect(dialog.getAllByText("89.50")).toHaveLength(2);
     expect(dialog.getByRole("button", { name: "All lose" })).toBeDisabled();
   });
 });

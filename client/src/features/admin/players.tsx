@@ -144,7 +144,7 @@ export function PlayerList({
                 variant="ghost"
                 className="w-full text-loss hover:text-loss"
                 title={`Delete ${player.username}?`}
-                description="This can't be undone, and it can disrupt their tables: every open bet they're in washes for everyone, they leave every table (if they're a table's only host, its earliest member takes over). Points already won or lost and their receipts stay, as Deleted user. Their username becomes free, and they can sign up again with Google."
+                description="This can't be undone, and it can disrupt their tables: every open bet they're in washes for everyone, they leave every table (if they're a table's only host, its earliest member takes over). Points already won or lost and their standings stay, as Deleted user. Their username becomes free, and they can sign up again with Google."
                 disabled={remove.isPending}
                 onConfirm={() => remove.mutate(player)}
               />

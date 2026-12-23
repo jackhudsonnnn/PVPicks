@@ -44,8 +44,8 @@ class ChatStorageTest {
         Fixture fixture = fixture("23BCDE");
         UUID otherTable = UUID.randomUUID();
         UUID bet = UUID.randomUUID();
-        UUID settlement = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Other', 'T')",
+        UUID session = UUID.randomUUID();
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Other', 'T', 1000000)",
                 otherTable);
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
@@ -53,16 +53,16 @@ class ChatStorageTest {
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb,
                         100, now())
                 """, bet, fixture.table(), fixture.first());
-        jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)",
-                settlement, fixture.table(), fixture.first());
+        jdbc.update("INSERT INTO table_sessions (id, table_id, host_id) VALUES (?, ?, ?)",
+                session, fixture.table(), fixture.first());
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, ?)",
                 UUID.randomUUID(), fixture.table(), fixture.first(), "Hello");
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, text) VALUES (?, ?, 'system', ?)",
                 UUID.randomUUID(), fixture.table(), "Picks locked");
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id) VALUES (?, ?, 'bet', ?, ?)",
                 UUID.randomUUID(), fixture.table(), fixture.first(), bet);
-        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, settlement_id) VALUES (?, ?, 'settlement', ?)",
-                UUID.randomUUID(), fixture.table(), settlement);
+        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, session_id) VALUES (?, ?, 'settlement', ?)",
+                UUID.randomUUID(), fixture.table(), session);
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, ?)",
                         UUID.randomUUID(), fixture.table(), fixture.first(), " "))
@@ -72,8 +72,8 @@ class ChatStorageTest {
                         UUID.randomUUID(), otherTable, fixture.first(), bet))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO chat_messages (id, table_id, kind, settlement_id) VALUES (?, ?, 'settlement', ?)",
-                        UUID.randomUUID(), fixture.table(), settlement))
+                        "INSERT INTO chat_messages (id, table_id, kind, session_id) VALUES (?, ?, 'settlement', ?)",
+                        UUID.randomUUID(), fixture.table(), session))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -167,7 +167,7 @@ class ChatStorageTest {
                        (?, ?, 2, 'PLAYER', 'ACTIVE')
                 """, first, "u" + first.toString().substring(0, 12).replace("-", ""),
                 second, "u" + second.toString().substring(0, 12).replace("-", ""));
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Chat', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Chat', 'T', 1000000)", table);
         return new Fixture(table, first, second);
     }
 

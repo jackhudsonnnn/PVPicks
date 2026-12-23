@@ -50,7 +50,7 @@ export function HoldemSetup({
   );
 }
 
-/** Under the big blind slider: everyone's stack, and what a game holds against each player's points limit. */
+/** Under the big blind slider: everyone's stack, and what a game holds against each player's free points. */
 export function HoldemWorstCase({
   rules,
   settings,
@@ -86,7 +86,7 @@ export function HoldemWorstCase({
               with {rules.maxPlayers}
             </>
           )}
-          . It's held against each player's points limit while the game is on.
+          . It's held against each player's free points while the game is on.
         </>
       )}
     </p>

@@ -22,12 +22,14 @@ import {
   useFeltGameControls,
   joinIntent,
   withSentPick,
+  ReportBetContext,
 } from "@/features/bets";
-import { useUser } from "@/features/people";
+import { usePerson, useUser } from "@/features/people";
+import type { SocialActions } from "@/features/social";
 import { ActionStatus } from "@/components/action-status";
 import { AboutPanel, HostPanel } from "./host-panel";
-import { myPointsLimitKey } from "@/features/tables/points-limit";
-import { ProfileDialog, useSocialActions } from "@/features/social";
+import { standingsKey } from "@/features/tables/standings";
+import { ProfileDialog, ReportDialog, useSocialActions } from "@/features/social";
 import { TableChat } from "@/features/chat";
 import { Felt } from "./felt";
 import { PeersPanel } from "./peers";
@@ -62,8 +64,8 @@ export function TablePage({ tableId }: { tableId: string }) {
   useRealtimeFeed(tableViewFeed(tableId), (event) => {
     if (event.type === "table.changed") {
       void queryClient.invalidateQueries({ queryKey: key, exact: true });
-      // A limit change reaches the table; your limits here sit under its bets.
-      void queryClient.invalidateQueries({ queryKey: myPointsLimitKey(user.id, tableId) });
+      // A Settle table, a Settled tick or someone leaving changes the standings here.
+      void queryClient.invalidateQueries({ queryKey: standingsKey(user.id, tableId) });
     }
   });
 
@@ -141,7 +143,7 @@ function TableLayout({ table }: { table: Table }) {
     queryKey: betsKey,
     queryFn: ({ signal }) => listTableBets(table.id, signal),
   });
-  // Under the bets key, so every bet change (lock, result, points settlement) refreshes balances too.
+  // Under the bets key, so every bet change (lock, result, top-up, Settle table) refreshes points too.
   const balances = useQuery({
     queryKey: [...betsKey, "balances"],
     queryFn: ({ signal }) => listTableBalances(table.id, signal),
@@ -157,6 +159,8 @@ function TableLayout({ table }: { table: Table }) {
 
   // One social-actions instance for the page: reports and blocks from chat and profiles share its retry state.
   const socialActions = useSocialActions();
+  // A bet reported from its Details (someone else's bet at this table).
+  const [reportedBet, setReportedBet] = useState<Bet | null>(null);
   // Re-render when a finished bet's result beat ends, so it leaves the felt.
   const feltNow = useFeltClock(bets.data);
   const deck = openBets(bets.data ?? [], feltNow);
@@ -246,176 +250,186 @@ function TableLayout({ table }: { table: Table }) {
   const view: TabId = (tab === "host" && !hosting) || (tab === "about" && hosting) ? "chat" : tab;
 
   return (
-    <div className="flex h-[calc(100dvh-var(--app-top-height)-var(--app-bottom-height))] min-h-0 flex-col overflow-hidden">
-      {/* No header bar here (the felt gets the height); the name stays as the page's heading for screen readers. */}
-      <h1 className="sr-only">{table.name}</h1>
-      <SegmentedTabs
-        ariaLabel="Table sections"
-        className="shrink-0 rounded-none border-b split:hidden"
-        tabs={tabs}
-        value={view}
-        onChange={chooseTab}
-      />
+    <ReportBetContext.Provider value={setReportedBet}>
+      <div className="flex h-[calc(100dvh-var(--app-top-height)-var(--app-bottom-height))] min-h-0 flex-col overflow-hidden">
+        {/* No header bar here (the felt gets the height); the name stays as the page's heading for screen readers. */}
+        <h1 className="sr-only">{table.name}</h1>
+        <SegmentedTabs
+          ariaLabel="Table sections"
+          className="shrink-0 rounded-none border-b split:hidden"
+          tabs={tabs}
+          value={view}
+          onChange={chooseTab}
+        />
 
-      <div className="flex min-h-0 flex-1">
-        <div
-          role="region"
-          aria-label="Table"
-          className={cn(
-            "relative min-h-0 min-w-0 flex-1 overflow-hidden px-2 split:block md:px-6",
-            view === "table" ? "block" : "hidden",
-          )}
-        >
-          <div className="absolute inset-x-2 top-2 z-20 md:inset-x-8">
-            <ActionStatus
-              actions={betActions}
-              pendingText="A bet action may not have been saved."
-              checkText="Check the table's bets and your pick first."
-            />
-            <ActionStatus
-              actions={socialActions}
-              pendingText="A report or block may not have been saved."
-              checkText="Check your blocks first; reports can be sent again."
-            />
-            {bets.isError && !unauthorized && (
-              <p role="alert" className="rounded-lg border bg-surface p-3 text-sm">
-                {backendErrorMessage(bets.error)}{" "}
-                <button className="underline" onClick={() => void bets.refetch()}>
-                  Try again
-                </button>
-              </p>
+        <div className="flex min-h-0 flex-1">
+          <div
+            role="region"
+            aria-label="Table"
+            className={cn(
+              "relative min-h-0 min-w-0 flex-1 overflow-hidden px-2 split:block md:px-6",
+              view === "table" ? "block" : "hidden",
             )}
+          >
+            <div className="absolute inset-x-2 top-2 z-20 md:inset-x-8">
+              <ActionStatus
+                actions={betActions}
+                pendingText="A bet action may not have been saved."
+                checkText="Check the table's bets and your pick first."
+              />
+              <ActionStatus
+                actions={socialActions}
+                pendingText="A report or block may not have been saved."
+                checkText="Check your blocks first; reports can be sent again."
+              />
+              {bets.isError && !unauthorized && (
+                <p role="alert" className="rounded-lg border bg-surface p-3 text-sm">
+                  {backendErrorMessage(bets.error)}{" "}
+                  <button className="underline" onClick={() => void bets.refetch()}>
+                    Try again
+                  </button>
+                </p>
+              )}
+            </div>
+            <Felt
+              table={table}
+              bets={shownDeck}
+              focused={focused}
+              onFocus={setFocusId}
+              onOpenTicket={() => focused && openTicket(focused.id, focused.status)}
+              onPick={pickable ? pickOnFelt : undefined}
+              onDetails={() => setDetailsOpen(true)}
+              joining={joining}
+              onJoin={seat ? () => betActions.start(seat) : undefined}
+              joinDisabled={betActions.busy || !!betActions.pending || !!betActions.storageError}
+              gameControls={game.node}
+              raisePanel={game.raise}
+              // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
+              onOpenOthers={(rail, fromBet) =>
+                fromBet && focused ? setDetailsOpen(true) : setOthersIds(rail)
+              }
+              onSelectUser={setProfileId}
+              onPropose={() => setProposing(true)}
+              proposeBlock={block}
+            />
           </div>
-          <Felt
-            table={table}
-            bets={shownDeck}
-            focused={focused}
-            onFocus={setFocusId}
-            onOpenTicket={() => focused && openTicket(focused.id, focused.status)}
-            onPick={pickable ? pickOnFelt : undefined}
-            onDetails={() => setDetailsOpen(true)}
-            joining={joining}
-            onJoin={seat ? () => betActions.start(seat) : undefined}
-            joinDisabled={betActions.busy || !!betActions.pending || !!betActions.storageError}
-            gameControls={game.node}
-            raisePanel={game.raise}
-            // With a bet's players around the felt, "+n" opens that bet's Details (everyone in it).
-            onOpenOthers={(rail, fromBet) =>
-              fromBet && focused ? setDetailsOpen(true) : setOthersIds(rail)
-            }
-            onSelectUser={setProfileId}
-            onPropose={() => setProposing(true)}
-            proposeBlock={block}
-          />
+
+          <aside
+            className={cn(
+              "min-h-0 w-full flex-col bg-sidebar/60 split:flex split:w-[400px] split:shrink-0 split:border-l",
+              view !== "table" ? "flex" : "hidden",
+            )}
+          >
+            <SegmentedTabs
+              size="sm"
+              ariaLabel="Side panel"
+              className="hidden rounded-none border-b bg-transparent split:grid"
+              tabs={sideTabs}
+              value={view === "table" ? "chat" : view}
+              onChange={chooseTab}
+            />
+            {view === "peers" ? (
+              <PeersPanel
+                table={table}
+                balances={balances}
+                onSelectUser={setProfileId}
+                onSelectBalance={setBalanceId}
+                className="flex-1"
+              />
+            ) : view === "host" ? (
+              <HostPanel
+                table={table}
+                bets={bets.data}
+                balances={balances.data}
+                tableActions={tableActions}
+                betActions={betActions}
+                className="min-h-0 flex-1"
+              />
+            ) : view === "about" ? (
+              <AboutPanel
+                table={table}
+                bets={bets.data}
+                balances={balances.data}
+                tableActions={tableActions}
+                betActions={betActions}
+                className="min-h-0 flex-1"
+              />
+            ) : (
+              <TableChat
+                table={table}
+                fill
+                onOpenBet={openBet}
+                onSelectUser={setProfileId}
+                social={socialActions}
+              />
+            )}
+          </aside>
         </div>
 
-        <aside
-          className={cn(
-            "min-h-0 w-full flex-col bg-sidebar/60 split:flex split:w-[400px] split:shrink-0 split:border-l",
-            view !== "table" ? "flex" : "hidden",
-          )}
-        >
-          <SegmentedTabs
-            size="sm"
-            ariaLabel="Side panel"
-            className="hidden rounded-none border-b bg-transparent split:grid"
-            tabs={sideTabs}
-            value={view === "table" ? "chat" : view}
-            onChange={chooseTab}
-          />
-          {view === "peers" ? (
-            <PeersPanel
-              table={table}
-              balances={balances}
-              onSelectUser={setProfileId}
-              onSelectBalance={setBalanceId}
-              className="flex-1"
-            />
-          ) : view === "host" ? (
-            <HostPanel
-              table={table}
-              bets={bets.data}
-              balances={balances.data}
-              tableActions={tableActions}
-              betActions={betActions}
-              className="min-h-0 flex-1"
-            />
-          ) : view === "about" ? (
-            <AboutPanel
-              table={table}
-              bets={bets.data}
-              balances={balances.data}
-              tableActions={tableActions}
-              betActions={betActions}
-              className="min-h-0 flex-1"
-            />
-          ) : (
-            <TableChat
-              table={table}
-              fill
-              onOpenBet={openBet}
-              onSelectUser={setProfileId}
-              social={socialActions}
-            />
-          )}
-        </aside>
-      </div>
-
-      <ProposeBetSheet
-        open={proposing}
-        onOpenChange={(next) => {
-          setProposing(next);
-          if (!next) clearSearch();
-        }}
-        from={resending}
-        forGame={requestedGame}
-        table={table}
-        actions={betActions}
-      />
-      <ProfileDialog
-        userId={profileId}
-        table={table}
-        social={socialActions}
-        onOpenBet={openBet}
-        onOpenChange={(open) => {
-          if (open) return;
-          setProfileId(null);
-          clearSearch();
-        }}
-      />
-      <OthersDialog
-        ids={othersIds ?? []}
-        open={othersIds !== null}
-        onOpenChange={(open) => !open && setOthersIds(null)}
-        onSelectUser={(id) => {
-          setOthersIds(null);
-          setProfileId(id);
-        }}
-      />
-      {focused && (
-        <BetDetailsDialog
-          bet={focused}
+        <ProposeBetSheet
+          open={proposing}
+          onOpenChange={(next) => {
+            setProposing(next);
+            if (!next) clearSearch();
+          }}
+          from={resending}
+          forGame={requestedGame}
           table={table}
-          open={detailsOpen}
-          onOpenChange={setDetailsOpen}
-        />
-      )}
-      <BalanceDialog
-        tableId={table.id}
-        memberId={balanceId}
-        betsKey={betsKey}
-        onOpenChange={(open) => !open && setBalanceId(null)}
-      />
-      {focused && (
-        <PickConfirm
-          bet={focused}
-          tableId={table.id}
-          choice={feltPick}
           actions={betActions}
-          onClose={() => setFeltPick(null)}
         />
-      )}
-    </div>
+        <ProfileDialog
+          userId={profileId}
+          table={table}
+          social={socialActions}
+          onOpenBet={openBet}
+          onOpenChange={(open) => {
+            if (open) return;
+            setProfileId(null);
+            clearSearch();
+          }}
+        />
+        <OthersDialog
+          ids={othersIds ?? []}
+          open={othersIds !== null}
+          onOpenChange={(open) => !open && setOthersIds(null)}
+          onSelectUser={(id) => {
+            setOthersIds(null);
+            setProfileId(id);
+          }}
+        />
+        {focused && (
+          <BetDetailsDialog
+            bet={focused}
+            table={table}
+            open={detailsOpen}
+            onOpenChange={setDetailsOpen}
+          />
+        )}
+        <BalanceDialog
+          tableId={table.id}
+          memberId={balanceId}
+          betsKey={betsKey}
+          onOpenChange={(open) => !open && setBalanceId(null)}
+        />
+        {focused && (
+          <PickConfirm
+            bet={focused}
+            tableId={table.id}
+            choice={feltPick}
+            actions={betActions}
+            onClose={() => setFeltPick(null)}
+          />
+        )}
+        {reportedBet && (
+          <ReportBet
+            bet={reportedBet}
+            tableId={table.id}
+            social={socialActions}
+            onClose={() => setReportedBet(null)}
+          />
+        )}
+      </div>
+    </ReportBetContext.Provider>
   );
 }
 
@@ -438,4 +452,31 @@ function useFeltClock(bets: Bet[] | undefined) {
     return () => clearTimeout(id);
   }, [next]);
   return now;
+}
+
+/** The report dialog for a bet from its Details: the proposer is reported, with the bet's question and choices. */
+function ReportBet({
+  bet,
+  tableId,
+  social,
+  onClose,
+}: {
+  bet: Bet;
+  tableId: string;
+  social: SocialActions;
+  onClose: () => void;
+}) {
+  const user = useUser();
+  const proposer = usePerson(bet.proposerId);
+  return (
+    <ReportDialog
+      userId={bet.proposerId}
+      name={proposer?.name ?? "…"}
+      viewerId={user.id}
+      actions={social}
+      context={{ tableId, betId: bet.id, messageText: `Bet: ${bet.question}` }}
+      open
+      onOpenChange={(open) => !open && onClose()}
+    />
+  );
 }

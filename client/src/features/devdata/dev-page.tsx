@@ -82,7 +82,7 @@ function DemoSection({ world, onReset }: { world: DemoWorld; onReset: () => void
           <AlertDialogHeader>
             <AlertDialogTitle>Reset the demo world?</AlertDialogTitle>
             <AlertDialogDescription>
-              Every account, table, bet, chat and settle-up goes back to the seeded demo. Games and
+              Every account, table, bet, chat and standing goes back to the seeded demo. Games and
               player stats stay. Everyone, you included, is signed out.
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -21,7 +21,6 @@ const invalidationSchema = z.object({
     "tables.changed",
     "invitations.changed",
     "profile.changed",
-    "settlements.changed",
     "ticker.changed",
     "game.changed",
   ]),
@@ -41,8 +40,7 @@ type Feed = { listeners: Set<Listener>; subscription: StompSubscription | null }
 export const tableViewFeed = (tableId: string) => `/user/queue/tables/${tableId}`;
 export const tableBetsFeed = (tableId: string) => `/user/queue/tables/${tableId}/bets`;
 export const tableChatFeed = (tableId: string) => `/user/queue/tables/${tableId}/chat`;
-export const settlementsFeed = "/user/queue/settlements";
-/** Your table list, invitations and the profiles of people you share a table or receipt with. */
+/** Your table list, invitations and the profiles of people you share a table or standing with. */
 export const personalFeed = "/user/queue/me";
 /**
  * Sports scores, the same for every signed-in player: `ticker.changed` (refetch the ticker) and `game.changed` (one

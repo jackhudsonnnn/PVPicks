@@ -43,7 +43,7 @@ class AbusiveLanguageIntegrationTest extends IntegrationTestSupport {
         String alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < 6; i++) code.append(alphabet.charAt(ThreadLocalRandom.current().nextInt(alphabet.length())));
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Clean', '🏈')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Clean', '🏈', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, id);
 
         assertRefused(send(post("/tables/{id}/messages", table), session, Map.of("kind", "text", "text", "f a g")));
@@ -54,7 +54,7 @@ class AbusiveLanguageIntegrationTest extends IntegrationTestSupport {
         assertRefused(send(post("/tables/{id}/bets", table), session, Map.of("modeId", "u2pick", "config", Map.of(),
                 "question", "Is he a faggot?", "choices", List.of("Yes", "No"), "wagerCents", 100,
                 "durationSec", 60, "settledBy", "hosts")));
-        assertRefused(send(post("/tables"), session, Map.of("name", "n1gg@s only", "emoji", "🏈")));
+        assertRefused(send(post("/tables"), session, Map.of("name", "n1gg@s only", "emoji", "🏈", "startingPointsCents", 10000)));
         assertRefused(send(patch("/tables/{id}", table), session, Map.of("name", "Spics")));
         assertRefused(send(patch("/me/profile"), session, Map.of("username", "fag_slayer")));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ? AND kind = 'text'",

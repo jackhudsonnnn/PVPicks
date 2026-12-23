@@ -78,52 +78,20 @@ earlier prototype (git tag `prototype-ui`).
     `tables/newcomer.ts`).
   - Below the row are deleted tables whose chat you can still read for 90
     days (read-only, at `/archives/<id>`).
-- **Friends:** settle-ups first, as a sideways-scrolling row with one card
-  per person you have open receipts with (or a send still in its reject
-  window).
-  - A card shows your open net with that person ("You're down" / "You're
-    up" / "You're even") and how many tables and open receipts that
-    covers. It's **yellow** when something needs you (a balance change to
-    review, or a send to you that you can still reject; the color says it,
-    with no extra text on the card), otherwise **red** when you're down,
-    **green** when you're up and **neutral** when even. Cards sort
-    yellow, red, green, neutral (`settlements/ledger-model.ts`).
-  - **Point Ledger** opens the Ledger dialog (`settlements/ledger-dialog.tsx`), headed
-    "You're down X with name", "You're up X with name" or "You're even with
-    name", with two tabs:
-    - **Settle:** any balance change to review ("Got it"), then the open
-      receipts with checkboxes and Select all. A large, bold line says what
-      the selection comes to ("You're down X", "You're up X", "These even
-      out", or "Choose receipts to settle."). The selection's net decides
-      the button: **Settle X** when you're down (they can reject it for 48
-      hours), or **Mark X as settled** (or **Settle even**) when you're up or
-      even (the server's `actionByNet`; the app only adds up the selection).
-      It asks to confirm, with an optional note for the other person (the
-      server's `settleNote` rule). An (i) beside Select all shows the pair's
-      latest note. There is no Forgive, and the copy only says down, up and
-      settled: points are only a score.
-    - **History:** every settle, newest first, a page at a time: who settled
-      or marked as settled how much, over how many receipts, and whether it
-      was rejected or can still be, with an (i) on any settle-up that has
-      notes (the settler's, and the reason it was rejected). The other person
-      gets **Reject** on a settle for 48 hours, with an optional note saying
-      why, and **Accept** beside it, which makes the settle final at once
-      (after a confirm) so a fresh session doesn't wait out the window; a
-      back-and-forth is a settle, a rejection with a reason, and a new
-      settle. It opens on History when you have one to reject, and Settle is
-      turned off when nothing is open.
-- Below settle-ups, **My network** (same heading style), your people in tabs
+- **Friends:** **My network**, your people in tabs
   (`social/friends.tsx`), each newest first and without counts: **Find**
   (username search from 3 characters, sent once typing pauses for 500 ms; the tab it opens on), **Followers** (everyone who follows
   you: follow someone back to be friends), **Following** and **Blocked**.
   Friends are people in both Followers and Following, so there's no separate
   Friends tab. The tab names say what each list is (no line under them).
   Every list, search results
-  included, is a sideways row of cards the size of the settle-up cards,
+  included, is a sideways row of fixed-size cards,
   mounting 20 at a time as you scroll. A card shows the person and what they
   are to you, with full-width Follow or Unfollow and Block or Unblock
   buttons. Follow happens at once (it's easy to undo); Unfollow, Block and
-  Unblock ask to confirm. The host can only add people who follow them, one
+  Unblock ask to confirm. Block uses the same confirm as chat and profiles,
+  which adds "You're both at N tables. Their chat is hidden there; bets and
+  points go on." when you share tables (the server sends N). The host can only add people who follow them, one
   at a time or all friends or all followers at once (each asking to confirm),
   and each person's invite preferences decide whether they join right away or
   get an invitation.
@@ -252,7 +220,9 @@ earlier prototype (git tag `prototype-ui`).
   They're the ticket's own buttons from the same decision
   (`bets/components/card-game/game-controls.tsx`: `useGameControls` serves the
   ticket, `useFeltGameControls` keeps the in-game row for the felt when one of
-  its buttons is yours to tap now), on the same game cache and the same intents.
+  its buttons is yours to tap now, and for a finished game's Run it back or
+  the rematch you're in, between New Bet and Open ticket), on the same game
+  cache and the same intents.
   The buttons are exactly the server's `moves` (`card-game/game-moves.tsx`,
   `GameMoves`): the client never works out whose turn it is or what a hand
   allows. While you
@@ -303,31 +273,32 @@ earlier prototype (git tag `prototype-ui`).
   fit (`others-dialog.tsx`). The felt and the Peers tab are independent.
   Tapping a seat, or a player's picture in Details or the others list, opens
   their profile. A side panel beside the felt from 1455px wide (the `split`
-  breakpoint; tabs below that, where both get crowded) holds Chat, Peers (everyone's balance at
-  the table; a name opens the profile, a balance opens a what-if dialog that
-  lists that member's tickets in play with a "Win?" checkbox each, plus All win
-  and All lose) and Host (or About for members): points
-  settlement, members, permissions and table settings. A table has one host
+  breakpoint; tabs below that, where both get crowded) holds Chat, Peers (everyone's points at
+  the table, colored against the starting points; a name opens the profile,
+  the points open a what-if dialog that lists that member's tickets in play
+  with a "Win?" checkbox each, plus All win and All lose) and Host (or About
+  for members). The Host tab starts with **Settle**
+  (`tables/components/host-settle.tsx`): the starting points with a field to
+  change them, each player's points and result since their last standing
+  with **Top up** where the server's `topUpAvailableCents` says they're down,
+  **Settle table** (after a confirm), and **Not settled yet**: standings
+  without a tick, newest first, each with its Settled checkbox. Then members,
+  permissions and table settings. About starts with **Points**: the starting
+  points, your points and **Your results here** (your standings at the table,
+  with their Settled state, `GET /tables/{id}/standings?mine=true`). A table has one host
   (owner decision, 2026-12-13): a member's popup in the Host panel has Make
   host, which asks to confirm before handing the role over
   (`host-members.tsx`), and both panels end with Leave table
-  (`host-table-settings.tsx`, `LeaveTableSection`), disabled with the reason
-  while bets are open or awaiting points; the host's confirm names who takes
-  over from the server's `nextHostId`, and a host nobody could replace is
-  told to delete the table instead. Points limits
-  (`tables/components/points-limit.tsx`): "Your points limit" in About shows
-  your three limits, which applies and the room left
-  (`GET /tables/{id}/my-points-limit`, under the bets key so bet changes
-  refresh it) and sets your own; in the Host panel the same section, "Points
-  limits", has the table's limit as a control instead of a line. Each member's
-  popup sets the host's limit for them. A table can
+  (`host-table-settings.tsx`, `LeaveTableSection`); while your bets there
+  are open the server refuses it and its message shows. The host's confirm
+  names who takes over from the server's `nextHostId`, and a host nobody
+  could replace is told to delete the table instead. A table can
   have up to 500 people, so Peers, the members list and the followers to add
   mount 20 rows at a time as you scroll. A Peers search asks the server for
   members whose username matches (`GET /tables/{id}/members?q=`), 50 at a
   time, so only those rows load. The page loads only the table's live bets
-  (Active, Pending and the newest 30 results awaiting points); older ones load
-  when opened. The Host panel's count of results waiting for points
-  settlement comes from the server (`GET /tables/{id}/points-settlement`). Its
+  (Active, Pending and the newest 30 results since the table was last settled); older
+  ones load when opened. The Host panel's
   "Allowed bet types" row (`tables/components/bet-types-setting.tsx`) is one
   switch over U2Pick, each sports mode, each league and the two card games,
   collapsed by default with each one's own switch inside. They limit members
@@ -341,8 +312,7 @@ earlier prototype (git tag `prototype-ui`).
   lock, or with nothing riding, it shows how many are in. The pot
   (`potCents`) is in Details. Tapping a person
   shows their record at the table (computed by the server) and their bets
-  there, newest first, a page at a time, and your receipts with them at that
-  table: every open one, then closed ones 20 at a time.
+  there, newest first, a page at a time.
 - **Tickets:** every bet at your tables as tickets, by status (Active,
   Pending, Resolved, Washed; it opens on Active), optionally for one table (a
   dropdown under the status tabs: full width on phones, at the right on wider
@@ -367,7 +337,7 @@ earlier prototype (git tag `prototype-ui`).
   (your last Active ticket locks), the page moves to the next tab with
   tickets, or the previous one if none follow (`features/bets/ticket-tabs.ts`;
   one `limit=1` request per status). Tickets, Friends and How to play have no visible page
-  title (each keeps a screen-reader heading). Under the question a ticket shows "Proposed by" with the
+  title (each keeps a screen-reader heading). Right under the perforation, above the question, a ticket shows "Proposed by" with the
   proposer's avatar and name (opening their profile at that table,
   `?profile=<id>`); the time is in Details. The footer shows the table's emoji
   and name (linking to the table with this bet on the felt, as does the
@@ -442,12 +412,13 @@ earlier prototype (git tag `prototype-ui`).
   footer, under League, Game and Mode filters (the server's choices); pages
   of 10 load near the end of the list, each opening of the sheet is a new
   feed session, the time each ticket is on screen goes out every 5 s
-  (`POST …/suggestions/seen`), and a send waits 5 s with Undo before it
-  proposes with its `suggestionId`. The pencil beside the arrow (Edit bet)
-  hands the ticket to the sheet as a `ProposalSeed` (`seedFromSuggestion`,
-  with the chips' wager and window): its mode's setup, then Preview and
-  Send, which carries the `suggestionId` while the mode is the suggestion's;
-  Back returns to For you scrolled to that ticket. For you opens first unless its first page
+  (`POST …/suggestions/seen`); the ticket's choices are greyed out. The
+  arrow (Preview bet, `preview-arrow.tsx`) and the pencil beside it (Edit
+  bet) hand the ticket to the sheet as a `ProposalSeed` (`seedFromSuggestion`,
+  with the chips' wager and window): on Preview (a card game once its quote
+  is in) or its mode's setup, then Send, which carries the `suggestionId`
+  while the mode is the suggestion's; Back returns to For you scrolled to
+  that ticket. For you opens first unless its first page
   is empty (then Type a bet, or All modes without typing), and isn't offered
   on a resend, for a game, or where the player can't propose. **All modes**
   is the mode list. There: pick a mode, set up a U2Pick, set up a
@@ -612,10 +583,15 @@ earlier prototype (git tag `prototype-ui`).
   message, and moves your read position forward as new messages reach the
   bottom. Your text, GIF and reaction permissions apply. Bet cards show each
   bet's question, mode and current status, also in deleted tables' archives.
+  Other people's texts, GIFs and polls have a ⋯ menu with Report (the
+  message goes with it) and Block. On the table page, the Details of someone
+  else's bet ends with "Report this bet" (the bet's question and choices go
+  with it).
   The poll button (shown when the table has polls on and you have the polls
   permission) posts a question with 2–6 options; poll cards show each
-  option's count, bar and voters, and tapping an option votes, changes or
-  removes your vote.
+  option's count, bar and voters (a vote from someone you blocked counts,
+  without a name), and tapping an option votes, changes or removes your
+  vote.
 
 - **Dev and docs icons** (dev backend only): beside the logo, in the app and
   on the sign-in page. The document icon opens these docs in a new tab, on the
@@ -629,7 +605,7 @@ earlier prototype (git tag `prototype-ui`).
   picker. See [Demo world](/demo-data) and [Dev sports data](/dev-sports-data).
 
 - **Permissions come from the server.** Which bets you may call or override,
-  which receipt actions you may take, and which modes can be proposed are all
+  whom you may top up, and which modes can be proposed are all
   sent by the backend; the client only renders them.
 
 - **Ticker:** a strip at the very top (above the phone top bar; games sized to their content on phones) shows today's
@@ -694,15 +670,15 @@ earlier prototype (git tag `prototype-ui`).
 - **Admin:** an admin account sees only the admin workspace (Users, Reports,
   Perf, Sports); see [Admin dashboard](/admin).
 - **Account deletion:** Preferences → Account → "Delete my account", typing
-  your username to confirm. It's refused, with the reason, until you're square (no open
-  bets, unsettled table points or open receipts). A frozen account sees
+  your username to confirm. It's refused, with the server's reason, while you're in an
+  Active or Pending bet. A frozen account sees
   "This account is frozen" at sign-in.
 
 Registration is not connected.
 
-Bets and receipts update live. While signed in, the app keeps one STOMP
+Bets, points and standings update live. While signed in, the app keeps one STOMP
 connection to the backend's `/ws` (through `/api/ws`), sends the CSRF token on
-CONNECT, and refreshes a table's bets or your receipts when the server says
+CONNECT, and refreshes a table's bets, points or standings when the server says
 they changed. Home, the Tickets page and card-game tickets hear every one of
 your tables on the personal feed (`PersonalUpdates` in `app/app.tsx`); only an
 open table page subscribes to that table's own feeds. Other people's changes
@@ -737,9 +713,8 @@ the app returns to sign-in with the server's message, or "You're signed out.
 Sign in again to keep going." when it sent none. Every query lives under the user's key (`userKey`,
 `lib/query-keys.ts`), so signing out drops all of it; keys that more than one
 module reads are named in `keys` there. Each actions hook reloads what its
-writes change: bet, table, follow and invite actions reload all your data,
-settle-up actions only the settle-ups, and deleting a table only the table
-list (then the page leaves).
+writes change: bet, table, points, follow and invite actions reload all your
+data, and deleting a table only the table list (then the page leaves).
 
 Form hints come from the server. `GET /config` sends every form's rules
 (chat messages, polls, U2Pick questions and options, table names, report
@@ -758,10 +733,10 @@ client fetches a fresh token and resends once. The realtime CONNECT always fetch
 
 Every mutation sends an `Idempotency-Key`. When an outcome is unknown (for
 example, a lost response), the action and its key are saved per user in
-local storage. Every tab sees it and blocks new bet or receipt actions until
+local storage. Every tab sees it and blocks new bet or table actions until
 it is retried with the same key or cleared after review; retries are refused
-after 23 hours. Before clearing, check the bet list, your pick or receipt
-history, because the action may have succeeded. Other devices do not see the
+after 23 hours. Before clearing, check the bet list, your pick or the table's
+points, because the action may have succeeded. Other devices do not see the
 saved action; they reconcile from the server's reads. Storage failure disables
 actions. The retry box appears only once an outcome is unknown, never while
 an action is still being sent, so the page doesn't jump on every action.
@@ -844,7 +819,6 @@ See [the two modes](/architecture#two-modes-dev-and-prod).
   - `bets`: tickets, the proposal sheet, the Tickets page and bet rules;
   - `chat`;
   - `social`: friends, profiles, reports and blocks;
-  - `settlements`: receipts;
   - `sports`: the score strip and the game list;
   - `preferences`: including display settings;
   - `guide`: How to play and feedback;
@@ -949,5 +923,5 @@ through real HTTP with a test cookie jar. The backend test mints a session for
 each player and hands the tokens to the client test in `PVPICKS_TEST_SESSIONS`
 (`signInAs` in `src/test/isolated-backend.ts` sets the cookie). The betting test runs
 `features/bets/betting-integration.test.tsx` twice: once to create and pick, then, after
-the backend locks the bet, to call the result and settle points. They do not
+the backend locks the bet, to call the result and settle the table. They do not
 exercise a browser.

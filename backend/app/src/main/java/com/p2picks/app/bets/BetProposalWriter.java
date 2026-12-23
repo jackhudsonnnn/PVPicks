@@ -9,7 +9,8 @@ import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.common.SuggestionLinks;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.PointsLimits;
+import com.p2picks.app.points.Amounts;
+import com.p2picks.app.points.TablePoints;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -38,14 +39,17 @@ public class BetProposalWriter {
      * only bets" (U2Pick, a card game's access, the Bet types setting).
      */
     record Gate(String mode, String league) {
-        /** What the proposer is told when the limit that applies to them can't cover what the bet holds against it. */
-        String debtCapMessage(PointsLimits.Source source) {
+        /** What the proposer is told when their points can't cover what the bet holds against them. */
+        String shortfallMessage(TablePoints.Shortfall shortfall) {
+            String free = "You have " + Amounts.points(shortfall.freeCents().max(java.math.BigInteger.ZERO))
+                    + " free here";
+            String needs = Amounts.points(shortfall.neededCents());
             return switch (mode) {
-                case BetTypes.JACKBLACK -> source.sentenceNoun()
-                        + " can't cover this game's worst case. Lower the ante or choose safer rules.";
-                case BetTypes.HOLDEM -> source.sentenceNoun()
-                        + " can't cover losing your 10-big-blind stack every hand. Lower the big blind.";
-                default -> "This proposal would put you past " + source.noun() + ".";
+                case BetTypes.JACKBLACK -> free + "; this game's worst case needs " + needs
+                        + ". Lower the ante or choose safer rules.";
+                case BetTypes.HOLDEM -> free + "; losing your 10-big-blind stack every hand needs " + needs
+                        + ". Lower the big blind.";
+                default -> shortfall.message();
             };
         }
 
@@ -88,9 +92,9 @@ public class BetProposalWriter {
         }
     }
 
-    static class DebtCapExceeded extends Refusal {
-        DebtCapExceeded(String message) {
-            super(409, "debt_cap_exceeded", message);
+    static class NotEnoughPoints extends Refusal {
+        NotEnoughPoints(String message) {
+            super(409, "not_enough_points", message);
         }
     }
 
@@ -98,18 +102,18 @@ public class BetProposalWriter {
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final PointsLimits limits;
+    private final TablePoints points;
     private final Outbox outbox;
     private final SuggestionLinks suggestions;
 
     BetProposalWriter(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            PointsLimits limits, Outbox outbox, BetLiveStats liveStats, SuggestionLinks suggestions) {
+            TablePoints points, Outbox outbox, BetLiveStats liveStats, SuggestionLinks suggestions) {
         this.suggestions = suggestions;
         this.liveStats = liveStats;
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.limits = limits;
+        this.points = points;
         this.outbox = outbox;
     }
 
@@ -178,8 +182,8 @@ public class BetProposalWriter {
             suggestions.claim(suggestionId, tableId, actor, row.mode(), row.gameId(), row.configJson(),
                     row.includesOvertime());
         }
-        limits.blocked(actor, tableId, null, row.riskCents(), row.forFun()).ifPresent(source -> {
-            throw new DebtCapExceeded(gate.debtCapMessage(source));
+        points.shortfall(actor, tableId, null, row.riskCents(), row.forFun()).ifPresent(shortfall -> {
+            throw new NotEnoughPoints(gate.shortfallMessage(shortfall));
         });
         UUID betId = UUID.randomUUID();
         Timestamp closeBy = row.lockBy() == null ? null

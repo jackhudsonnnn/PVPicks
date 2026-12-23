@@ -42,11 +42,6 @@ function renderTable() {
   );
 }
 
-async function confirm(label: string) {
-  fireEvent.click(await screen.findByRole("button", { name: label }));
-  fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-}
-
 // BettingFrontendIntegrationTest runs this file twice: "pick" before the backend locks the bet,
 // then "result" after it.
 const phase = process.env["PVPICKS_TEST_PORT"] ? process.env["PVPICKS_TEST_PHASE"] : undefined;
@@ -103,7 +98,7 @@ describe.runIf(phase === "pick")("isolated U2Pick integration: proposal and pick
 });
 
 describe.runIf(phase === "result")("isolated U2Pick integration: result and points", () => {
-  it("lets the host call the result and settle the table's points", async () => {
+  it("lets the host call the result and settle the table", async () => {
     useIsolatedBackend();
     await signIn("betuihost");
     const ticket = await openTicket();
@@ -112,18 +107,22 @@ describe.runIf(phase === "result")("isolated U2Pick integration: result and poin
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cats" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-    // The open ticket shows the result; resolved bets leave the deck, and points settlement is in
-    // the Host panel.
+    // The open ticket shows the result; resolved bets leave the deck, and Settle table is in the
+    // Host panel.
     expect(
       await within(screen.getAllByRole("dialog")[0]!).findByText("You won"),
     ).toBeInTheDocument();
     fireEvent.keyDown(screen.getAllByRole("dialog")[0]!, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.click((await screen.findAllByRole("tab", { name: "Host" }))[0]!);
-    expect(await screen.findByText(/1 resolved bet is waiting/)).toBeInTheDocument();
-    await confirm("Settle table points");
-    // The button stays, disabled, once nothing is waiting.
-    expect(await screen.findByText("No resolved bets are waiting.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Settle table points" })).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "Settle table" }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Settle table" }),
+    );
+    expect(
+      await screen.findByText("Table settled. Everyone is back at the starting points."),
+    ).toBeInTheDocument();
+    // The player's standing waits for the host's Settled tick.
+    expect(await screen.findByRole("checkbox", { name: "Settled" })).toBeInTheDocument();
   }, 30000);
 });

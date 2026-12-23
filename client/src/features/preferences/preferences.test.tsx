@@ -119,7 +119,7 @@ describe("preferences page", () => {
           "x",
           409,
           "account_not_square",
-          "Settle up first: you have receipts that aren't settled.",
+          "Finish your bets first: you're in an Active or Pending bet.",
         ),
       )
       .mockResolvedValueOnce();
@@ -132,7 +132,7 @@ describe("preferences page", () => {
     expect(remove).toBeDisabled();
     fireEvent.change(confirm, { target: { value: me.username } });
     fireEvent.click(remove);
-    expect(await screen.findByRole("alert")).toHaveTextContent("receipts that aren't settled");
+    expect(await screen.findByRole("alert")).toHaveTextContent("in an Active or Pending bet");
     expect(onAccountDeleted).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
     await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledOnce());

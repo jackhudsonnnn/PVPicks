@@ -14,10 +14,8 @@ import com.p2picks.app.demo.DemoRoster.DemoUser;
 import com.p2picks.app.feedback.FeedbackService;
 import com.p2picks.app.moderation.ReportService;
 import com.p2picks.app.security.PasswordlessSignIn;
-import com.p2picks.app.settlement.SettleRules;
-import com.p2picks.app.settlement.SettleService;
-import com.p2picks.app.settlement.SettlementReviewService;
-import com.p2picks.app.settlement.TablePointsSettlementService;
+import com.p2picks.app.points.PointsHostService;
+import com.p2picks.app.points.TablePoints;
 import com.p2picks.app.sports.FeedGame;
 import com.p2picks.app.sports.GameStatus;
 import com.p2picks.app.sports.GameSync;
@@ -51,9 +49,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The main accounts' past, played out through the real services and then backdated: the pro's ~300 tickets over
- * 90 days with points settlements and receipts, the intermediate's handful, the pro's 20 Pending bets, and open
- * reports for the admin. Going through the services keeps bets, picks, ledger, settlements and receipts consistent
- * by construction; only timestamps are rewritten afterwards. See docs/site/demo-data.md.
+ * 90 days with top-ups, Settle table every couple of weeks and Settled ticks, the intermediate's handful, the pro's
+ * 20 Pending bets, and open reports for the admin. Going through the services keeps bets, picks, ledger, top-ups
+ * and standings consistent by construction; only timestamps are rewritten afterwards. See docs/site/demo-data.md.
  */
 @Component
 @ConditionalOnProperty(name = "pvpicks.demo.enabled", havingValue = "true")
@@ -76,9 +74,8 @@ public class DemoHistory {
     private final BetLockService locks;
     private final U2PickResolutionService u2pickResults;
     private final SportsResolutionService sportsResults;
-    private final TablePointsSettlementService points;
-    private final SettleService settles;
-    private final SettlementReviewService reviews;
+    private final PointsHostService pointsHost;
+    private final TablePoints points;
     private final ReportService reports;
     private final FeedbackService feedback;
     private final Map<UUID, DemoUser> bots = DemoRoster.users().stream()
@@ -88,8 +85,7 @@ public class DemoHistory {
             PasswordlessSignIn signIn, GameSync games, U2PickProposalService u2picks,
             SportsProposalService sportsBets, BetPickService picks, BetLockService locks,
             U2PickResolutionService u2pickResults, SportsResolutionService sportsResults,
-            TablePointsSettlementService points, SettleService settles, SettlementReviewService reviews,
-            ReportService reports, FeedbackService feedback) {
+            PointsHostService pointsHost, TablePoints points, ReportService reports, FeedbackService feedback) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
         this.json = json;
@@ -102,15 +98,14 @@ public class DemoHistory {
         this.locks = locks;
         this.u2pickResults = u2pickResults;
         this.sportsResults = sportsResults;
+        this.pointsHost = pointsHost;
         this.points = points;
-        this.settles = settles;
-        this.reviews = reviews;
         this.reports = reports;
         this.feedback = feedback;
     }
 
     /** What was seeded, for the log and tests. */
-    public record Summary(int proTickets, int intermediateTickets, int proPending, int settlements, int reports) {}
+    public record Summary(int proTickets, int intermediateTickets, int proPending, int sessions, int reports) {}
 
     /** Seeds the history into a freshly seeded world. Each step is its own transaction, as live requests are. */
     public Summary seed() {
@@ -123,7 +118,7 @@ public class DemoHistory {
         int filed = run.reports();
         run.feedback();
         return new Summary(run.tickets(DemoWorld.PRO), run.tickets(DemoWorld.INTERMEDIATE), pending,
-                run.settlements.size(), filed);
+                run.tableSessions.size(), filed);
     }
 
     private record TableInfo(UUID id, UUID host, Instant createdAt, List<UUID> members) {}
@@ -155,8 +150,8 @@ public class DemoHistory {
         private final Random random = new Random(DemoRoster.SEED + 2);
         private final Map<UUID, Jwt> sessions = new HashMap<>();
         private final List<Played> played = new ArrayList<>();
-        private final Map<UUID, Instant> settlements = new LinkedHashMap<>();
-        private final Map<UUID, Instant> lineTimes = new HashMap<>();
+        private final Map<UUID, Instant> tableSessions = new LinkedHashMap<>();
+        private final Map<UUID, Instant> tickTimes = new HashMap<>();
         /** Chat messages written while playing a day, by message order range, and when that day closed. */
         private final List<long[]> messageRanges = new ArrayList<>();
         private final List<Instant> messageCloses = new ArrayList<>();
@@ -268,6 +263,7 @@ public class DemoHistory {
                 for (UUID[] bet : u2pickBets) resolveU2Pick(bet[0], bet[1]);
                 if (user.equals(DemoWorld.PRO)) {
                     for (int t = 0; t < open.size(); t++) {
+                        topUpLow(open.get(t));
                         if ((daysAgo + t * 3) % SETTLE_EVERY_DAYS == 0) settle(open.get(t), closed.plusSeconds(600), daysAgo);
                     }
                 }
@@ -346,68 +342,66 @@ public class DemoHistory {
             u2pickResults.resolve(as(host), bet, DemoLines.any(random, picked), key());
         }
 
-        /** The host settles the table's points; older settle-ups are mostly paid, the latest stay open. */
+        /** The host tops up anyone down by more than three quarters of the start, as a host would by evening's end. */
+        void topUpLow(TableInfo table) {
+            points.byMember(table.id()).forEach((member, held) -> {
+                if (member.equals(table.host()) || held.topUpCents().compareTo(
+                        java.math.BigInteger.valueOf(held.startCents() - held.startCents() / 4)) <= 0) {
+                    return;
+                }
+                try {
+                    pointsHost.topUp(as(table.host()), table.id(), member, key());
+                } catch (RuntimeException refused) {
+                    log.debug("Demo history top-up skipped: {}", refused.toString());
+                }
+            });
+        }
+
+        /** The host settles the table; older sessions are mostly ticked Settled, the latest stay open. */
         void settle(TableInfo table, Instant at, int daysAgo) {
             try {
-                UUID settlement = points.settle(as(table.host()), table.id(), key()).settlementId();
-                if (settlement == null) return;
-                settlements.put(settlement, at);
-                if (daysAgo > 7) settleLines(settlement, at, false);
-            } catch (RuntimeException nothingToSettle) {
-                log.debug("Demo history settlement skipped: {}", nothingToSettle.toString());
+                UUID session = pointsHost.settleTable(as(table.host()), table.id(), key()).sessionId();
+                tableSessions.put(session, at);
+                if (daysAgo > 7) tick(session, at, false);
+            } catch (RuntimeException refused) {
+                log.debug("Demo history settle skipped: {}", refused.toString());
             }
         }
 
-        /** The intermediate's own table settles once, and everything he's in gets paid: a tidy, short history. */
+        /** The intermediate's own table settles once, and every standing he's in is ticked: a tidy, short history. */
         void settleUp(UUID user) {
             for (TableInfo table : tables(user)) {
                 if (table.host().equals(user)) settle(table, now.minus(Duration.ofDays(2)), 30);
             }
             List<UUID> open = jdbc.queryForList("""
-                    SELECT DISTINCT settlement_id FROM settlement_lines
-                    WHERE (payer_id = ? OR payee_id = ?) AND status = 'unpaid'
+                    SELECT DISTINCT session_id FROM standings
+                    WHERE (user_id = ? OR host_id = ?) AND session_id IS NOT NULL AND settled_at IS NULL
+                      AND net_cents <> 0 AND user_id <> host_id
                     """, UUID.class, user, user);
-            for (UUID settlement : open) {
-                settleLines(settlement, settlements.getOrDefault(settlement, now.minus(Duration.ofDays(2))), true);
-            }
+            for (UUID session : open) tick(session, tableSessions.getOrDefault(session, now.minus(Duration.ofDays(2))), true);
         }
 
-        private record Line(UUID id, UUID payer, UUID payee) {}
+        private record Standing(UUID id, UUID player, UUID host) {}
 
-        void settleLines(UUID settlement, Instant at, boolean allPaid) {
-            List<Line> lines = jdbc.query("""
-                    SELECT id, payer_id, payee_id FROM settlement_lines WHERE settlement_id = ? AND status = 'unpaid'
-                    """, (rs, row) -> new Line(rs.getObject("id", UUID.class), rs.getObject("payer_id", UUID.class),
-                            rs.getObject("payee_id", UUID.class)), settlement);
-            for (Line line : lines) {
-                boolean intermediate = line.payer().equals(DemoWorld.INTERMEDIATE)
-                        || line.payee().equals(DemoWorld.INTERMEDIATE);
-                double roll = random.nextDouble();
+        /** The session's host ticks its standings Settled (most of them, or all), hours to days after it. */
+        void tick(UUID session, Instant at, boolean all) {
+            List<Standing> standings = jdbc.query("""
+                    SELECT id, user_id, host_id FROM standings
+                    WHERE session_id = ? AND settled_at IS NULL AND net_cents <> 0 AND user_id <> host_id
+                    """, (rs, row) -> new Standing(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
+                            rs.getObject("host_id", UUID.class)), session);
+            for (Standing standing : standings) {
+                boolean intermediate = standing.player().equals(DemoWorld.INTERMEDIATE)
+                        || standing.host().equals(DemoWorld.INTERMEDIATE);
+                if (!all && !intermediate && random.nextDouble() >= 0.9) continue;
                 try {
-                    // Most are marked settled by the person up (final at once); the rest stay open.
-                    if (allPaid || intermediate || roll < 0.9) {
-                        settle(line.payee(), line.payer(), line.id(), SettleRules.Kind.RECEIVED);
-                    }
-                    // Closed a few hours to a few days after the settlement, but never later than now.
-                    Instant closed = at.plus(Duration.ofHours(2 + random.nextInt(70)));
+                    pointsHost.setSettled(as(standing.host()), standing.id(), true, key());
+                    Instant ticked = at.plus(Duration.ofHours(2 + random.nextInt(70)));
                     Instant latest = now.minus(Duration.ofMinutes(5));
-                    lineTimes.put(line.id(), closed.isAfter(latest) ? latest : closed);
+                    tickTimes.put(standing.id(), ticked.isAfter(latest) ? latest : ticked);
                 } catch (RuntimeException refused) {
-                    log.debug("Demo history receipt refused: {}", refused.toString());
+                    log.debug("Demo history Settled tick refused: {}", refused.toString());
                 }
-            }
-        }
-
-        void settle(UUID actor, UUID other, UUID line, SettleRules.Kind kind) {
-            try {
-                settles.create(as(actor), other, kind, List.of(line), null, key());
-            } catch (SettlementReviewService.ReviewRequired required) {
-                List<UUID> pending = jdbc.queryForList("""
-                        SELECT revision FROM settlement_pair_reviews
-                        WHERE user_id = ? AND other_user_id = ? AND reviewed_at IS NULL
-                        """, UUID.class, actor, other);
-                if (!pending.isEmpty()) reviews.acknowledge(as(actor), other, pending.getFirst(), key());
-                settles.create(as(actor), other, kind, List.of(line), null, key());
             }
         }
 
@@ -495,7 +489,7 @@ public class DemoHistory {
             String[][] notes = {
                 {"harassment", "Keeps trash talking me after every bet."},
                 {"spam", "Posts the same GIF over and over."},
-                {"settlement", "Keeps rejecting settles that were fair."},
+                {"settlement", "Keeps saying we're square when we aren't."},
                 {"offensive", "Language in the table chat."},
                 {"other", "Something feels off about this account."},
                 {"harassment", "Won't stop pinging the table."}};
@@ -519,7 +513,7 @@ public class DemoHistory {
                 String[] note = notes[filed];
                 try {
                     reports.submit(as(pair[0]), key(),
-                            new ReportService.Submission(pair[1], note[0], note[1], pair[2], null));
+                            new ReportService.Submission(pair[1], note[0], note[1], pair[2], null, null));
                     filed++;
                 } catch (Refusal refused) {
                     // Not a report this pair can file; try another.
@@ -535,7 +529,7 @@ public class DemoHistory {
                 {"mode", "A first-to-score bet would be great for NFL Sundays."},
                 {"perk", "Let hosts pin one bet to the top of the table."},
                 {"gif", "Please add more celebration GIFs, the overtime ones are gone."},
-                {"other", "Settle-up reminders would save me a lot of nagging."}};
+                {"other", "A nudge to tick Settled would save me a lot of nagging."}};
             List<UUID> players = jdbc.queryForList("""
                     SELECT id FROM users WHERE role = 'PLAYER' AND status = 'ACTIVE' AND id <> ALL (?::uuid[])
                     ORDER BY id
@@ -555,14 +549,14 @@ public class DemoHistory {
         }
 
         /**
-         * Rewrites timestamps so the story happened when it says it did. Chat positions and receipt lines are
+         * Rewrites timestamps so the story happened when it says it did. Chat positions, sessions and standings are
          * normally immutable; their guards are off only inside this transaction (dev demo only).
          */
         void backdate() {
             transaction.executeWithoutResult(status -> {
                 jdbc.execute("ALTER TABLE chat_messages DISABLE TRIGGER chat_messages_position_immutable");
-                jdbc.execute("ALTER TABLE settlement_lines DISABLE TRIGGER settlement_lines_identity_immutable");
-                jdbc.execute("ALTER TABLE settles DISABLE TRIGGER settles_protected");
+                jdbc.execute("ALTER TABLE table_sessions DISABLE TRIGGER table_sessions_append_only");
+                jdbc.execute("ALTER TABLE standings DISABLE TRIGGER standings_protected");
                 jdbc.batchUpdate("""
                         UPDATE bets SET created_at = ?, locks_at = ?,
                             locked_at = CASE WHEN locked_at IS NULL THEN NULL ELSE ?::timestamptz END,
@@ -586,27 +580,19 @@ public class DemoHistory {
                             WHERE m.message_order > ? AND m.message_order <= ?
                             """, Timestamp.from(messageCloses.get(i)), range[0], range[1]);
                 }
-                for (Map.Entry<UUID, Instant> settlement : settlements.entrySet()) {
-                    Timestamp at = Timestamp.from(settlement.getValue());
-                    jdbc.update("UPDATE settlement_lines SET created_at = ?, updated_at = ? WHERE settlement_id = ?",
-                            at, at, settlement.getKey());
-                    jdbc.update("""
-                            UPDATE bets SET points_settled_at = ?
-                            WHERE id IN (SELECT bet_id FROM settlement_bets WHERE settlement_id = ?)
-                            """, at, settlement.getKey());
-                    jdbc.update("UPDATE chat_messages SET created_at = ? WHERE settlement_id = ?", at, settlement.getKey());
+                // A session, its standings and its chat card happened when the host settled.
+                for (Map.Entry<UUID, Instant> session : tableSessions.entrySet()) {
+                    Timestamp at = Timestamp.from(session.getValue());
+                    jdbc.update("UPDATE table_sessions SET created_at = ? WHERE id = ?", at, session.getKey());
+                    jdbc.update("UPDATE standings SET created_at = ? WHERE session_id = ?", at, session.getKey());
+                    jdbc.update("UPDATE chat_messages SET created_at = ? WHERE session_id = ?", at, session.getKey());
                 }
-                jdbc.batchUpdate("UPDATE settlement_lines SET updated_at = ? WHERE id = ? AND status <> 'unpaid'",
-                        lineTimes.entrySet().stream().map(e -> new Object[] {Timestamp.from(e.getValue()), e.getKey()})
+                jdbc.batchUpdate("UPDATE standings SET settled_at = ? WHERE id = ? AND settled_at IS NOT NULL",
+                        tickTimes.entrySet().stream().map(e -> new Object[] {Timestamp.from(e.getValue()), e.getKey()})
                                 .toList());
-                // Each closed receipt's settle happened when the receipt closed.
-                jdbc.batchUpdate("""
-                        UPDATE settles SET created_at = ? WHERE id = (SELECT settle_id FROM settlement_lines WHERE id = ?)
-                        """, lineTimes.entrySet().stream()
-                                .map(e -> new Object[] {Timestamp.from(e.getValue()), e.getKey()}).toList());
                 jdbc.execute("ALTER TABLE chat_messages ENABLE TRIGGER chat_messages_position_immutable");
-                jdbc.execute("ALTER TABLE settlement_lines ENABLE TRIGGER settlement_lines_identity_immutable");
-                jdbc.execute("ALTER TABLE settles ENABLE TRIGGER settles_protected");
+                jdbc.execute("ALTER TABLE table_sessions ENABLE TRIGGER table_sessions_append_only");
+                jdbc.execute("ALTER TABLE standings ENABLE TRIGGER standings_protected");
             });
         }
     }

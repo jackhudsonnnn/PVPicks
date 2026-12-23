@@ -16,6 +16,7 @@ final class ChatVisibility {
                 WHEN 'host_changed' THEN COALESCE(subject.username::text, 'Deleted user') || ' is now the host'
                 WHEN 'member_left' THEN COALESCE(subject.username::text, 'Deleted user') || ' left'
                 WHEN 'bet_override' THEN COALESCE(subject.username::text, 'Deleted user') || substr(m.text, 7)
+                WHEN 'top_up' THEN COALESCE(subject.username::text, 'Deleted user') || substr(m.text, 9)
                 ELSE m.text
             END
             """;

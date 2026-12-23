@@ -32,9 +32,10 @@ public class ReportService {
     }
 
 
-    public record Submission(UUID targetId, String reason, String note, UUID tableId, UUID messageId) {
+    public record Submission(UUID targetId, String reason, String note, UUID tableId, UUID messageId, UUID betId) {
         String canonical() {
-            return targetId + "|" + reason + "|" + note.length() + ":" + note + "|" + tableId + "|" + messageId;
+            return targetId + "|" + reason + "|" + note.length() + ":" + note + "|" + tableId + "|" + messageId
+                    + "|" + betId;
         }
     }
 
@@ -71,6 +72,18 @@ public class ReportService {
             if (content.isEmpty()) throw invalid();
             snapshot = content.getFirst();
         }
+        if (report.betId() != null) {
+            // A bet the reported person proposed at this table: a custom question and its choices are free text
+            // (block audit, 2026-12-22). Only what every member already sees: no picks.
+            List<String> content = jdbc.query("""
+                    SELECT 'Bet: ' || question || ' ('
+                        || (SELECT string_agg(choice, ' / ') FROM jsonb_array_elements_text(choices) choice) || ')'
+                        AS content
+                    FROM bets WHERE id = ? AND table_id = ? AND proposer_id = ?
+                    """, (rs, row) -> rs.getString("content"), report.betId(), report.tableId(), report.targetId());
+            if (content.isEmpty()) throw invalid();
+            snapshot = content.getFirst();
+        }
         boolean updating = Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM reports WHERE reporter_id = ? AND target_id = ? AND status = 'OPEN')
                 """, Boolean.class, reporter, report.targetId()));
@@ -88,18 +101,20 @@ public class ReportService {
                 IdempotencyGuard.SuccessStatus.CREATED);
         if (claim == IdempotencyGuard.Claim.REPLAY) return WriteOutcome.REPLAYED;
         jdbc.update("""
-                INSERT INTO reports (id, reporter_id, target_id, reason, note, table_id, message_id, message_snapshot)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO reports (id, reporter_id, target_id, reason, note, table_id, message_id, bet_id,
+                                     message_snapshot)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (reporter_id, target_id) WHERE status = 'OPEN' DO UPDATE SET
                     reason = EXCLUDED.reason,
                     note = EXCLUDED.note,
                     table_id = CASE WHEN EXCLUDED.table_id IS NULL THEN reports.table_id ELSE EXCLUDED.table_id END,
                     message_id = CASE WHEN EXCLUDED.table_id IS NULL THEN reports.message_id
                         ELSE EXCLUDED.message_id END,
+                    bet_id = CASE WHEN EXCLUDED.table_id IS NULL THEN reports.bet_id ELSE EXCLUDED.bet_id END,
                     message_snapshot = CASE WHEN EXCLUDED.table_id IS NULL THEN reports.message_snapshot
                         ELSE EXCLUDED.message_snapshot END
                 """, UUID.randomUUID(), reporter, report.targetId(), report.reason(), report.note(), report.tableId(),
-                report.messageId(), snapshot);
+                report.messageId(), report.betId(), snapshot);
         return WriteOutcome.DONE;
     }
 }

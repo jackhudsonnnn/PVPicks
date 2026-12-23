@@ -35,7 +35,7 @@ class ReportController {
     }
 
     record ReportBody(@JsonProperty(required = true) String targetId, @JsonProperty(required = true) String reason,
-            @JsonProperty(required = true) String note, String tableId, String messageId) {}
+            @JsonProperty(required = true) String note, String tableId, String messageId, String betId) {}
 
     private static ReportService.Submission parse(JsonNode input) {
         var body = JsonBodies.read(input, ReportBody.class);
@@ -47,8 +47,11 @@ class ReportController {
         });
         UUID table = body.tableId() == null ? null : JsonBodies.uuid(body.tableId());
         UUID message = body.messageId() == null ? null : JsonBodies.uuid(body.messageId());
-        // A message is reported where it was said.
-        if (message != null && table == null) throw new JsonBodies.Unreadable();
-        return new ReportService.Submission(JsonBodies.uuid(body.targetId()), body.reason(), note, table, message);
+        UUID bet = body.betId() == null ? null : JsonBodies.uuid(body.betId());
+        // A message or a bet is reported where it was posted, and a report attaches one of them at most.
+        if ((message != null || bet != null) && table == null) throw new JsonBodies.Unreadable();
+        if (message != null && bet != null) throw new JsonBodies.Unreadable();
+        return new ReportService.Submission(JsonBodies.uuid(body.targetId()), body.reason(), note, table, message,
+                bet);
     }
 }

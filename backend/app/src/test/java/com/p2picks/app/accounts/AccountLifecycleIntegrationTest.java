@@ -31,7 +31,7 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
                 (?, ?, 2, 'PLAYER', 'ACTIVE'), (?, ?, 3, 'PLAYER', 'ACTIVE')
                 """, admin, prefix + "adm", host, prefix + "host", early, prefix + "early",
                 late, prefix + "late");
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Lifecycle', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Lifecycle', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role, joined_at) VALUES
                 (?, ?, 'HOST', now() - interval '3 days'), (?, ?, 'MEMBER', now() - interval '2 days'),
@@ -139,11 +139,11 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void deletingAnAccountWaitsUntilItsSquareThenRemovesPersonalData() throws Exception {
+    void deletingAnAccountWaitsForItsBetsThenRemovesPersonalData() throws Exception {
         seed("dl");
         Cookie hostSession = loginAs("dlhost");
         Csrf csrf = csrf();
-        UUID bet = insertDebtBet(table, host, early, "PENDING", false, true, false, 100, 0);
+        UUID bet = insertBet(table, host, early, "PENDING", false, true, 100, 0);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)", host, early, early, host);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'hi')",
                 UUID.randomUUID(), table, host);
@@ -153,7 +153,7 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         JsonNode blocked = json.readTree(mvc.perform(mutate(post("/me/delete"), hostSession, csrf)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"DLHOST\"}"))
                 .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
-        assertThat(blocked.path("message").textValue()).isEqualTo("Settle your points first: you're in an Active or Pending bet.");
+        assertThat(blocked.path("message").textValue()).isEqualTo("Finish your bets first: you're in an Active or Pending bet.");
 
         jdbc.update("UPDATE bets SET status = 'WASHED', closed_at = now() WHERE id = ?", bet);
         mvc.perform(mutate(post("/me/delete"), hostSession, csrf).contentType(MediaType.APPLICATION_JSON)
@@ -170,6 +170,9 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE user_id = ?", Integer.class, host))
                 .isZero();
         assertThat(role(early)).as("the earliest-joined member hosts now").isEqualTo("HOST");
+        // Handed over first, as leaving does: the old host's standing is with the new host, not with themselves.
+        assertThat(jdbc.queryForMap("SELECT host_id, reason FROM standings WHERE table_id = ? AND user_id = ?",
+                table, host)).containsEntry("host_id", early).containsEntry("reason", "left");
         mvc.perform(get("/me").cookie(hostSession)).andExpect(status().isUnauthorized());
     }
 
@@ -185,6 +188,12 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
                 table)).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_archive_members WHERE table_id = ?",
                 Integer.class, table)).as("the frozen members can still read the archive").isEqualTo(2);
+        // Nobody could take over, so it closed as a host's delete does: everyone's standing, one session, one card.
+        assertThat(jdbc.queryForList("""
+                SELECT user_id FROM standings WHERE table_id = ? AND reason = 'closed' AND host_id = ?
+                """, UUID.class, table, host)).containsExactlyInAnyOrder(host, early, late);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ? AND kind = 'settlement'",
+                Integer.class, table)).isEqualTo(1);
     }
 
     /** Walks an admin list's pages; each holds at most 50 and no row repeats. */

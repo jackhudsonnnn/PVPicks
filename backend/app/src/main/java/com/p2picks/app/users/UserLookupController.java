@@ -85,12 +85,14 @@ class UserLookupController {
                         SELECT
                           EXISTS (SELECT 1 FROM accessible_tables t JOIN table_members m ON m.table_id = t.id
                                   WHERE m.user_id = u.id AND t.archived_at IS NULL) AS shared_current,
-                          EXISTS (SELECT 1 FROM settlement_lines line
-                                  WHERE (line.payer_id = viewer.id AND line.payee_id = u.id)
-                                     OR (line.payee_id = viewer.id AND line.payer_id = u.id)) AS receipt
+                          -- A standing between the two at a table the viewer can still read, so the host's
+                          -- "Not settled yet" names someone who left; not forever, and not past the table's 90 days.
+                          EXISTS (SELECT 1 FROM standings s JOIN accessible_tables t ON t.id = s.table_id
+                                  WHERE (s.host_id = viewer.id AND s.user_id = u.id)
+                                     OR (s.user_id = viewer.id AND s.host_id = u.id)) AS standing
                     ) context
                     WHERE u.id = ANY (?::uuid[]) AND u.role = 'PLAYER' AND (
-                        (u.status = 'DELETED' AND (context.shared_current OR context.receipt
+                        (u.status = 'DELETED' AND (context.shared_current OR context.standing
                             OR EXISTS (SELECT 1 FROM accessible_tables t
                                        JOIN table_archive_members m ON m.table_id = t.id
                                        WHERE m.user_id = u.id AND t.archived_at IS NOT NULL)
@@ -101,17 +103,13 @@ class UserLookupController {
                                        WHERE m.author_id = u.id AND m.kind = 'bet')
                             OR EXISTS (SELECT 1 FROM chat_messages m JOIN accessible_tables t ON t.id = m.table_id
                                        WHERE m.system_subject_id = u.id AND m.kind = 'system')
-                            OR EXISTS (SELECT 1 FROM settlements s
-                                       JOIN chat_messages m ON m.settlement_id = s.id AND m.kind = 'settlement'
+                            -- A standings card at an accessible table that lists them.
+                            OR EXISTS (SELECT 1 FROM standings s
+                                       JOIN chat_messages m ON m.session_id = s.session_id AND m.kind = 'settlement'
                                        JOIN accessible_tables t ON t.id = m.table_id
-                                       WHERE s.host_id = u.id)
-                            OR EXISTS (SELECT 1 FROM settlement_lines line
-                                       JOIN chat_messages m ON m.settlement_id = line.settlement_id
-                                           AND m.kind = 'settlement'
-                                       JOIN accessible_tables t ON t.id = m.table_id
-                                       WHERE line.payer_id = u.id OR line.payee_id = u.id)))
+                                       WHERE s.user_id = u.id)))
                         OR (u.status <> 'DELETED' AND (
-                            u.id = viewer.id OR context.shared_current OR context.receipt
+                            u.id = viewer.id OR context.shared_current OR context.standing
                             OR EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = viewer.id AND b.blocked_id = u.id)
                             OR NOT EXISTS (SELECT 1 FROM blocks b
                                            WHERE b.blocker_id = u.id AND b.blocked_id = viewer.id)))

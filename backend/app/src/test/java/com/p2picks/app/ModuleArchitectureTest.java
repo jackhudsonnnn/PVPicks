@@ -25,7 +25,7 @@ import org.springframework.modulith.core.ApplicationModules;
  */
 class ModuleArchitectureTest {
     private static final Set<String> FEATURE_MODULES = Set.of(
-            "users", "social", "tables", "chat", "bets", "settlement", "sports", "delivery", "feedback", "moderation", "accounts", "devdata", "demo", "admin",
+            "users", "social", "tables", "chat", "bets", "points", "sports", "delivery", "feedback", "moderation", "accounts", "devdata", "demo", "admin",
             "config");
     private static final Set<String> SHARED_MODULES = Set.of("common", "security");
     private static final String[] FEATURE_PACKAGES = FEATURE_MODULES.stream()
@@ -69,10 +69,8 @@ class ModuleArchitectureTest {
     void calculatorsArePureJava() {
         classes().that().haveSimpleNameStartingWith("PayoutCalculator")
                 .or().haveSimpleNameStartingWith("U2PickSettler")
-                .or().haveSimpleNameStartingWith("DebtCalculator")
-                .or().haveSimpleNameStartingWith("TableSettlementCalculator")
                 .should().onlyDependOnClassesThat().resideInAnyPackage(
-                        "java..", "com.p2picks.shared..", "com.p2picks.app.bets", "com.p2picks.app.settlement")
+                        "java..", "com.p2picks.shared..", "com.p2picks.app.bets")
                 .check(PRODUCTION);
     }
 

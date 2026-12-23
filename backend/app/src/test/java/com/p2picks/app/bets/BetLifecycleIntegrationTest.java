@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
 import com.p2picks.app.OpenApiSchemas;
-import com.p2picks.app.settlement.TablePointsSettlementService;
+import com.p2picks.app.points.PointsHostService;
 import com.p2picks.app.bets.U2PickSettler;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
@@ -32,7 +32,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
     private BetPickService betPicks;
 
     @Autowired
-    private TablePointsSettlementService pointsSettlement;
+    private PointsHostService pointsHost;
 
     @Autowired
     private U2PickProposalService u2PickProposals;
@@ -60,8 +60,8 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 (?, 'betreadadmin', 1, 'ADMIN', 'ACTIVE')
                 """, host, member, watcher, outsider, admin);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji) VALUES
-                (?, 'Bet reads', 'T'), (?, 'Empty bets', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES
+                (?, 'Bet reads', 'T', 1000000), (?, 'Empty bets', 'T', 1000000)
                 """, table, emptyTable);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -177,7 +177,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 (?, 'flowhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'flowplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'U2Pick flow', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'U2Pick flow', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         Cookie hostCookie = loginAs("flowhost");
@@ -213,20 +213,20 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         JsonNode result = json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(result.path("status").asText()).isEqualTo("SETTLED");
-        assertThat(result.path("pointsSettled").asBoolean()).isFalse();
+        assertThat(result.path("resultFinal").asBoolean()).isFalse();
         assertThat(result.path("deltasCents").path(host.toString()).asLong()).isEqualTo(125);
         assertThat(result.path("deltasCents").path(player.toString()).asLong()).isEqualTo(-125);
         assertThat(result.has("viewerIfWin")).as("only while it's riding").isFalse();
-        assertThat(downAt(playerCookie, table)).isEqualTo(125);
-        var settlement = pointsSettlement.settle(hostJwt, table, "flow-points");
-        assertThat(settlement.outcome()).isEqualTo(WriteOutcome.DONE);
+        assertThat(pointsAt(playerCookie, table, player)).isEqualTo(1_000_000 - 125);
+        var session = pointsHost.settleTable(hostJwt, table, "flow-points");
+        assertThat(session.outcome()).isEqualTo(WriteOutcome.DONE);
         assertThat(jdbc.queryForObject("""
-                SELECT amount_cents FROM settlement_lines WHERE settlement_id = ? AND payer_id = ? AND payee_id = ?
-                """, Long.class, settlement.settlementId(), player, host)).isEqualTo(125);
+                SELECT net_cents FROM standings WHERE session_id = ? AND user_id = ? AND host_id = ?
+                """, Long.class, session.sessionId(), player, host)).isEqualTo(-125);
         JsonNode settled = json.readTree(mvc.perform(get("/bets/" + bet).cookie(playerCookie))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(settled.path("pointsSettled").asBoolean()).isTrue();
-        assertThat(downAt(playerCookie, table)).as("its receipt counts until it's settled").isEqualTo(125);
+        assertThat(settled.path("resultFinal").asBoolean()).as("its result is in a standing").isTrue();
+        assertThat(pointsAt(playerCookie, table, player)).as("back at the start").isEqualTo(1_000_000);
     }
 
     @Test
@@ -241,7 +241,7 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
                 (?, 'betapiplayer', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'betapioutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, player, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Bet HTTP', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Bet HTTP', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
         Cookie hostCookie = loginAs("betapihost");
@@ -364,15 +364,37 @@ class BetLifecycleIntegrationTest extends IntegrationTestSupport {
         MvcResult points = mvc.perform(post("/tables/" + table + "/settle-points").cookie(hostCookie, csrf.cookie())
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                         .header("Idempotency-Key", "http-points")).andExpect(status().isCreated()).andReturn();
-        JsonNode pointLines = json.readTree(points.getResponse().getContentAsString()).path("lines");
-        assertThat(pointLines.size()).isEqualTo(1);
-        UUID receipt = UUID.fromString(pointLines.get(0).path("id").asText());
-        // The payer sends it: paid at once, and the host can still reject it for 48 hours.
-        assertThat(settleHttp(playerCookie, csrf, host, "sent", List.of(receipt), "http-settle-sent")
-                .getResponse().getStatus()).isEqualTo(201);
-        assertThat(jdbc.queryForObject("SELECT status FROM settlement_lines WHERE id = ?", String.class, receipt))
-                .isEqualTo("paid");
-        assertThat(settleGroups(hostCookie).get(0).path("pendingSettles").get(0).path("canReject").asBoolean())
+        JsonNode session = json.readTree(points.getResponse().getContentAsString());
+        assertThat(OpenApiSchemas.load("PointsSession").validate(session)).isEmpty();
+        assertThat(session.path("standings").size()).isEqualTo(2);
+        // The standings card is in chat for everyone at the table.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ? AND kind = 'settlement'",
+                Integer.class, table)).isEqualTo(1);
+        // The host's list of standings still to tick holds the player's; the player sees only their own.
+        JsonNode open = json.readTree(mvc.perform(get("/tables/" + table + "/standings?open=true").cookie(hostCookie))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(open.path("items")).hasSize(1);
+        String standing = open.path("items").get(0).path("id").asText();
+        assertThat(open.path("items").get(0).path("userId").asText()).isEqualTo(player.toString());
+        JsonNode own = json.readTree(mvc.perform(get("/tables/" + table + "/standings").cookie(playerCookie))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(own.path("items")).hasSize(1);
+        assertThat(own.path("items").get(0).path("settled").asBoolean()).isFalse();
+        // Only the host it was recorded with ticks it.
+        mvc.perform(keyedRequest(org.springframework.http.HttpMethod.PUT, "/standings/" + standing + "/settled",
+                playerCookie, csrf, "http-tick-player", "{\"settled\":true}")).andExpect(status().isForbidden());
+        mvc.perform(keyedRequest(org.springframework.http.HttpMethod.PUT, "/standings/" + standing + "/settled",
+                hostCookie, csrf, "http-tick", "{\"settled\":true}")).andExpect(status().isNoContent());
+        assertThat(json.readTree(mvc.perform(get("/tables/" + table + "/standings?open=true").cookie(hostCookie))
+                .andReturn().getResponse().getContentAsString()).path("items")).isEmpty();
+        assertThat(json.readTree(mvc.perform(get("/tables/" + table + "/standings").cookie(playerCookie))
+                .andReturn().getResponse().getContentAsString()).path("items").get(0).path("settled").asBoolean())
                 .isTrue();
+    }
+
+    /** A member's points at the table, as the balance read gives them. */
+    private long pointsAt(Cookie viewer, UUID table, UUID member) throws Exception {
+        return json.readTree(mvc.perform(get("/tables/" + table + "/members/" + member + "/balance").cookie(viewer))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("pointsCents").asLong();
     }
 }

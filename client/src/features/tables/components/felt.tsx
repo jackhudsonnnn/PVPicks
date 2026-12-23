@@ -610,7 +610,7 @@ function RailSearch({
           }}
           placeholder="Search modes, status, peers, etc"
           aria-label="Search tickets"
-          className="h-9 min-w-0 flex-1 rounded-full border bg-surface px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="h-9 min-w-0 flex-1 rounded-full border bg-surface px-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-primary md:text-sm"
         />
       </motion.div>
       <motion.div

@@ -15,6 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
+    /** Every table here starts everyone at this many points (in cents). */
+    private static final long START = 1_000_000;
+
     private final UUID host = UUID.randomUUID();
     private final UUID member = UUID.randomUUID();
     private final UUID outsider = UUID.randomUUID();
@@ -32,8 +35,8 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
                 """, host, prefix + "host", member, prefix + "member",
                 outsider, prefix + "out", admin, prefix + "admin");
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, archived_at) VALUES
-                (?, 'A', 'T', NULL), (?, 'B', 'T', NULL), (?, 'F', 'T', NULL), (?, 'X', 'T', now())
+                INSERT INTO tables (id, name, emoji, archived_at, starting_points_cents) VALUES
+                (?, 'A', 'T', NULL, 1000000), (?, 'B', 'T', NULL, 1000000), (?, 'F', 'T', NULL, 1000000), (?, 'X', 'T', now(), 1000000)
                 """, tableA, tableB, foreign, archived);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -116,7 +119,7 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void balancesSumUnsettledResultsAndSubtractLockedWagers() throws Exception {
+    void pointsAddTopUpsAndResultsSinceTheLastStandingAndSubtractLockedWagers() throws Exception {
         seed("balance");
         UUID resolved = bet(tableA, "Resolved?", "SETTLED", 40, false);
         UUID alreadySettled = bet(tableA, "Settled?", "SETTLED", 30, false);
@@ -129,8 +132,17 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
                     (?, ?, ?, ?, 150), (?, ?, ?, ?, -150), (?, ?, ?, ?, 900), (?, ?, ?, ?, -900)
                     """, UUID.randomUUID(), tableA, resolved, host, UUID.randomUUID(), tableA, resolved, member,
                     UUID.randomUUID(), tableA, alreadySettled, host, UUID.randomUUID(), tableA, alreadySettled, member);
-            jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", alreadySettled);
         });
+        // The host settled the table after that one: it's in the standings, so it no longer counts. Then the member
+        // was topped up.
+        UUID session = UUID.randomUUID();
+        jdbc.update("INSERT INTO table_sessions (id, table_id, host_id) VALUES (?, ?, ?)", session, tableA, host);
+        jdbc.update("""
+                INSERT INTO standings (id, table_id, user_id, host_id, session_id, reason, net_cents, top_ups_cents)
+                VALUES (?, ?, ?, ?, ?, 'settle', 900, 0), (?, ?, ?, ?, ?, 'settle', -900, 0)
+                """, UUID.randomUUID(), tableA, host, host, session, UUID.randomUUID(), tableA, member, host, session);
+        jdbc.update("INSERT INTO top_ups (id, table_id, user_id, host_id, amount_cents) VALUES (?, ?, ?, ?, 300)",
+                UUID.randomUUID(), tableA, member, host);
         jdbc.update("""
                 INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?), (?, ?), (?, ?)
                 """, locked, member, lockedForFun, member, active, host);
@@ -153,12 +165,14 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
             assertThat(OpenApiSchemas.load("TableBalance").validate(balance)).isEmpty();
             if (balance.path("userId").asText().equals(host.toString())) {
                 // The Active pick is never counted.
-                assertThat(balance.path("unsettledCents").asLong()).isEqualTo(150);
-                assertThat(balance.path("balanceCents").asLong()).isEqualTo(150);
+                assertThat(balance.path("resultsCents").asLong()).isEqualTo(150);
+                assertThat(balance.path("topUpsCents").asLong()).isZero();
+                assertThat(balance.path("pointsCents").asLong()).isEqualTo(START + 150);
             } else {
                 // Only the non-4fun locked wager comes off.
-                assertThat(balance.path("unsettledCents").asLong()).isEqualTo(-150);
-                assertThat(balance.path("balanceCents").asLong()).isEqualTo(-250);
+                assertThat(balance.path("resultsCents").asLong()).isEqualTo(-150);
+                assertThat(balance.path("topUpsCents").asLong()).isEqualTo(300);
+                assertThat(balance.path("pointsCents").asLong()).isEqualTo(START + 300 - 150 - 100);
             }
         }
     }
@@ -195,9 +209,9 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
 
         JsonNode balance = read(path, hostSession);
         assertThat(OpenApiSchemas.load("MemberBalance").validate(balance)).isEmpty();
-        assertThat(balance.path("unsettledCents").asLong()).isEqualTo(150);
-        // Unsettled results plus every ticket lost: the same number the table's balances show.
-        assertThat(balance.path("balanceCents").asLong()).isEqualTo(150 - 100 - 800);
+        assertThat(balance.path("resultsCents").asLong()).isEqualTo(150);
+        // The start and results plus every ticket lost: the same number the table's points show.
+        assertThat(balance.path("pointsCents").asLong()).isEqualTo(START + 150 - 100 - 800);
         JsonNode tickets = balance.path("tickets");
         assertThat(tickets).hasSize(2);
         assertThat(tickets.get(0).path("betId").asText()).isEqualTo(bets[0].toString());
@@ -214,13 +228,13 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
         JsonNode listed = read("/tables/" + tableA + "/balances", hostSession);
         for (JsonNode row : listed) {
             if (row.path("userId").asText().equals(member.toString())) {
-                assertThat(row.path("balanceCents").asLong()).isEqualTo(balance.path("balanceCents").asLong());
+                assertThat(row.path("pointsCents").asLong()).isEqualTo(balance.path("pointsCents").asLong());
             }
         }
     }
 
     @Test
-    void theLiveListCarriesTheNewestWaitingResultsAndTheCountCoversAll() throws Exception {
+    void theLiveListCarriesTheNewestResultsSinceTheLastSettle() throws Exception {
         seed("lvcap");
         Cookie session = loginAs("lvcaphost");
         int waiting = BetReadController.LIVE_RESOLVED + 5;
@@ -232,8 +246,11 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
         }
         bet(tableA, "Settled for fun", "SETTLED", 1, true);
         bet(tableA, "Washed: moves no points", "WASHED", 1, false);
-        UUID settledPoints = bet(tableA, "Points settled", "SETTLED", 1, false);
-        jdbc.update("UPDATE bets SET points_settled_at = now() WHERE id = ?", settledPoints);
+        // Resolved before the host last settled the table: in the standings, so off the live list.
+        UUID beforeSettle = bet(tableA, "Before the settle", "SETTLED", 1, false);
+        jdbc.update("UPDATE bets SET closed_at = now() - interval '2 days' WHERE id = ?", beforeSettle);
+        jdbc.update("INSERT INTO table_sessions (id, table_id, host_id, created_at) VALUES (?, ?, ?, now() - interval '1 day')",
+                UUID.randomUUID(), tableA, host);
         java.util.Set<String> open = java.util.Set.of(bet(tableA, "Open", "ACTIVE", 5, false).toString(),
                 bet(tableA, "Waiting on a call", "PENDING", 6, false).toString());
 
@@ -242,12 +259,6 @@ class MyBetsAndBalancesIntegrationTest extends IntegrationTestSupport {
         java.util.Set<String> expected = new java.util.HashSet<>(open);
         expected.addAll(newestFirst.subList(0, BetReadController.LIVE_RESOLVED));
         assertThat(live).isEqualTo(expected);
-
-        assertThat(read("/tables/" + tableA + "/points-settlement", session).path("waitingBets").asInt())
-                .isEqualTo(waiting);
-        mvc.perform(get("/tables/" + foreign + "/points-settlement").cookie(session))
-                .andExpect(status().isNotFound());
-        mvc.perform(get("/tables/" + tableA + "/points-settlement")).andExpect(status().isUnauthorized());
     }
 
     @Test

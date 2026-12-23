@@ -14,8 +14,10 @@ public enum OutboxEvent {
     TABLE_MEMBER_JOINED("table", "table.member.joined.v1"),
     TABLE_MEMBER_REMOVED("table", "table.member.removed.v1"),
     TABLE_MEMBER_PERMISSION_CHANGED("table", "table.member.permission.changed.v1"),
-    /** A host changed a member's points limit, or a member their own ({@code own}: only they may learn it). */
-    TABLE_MEMBER_POINTS_LIMIT_CHANGED("table", "table.member.points_limit.changed.v1"),
+    /** Points moved for the whole table: Settle table, a top-up or new starting points. Payload {@code tableId}. */
+    TABLE_POINTS_CHANGED("table", "table.points.changed.v1"),
+    /** The host ticked or unticked a standing's Settled box: only that standing's player and host may learn it. */
+    TABLE_STANDING_SETTLED("table", "table.standing.settled.v1"),
     TABLE_ARCHIVED("table", "table.archived.v1"),
     /** Keyed by the invited user so it can reach them before they join the table. */
     TABLE_INVITATION_CREATED("user", "table.invitation.created.v1"),
@@ -30,13 +32,6 @@ public enum OutboxEvent {
     BET_RESOLVED("bet", "bet.resolved.v1"),
     /** A card game (Jackblack, Hold'em) moved on: someone joined, chose, bet, dealt or timed out (domain rules). */
     BET_CARD_GAME_CHANGED("bet", "bet.card_game.changed.v1"),
-
-    SETTLEMENT_CREATED("settlement", "settlement.created.v1"),
-    SETTLEMENT_LINE_CHANGED("settlement_line", "settlement.line.changed.v1"),
-    /** Keyed by "userId:otherUserId". */
-    SETTLEMENT_GROUP_CHANGED("settlement_pair", "settlement.group.changed.v1"),
-    /** Keyed by "userId:otherUserId"; the payload carries numeric beforeCents and afterCents. */
-    SETTLEMENT_NET_CHANGED("settlement_pair", "settlement.net.changed.v1"),
 
     /** A feed poll changed at least one game snapshot; keyed by league. */
     SPORTS_GAMES_CHANGED("sports_feed", "sports.games.changed.v1"),

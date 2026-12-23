@@ -56,14 +56,6 @@ class RealtimeAccess implements Audiences {
     }
 
     @Override
-    public Set<UUID> settlementParties(UUID settlementId) {
-        return ids("""
-                SELECT payer_id FROM settlement_lines WHERE settlement_id = ?
-                UNION SELECT payee_id FROM settlement_lines WHERE settlement_id = ?
-                """, settlementId, settlementId);
-    }
-
-    @Override
     public Set<UUID> tableMembers(UUID tableId) {
         return ids("""
                 SELECT m.user_id FROM table_members m JOIN tables t ON t.id = m.table_id
@@ -98,8 +90,8 @@ class RealtimeAccess implements Audiences {
                     JOIN tables t ON t.id = me.table_id AND t.archived_at IS NULL
                     JOIN table_members them ON them.table_id = me.table_id
                     WHERE me.user_id = ?
-                    UNION SELECT payee_id FROM settlement_lines WHERE payer_id = ?
-                    UNION SELECT payer_id FROM settlement_lines WHERE payee_id = ?
+                    UNION SELECT host_id FROM standings WHERE user_id = ?
+                    UNION SELECT user_id FROM standings WHERE host_id = ?
                 ) audience
                 WHERE other <> ? AND NOT EXISTS (
                     SELECT 1 FROM blocks b

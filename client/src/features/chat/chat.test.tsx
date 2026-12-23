@@ -63,7 +63,7 @@ const table: Table = {
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
   disabledPermissions: {},
-  pointsLimitCents: null,
+  startingPointsCents: 100000,
   betting: betting(),
 };
 
@@ -313,7 +313,7 @@ describe("table chat", () => {
     expect(screen.queryByRole("button", { name: "Add a reaction" })).not.toBeInTheDocument();
   });
 
-  it("renders bet, system and settlement messages", async () => {
+  it("renders bet, system and standings messages", async () => {
     vi.mocked(getChatWindow).mockResolvedValue({
       items: [
         message(1, { kind: "system", text: "Table created", authorId: undefined } as never),
@@ -328,10 +328,13 @@ describe("table chat", () => {
           tableId: table.id,
           kind: "settlement",
           createdAt: "2026-11-13T12:00:00Z",
-          settlementId: table.id,
-          settlementSummary: {
+          sessionId: table.id,
+          sessionSummary: {
             hostId: me.id,
-            lines: [{ payerId: friend, payeeId: me.id, amountCents: 9007199254740993n }],
+            standings: [
+              { userId: me.id, netCents: 9007199254740993n, topUpsCents: 0n },
+              { userId: friend, netCents: -9007199254740993n, topUpsCents: 500n },
+            ],
           },
         },
       ],
@@ -341,7 +344,10 @@ describe("table chat", () => {
     renderChat();
     expect(await screen.findByText(/Table created/)).toBeInTheDocument();
     expect(screen.getByText("Who wins?")).toBeInTheDocument();
-    expect(await screen.findByText(/90,071,992,547,409\.93 points/)).toBeInTheDocument();
+    expect(await screen.findByText("up 90,071,992,547,409.93")).toBeInTheDocument();
+    expect(screen.getByText("down 90,071,992,547,409.93")).toBeInTheDocument();
+    expect(screen.getByText(/topped up 5\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Table settled/)).toBeInTheDocument();
   });
 
   it("shows the first message in a chat that started empty", async () => {

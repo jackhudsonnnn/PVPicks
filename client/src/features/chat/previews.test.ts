@@ -21,11 +21,11 @@ describe("chat previews", () => {
     expect(previewText(message({ kind: "gif" }), null)).toBe("Someone sent a GIF");
   });
 
-  it("describes system messages, settlements and empty chats", () => {
+  it("describes system messages, standings cards and empty chats", () => {
     expect(previewText(message({ kind: "system", text: "samo is now a host" }), null)).toBe(
       "samo is now a host",
     );
-    expect(previewText(message({ kind: "settlement" }), null)).toBe("Points settled");
+    expect(previewText(message({ kind: "settlement" }), null)).toBe("Table settled");
     expect(previewText(null, null)).toBe("No messages yet");
   });
 });

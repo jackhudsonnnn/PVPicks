@@ -7,7 +7,7 @@ import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.common.PostgresText;
 import com.p2picks.app.security.MutationAuthentication;
-import com.p2picks.app.settlement.PointsLimits;
+import com.p2picks.app.points.TablePoints;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,24 +30,24 @@ public class BetPickService {
         }
     }
 
-    static class DebtCapExceeded extends Refusal {
-        DebtCapExceeded(PointsLimits.Source source) {
-            super(409, "debt_cap_exceeded", "This pick would put you past " + source.noun() + ".");
+    static class NotEnoughPoints extends Refusal {
+        NotEnoughPoints(TablePoints.Shortfall shortfall) {
+            super(409, "not_enough_points", shortfall.message());
         }
     }
 
     private final JdbcTemplate jdbc;
     private final MutationAuthentication authentication;
     private final IdempotencyGuard idempotency;
-    private final PointsLimits limits;
+    private final TablePoints points;
     private final Outbox outbox;
 
     BetPickService(JdbcTemplate jdbc, MutationAuthentication authentication, IdempotencyGuard idempotency,
-            PointsLimits limits, Outbox outbox) {
+            TablePoints points, Outbox outbox) {
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.idempotency = idempotency;
-        this.limits = limits;
+        this.points = points;
         this.outbox = outbox;
     }
 
@@ -99,8 +99,8 @@ public class BetPickService {
             Boolean valid = jdbc.queryForObject("SELECT jsonb_exists(choices, ?) FROM bets WHERE id = ?",
                     Boolean.class, choice, betId);
             if (!Boolean.TRUE.equals(valid)) throw new InvalidChoice();
-            limits.blocked(userId, tableId, betId, bet.wager(), bet.forFun()).ifPresent(source -> {
-                throw new DebtCapExceeded(source);
+            points.shortfall(userId, tableId, betId, bet.wager(), bet.forFun()).ifPresent(shortfall -> {
+                throw new NotEnoughPoints(shortfall);
             });
         }
 

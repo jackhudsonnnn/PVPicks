@@ -1,5 +1,6 @@
 package com.p2picks.app.bets;
 
+import com.p2picks.app.points.TablePoints;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.shared.kernel.Money;
@@ -71,10 +72,12 @@ class BetResolutionWriter {
             }
         }
         int updated = jdbc.update("""
-                UPDATE bets SET status = ?, closed_at = clock_timestamp(), called_by = ?,
+                UPDATE bets b SET status = ?, closed_at = clock_timestamp(), called_by = ?,
                     winning_choice = ?, wash_reason = ?, version = version + 1
                 WHERE id = ? AND table_id = ?
-                  AND (status = 'PENDING' OR (? AND status IN ('SETTLED', 'WASHED') AND points_settled_at IS NULL))
+                  AND (status = 'PENDING' OR (? AND status IN ('SETTLED', 'WASHED') AND NOT """
+                + TablePoints.RESULT_FINAL + """
+                ))
                 """, status, calledBy, winningChoice, washReason, bet.id(), bet.tableId(), correction);
         if (updated != 1) throw new IllegalStateException("Bet changed during resolution");
         // A sports ticket's tracked stats stop here: Details shows them as they were when it was called.

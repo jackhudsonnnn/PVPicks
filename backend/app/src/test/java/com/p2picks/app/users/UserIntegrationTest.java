@@ -108,7 +108,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         var ids = new java.util.LinkedHashMap<String, UUID>();
         for (String name : List.of("lkviewer", "lkout", "lkboth", "lkin", "lkshared", "lkreceipt",
                 "lkfrozen", "lkdelactive", "lkdelarchive", "lkdelold", "lkdelreceipt", "lkdelunrel",
-                "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost")) {
+                "lkdelchat", "lkdelmsg", "lkdelsys", "lkdelhost", "lkoldreceipt")) {
             UUID id = UUID.randomUUID();
             ids.put(name, id);
             jdbc.update("""
@@ -126,17 +126,18 @@ class UserIntegrationTest extends IntegrationTestSupport {
         }
         jdbc.update("""
                 INSERT INTO blocks (blocker_id, blocked_id) VALUES
-                (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?)
+                (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?), (?, ?)
                 """, viewer, ids.get("lkout"), viewer, ids.get("lkboth"), ids.get("lkboth"), viewer,
-                ids.get("lkin"), viewer, ids.get("lkshared"), viewer, ids.get("lkreceipt"), viewer);
+                ids.get("lkin"), viewer, ids.get("lkshared"), viewer, ids.get("lkreceipt"), viewer,
+                ids.get("lkoldreceipt"), viewer);
         UUID active = UUID.randomUUID();
         UUID archive = UUID.randomUUID();
         UUID expired = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, archived_at)
-                VALUES (?, 'Lookup active', 'T', NULL),
-                       (?, 'Lookup archive', 'T', now() - interval '1 day'),
-                       (?, 'Lookup expired', 'T', now() - interval '91 days')
+                INSERT INTO tables (id, name, emoji, archived_at, starting_points_cents)
+                VALUES (?, 'Lookup active', 'T', NULL, 1000000),
+                       (?, 'Lookup archive', 'T', now() - interval '1 day', 1000000),
+                       (?, 'Lookup expired', 'T', now() - interval '91 days', 1000000)
                 """, active, archive, expired);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -147,13 +148,13 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 (?, ?), (?, ?), (?, ?), (?, ?)
                 """, archive, viewer, archive, ids.get("lkdelarchive"),
                 expired, viewer, expired, ids.get("lkdelold"));
-        UUID settlement = UUID.randomUUID();
-        jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)", settlement, expired, viewer);
-        jdbc.update("""
-                INSERT INTO settlement_lines (id, settlement_id, table_id, host_id, payer_id, payee_id, amount_cents)
-                VALUES (?, ?, ?, ?, ?, ?, 100), (?, ?, ?, ?, ?, ?, 100)
-                """, UUID.randomUUID(), settlement, expired, viewer, viewer, ids.get("lkreceipt"),
-                UUID.randomUUID(), settlement, expired, viewer, viewer, ids.get("lkdelreceipt"));
+        // A standing with the viewer as host at a table the viewer still reads shows them, though they've left it and
+        // blocked the viewer (the host's "Not settled yet" names them). At a table past its 90 days it doesn't.
+        UUID activeSession = session(active, viewer);
+        standing(activeSession, active, ids.get("lkreceipt"), viewer);
+        standing(activeSession, active, ids.get("lkdelreceipt"), viewer);
+        UUID expiredSession = session(expired, viewer);
+        standing(expiredSession, expired, ids.get("lkoldreceipt"), viewer);
         UUID bet = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
@@ -164,29 +165,24 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id, created_at)
                 VALUES (?, ?, 'bet', ?, ?, now())
                 """, UUID.randomUUID(), active, ids.get("lkdelchat"), bet);
-        UUID archiveSettlement = UUID.randomUUID();
-        jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)",
-                archiveSettlement, archive, ids.get("lkout"));
+        UUID archiveSession = session(archive, ids.get("lkout"));
+        standing(archiveSession, archive, ids.get("lkdelmsg"), ids.get("lkout"));
         jdbc.update("""
-                INSERT INTO settlement_lines (id, settlement_id, table_id, host_id, payer_id, payee_id, amount_cents)
-                VALUES (?, ?, ?, ?, ?, ?, 100)
-                """, UUID.randomUUID(), archiveSettlement, archive, ids.get("lkout"), ids.get("lkout"), ids.get("lkdelmsg"));
-        jdbc.update("""
-                INSERT INTO chat_messages (id, table_id, kind, settlement_id, created_at)
+                INSERT INTO chat_messages (id, table_id, kind, session_id, created_at)
                 VALUES (?, ?, 'settlement', ?, now())
-                """, UUID.randomUUID(), archive, archiveSettlement);
-        // Named only by a system message, or only as the host of a settlement posted in chat.
+                """, UUID.randomUUID(), archive, archiveSession);
+        // Named only by a system message, or only as the host of a standings card posted in chat (the host has a
+        // standing of their own in it).
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)
                 VALUES (?, ?, 'system', 'A member is now the host', 'host_changed', ?)
                 """, UUID.randomUUID(), active, ids.get("lkdelsys"));
-        UUID hostedSettlement = UUID.randomUUID();
-        jdbc.update("INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?)",
-                hostedSettlement, archive, ids.get("lkdelhost"));
+        UUID hostedSession = session(archive, ids.get("lkdelhost"));
+        standing(hostedSession, archive, ids.get("lkdelhost"), ids.get("lkdelhost"));
         jdbc.update("""
-                INSERT INTO chat_messages (id, table_id, kind, settlement_id, created_at)
+                INSERT INTO chat_messages (id, table_id, kind, session_id, created_at)
                 VALUES (?, ?, 'settlement', ?, now())
-                """, UUID.randomUUID(), archive, hostedSettlement);
+                """, UUID.randomUUID(), archive, hostedSession);
 
         mvc.perform(get("/users/" + ids.get("lkout"))).andExpect(status().isUnauthorized());
         Cookie session = loginAs("lkviewer");
@@ -207,7 +203,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
         }
         String missing = mvc.perform(get("/users/" + UUID.randomUUID()).cookie(session))
                 .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
-        for (String name : List.of("lkin", "lkdelold", "lkdelunrel")) {
+        for (String name : List.of("lkin", "lkdelold", "lkdelunrel", "lkoldreceipt")) {
             String hidden = mvc.perform(get("/users/" + ids.get(name)).cookie(session))
                     .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
             assertThat(hidden).isEqualTo(missing);
@@ -262,7 +258,7 @@ class UserIntegrationTest extends IntegrationTestSupport {
                 (?, 'profileuser', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'profiletaken', 2, 'PLAYER', 'ACTIVE')
                 """, user, other);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Profiles', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Profiles', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, user);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id)
@@ -422,5 +418,18 @@ class UserIntegrationTest extends IntegrationTestSupport {
         return patch("/me/profile").cookie(session, csrf.cookie())
                 .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
                 .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private UUID session(UUID table, UUID host) {
+        UUID session = UUID.randomUUID();
+        jdbc.update("INSERT INTO table_sessions (id, table_id, host_id) VALUES (?, ?, ?)", session, table, host);
+        return session;
+    }
+
+    private void standing(UUID session, UUID table, UUID user, UUID host) {
+        jdbc.update("""
+                INSERT INTO standings (id, table_id, user_id, host_id, session_id, reason, net_cents, top_ups_cents)
+                VALUES (?, ?, ?, ?, ?, 'settle', 0, 0)
+                """, UUID.randomUUID(), table, user, host, session);
     }
 }

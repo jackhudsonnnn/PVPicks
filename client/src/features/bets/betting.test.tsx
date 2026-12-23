@@ -7,12 +7,7 @@ import { LG_UP } from "@/lib/breakpoints";
 import { App } from "@/app/app";
 import { getChatUnread, getChatWindow, listLatestMessages } from "@/features/chat/api";
 import { listInvites } from "@/features/social/api";
-import {
-  listTableBalances,
-  getPointsSettlement,
-  getTable,
-  listTables,
-} from "@/features/tables/api";
+import { listTableBalances, listStandings, getTable, listTables } from "@/features/tables/api";
 import { getGamePlayers, getTicker, type TickerGame } from "@/features/sports/api";
 import { currentUser } from "@/features/auth/api";
 import {
@@ -78,7 +73,7 @@ vi.mock("@/features/tables/api", async (importOriginal) => ({
   getTable: vi.fn(),
   listTables: vi.fn(),
   listTableBalances: vi.fn(),
-  getPointsSettlement: vi.fn(),
+  listStandings: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -138,7 +133,7 @@ const table = {
   )[],
   leaguesOff: [] as ("NBA" | "NFL")[],
   disabledPermissions: {},
-  pointsLimitCents: null,
+  startingPointsCents: 100000,
   betting: betting(),
 };
 const bet: Bet = {
@@ -155,7 +150,7 @@ const bet: Bet = {
   // Far enough ahead that the ticket stays open for picks during the test.
   locksAt: new Date(Date.now() + 10 * 60_000).toISOString(),
   createdAt: new Date(Date.now() - 60_000).toISOString(),
-  pointsSettled: false,
+  resultFinal: false,
   pickCount: 0,
   myPick: null,
   myParticipation: "not_joined",
@@ -182,11 +177,6 @@ function renderApp() {
       <App />
     </QueryClientProvider>,
   );
-}
-
-async function confirm(label: string) {
-  fireEvent.click(await screen.findByRole("button", { name: label }));
-  fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
 }
 
 /** Opens the ticket's "Call it" menu (Radix opens menus from the keyboard in jsdom) and confirms a result. */
@@ -220,7 +210,7 @@ beforeEach(() => {
   vi.mocked(listTableBets).mockResolvedValue([bet]);
   vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
   vi.mocked(listTableBalances).mockResolvedValue([]);
-  vi.mocked(getPointsSettlement).mockResolvedValue({ waitingBets: 0 });
+  vi.mocked(listStandings).mockResolvedValue({ items: [], nextCursor: null });
   vi.mocked(getChatUnread).mockResolvedValue({ firstUnreadMessageId: null, unreadCount: 0 });
   vi.mocked(getChatWindow).mockResolvedValue({ items: [], previousCursor: null, nextCursor: null });
   vi.mocked(getTicker).mockResolvedValue([liveGame]);
@@ -1650,18 +1640,17 @@ describe("U2Pick betting", () => {
     );
   });
 
-  it("lets a host settle the table's resolved points", async () => {
+  it("lets a host settle the table", async () => {
     vi.mocked(mutationRequest).mockResolvedValue(new Response("{}", { status: 201 }));
     vi.mocked(listTableBets).mockResolvedValue([
       { ...locked, status: "SETTLED", winningChoice: "Yes" },
       { ...locked, id: "123e4567-e89b-42d3-a456-426614174003", status: "WASHED" },
     ]);
-    // The server counts the waiting bets (the live list carries only the newest).
-    vi.mocked(getPointsSettlement).mockResolvedValue({ waitingBets: 1 });
     renderApp();
     await openTab("Host");
-    expect(await screen.findByText(/1 resolved bet is waiting/)).toBeInTheDocument();
-    await confirm("Settle table points");
+    fireEvent.click(await screen.findByRole("button", { name: "Settle table" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Settle table" }));
     await waitFor(() =>
       expect(mutationRequest).toHaveBeenCalledWith(
         `/tables/${table.id}/settle-points`,
@@ -1671,14 +1660,14 @@ describe("U2Pick betting", () => {
     );
   });
 
-  it("hides points settlement from members who are not hosts", async () => {
+  it("hides Settle table from members who are not hosts", async () => {
     vi.mocked(getTable).mockResolvedValue({ ...table, hostId: table.id });
     vi.mocked(listTableBets).mockResolvedValue([{ ...locked, status: "SETTLED" }]);
     renderApp();
     await openTab("About");
     expect(await screen.findByText("Host settings")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Host" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Settle table points" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Settle table" })).not.toBeInTheDocument();
   });
 
   it("blocks new actions while another tab has an uncertain one", async () => {
@@ -1722,61 +1711,45 @@ describe("Suggested bets", () => {
     windowSec: 120,
   };
 
-  it("opens on For you and sends a suggested bet with its wager once the Undo time is up", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      vi.mocked(nextSuggestedBets).mockResolvedValue({
-        canSend: true,
-        items: [suggestion],
-        more: false,
-        note: "That's every suggestion for now. Pick a mode in All modes for more.",
-        filters: { leagues: [{ id: "NBA", label: "NBA" }], games: [], modes: [] },
-      });
-      vi.mocked(mutationRequest).mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            ...bet,
-            modeId: "totals",
-            gameId: liveGame.id,
-            config: { line: 224.5 },
-            question: suggestion.question,
-            choices: suggestion.choices,
-          }),
-        ),
-      );
-      renderApp();
-      fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
-      expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "For you" })).toHaveAttribute("aria-selected", "true");
-      expect(screen.queryByRole("button", { name: /U2Pick/ })).not.toBeInTheDocument();
-      expect(nextSuggestedBets).toHaveBeenCalledWith(table.id, expect.any(String), {});
+  it("opens on For you, and a ticket's arrow opens its Preview, sent from there linked to it", async () => {
+    vi.mocked(nextSuggestedBets).mockResolvedValue({
+      canSend: true,
+      items: [suggestion],
+      more: false,
+      note: "That's every suggestion for now. Pick a mode in All modes for more.",
+      filters: { leagues: [{ id: "NBA", label: "NBA" }], games: [], modes: [] },
+    });
+    vi.mocked(mutationRequest).mockResolvedValue(
+      new Response(JSON.stringify({ ...bet, modeId: "totals", gameId: liveGame.id })),
+    );
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "New Bet" }));
+    expect(await screen.findByText(suggestion.question)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "For you" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("button", { name: /U2Pick/ })).not.toBeInTheDocument();
+    expect(nextSuggestedBets).toHaveBeenCalledWith(table.id, expect.any(String), {});
+    // A suggestion's choices can't be picked: it isn't a bet yet.
+    for (const choice of suggestion.choices)
+      expect(screen.getByRole("button", { name: choice })).toBeDisabled();
 
-      fireEvent.click(screen.getByRole("button", { name: "Send to Test table" }));
-      expect(
-        await screen.findByText("Sent to Test table.", { selector: "span" }),
-      ).toBeInTheDocument();
-      expect(mutationRequest).not.toHaveBeenCalled();
-      await act(() => vi.advanceTimersByTimeAsync(5_000));
-      await waitFor(() => expect(mutationRequest).toHaveBeenCalledOnce());
-      expect(mutationRequest).toHaveBeenCalledWith(
-        `/tables/${table.id}/bets`,
-        "POST",
-        expect.any(String),
-        {
-          modeId: "totals",
-          gameId: liveGame.id,
-          includesOvertime: true,
-          wagerCents: 300,
-          durationSec: 120,
-          suggestionId: suggestion.suggestionId,
-          config: { line: 224.5 },
-        },
-      );
-      // The sheet stays open on the feed for the next one.
-      expect(screen.getByText("Sent to Test table.", { selector: "span" })).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    fireEvent.click(screen.getByRole("button", { name: "Preview bet" }));
+    // Nothing goes out until it's sent from Preview.
+    expect(mutationRequest).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: /Send 3.00 pts/ }, DRAFT_WAIT));
+    await waitFor(() => expect(mutationRequest).toHaveBeenCalledOnce());
+    expect(mutationRequest).toHaveBeenCalledWith(
+      `/tables/${table.id}/bets`,
+      "POST",
+      expect.any(String),
+      expect.objectContaining({
+        modeId: "totals",
+        gameId: liveGame.id,
+        wagerCents: 300,
+        durationSec: 120,
+        suggestionId: suggestion.suggestionId,
+        config: { line: 224.5 },
+      }),
+    );
   }, 15_000);
 
   it("edits a suggested bet on its setup and sends it linked to the suggestion", async () => {
@@ -1995,7 +1968,7 @@ describe("Typing a bet", () => {
     vi.mocked(listTableBets).mockResolvedValue([bet]);
     vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
     vi.mocked(listTableBalances).mockResolvedValue([]);
-    vi.mocked(getPointsSettlement).mockResolvedValue({ waitingBets: 0 });
+    vi.mocked(listStandings).mockResolvedValue({ items: [], nextCursor: null });
     vi.mocked(getChatUnread).mockResolvedValue({ firstUnreadMessageId: null, unreadCount: 0 });
     vi.mocked(getChatWindow).mockResolvedValue({
       items: [],

@@ -29,7 +29,7 @@ Read what applies before judging. Don't guess how it works.
    deliberately public. Freezing, deleting or rotating codes revokes sessions.
    Cookie flags (HttpOnly, Secure in prod, SameSite) are kept.
 2. **AuthZ.** Player vs admin role boundary. Membership and host checks happen
-   on the server for every table, bet or receipt id taken from the request
+   on the server for every table, bet or standing id taken from the request
    (look for IDOR). Blocks are respected. Nothing trusts a client-sent user id.
 3. **CSRF and origin.** State-changing routes go through `OriginFilter`. No
    new GET has side effects.

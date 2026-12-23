@@ -3,6 +3,7 @@ package com.p2picks.app.tables;
 import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
+import com.p2picks.app.points.Standings;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,12 +27,15 @@ public class TableAccountChanges {
     private final ChatMessageWriter chatMessages;
     private final Outbox outbox;
     private final HostSuccession succession;
+    private final Standings standings;
 
-    TableAccountChanges(JdbcTemplate jdbc, ChatMessageWriter chatMessages, Outbox outbox, HostSuccession succession) {
+    TableAccountChanges(JdbcTemplate jdbc, ChatMessageWriter chatMessages, Outbox outbox, HostSuccession succession,
+                        Standings standings) {
         this.jdbc = jdbc;
         this.chatMessages = chatMessages;
         this.outbox = outbox;
         this.succession = succession;
+        this.standings = standings;
     }
 
     /**
@@ -52,17 +56,29 @@ public class TableAccountChanges {
     }
 
     /**
-     * The account is being deleted: it leaves every current table (its archived memberships are dropped too),
-     * pending invitations to or from it are cancelled, and tables it hosted are recovered.
+     * The account is being deleted: it leaves every current table, which records its standing there (its archived
+     * memberships are dropped too), pending invitations to or from it are cancelled, and tables it hosted are
+     * recovered. A host hands over first, as leaving does, so their standing is recorded with the new host; with
+     * nobody active to take over, the table closes as a host's delete would: every member's standing in one session
+     * and its card, then the table is archived.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(UUID userId) {
-        List<UUID> tables = jdbc.query("""
-                SELECT m.table_id FROM table_members m JOIN tables t ON t.id = m.table_id
+        List<HostedOrNot> tables = jdbc.query("""
+                SELECT m.table_id, m.role = 'HOST' AS hosting FROM table_members m JOIN tables t ON t.id = m.table_id
                 WHERE m.user_id = ? AND t.archived_at IS NULL ORDER BY m.table_id
-                """, (rs, row) -> rs.getObject("table_id", UUID.class), userId);
-        for (UUID table : tables) {
+                """, (rs, row) -> new HostedOrNot(rs.getObject("table_id", UUID.class), rs.getBoolean("hosting")),
+                userId);
+        for (HostedOrNot membership : tables) {
+            UUID table = membership.tableId();
             lockTable(table);
+            Optional<UUID> next = membership.hosting() ? succession.next(table, userId) : Optional.empty();
+            if (next.isPresent()) succession.hand(table, userId, next.get());
+            if (membership.hosting() && next.isEmpty()) {
+                chatMessages.settlementCard(table, standings.recordSession(table, userId, Standings.Reason.CLOSED));
+            } else {
+                standings.recordMember(table, userId, Standings.Reason.LEFT);
+            }
             jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, userId);
             chatMessages.system(table, "A member was removed");
             outbox.append(OutboxEvent.TABLE_MEMBER_REMOVED, table, Map.of("tableId", table, "removedUserId", userId));
@@ -75,6 +91,8 @@ public class TableAccountChanges {
                 WHERE (user_id = ? OR from_id = ?) AND status IN ('PENDING', 'DECLINED')
                 """, userId, userId);
     }
+
+    private record HostedOrNot(UUID tableId, boolean hosting) {}
 
     private List<UUID> hostedTables(UUID userId) {
         return jdbc.query("""

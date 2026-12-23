@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.IntegrationTestSupport;
+import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -52,7 +53,7 @@ class AdminDeletionIntegrationTest extends IntegrationTestSupport {
         for (int i = 0; i < 6; i++) {
             code.append(CODE_ALPHABET.charAt(ThreadLocalRandom.current().nextInt(CODE_ALPHABET.length())));
         }
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Party', '🏈')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Party', '🏈', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         for (UUID member : members) {
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table, member);
@@ -79,11 +80,11 @@ class AdminDeletionIntegrationTest extends IntegrationTestSupport {
         UUID table = table(host, doomed, bystander);
 
         // An Active bet they picked in, a Pending one they picked in, and one they're not part of.
-        UUID active = insertDebtBet(table, doomed, host, "ACTIVE", false, true, false, 100, 0);
+        UUID active = insertBet(table, doomed, host, "ACTIVE", false, true, 100, 0);
         pick(active, bystander, "No");
-        UUID pending = insertDebtBet(table, doomed, host, "PENDING", false, true, false, 100, 0);
+        UUID pending = insertBet(table, doomed, host, "PENDING", false, true, 100, 0);
         pick(pending, bystander, "No");
-        UUID untouched = insertDebtBet(table, bystander, host, "PENDING", false, true, false, 100, 0);
+        UUID untouched = insertBet(table, bystander, host, "PENDING", false, true, 100, 0);
         pick(untouched, host, "No");
 
         Cookie player = loginAs(jdbc.queryForObject("SELECT username::text FROM users WHERE id = ?", String.class,
@@ -116,43 +117,49 @@ class AdminDeletionIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void pointsADeletedPlayerWonOrLostCanStillBeSettledAndClosed() throws Exception {
+    void aDeletedPlayersResultIsRecordedAsTheyLeaveAndTheHostCanTickIt() throws Exception {
         Cookie admin = admin();
         UUID host = create(admin, name("hst"));
         UUID doomed = create(admin, name("gon"));
         UUID winner = create(admin, name("win"));
         UUID table = table(host, doomed, winner);
-        // The doomed player lost 1.50 to the winner on a resolved bet whose points aren't settled yet.
-        UUID settled = insertDebtBet(table, doomed, host, "SETTLED", false, true, false, 150, 0);
+        // The doomed player lost 1.50 to the winner on a resolved bet.
+        UUID settled = insertBet(table, doomed, host, "SETTLED", false, true, 150, 0);
         pick(settled, winner, "No");
-        appendDebtDelta(settled, table, doomed, winner, -150);
+        appendDelta(settled, table, doomed, winner, -150);
 
         assertThat(send(delete("/admin/players/" + doomed), admin, null).getStatus()).isEqualTo(200);
 
+        // Leaving every table recorded their standing there, against the host.
+        var standing = jdbc.queryForMap("""
+                SELECT id, host_id, reason, net_cents FROM standings WHERE table_id = ? AND user_id = ?
+                """, table, doomed);
+        assertThat(standing.get("host_id")).isEqualTo(host);
+        assertThat(standing.get("reason")).isEqualTo("left");
+        assertThat(((Number) standing.get("net_cents")).longValue()).isEqualTo(-150);
+
+        // The host ticks it on their own: Settled needs nothing from the deleted player.
         Cookie hostCookie = loginAs(jdbc.queryForObject("SELECT username::text FROM users WHERE id = ?",
                 String.class, host));
+        assertThat(mvc.perform(keyedRequest(org.springframework.http.HttpMethod.PUT,
+                "/standings/" + standing.get("id") + "/settled", hostCookie, csrf(), "deleted-tick",
+                "{\"settled\":true}")).andReturn().getResponse().getStatus()).isEqualTo(204);
+        assertThat(jdbc.queryForObject("SELECT settled_at IS NOT NULL FROM standings WHERE id = ?", Boolean.class,
+                standing.get("id"))).isTrue();
+
+        // Settle table then records the rest: the winner up 1.50, the host even.
         Csrf csrf = csrf();
         MockHttpServletResponse points = mvc.perform(post("/tables/" + table + "/settle-points")
                         .cookie(hostCookie, csrf.cookie()).header("Origin", "http://127.0.0.1:8080")
                         .header("X-CSRF-TOKEN", csrf.token()).header("Idempotency-Key", "deleted-points"))
                 .andReturn().getResponse();
         assertThat(points.getStatus()).isEqualTo(201);
-        // Points net through the host: the deleted player owes the host, and the host the winner.
-        JsonNode lines = json.readTree(points.getContentAsString()).path("lines");
-        assertThat(lines).hasSize(2);
-        UUID receipt = null;
-        for (JsonNode line : lines) {
-            if (line.path("payerId").asText().equals(doomed.toString())) {
-                receipt = UUID.fromString(line.path("id").asText());
-                assertThat(line.path("payeeId").asText()).isEqualTo(host.toString());
-            }
+        JsonNode session = json.readTree(points.getContentAsString());
+        assertThat(OpenApiSchemas.load("PointsSession").validate(session)).isEmpty();
+        assertThat(session.path("standings")).hasSize(2);
+        for (JsonNode line : session.path("standings")) {
+            long expected = line.path("userId").asText().equals(winner.toString()) ? 150 : 0;
+            assertThat(line.path("netCents").asLong()).isEqualTo(expected);
         }
-        assertThat(receipt).isNotNull();
-
-        // The host closes it on their own: Mark as settled needs nothing from the deleted player.
-        assertThat(settleHttp(hostCookie, csrf(), doomed, "received", java.util.List.of(receipt), "deleted-settle")
-                .getResponse().getStatus()).isEqualTo(201);
-        assertThat(jdbc.queryForObject("SELECT status FROM settlement_lines WHERE id = ?", String.class, receipt))
-                .isEqualTo("paid");
     }
 }

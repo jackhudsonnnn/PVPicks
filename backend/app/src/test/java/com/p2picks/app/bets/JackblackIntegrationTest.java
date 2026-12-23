@@ -51,7 +51,7 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
         for (int i = 0; i < 6; i++) {
             code.append(CODE_ALPHABET.charAt(ThreadLocalRandom.current().nextInt(CODE_ALPHABET.length())));
         }
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Casino', '🃏')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Casino', '🃏', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host.id());
         for (Player member : members) {
             jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')", table,
@@ -386,28 +386,33 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void everyonesWorstCaseMustFitTheirPointsLimit() throws Exception {
+    void everyonesWorstCaseMustFitTheirFreePointsFirstComeFirstServed() throws Exception {
         Player pat = player("pat");
         Player ann = player("ann");
         Player bob = player("bob");
         Player cat = player("cat");
-        UUID table = table(pat, ann, bob, cat);
+        Player dan = player("dan");
+        UUID table = table(pat, ann, bob, cat, dan);
+        // Everyone starts at 10 points; Pat and Bob are up 10 each (from Dan), so they have 20.
+        jdbc.update("UPDATE tables SET starting_points_cents = 1000 WHERE id = ?", table);
+        UUID earlier = insertBet(table, pat.id(), dan.id(), "SETTLED", false, true, 1000, 1000);
+        appendDelta(earlier, table, bob.id(), dan.id(), 1000);
         UUID bet = proposed(propose(pat, table, Map.of("splitting", true)));
-        // Two players: 8.00 each; three: 16.00.
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 1000 WHERE user_id = ?", ann.id());
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 1000 WHERE user_id = ?", cat.id());
+        // Two players: 8.00 each; three: 16.00; four: 24.00.
         assertThat(join(ann, bet)).isEqualTo(204);
         assertThat(join(bob, bet)).isEqualTo(204);
         MockHttpServletResponse refused = send(put("/bets/{id}/game/seat", bet), cat, null);
         assertThat(refused.getStatus()).isEqualTo(409);
-        assertThat(refused.getContentAsString()).contains("debt_cap_exceeded");
+        assertThat(refused.getContentAsString()).contains("not_enough_points")
+                .contains("You have 10 points free here; this game's worst case needs 24 points.");
         assertThat(jdbc.queryForList("SELECT risk_cents FROM card_players WHERE bet_id = ?", Long.class, bet))
                 .containsOnly(1600L);
 
-        // At the deal Ann can't cover three players, so she's dropped and the rest play two-handed.
+        // At the deal, first come, first served: Ann joined before Bob, and three players would leave her short,
+        // so Bob is the one left out and Pat and Ann play two-handed.
         deal(bet, stacked());
         assertThat(jdbc.queryForList("SELECT user_id FROM card_players WHERE bet_id = ?", UUID.class, bet))
-                .containsExactlyInAnyOrder(pat.id(), bob.id());
+                .containsExactlyInAnyOrder(pat.id(), ann.id());
         assertThat(jdbc.queryForList("SELECT risk_cents FROM card_players WHERE bet_id = ?", Long.class, bet))
                 .containsOnly(800L);
         assertThat(game(pat, bet).path("order")).hasSize(2);
@@ -431,13 +436,13 @@ class JackblackIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void theProposersWorstCaseMustFitTheirLimit() throws Exception {
+    void theProposersWorstCaseMustFitTheirFreePoints() throws Exception {
         Player pat = player("pat");
         UUID table = table(pat, player("ann"));
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 500 WHERE user_id = ?", pat.id());
+        jdbc.update("UPDATE tables SET starting_points_cents = 500 WHERE id = ?", table);
         MockHttpServletResponse full = propose(pat, table, Map.of());
         assertThat(full.getStatus()).isEqualTo(409);
-        assertThat(full.getContentAsString()).contains("debt_cap_exceeded");
+        assertThat(full.getContentAsString()).contains("not_enough_points");
         // No doubling or splits: (1.00 + 1.50 for a natural) = 2.50 fits 5.00.
         proposed(propose(pat, table, Map.of("doubling", false, "splitting", false)));
     }

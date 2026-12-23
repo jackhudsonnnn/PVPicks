@@ -32,9 +32,9 @@ Everything here runs in dev, and in the production stack locally; the production
   check and an upload to a bucket; log rotation and memory caps. Tested
   locally; the server, DNS, Google client and bucket aren't set up yet.
 - Profile (username, color) and invite preferences.
-- Points limits per table: the table's and each member's (hosts, in the Host
-  tab and member popups) and your own (About, or the Host tab), the lowest
-  applying, never below what's already riding.
+- Starting points per table (domain rules, "Starting points"): the host sets
+  them when creating the table and can change them; everyone's points are
+  shown at the table, and nobody can risk more than they have free there.
 - Follows, blocks, user search and lookup.
 - Slurs and hate speech are refused in chat, polls, U2Pick questions and
   options, table names and usernames (swearing and trash talk are fine; see
@@ -42,7 +42,8 @@ Everything here runs in dev, and in the production stack locally; the production
 - Reports go to an admin moderation queue (one open report per person;
   reporting again updates it). Admins dismiss or strike them;
   three strikes freeze the account (signed out, can't sign in).
-- Account deletion once you're square. Host recovery: the oldest active
+- Account deletion once none of your bets is Active or Pending (standings
+  stay, under "Deleted user"). Host recovery: the oldest active
   member takes over, or the table is archived.
 
 **Tables and chat**
@@ -56,9 +57,9 @@ Everything here runs in dev, and in the production stack locally; the production
 - Membership limits: 100 tables per account, 500 members per table, 100
   waiting requests, and requests that expire after 30 days.
 - Chat: paged history, text and GIFs, polls (the host can turn them off per
-  table or per member), reactions, unread position, bet and settlement cards.
+  table or per member), reactions, unread position, bet and standings cards.
 
-**Betting and settle-ups**
+**Betting and points**
 
 - U2Pick: propose, pick, lock after the deadline and its 10-second exit
   window (the lock worker), call the result or wash.
@@ -73,8 +74,8 @@ Everything here runs in dev, and in the production stack locally; the production
   bet** and **All modes**), the table's
   suggested sports bets and card games as ready-to-send tickets, ordered by
   hand-set weights on what the table bets on, with League, Game and Mode
-  filters. A send arrow on the ticket sends it (wager and window editable on
-  the ticket) after a 5-second Undo
+  filters. A ticket's arrow opens it on Preview to send (wager and window
+  editable on the ticket)
   ([Suggested bets](/reference/domain-rules#suggested-bets)). Not yet
   implemented: the per-table learner, thumbs on every bet, and admin
   metrics.
@@ -84,12 +85,12 @@ Everything here runs in dev, and in the production stack locally; the production
   touchdown or field goal, NBA 3 or 2) and Predict Drive (how the next NFL
   drive ends, on plans with play-by-play). They settle from the feed (most 20
   minutes after Final, King Of The Hill, Next Score and Predict Drive as soon as it's
-  decided), and the host can wash or set a result until points are settled.
+  decided), and the host can wash or set a result until it's in a standing.
 - Jackblack (replaced Blackjack): everyone who joins deals once,
   in a random order, and banks that round against the rest. Players act in
   turn from the dealer's left, as at a card table, each move dealt at once with its
   own timer; the round's dealer flips, hits and stands with one button, and each
-  player's worst case is held against their points limit. The host chooses who
+  player's worst case is held against their free points. The host chooses who
   can propose it; the proposer sets the rules, splitting (once a round) on or
   off among them. Every seat's
   cards are face up for everyone. It's played on its ticket or from the
@@ -106,11 +107,12 @@ Everything here runs in dev, and in the production stack locally; the production
 - Wash triggers at lock (nobody picked, everyone on one option, a line or
   target already reached) and at resolution (nobody picked the winner, ties,
   pushes, a player who didn't play), listed in the domain rules.
-- Ledger, host points settlement, receipts, and settles: pick receipts with
-  someone and settle them (rejectable for 48 hours, or accepted early by the
-  other person, which makes it final) or mark them as settled,
-  with private balance-change reviews and a 3-a-day limit per pair. Points
-  are only a score, and the copy says down, up, Settle and Mark as settled.
+- Ledger, top-ups and standings: the host tops up a player who is down
+  (never themselves), taps Settle table to record everyone's standing on one
+  chat card and put them back at the start, and ticks Settled for each player
+  once they've gone over the result. Leaving, removal and table deletion record
+  standings too. Points are only a score, and the copy says down, up, even,
+  Top up, Settle table and Settled.
 
 **Sports data**
 
@@ -129,8 +131,7 @@ Everything here runs in dev, and in the production stack locally; the production
 **Delivery**
 
 - Committed events over PostgreSQL `NOTIFY` and a STOMP/WebSocket gateway. Members get
-  table, bet and chat feeds, everyone gets settlement, personal and ticker
-  feeds, and every delivery rechecks the session and membership. Table
+  table, bet and chat feeds, everyone gets personal and ticker feeds, and every delivery rechecks the session and membership. Table
   messages are coalesced to about one a second per feed, and Home hears every
   table on the personal feed ([ADR 0006](/adr/0006-realtime-fan-out)).
 - Bet lists across tables read one page per table, so their cost doesn't
@@ -153,7 +154,7 @@ Everything here runs in dev, and in the production stack locally; the production
   page with chat, Peers and Host panels, the proposal sheet, the game page
   (tap a game in the score strip, pick a table, propose on it), a Tickets page
   (where every ticket lives, with server-side search),
-  Friends with settle-up cards, profiles, Preferences, the guide with
+  Friends, profiles, Preferences, the guide with
   feedback, and the admin workspace: player audits with a logged audit
   trail, moderation and a feedback inbox, the bet entry log, API and browser
   performance over 7 days, and a sports data explorer (see

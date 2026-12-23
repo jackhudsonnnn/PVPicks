@@ -36,7 +36,7 @@ const intentSchema = z.discriminatedUnion("kind", [
 
 type ChatIntent = z.infer<typeof intentSchema>;
 
-/** Sending, polls and reacting, with the same retry-key safety as bets and receipts. */
+/** Sending, polls and reacting, with the same retry-key safety as bets and tables. */
 export function useChatActions(refresh: (intent: ChatIntent) => Promise<void>) {
   const user = useUser();
   return useRetryableMutation({

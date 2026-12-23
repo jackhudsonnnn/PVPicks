@@ -119,7 +119,7 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                        (?, 'table_host2', 2, 'PLAYER', 'ACTIVE'),
                        (?, 'table_member', 3, 'PLAYER', 'ACTIVE')
                 """, firstHost, secondHost, member);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, ?)",
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, ?, ?, 1000000)",
                 tableId, "Test table", "T");
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role)
@@ -150,7 +150,7 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 VALUES (?, 'invite_host', 1, 'PLAYER', 'ACTIVE'),
                        (?, 'invite_target', 2, 'PLAYER', 'ACTIVE')
                 """, inviter, recipient);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, ?)",
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, ?, ?, 1000000)",
                 tableId, "Invite table", "T");
         jdbc.update("INSERT INTO table_invites (id, table_id, from_id, user_id, status) VALUES (?, ?, ?, ?, 'PENDING')",
                 inviteId, tableId, inviter, recipient);
@@ -172,7 +172,7 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
     @Test
     void eventsAndDomainChangesCommitOrRollBackTogether() {
         UUID table = UUID.randomUUID();
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Event table', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Event table', 'T', 1000000)", table);
         TransactionTemplate transaction = new TransactionTemplate(transactions);
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
             jdbc.update("UPDATE tables SET polls_enabled = false WHERE id = ?", table);
@@ -204,7 +204,7 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'bet_host', 1, 'PLAYER', 'ACTIVE')
                 """, userId);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, ?, ?)",
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, ?, ?, 1000000)",
                 tableId, "Bets", "T");
         jdbc.update("""
                 INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
@@ -253,91 +253,75 @@ class SchemaIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void settlementHistoryRetainsLineIdentityAndBetAssociations() {
+    void pointsHistoryIsAppendOnlyAndOnlyTheSettledTickChanges() {
         UUID host = UUID.randomUUID();
         UUID member = UUID.randomUUID();
-        UUID other = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         UUID otherTable = UUID.randomUUID();
-        UUID settlement = UUID.randomUUID();
-        UUID laterSettlement = UUID.randomUUID();
-        UUID line = UUID.randomUUID();
-        UUID bet = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        UUID standing = UUID.randomUUID();
+        UUID topUp = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO users (id, username, hue, role, status)
-                VALUES (?, 'settle_host', 1, 'PLAYER', 'ACTIVE'),
-                       (?, 'settle_member', 2, 'PLAYER', 'ACTIVE'),
-                       (?, 'settle_other', 3, 'PLAYER', 'ACTIVE')
-                """, host, member, other);
+                VALUES (?, 'points_host', 1, 'PLAYER', 'ACTIVE'),
+                       (?, 'points_member', 2, 'PLAYER', 'ACTIVE')
+                """, host, member);
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji)
-                VALUES (?, 'Settle', 'T'), (?, 'Other settle', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents)
+                VALUES (?, 'Points', 'T', 10000), (?, 'Other points', 'T', 10000)
                 """, table, otherTable);
-        jdbc.update("""
-                INSERT INTO settlements (id, table_id, host_id) VALUES (?, ?, ?), (?, ?, ?)
-                """, settlement, table, host, laterSettlement, table, host);
-        jdbc.update("""
-                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices,
-                                  wager_cents, locks_at)
-                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Question?', '["Yes","No"]'::jsonb,
-                        100, now())
-                """, bet, table, host);
-        jdbc.update("INSERT INTO settlement_bets (bet_id, table_id, settlement_id) VALUES (?, ?, ?)",
-                bet, table, settlement);
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO settlement_bets (bet_id, table_id, settlement_id) VALUES (?, ?, ?)",
-                        bet, table, laterSettlement))
+        // Starting points: whole points from 1 to 100,000, and required.
+        for (Integer bad : java.util.Arrays.asList(0, 150, 10_000_100, null)) {
+            assertThatThrownBy(() -> jdbc.update("UPDATE tables SET starting_points_cents = ? WHERE id = ?", bad, table))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        jdbc.update("INSERT INTO table_sessions (id, table_id, host_id) VALUES (?, ?, ?)", session, table, host);
+        String insertStanding = """
+                INSERT INTO standings (id, table_id, user_id, host_id, session_id, reason, net_cents, top_ups_cents)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        jdbc.update(insertStanding, standing, table, member, host, session, "settle", -250, 500);
+        jdbc.update(insertStanding, UUID.randomUUID(), table, member, host, null, "left", 0, 0);
+        assertThatThrownBy(() -> jdbc.update(insertStanding, UUID.randomUUID(), table, member, host, session,
+                "settle", 0, 0)).as("one standing per member per session")
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "DELETE FROM settlement_bets WHERE bet_id = ?", bet))
+        assertThatThrownBy(() -> jdbc.update(insertStanding, UUID.randomUUID(), table, host, host, null,
+                "settle", 0, 0)).as("a Settle table standing belongs to a session")
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("UPDATE settlements SET host_id = ? WHERE id = ?", member, settlement))
+        assertThatThrownBy(() -> jdbc.update(insertStanding, UUID.randomUUID(), table, host, host, session,
+                "left", 0, 0)).as("leaving is no session")
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(insertStanding, UUID.randomUUID(), otherTable, host, host, session,
+                "settle", 0, 0)).as("a session is one table's")
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(insertStanding, UUID.randomUUID(), table, host, host, null,
+                "left", 0, -1)).isInstanceOf(DataIntegrityViolationException.class);
+
+        // Only the Settled tick changes, and it names who ticked.
+        jdbc.update("UPDATE standings SET settled_at = now(), settled_by = ? WHERE id = ?", host, standing);
+        jdbc.update("UPDATE standings SET settled_at = NULL, settled_by = NULL WHERE id = ?", standing);
+        assertThatThrownBy(() -> jdbc.update("UPDATE standings SET settled_at = now() WHERE id = ?", standing))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE standings SET net_cents = 0 WHERE id = ?", standing))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE standings SET host_id = ? WHERE id = ?", member, standing))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM standings WHERE id = ?", standing))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE table_sessions SET host_id = ? WHERE id = ?", member, session))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM table_sessions WHERE id = ?", session))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        String insertLine = """
-                INSERT INTO settlement_lines (id, settlement_id, table_id, host_id, payer_id, payee_id, amount_cents)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """;
-        jdbc.update(insertLine, line, settlement, table, host, member, host, 100);
-        jdbc.update(insertLine, UUID.randomUUID(), laterSettlement, table, host, host, member, 50);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertLine, UUID.randomUUID(), settlement, table, host, host, member, 50))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertLine, UUID.randomUUID(), settlement, table, host, member, other, 50))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertLine, UUID.randomUUID(), settlement, otherTable, host, other, host, 50))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        insertLine, UUID.randomUUID(), settlement, table, host, other, host, 0))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("UPDATE settlement_lines SET revision = -1 WHERE id = ?", line))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("UPDATE settlement_lines SET status = 'sent' WHERE id = ?", line))
-                .as("a receipt is only unpaid or paid").isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("UPDATE settlement_lines SET status = 'paid' WHERE id = ?", line))
-                .as("a closed receipt names the settle that closed it").isInstanceOf(DataIntegrityViolationException.class);
-        UUID settle = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO settles (id, sender_id, other_id, kind, payer_id, payee_id, amount_cents)
-                VALUES (?, ?, ?, 'received', ?, ?, 100)
-                """, settle, host, member, member, host);
-        jdbc.update("INSERT INTO settle_lines (settle_id, line_id) VALUES (?, ?)", settle, line);
-        jdbc.update("UPDATE settlement_lines SET status = 'paid', settle_id = ?, revision = 1 WHERE id = ?",
-                settle, line);
-        assertThatThrownBy(() -> jdbc.update("UPDATE settles SET amount_cents = 1 WHERE id = ?", settle))
-                .as("settles are an audit record").isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("DELETE FROM settles WHERE id = ?", settle))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        // Top-ups are append-only and always add something.
+        jdbc.update("INSERT INTO top_ups (id, table_id, user_id, host_id, amount_cents) VALUES (?, ?, ?, ?, 500)",
+                topUp, table, member, host);
         assertThatThrownBy(() -> jdbc.update("""
-                INSERT INTO settles (id, sender_id, other_id, kind, amount_cents) VALUES (?, ?, ?, 'sent', 0)
-                """, UUID.randomUUID(), host, member))
-                .as("a send always has a reject window").isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE settlement_lines SET amount_cents = 200 WHERE id = ?", line))
+                INSERT INTO top_ups (id, table_id, user_id, host_id, amount_cents) VALUES (?, ?, ?, ?, 0)
+                """, UUID.randomUUID(), table, member, host)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE top_ups SET amount_cents = 1 WHERE id = ?", topUp))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("DELETE FROM settlement_lines WHERE id = ?", line))
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM top_ups WHERE id = ?", topUp))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

@@ -36,10 +36,10 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'pickhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pickplayer', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Pick', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Pick', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);
+        UUID bet = insertBet(table, player, host, "ACTIVE", false, false, 100, 0);
         jdbc.update("UPDATE bets SET locks_at = now() + interval '10 minutes' WHERE id = ?", bet);
         Jwt jwt = decoder.decode(loginAs("pickplayer").getValue());
         assertThat(betPicks.change(jwt, bet, null, "pick-clear-before")).isEqualTo(WriteOutcome.DONE);
@@ -93,12 +93,12 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'latehost', 1, 'PLAYER', 'ACTIVE'), (?, 'lateearly', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'latelate', 1, 'PLAYER', 'ACTIVE')
                 """, host, early, late);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Late', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Late', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'),
                 (?, ?, 'MEMBER')
                 """, table, host, table, early, table, late);
-        UUID bet = insertDebtBet(table, early, host, "ACTIVE", false, false, false, 100, 0);
+        UUID bet = insertBet(table, early, host, "ACTIVE", false, false, 100, 0);
         jdbc.update("UPDATE bets SET locks_at = now() + interval '10 minutes' WHERE id = ?", bet);
         Jwt earlyJwt = decoder.decode(loginAs("lateearly").getValue());
         Jwt lateJwt = decoder.decode(loginAs("latelate").getValue());
@@ -122,12 +122,12 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'exithost', 1, 'PLAYER', 'ACTIVE'), (?, 'exitstayer', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'exitleaver', 1, 'PLAYER', 'ACTIVE')
                 """, host, stayer, leaver);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Exit', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Exit', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER'),
                 (?, ?, 'MEMBER')
                 """, table, host, table, stayer, table, leaver);
-        UUID bet = insertDebtBet(table, stayer, host, "ACTIVE", false, false, false, 100, 0);
+        UUID bet = insertBet(table, stayer, host, "ACTIVE", false, false, 100, 0);
         jdbc.update("UPDATE bets SET locks_at = now() + interval '10 minutes' WHERE id = ?", bet);
         Jwt hostJwt = decoder.decode(loginAs("exithost").getValue());
         Jwt stayerJwt = decoder.decode(loginAs("exitstayer").getValue());
@@ -172,7 +172,7 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void betPicksUseSharedCapAndExemptFourFun() throws Exception {
+    void betPicksMustFitFreePointsAndFourFunAlwaysFits() throws Exception {
         UUID host = UUID.randomUUID();
         UUID player = UUID.randomUUID();
         UUID table = UUID.randomUUID();
@@ -181,23 +181,27 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'pickcaphost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pickcapuser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Pick cap', 'T')", table);
+        // One point each; the player has half of it riding on a Pending bet.
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Pick cap', 'T', 100)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 99 WHERE user_id = ?", player);
-        insertDebtBet(table, player, host, "PENDING", false, true, false, 50, 0);
-        UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 50, 0);
-        UUID fun = insertDebtBet(table, player, host, "ACTIVE", true, false, false, 50, 0);
+        insertBet(table, player, host, "PENDING", false, true, 50, 0);
+        UUID bet = insertBet(table, player, host, "ACTIVE", false, false, 60, 0);
+        UUID fun = insertBet(table, player, host, "ACTIVE", true, false, 50, 0);
         jdbc.update("""
                 UPDATE bets SET locks_at = now() + interval '10 minutes',
                     mode = 'totals', game_id = 'game-1' WHERE id IN (?, ?)
                 """, bet, fun);
         Jwt jwt = decoder.decode(loginAs("pickcapuser").getValue());
         assertThatThrownBy(() -> betPicks.change(jwt, bet, "Yes", "pick-cap"))
-                .isInstanceOf(BetPickService.DebtCapExceeded.class);
+                .isInstanceOfSatisfying(BetPickService.NotEnoughPoints.class, refusal -> {
+                    assertThat(refusal.code()).isEqualTo("not_enough_points");
+                    assertThat(refusal.getMessage()).isEqualTo("You have 0.5 points free here; this needs 0.6 points.");
+                });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_participants WHERE bet_id = ?", Integer.class, bet)).isZero();
         assertThat(betPicks.change(jwt, fun, "Yes", "pick-fun")).isEqualTo(WriteOutcome.DONE);
-        jdbc.update("UPDATE table_members SET own_points_limit_cents = 100 WHERE user_id = ?", player);
+        // A top-up isn't possible at the start; a bigger start is: the host raises it, and the pick fits.
+        jdbc.update("UPDATE tables SET starting_points_cents = 200 WHERE id = ?", table);
         assertThat(betPicks.change(jwt, bet, "Yes", "pick-cap")).isEqualTo(WriteOutcome.DONE);
     }
 
@@ -211,10 +215,10 @@ class BetPickIntegrationTest extends IntegrationTestSupport {
                 (?, 'pickwaithost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'pickwaituser', 1, 'PLAYER', 'ACTIVE')
                 """, host, player);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Pick wait', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Pick wait', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, player);
-        UUID bet = insertDebtBet(table, player, host, "ACTIVE", false, false, false, 100, 0);
+        UUID bet = insertBet(table, player, host, "ACTIVE", false, false, 100, 0);
         jdbc.update("INSERT INTO bet_participants (bet_id, user_id) VALUES (?, ?)", bet, player);
         jdbc.update("INSERT INTO picks (bet_id, user_id, choice) VALUES (?, ?, 'No')", bet, player);
         Jwt jwt = decoder.decode(loginAs("pickwaituser").getValue());

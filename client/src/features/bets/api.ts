@@ -34,8 +34,8 @@ const betSchema = z
     createdAt: z.string().datetime({ offset: true }),
     lockedAt: z.string().datetime({ offset: true }).optional(),
     closedAt: z.string().datetime({ offset: true }).optional(),
-    settledAt: z.string().datetime({ offset: true }).optional(),
-    pointsSettled: z.boolean(),
+    /** The result is in the table's standings (a Settle table or someone leaving), so no host can change it. */
+    resultFinal: z.boolean(),
     pickCount: z.number().int().safe().nonnegative(),
     myPick: z.string().nullable(),
     myParticipation: z.enum(["picked", "no_guess", "not_joined"]),

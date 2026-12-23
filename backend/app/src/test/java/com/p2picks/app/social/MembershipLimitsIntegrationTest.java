@@ -65,7 +65,7 @@ class MembershipLimitsIntegrationTest extends IntegrationTestSupport {
     private UUID table(UUID host, boolean archived) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji, archived_at) VALUES (?, 'Limit', 'T', ?)
+                INSERT INTO tables (id, name, emoji, archived_at, starting_points_cents) VALUES (?, 'Limit', 'T', ?, 1000000)
                 """, id, archived ? Timestamp.from(Instant.now()) : null);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", id, host);
         return id;
@@ -123,11 +123,11 @@ class MembershipLimitsIntegrationTest extends IntegrationTestSupport {
         Cookie session = loginAs(p + "o");
         Csrf csrf = csrf();
 
-        MvcResult hundredth = post("/tables", session, csrf, "{\"name\":\"Last\",\"emoji\":\"🏈\"}");
+        MvcResult hundredth = post("/tables", session, csrf, "{\"name\":\"Last\",\"emoji\":\"🏈\",\"startingPointsCents\":10000}");
         assertThat(hundredth.getResponse().getStatus()).as("a deleted table doesn't count").isEqualTo(201);
         assertThat(tablesOf(owner)).isEqualTo(MembershipLimits.TABLES_PER_USER);
 
-        MvcResult refused = post("/tables", session, csrf, "{\"name\":\"Over\",\"emoji\":\"🏈\"}");
+        MvcResult refused = post("/tables", session, csrf, "{\"name\":\"Over\",\"emoji\":\"🏈\",\"startingPointsCents\":10000}");
         assertThat(refused.getResponse().getStatus()).isEqualTo(409);
         JsonNode body = json.readTree(refused.getResponse().getContentAsString());
         assertThat(body.path("code").asText()).isEqualTo("table_limit");

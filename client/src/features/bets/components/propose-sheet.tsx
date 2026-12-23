@@ -189,7 +189,6 @@ export function ProposeBetSheet({
   const filters = useProposeFilters(open, offer);
   const feed = useSuggestedFeed({
     tableId: table.id,
-    tableName: table.name,
     active: open && feedOffered,
     filters: filters.ids,
   });
@@ -253,7 +252,7 @@ export function ProposeBetSheet({
         ? (holdemRulesSchema.safeParse({ ...holdem, ...seed.rules }).data ?? null)
         : null,
     );
-    setChecking(seed.land === "preview" && !def.cardGame ? seed.key : null);
+    setChecking(seed.land === "preview" ? seed.key : null);
   }, [open, seedKey, handed]);
   // The fields a typed bet left to look at, marked on its mode's setup.
   const needs = useMemo(
@@ -300,10 +299,16 @@ export function ProposeBetSheet({
   // Once the setup and the game's data have loaded, filled-in terms open on the preview if they still work. If not, a
   // resent bet's toast says so and the mode starts over with an empty setup; a typed bet stays on its setup, which
   // shows the problem. (The table's own blocks aren't the terms' fault: the preview shows those.)
-  const termsProblem = mode?.custom ? customProblem : sports.problem;
+  // A card game's terms are its settings, which the server's quote judges.
+  const termsProblem = mode?.cardGame
+    ? quoteProblem
+    : mode?.custom
+      ? customProblem
+      : sports.problem;
   const checkLoading =
     !offer ||
     timer === null ||
+    (!!cardMode && (!cardRules || quote.isPending)) ||
     sports.ticker.isLoading ||
     sports.roster.isLoading ||
     sports.draftLoading;
@@ -390,9 +395,15 @@ export function ProposeBetSheet({
   }
 
   /** A suggested ticket's Edit button: its mode's setup, filled in from what the ticket shows. */
-  function edit(item: SuggestedBet, wagerCents: number, windowSec: number) {
+  /** A suggested ticket handed to the sheet: its send arrow opens Preview, its Edit the setup. */
+  function handOver(
+    item: SuggestedBet,
+    wagerCents: number,
+    windowSec: number,
+    land: "preview" | "setup",
+  ) {
     endTyped("backed_out");
-    setGiven(seedFromSuggestion(item, wagerCents, windowSec, ++handovers.current));
+    setGiven(seedFromSuggestion(item, wagerCents, windowSec, ++handovers.current, land));
     setReturnTo(item.suggestionId);
   }
 
@@ -616,7 +627,7 @@ export function ProposeBetSheet({
                   table={table}
                   offer={offer}
                   scrollRoot={scrollRoot}
-                  onEdit={edit}
+                  onOpen={handOver}
                   returnTo={returnTo}
                 />
               ) : start === "type" ? (

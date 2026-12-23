@@ -48,7 +48,7 @@ final class BotMind {
 
     /**
      * Which choice they pick, from the bet's terms alone: like any player, a bot never sees how others picked before
-     * lock (fairness rule). Score modes list "over" or the home side first ({@code ScoreMode#wording}); a U2Pick's
+     * lock (fairness rule). Over/under modes list "over" first; Spreads lists away, then home ({@code ScoreMode#wording}); a U2Pick's
      * favorite is its first option and its underdog the last.
      *
      * @param mode the bet's mode id
@@ -58,14 +58,15 @@ final class BotMind {
         boolean spread = mode.equals("spreads");
         // Over/under modes list "over" first; it plays as the favorite.
         boolean total = mode.equals("totals") || mode.equals("player_props");
-        // Spread: the home side is the favorite when its line is negative. Total: "over" plays as the favorite.
-        String favorite = spread ? choices.get(line != null && line.signum() < 0 ? 0 : 1) : choices.getFirst();
-        String underdog = spread ? choices.get(line != null && line.signum() < 0 ? 1 : 0)
-                : total ? choices.get(1) : choices.getLast();
+        // Spread (away, home): the home side is the favorite when its line is negative. Total: "over" plays as the
+        // favorite.
+        boolean homeFavored = line != null && line.signum() < 0;
+        String favorite = spread ? choices.get(homeFavored ? 1 : 0) : choices.getFirst();
+        String underdog = spread ? choices.get(homeFavored ? 0 : 1) : total ? choices.get(1) : choices.getLast();
         return switch (style) {
             case FAVORITE -> favorite;
             case UNDERDOG -> underdog;
-            case HOME -> spread || !total ? choices.get(0) : choices.get(random.nextInt(choices.size()));
+            case HOME -> spread ? choices.get(1) : !total ? choices.get(0) : choices.get(random.nextInt(choices.size()));
             case RANDOM -> choices.get(random.nextInt(choices.size()));
         };
     }

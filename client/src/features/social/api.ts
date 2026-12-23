@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AllParse, ParsesSpec, SpecResponse } from "@/lib/api-spec";
 import {
   BackendError,
   mutationRequest,
@@ -62,6 +63,22 @@ export async function setFollow(userId: string, follow: boolean, key: string) {
   await mutationRequest(`/follows/${personSegment(userId)}`, follow ? "POST" : "DELETE", key);
 }
 
+/** How many current tables you share with someone (the block confirm says what a block does there). */
+const sharedTablesSchema = z.object({ count: z.number().int().min(0) });
+
+/** `tsc` fails here when the spec and these schemas drift apart (`npm run gen:api` after a spec change). */
+export type SocialParseSpec = AllParse<
+  [ParsesSpec<SpecResponse<"getSharedTables">, typeof sharedTablesSchema>]
+>;
+
+export async function getSharedTables(userId: string, signal?: AbortSignal): Promise<number> {
+  const shared = await read(
+    await request(`/me/shared-tables/${personSegment(userId)}`, signal ? { signal } : undefined),
+    sharedTablesSchema,
+  );
+  return shared.count;
+}
+
 export async function setBlock(userId: string, block: boolean, key: string) {
   await mutationRequest(`/blocks/${personSegment(userId)}`, block ? "POST" : "DELETE", key);
 }
@@ -88,6 +105,8 @@ export interface Report {
   note: string;
   tableId?: string | undefined;
   messageId?: string | undefined;
+  /** A bet they proposed at that table (its question and choices go with the report). */
+  betId?: string | undefined;
 }
 
 /** Files a private report for moderators; a message's content is kept with it. */

@@ -3,34 +3,31 @@ import type { ProposalOptions, SuggestedBet } from "@/features/bets/api";
 import { previewBetFrom } from "@/features/bets/preview-bet";
 import type { Table } from "@/features/tables";
 import { useUser } from "@/features/people";
-import type { BetIntent } from "@/features/bets/actions";
 import { BetTicket } from "@/features/bets/components/ticket";
-import { SendArrow } from "./send-arrow";
+import { PreviewArrow } from "./preview-arrow";
 import { EditButton } from "./edit-button";
 import { WagerChip, WindowChip } from "./ticket-chip";
-import { suggestionIntent } from "./suggestion-intent";
 
 /**
- * One of the table's suggested bets as the ticket it'll be once sent (a preview), with its send arrow where the status
+ * One of the table's suggested bets as the ticket it'll be once sent (a preview), with its arrow where the status
  * sits and its wager and window as chips in the footer: they start at the table's usual ones and can be changed before
- * sending. The Edit button beside the arrow opens the bet's setup with what the ticket shows (`onEdit`).
+ * sending. The arrow opens it on Preview, to look over and send there; the Edit button beside it opens the bet's setup.
+ * Both take what the ticket shows (`onOpen`).
  */
 export function SuggestedTicket({
   item,
   table,
   offer,
   canSend,
-  onSend,
-  onEdit,
+  onOpen,
 }: {
   item: SuggestedBet;
   table: Table;
   /** The wager limit and window choices (`GET /modes`). */
   offer: ProposalOptions | undefined;
   canSend: boolean;
-  onSend: (intent: BetIntent) => void;
-  /** Opens the bet's setup with the wager and window on the chips. */
-  onEdit: (wagerCents: number, windowSec: number) => void;
+  /** Opens the bet on Preview (the arrow) or its setup (Edit), with the wager and window on the chips. */
+  onOpen: (wagerCents: number, windowSec: number, land: "preview" | "setup") => void;
 }) {
   const user = useUser();
   const [wagerCents, setWager] = useState(item.wagerCents);
@@ -54,7 +51,6 @@ export function SuggestedTicket({
     windowSec,
     at,
   });
-  const intent = suggestionIntent(item, table.id, wagerCents, windowSec);
   const windows = offer?.pickWindowSec.choices ?? [item.windowSec];
   return (
     <BetTicket
@@ -63,11 +59,10 @@ export function SuggestedTicket({
       suggest={{
         action: (
           <div className="flex shrink-0 items-center gap-1.5">
-            <EditButton disabled={!canSend} onEdit={() => onEdit(wagerCents, windowSec)} />
-            <SendArrow
-              label={`Send to ${table.name}`}
-              disabled={!canSend || intent === null}
-              onSend={() => intent && onSend(intent)}
+            <EditButton disabled={!canSend} onEdit={() => onOpen(wagerCents, windowSec, "setup")} />
+            <PreviewArrow
+              disabled={!canSend}
+              onPreview={() => onOpen(wagerCents, windowSec, "preview")}
             />
           </div>
         ),

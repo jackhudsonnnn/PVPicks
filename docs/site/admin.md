@@ -41,10 +41,10 @@ The audit shows:
 | Section | What it shows |
 |---|---|
 | Header | Username, id (click to copy), status, strikes, joined, last sign-in and active sessions. A "This view is logged" line with the time read, for screenshots. |
-| Headline | Win rate, net points, points settled, rejected sends, reports against them, tables. |
-| Activity | Messages, picks, bets proposed and settles per New York day for the last 30 days. These are four small charts, so each keeps its own scale. |
+| Headline | Win rate, net points, top-ups they got, standings not ticked Settled (as the player and as the host), reports against them, tables. |
+| Activity | Messages, picks, bets proposed and Settle tables they ran per New York day for the last 30 days. These are four small charts, so each keeps its own scale. |
 | Record by mode | Won, lost, washed and locked-but-waiting per mode, with a split bar and win % for each. |
-| Settle-ups | Settled while down, settled while up, their settles rejected by others, settles they rejected, and settles still in the 48-hour reject window (not yet accepted). |
+| Points | Settle tables they ran, their standings, standings not ticked Settled as the player and as the host, top-ups they got (count and points) and top-ups they gave. |
 | Moderation | Report counts and the 10 most recent reports against them and by them, read-only. Names open that player's audit, and **Open Reports** goes to the queue. |
 | People | Friends, following, followers, blocking, blocked by. |
 | Tables | Each current table: role, joined, members, and their messages, polls, bets, picks and net points there. Also how many deleted tables they were in. |

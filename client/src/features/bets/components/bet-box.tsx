@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowUp, LoaderCircle } from "lucide-react";
+import { LoaderCircle, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -254,7 +254,7 @@ export function BetBox({
             disabled={busy || !text.trim()}
             aria-label={busy ? "Reading your bet" : "Set it up"}
           >
-            {busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+            {busy ? <LoaderCircle className="animate-spin" /> : <Send />}
           </Button>
         </div>
 

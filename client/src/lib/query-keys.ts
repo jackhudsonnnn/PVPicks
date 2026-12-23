@@ -20,12 +20,10 @@ export const keys = {
   archives: (userId: string) => userKey(userId, "archives"),
   /** Everything about one table; refreshing it reloads the table page. */
   table: (userId: string, tableId: string) => userKey(userId, tableId),
-  /** One table's bets, with its balances and points settlement under it. */
+  /** One table's bets, with everyone's points there under it. */
   tableBets: (userId: string, tableId: string) => userKey(userId, tableId, "bets"),
   /** Your tickets across tables; the lists below it each add their own parts. */
   myBets: (userId: string, ...parts: string[]) => userKey(userId, "my-bets", ...parts),
-  /** Settle-ups and receipts. */
-  settlements: (userId: string, ...parts: string[]) => userKey(userId, "settlements", ...parts),
   /** One person's profile, shared by every name and avatar. */
   profile: (userId: string, personId: string) => userKey(userId, "profile", personId),
   /** The score strip. */

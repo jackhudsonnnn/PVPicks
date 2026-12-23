@@ -89,8 +89,8 @@ export function UserAuditView({
         </Panel>
       </div>
       <div className="grid gap-6 xl:grid-cols-3">
-        <Panel title="Settle-ups">
-          <MoneyList audit={data} />
+        <Panel title="Points">
+          <PointsList audit={data} />
         </Panel>
         <Panel
           title="Moderation"
@@ -194,7 +194,7 @@ function AuditHeader({
 }
 
 function Headline({ audit }: { audit: UserAudit }) {
-  const { betting, money, moderation, tables } = audit;
+  const { betting, points: standings, moderation, tables } = audit;
   const decided = betting.decided.won + betting.decided.lost;
   return (
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -210,15 +210,15 @@ function Headline({ audit }: { audit: UserAudit }) {
         hint={`${count(betting.picks)} picks, ${count(betting.proposed)} proposed`}
       />
       <Stat
-        label="Settled"
-        value={points(money.paidCents + money.collectedCents)}
-        hint={`gave ${points(money.paidCents)}, got ${points(money.collectedCents)}`}
+        label="Top-ups"
+        value={standings.topUpsReceived}
+        hint={`${points(standings.topUpsReceivedCents)} got, ${standings.topUpsGiven} given`}
       />
       <Stat
-        label="Rejected sends"
-        value={money.sendsRejectedByOthers + money.rejectedTheirSends}
-        tone={money.sendsRejectedByOthers + money.rejectedTheirSends > 0 ? "warn" : undefined}
-        hint={`${money.sendsRejectedByOthers} theirs, ${money.rejectedTheirSends} by them`}
+        label="Not settled"
+        value={standings.notSettledAsPlayer + standings.notSettledAsHost}
+        tone={standings.notSettledAsPlayer + standings.notSettledAsHost > 0 ? "warn" : undefined}
+        hint={`${standings.notSettledAsPlayer} as player, ${standings.notSettledAsHost} as host`}
       />
       <Stat
         label="Reports against"
@@ -239,7 +239,7 @@ const ACTIVITY = [
   ["messages", "Messages"],
   ["picks", "Picks"],
   ["bets", "Bets proposed"],
-  ["settles", "Settles"],
+  ["settles", "Settle tables"],
 ] as const;
 
 /** Small multiples, one per kind, so each keeps its own scale without a second axis. */
@@ -347,17 +347,20 @@ function Legend({ color, label }: { color: string; label: string }) {
   );
 }
 
-function MoneyList({ audit }: { audit: UserAudit }) {
-  const { money } = audit;
+function PointsList({ audit }: { audit: UserAudit }) {
+  const standings = audit.points;
   return (
     <FactList
       rows={[
-        ["Settles", count(money.settles)],
-        ["Settled while down", points(money.paidCents)],
-        ["Settled while up", points(money.collectedCents)],
-        ["Their settles rejected", money.sendsRejectedByOthers],
-        ["Settles they rejected", money.rejectedTheirSends],
-        ["In the 48 h reject window", money.pendingRejectWindow],
+        ["Settle tables they ran", count(standings.settles)],
+        ["Their standings", count(standings.standings)],
+        ["Not settled, as the player", standings.notSettledAsPlayer],
+        ["Not settled, as the host", standings.notSettledAsHost],
+        [
+          "Top-ups they got",
+          `${standings.topUpsReceived} (${points(standings.topUpsReceivedCents)})`,
+        ],
+        ["Top-ups they gave", standings.topUpsGiven],
       ]}
     />
   );

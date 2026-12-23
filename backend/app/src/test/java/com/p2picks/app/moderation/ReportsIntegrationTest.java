@@ -28,7 +28,7 @@ class ReportsIntegrationTest extends IntegrationTestSupport {
                 """, alice, prefix + "a", bob, prefix + "b", carol, prefix + "c",
                 outsider, prefix + "o");
         jdbc.update("""
-                INSERT INTO tables (id, name, emoji) VALUES (?, 'T', 'T'), (?, 'O', 'T')
+                INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'T', 'T', 1000000), (?, 'O', 'T', 1000000)
                 """, table, other);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
@@ -106,5 +106,38 @@ class ReportsIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isTooManyRequests());
         mvc.perform(postJson("/reports", session, csrf, "report-update-at-limit", """
                 {"targetId":"%s","reason":"offensive","note":""}""".formatted(bob))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void aBetGoesWithAReportWithItsQuestionAndChoices() throws Exception {
+        seed("rbc");
+        UUID bet = UUID.randomUUID();
+        UUID elsewhere = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO bets (id, table_id, proposer_id, mode, config, question, choices, wager_cents, locks_at)
+                VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Who chokes tonight?', '["Carol","Alice"]'::jsonb, 0, now()),
+                       (?, ?, ?, 'u2pick', '{}'::jsonb, 'Elsewhere?', '["Yes","No"]'::jsonb, 0, now())
+                """, bet, table, bob, elsewhere, other, outsider);
+        Cookie session = loginAs("rbcc");
+        Csrf csrf = csrf();
+        String body = """
+                {"targetId":"%s","reason":"offensive","note":"","tableId":"%s","betId":"%s"}""";
+        // Only the person who proposed it, only where it was proposed, only at a table you're at, and not with a
+        // message as well.
+        mvc.perform(postJson("/reports", session, csrf, "bet-wrong-proposer", body.formatted(alice, table, bet)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(postJson("/reports", session, csrf, "bet-other-table", body.formatted(outsider, other, elsewhere)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(postJson("/reports", session, csrf, "bet-no-table", """
+                {"targetId":"%s","reason":"offensive","note":"","betId":"%s"}""".formatted(bob, bet)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(postJson("/reports", session, csrf, "bet-and-message", """
+                {"targetId":"%s","reason":"offensive","note":"","tableId":"%s","messageId":"%s","betId":"%s"}"""
+                .formatted(bob, table, message, bet))).andExpect(status().isBadRequest());
+        mvc.perform(postJson("/reports", session, csrf, "bet", body.formatted(bob, table, bet)))
+                .andExpect(status().isCreated());
+        assertThat(jdbc.queryForMap("SELECT bet_id, message_id, message_snapshot FROM reports WHERE reporter_id = ?",
+                carol)).containsEntry("bet_id", bet).containsEntry("message_id", null)
+                .containsEntry("message_snapshot", "Bet: Who chokes tonight? (Carol / Alice)");
     }
 }

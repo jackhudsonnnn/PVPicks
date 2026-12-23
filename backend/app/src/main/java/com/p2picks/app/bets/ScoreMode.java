@@ -38,7 +38,7 @@ abstract class ScoreMode implements SportsMode {
     /** The sportsbook market the suggestion comes from: "total" or "spread". */
     abstract String market();
 
-    /** The question and choices; the first choice is "over" or the home side. */
+    /** The question and choices; the first choice is "over" or, in Spreads, the away side. */
     abstract SportsProposalService.Terms wording(BigDecimal line, String home, String away);
 
     /** The problem for a line below the rule's floor, when the floor isn't the plain minimum. */

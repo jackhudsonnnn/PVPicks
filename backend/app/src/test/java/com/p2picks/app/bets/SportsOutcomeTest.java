@@ -61,8 +61,9 @@ class SportsOutcomeTest {
                 .isEqualTo(new SportsOutcome.Result.Winner("NYK"));
         assertThat(decide(spread("+3"), finished(97, 100), null, AFTER_GRACE))
                 .isEqualTo(new SportsOutcome.Result.Wash("Push"));
+        // Away, then home, as the scoreboard and the cover widget show them.
         assertThat(new SpreadsMode().wording(BigDecimal.ZERO, "BOS", "NYK").choices())
-                .containsExactly("BOS", "NYK");
+                .containsExactly("NYK", "BOS");
     }
 
     @Test

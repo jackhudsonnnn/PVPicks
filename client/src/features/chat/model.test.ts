@@ -57,16 +57,19 @@ describe("chat history", () => {
     expect(merged[2]?.reactions).toEqual([{ userId: me, emoji: "🔥" }]);
   });
 
-  it("updates reactions next to a points-settled card (bigint amounts)", () => {
+  it("updates reactions next to a standings card (bigint amounts)", () => {
     const settled: ChatMessage = {
       id: "123e4567-e89b-42d3-a456-426614174199",
       tableId: table,
       kind: "settlement",
       createdAt: "2026-11-13T12:00:00Z",
-      settlementId: "123e4567-e89b-42d3-a456-426614174198",
-      settlementSummary: {
+      sessionId: "123e4567-e89b-42d3-a456-426614174198",
+      sessionSummary: {
         hostId: me,
-        lines: [{ payerId: me, payeeId: other, amountCents: 125n }],
+        standings: [
+          { userId: other, netCents: 125n, topUpsCents: 0n },
+          { userId: me, netCents: -125n, topUpsCents: 0n },
+        ],
       },
     };
     const loaded = [text(1), settled];
@@ -138,9 +141,21 @@ describe("polls", () => {
   it("groups voters by option and finds your vote", () => {
     const results = pollResults(poll, me);
     expect(results.options.map((o) => o.voters)).toEqual([[me], [], [other]]);
+    expect(results.options.map((o) => o.count)).toEqual([1, 0, 1]);
     expect(results.total).toBe(2);
     expect(results.mine).toBe(0);
     expect(pollResults(poll, "someone-else").mine).toBeNull();
+  });
+
+  it("counts a vote from someone you blocked without naming them", () => {
+    const hidden = {
+      ...poll,
+      poll: { ...poll.poll, votes: [...poll.poll.votes, { userId: null, option: 2 }] },
+    };
+    const results = pollResults(hidden, me);
+    expect(results.options.map((o) => o.voters)).toEqual([[me], [], [other]]);
+    expect(results.options.map((o) => o.count)).toEqual([1, 0, 2]);
+    expect(results.total).toBe(3);
   });
 
   it("toggles your vote off when you pick it again", () => {

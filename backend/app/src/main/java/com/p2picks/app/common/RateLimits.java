@@ -65,6 +65,12 @@ public class RateLimits implements WebMvcConfigurer {
             new Rule("tables.create", Set.of("POST"), "/tables", 10, Duration.ofHours(1)),
             new Rule("tables.add", Set.of("POST"), "/tables/*/members", 30, Duration.ofHours(1)),
             new Rule("tables.member_search", Set.of("GET"), "/tables/*/members", 60, MINUTE),
+            // Starting points: each Settle table posts a chat card to everyone, and each starting-points change moves
+            // everyone's points. A host settles a few times a night at most and sets the start once or twice.
+            new Rule("points.settle", Set.of("POST"), "/tables/*/settle-points", 10, Duration.ofHours(1)),
+            new Rule("points.start", Set.of("PUT"), "/tables/*/starting-points", 20, Duration.ofHours(1)),
+            // Ticking Settled down a list after a settle, and fixing a mis-tap now and then.
+            new Rule("points.settled", Set.of("PUT"), "/standings/*/settled", 60, MINUTE),
             // New accounts from Google sign-in, per address: a whole party signing up on one Wi-Fi fits.
             new Rule("auth.sign-up", Set.of("POST"), "/auth/google/sign-up", 30, Duration.ofHours(1)),
             // Finishing a Google sign-in, per address: everyone at a party signing in on one Wi-Fi, more than once.
@@ -103,17 +109,11 @@ public class RateLimits implements WebMvcConfigurer {
             Map.entry("PATCH /tables/*/settings", "Hosts only."),
             Map.entry("PUT /tables/*/host/*", "The host only, and each handover gives the role away."),
             Map.entry("PUT /tables/*/members/*/permissions", "Hosts only."),
-            Map.entry("PUT /tables/*/members/*/points-limit", "Hosts only."),
-            Map.entry("PUT /tables/*/points-limit", "Hosts only."),
-            Map.entry("PUT /tables/*/my-points-limit", "Your own setting at one of your tables."),
+            Map.entry("POST /tables/*/members/*/top-up", "Hosts only, and only for a player who is down, so it takes "
+                    + "losses in between to repeat."),
             Map.entry("DELETE /tables/*/members/*", "Hosts, or leaving yourself; once per member."),
-            Map.entry("POST /tables/*/settle-points", "Hosts only; once per open balance."),
             Map.entry("POST /bets/*/settle", "Only the bet's settler (its settler rule), once per bet."),
-            Map.entry("POST /bets/*/override", "Hosts only, until points are settled."),
-            Map.entry("POST /people/*/settles", "3 sends a day per pair (SettleRules)."),
-            Map.entry("POST /settles/*/reject", "Once per send, within its 48-hour window."),
-            Map.entry("POST /settles/*/accept", "Once per send, within its 48-hour window."),
-            Map.entry("POST /users/*/settlement-review/acknowledge", "Once per balance revision."),
+            Map.entry("POST /bets/*/override", "Hosts only, until the result is in a standing."),
             Map.entry("DELETE /admin/players/*", "Admins only; washes the player's open bets."),
             Map.entry("POST /admin/reports/*/dismiss", "Admins only, once per report."),
             Map.entry("POST /admin/reports/*/strike", "Admins only, once per report."),

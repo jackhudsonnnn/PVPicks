@@ -90,13 +90,15 @@ const auditSchema = z.object({
       }),
     ),
   }),
-  money: z.object({
+  /** Starting points: Settle tables they ran, standings, unticked standings, top-ups got and given. */
+  points: z.object({
     settles: z.number(),
-    paidCents: z.number(),
-    collectedCents: z.number(),
-    sendsRejectedByOthers: z.number(),
-    rejectedTheirSends: z.number(),
-    pendingRejectWindow: z.number(),
+    standings: z.number(),
+    notSettledAsPlayer: z.number(),
+    notSettledAsHost: z.number(),
+    topUpsReceived: z.number(),
+    topUpsReceivedCents: z.number(),
+    topUpsGiven: z.number(),
   }),
   activity: z.array(
     z.object({
@@ -248,7 +250,12 @@ export type BetBoxEntry = z.infer<typeof betBoxEntry>;
 export type BetBoxVerdict = "good" | "wrong";
 export type BetLogFilter = "all" | "unmarked" | BetBoxVerdict;
 
-export type BetLogChecks = AllParse<[ParsesSpec<Spec["BetBoxEntry"], typeof betBoxEntry>]>;
+export type BetLogChecks = AllParse<
+  [
+    ParsesSpec<Spec["BetBoxEntry"], typeof betBoxEntry>,
+    ParsesSpec<Spec["UserAudit"], typeof auditSchema>,
+  ]
+>;
 
 /** The bet entry log, newest first, 50 a page. Every read is recorded in the admin audit log. */
 export async function listBetLog(

@@ -62,7 +62,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'permobserver', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'permoutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, otherHost, member, observer, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Permission', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Permission', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES
                 (?, ?, 'HOST'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER'), (?, ?, 'MEMBER')
@@ -179,7 +179,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'permracehost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'permracemember', 1, 'PLAYER', 'ACTIVE')
                 """, host, member);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')
                 """, table, host, table, member);
@@ -230,7 +230,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'permexpiryhost', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'permexpirymem', 1, 'PLAYER', 'ACTIVE')
                 """, host, member);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Expiry', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         Jwt validated = decoder.decode(loginAs("permexpiryhost").getValue());
@@ -294,7 +294,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'profile_invitee', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'profile_outside', 1, 'PLAYER', 'ACTIVE')
                 """, host, member, invitee, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Before', '🏈')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Before', '🏈', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", invitee, host);
@@ -371,7 +371,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'profileracea', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'profileraceb', 1, 'PLAYER', 'ACTIVE')
                 """, first, second);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', '🏈')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', '🏈', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, first, table, second);
         // The one host, from two devices.
@@ -410,7 +410,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'profile_expire', 1, 'PLAYER', 'ACTIVE')
                 """, host);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Before', '🏈')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Before', '🏈', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Jwt validated = decoder.decode(loginAs("profile_expire").getValue());
         var locked = new java.util.concurrent.CountDownLatch(1);
@@ -469,7 +469,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'qpexpiry', 1, 'PLAYER', 'ACTIVE'), (?, 'rmexpiry', 1, 'PLAYER', 'ACTIVE')
                 """, host, target);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'RM', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'RM', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, target);
         Jwt validated = decoder.decode(loginAs("qpexpiry").getValue());
@@ -496,7 +496,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'settingsmember', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'settingsoutside', 1, 'PLAYER', 'ACTIVE')
                 """, host, member, outsider);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Settings', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Settings', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, host, table, member);
         jdbc.update("""
@@ -554,7 +554,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
         UUID host = UUID.randomUUID();
         UUID table = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'typeshost', 1, 'PLAYER', 'ACTIVE')", host);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Types', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Types', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Cookie session = loginAs("typeshost");
         Csrf csrf = csrf();
@@ -603,7 +603,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 (?, 'setraceone', 1, 'PLAYER', 'ACTIVE'),
                 (?, 'setracetwo', 1, 'PLAYER', 'ACTIVE')
                 """, first, second);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Race', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Race', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST'), (?, ?, 'MEMBER')",
                 table, first, table, second);
         // The one host, from two devices.
@@ -642,7 +642,7 @@ class TableSettingsIntegrationTest extends IntegrationTestSupport {
                 INSERT INTO users (id, username, hue, role, status)
                 VALUES (?, 'setexpiryhost', 1, 'PLAYER', 'ACTIVE')
                 """, host);
-        jdbc.update("INSERT INTO tables (id, name, emoji) VALUES (?, 'Expiry', 'T')", table);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Expiry', 'T', 1000000)", table);
         jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
         Jwt validated = decoder.decode(loginAs("setexpiryhost").getValue());
         var locked = new java.util.concurrent.CountDownLatch(1);

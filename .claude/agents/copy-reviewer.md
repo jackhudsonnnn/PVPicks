@@ -24,8 +24,9 @@ gambling and bookmaking law, so the copy must never suggest money changes hands.
 
 ## Preferred terms
 
-down / up / even, balance, points, Settle, Mark as settled, Settle even,
-**points limit** (not debt cap), wager, ante, pot, wins, loses, washes.
+down / up / even, points, **starting points**, free points, Top up, Settle
+table, Settled, standings, wager, ante, pot, wins, loses, washes. Not chips,
+stack (except Hold'em's own stacks), buy-in or cash out for table points.
 
 Card-game words (dealer, shoe, blind, pot) are fine. "Casino-style turns" in
 rule descriptions is fine. Comparing the app itself to a casino is not.
@@ -36,8 +37,8 @@ rule descriptions is fine. Comparing the app itself to a casino is not.
   toasts, `mode-info.ts`, error messages the backend sends to clients,
   `docs/site/**` (it's served), demo and bot chat lines, `index.html` meta.
 - **Ignore** identifiers, comments, log lines, test names, DB columns and
-  internal names. The code is allowed to say `debt_cap`, `payer`, `payee`,
-  `paid`, `PayoutCalculator`.
+  internal names. The code is allowed to say `PayoutCalculator`,
+  `ledger_entries`, the `settle-points` path and the `settlement` chat kind.
 
 ## How
 

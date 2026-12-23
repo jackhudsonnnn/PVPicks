@@ -277,7 +277,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
       ...CARD_NOTES,
       "Hands win 1:1, a natural wins 3:2 or 6:5 (rounded down), a push is even. Soft 17 stands; a dealer natural ends the round.",
       "Split a pair once a round, if the game allows it; split aces get one card each.",
-      "Your worst case is held against your points limit while the game is on. Anyone who can't cover it at the deal is dropped.",
+      "Your worst case is held against your free points while the game is on. Seats go first come, first served: anyone whose free points can't cover it at the deal is dropped.",
       "Fewer players than the minimum when joining closes and the game is called off.",
     ],
     examples: [
@@ -312,7 +312,7 @@ export const MODE_INFO: Record<ModeId, ModeInfo> = {
     notes: [
       ...CARD_NOTES,
       "When the turn timer runs out you check if you can, otherwise fold.",
-      "Losing your whole stack every hand is the worst case (10 big blinds × the number of players), held against your points limit while the game is on.",
+      "Losing your whole stack every hand is the worst case (10 big blinds × the number of players), held against your free points while the game is on.",
       "Fewer players than the minimum when joining closes and the game is called off.",
     ],
     examples: [

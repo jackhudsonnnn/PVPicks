@@ -12,7 +12,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class BotMindTest {
-    private static final List<String> SPREAD = List.of("DET", "GB");
+    /** Away, then home (GB at DET). */
+    private static final List<String> SPREAD = List.of("GB", "DET");
     private static final List<String> TOTAL = List.of("Over", "Under");
     private final Random random = new Random(1);
 
@@ -24,7 +25,7 @@ class BotMindTest {
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.UNDERDOG, "spreads", homeFavored, SPREAD))
                 .isEqualTo("GB");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "spreads", new BigDecimal("2.5"),
-                List.of("DET", "GB"))).as("away favored").isEqualTo("GB");
+                SPREAD)).as("away favored").isEqualTo("GB");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.HOME, "spreads", homeFavored, SPREAD))
                 .isEqualTo("DET");
         assertThat(BotMind.pick(random, DemoProfile.PickStyle.FAVORITE, "totals", null, TOTAL))

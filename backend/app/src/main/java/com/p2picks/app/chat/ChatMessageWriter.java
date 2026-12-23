@@ -49,12 +49,12 @@ public class ChatMessageWriter {
         return messageId;
     }
 
-    /** The settlement card shown in chat after a host settles table points. */
+    /** The standings card shown in chat after the host settles the table (one per session). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public UUID settlementCard(UUID tableId, UUID settlementId) {
+    public UUID settlementCard(UUID tableId, UUID sessionId) {
         UUID messageId = UUID.randomUUID();
-        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, settlement_id) VALUES (?, ?, 'settlement', ?)",
-                messageId, tableId, settlementId);
+        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, session_id) VALUES (?, ?, 'settlement', ?)",
+                messageId, tableId, sessionId);
         created(tableId, messageId, "settlement");
         return messageId;
     }
