@@ -38,17 +38,25 @@ change is a V3, folded into V1 at the MVP reset. Rollback images are tagged
 
 ## 1b. Next release: beta.10 (was planned as beta.9) (owner, 2026-12-23: "another day")
 
-- [ ] **Running points totals per member** (V2): writers update a per-member
-  total under the table lock they already hold; points reads stop summing
-  the whole history. Backfill in V2 from today's sums, and a test that the
-  totals match the sums after every writer.
-- [ ] **Uptime check** (owner, 2026-12-23): `https://p2picks.com` and the
-  health endpoint every 5 minutes, emailing the owner. **ASK OWNER**: their
-  account (free service or Route 53 / CloudWatch), Claude walks them through.
-  Hosted logs stay in MVP hardening.
-- [ ] **Operator-access policy** (owner, 2026-12-23): who can reach the
-  server and the database, that open picks aren't read (picks stay
-  unencrypted at rest for the MVP); a page in the docs.
+- [x] **Running points totals per member** (built 2026-12-23, uncommitted):
+  `V3__running_totals.sql` adds `member_points` (top-ups and results since
+  the last standing), kept by an AFTER INSERT trigger on ledger_entries,
+  top_ups and standings (all insert-only), backfilled from the history.
+  TablePoints, TableBalanceController and Standings read it. Every
+  integration test checks afterwards that the totals equal the sums.
+- [x] **Operator-access policy** (built 2026-12-23, uncommitted): Production,
+  "Operator access".
+- [x] Security review fixes: `member_points` refuses direct UPDATE, DELETE
+  and TRUNCATE (only the trigger writes it); policy now says the Mac holds
+  `.env.prod`, snapshots and server dumps are unencrypted, MFA, full
+  handover checklist; Restore warns about data-only restores.
+- [x] Owner 2026-12-23: the Mac copy of `.env.prod` is gone (owner saved
+  it). Read-only role `p2picks_readonly` built
+  (`infra/postgres/operator/readonly.sql`, `OperatorReadonlyRoleTest`); the
+  deploy applies it after `up` (deploy-beta step 4).
+- [ ] Full suite, dev rebuild (V3 backfill on the demo data), reviewers
+  (security on the policy and trigger, docs-sync), then ASK OWNER to
+  `/commit` and deploy (backup first: schema change).
 
 ## 2. Owner tasks (ask in chat, one at a time)
 
@@ -91,6 +99,9 @@ change is a V3, folded into V1 at the MVP reset. Rollback images are tagged
 
 ## 4. MVP hardening and production (before launch)
 
+- [ ] **Uptime check** (owner, 2026-12-23: "save this one for later"):
+  options and the likely choice (Route 53 health check) are in the roadmap.
+  ASK OWNER which service before building.
 - [ ] Release workflow on GitHub Actions (owner, 2026-12-23: before the
   MVP): a version tag builds the images for the server's CPU, pushes them to
   GitHub's container registry and deploys (the web image needs

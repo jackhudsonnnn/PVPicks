@@ -44,8 +44,12 @@ only that address, then check the rules match the saved ones.
   echo "SELECT league, status, count(*) FROM games WHERE status = 'LIVE'
         OR (status = 'SCHEDULED' AND starts_at < now() + interval '1 hour'
             AND starts_at > now() - interval '6 hours') GROUP BY 1, 2;" \
-    | prod "cd p2picks && $P exec -T postgres psql -U postgres -d p2picks -At"
+    | prod "cd p2picks && $P exec -T postgres psql -U p2picks_readonly -d p2picks -At"
   ```
+
+  Read-only checks use `p2picks_readonly` (Production, "Operator access"); the
+  superuser is for backups, restores and the role script. Before beta.10 is
+  live the role doesn't exist yet: use `-U postgres` that once.
 
   Any row: wait. A stale `SCHEDULED` game hours past its start is a feed
   problem, not a reason to deploy into it.
@@ -88,6 +92,8 @@ failed on beta.6's leftover files.
 - `$P logs --since 5m backend | grep -E 'ERROR|Exception' | head`: nothing new
   beyond known noise (refused realtime subscriptions).
 - Flyway ran if the schema changed (`$P logs backend | grep -i flyway`).
+- Reapply the operators' read-only role (migrations may have added tables):
+  `prod "cd p2picks && $P exec -T postgres psql -U postgres -d p2picks -v ON_ERROR_STOP=1 -q -f /docker-entrypoint-initdb.d/operator/readonly.sql"`.
 
 ## 5. Rollback (any red in step 4)
 
