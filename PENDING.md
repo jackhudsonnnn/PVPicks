@@ -28,14 +28,15 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Live: v1.0.0-beta.8 (deployed 2026-12-23 14:20 UTC)
+## 1. Live: v1.0.0-beta.9 (deployed 2026-12-23 14:45 UTC)
 
-Shipped from commit 4078b83 with `V2__beta8.sql` (Flyway history 1,2; backup
-taken first, restore check passed with 29 accounts). V2 is now deployed:
-never edit it; a later beta schema change is a V3, folded into V1 at the MVP
-reset. Rollback images are tagged `:rollback` on the server.
+beta.9 (commit 9b0db44, client only): Follow, Follow back and Unfollow in a
+member's profile at a table. beta.8 (4078b83, 14:20 UTC) shipped
+`V2__beta8.sql` (Flyway history 1,2): never edit V2; a later beta schema
+change is a V3, folded into V1 at the MVP reset. Rollback images are tagged
+`:rollback` on the server (they are beta.8's).
 
-## 1b. Release after: beta.9 (owner, 2026-12-23: "another day")
+## 1b. Next release: beta.10 (was planned as beta.9) (owner, 2026-12-23: "another day")
 
 - [ ] **Running points totals per member** (V2): writers update a per-member
   total under the table lock they already hold; points reads stop summing
@@ -52,7 +53,7 @@ reset. Rollback images are tagged `:rollback` on the server.
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
-  --tags`: v1.0.0-beta.7 and v1.0.0-beta.8), unless GitHub access is set up
+  --tags`: v1.0.0-beta.7, beta.8 and beta.9), unless GitHub access is set up
   first.
 - [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
   They create a fine-grained token (only this repository, Contents read and
@@ -60,7 +61,8 @@ reset. Rollback images are tagged `:rollback` on the server.
   login --with-token` in this Mac's terminal (never in chat). Then Claude
   protects `main` (no direct or force pushes, no deletion) and pushes
   branches and tags itself.
-- [ ] **ASK OWNER: phone smoke test of beta.8:** level pills in All modes, a
+- [ ] **ASK OWNER: phone smoke test of beta.8 and beta.9:** Follow from a
+  member's profile at a table; level pills in All modes, a
   thumb on a joined bet's ticket, Change result hidden on a one-sided bet;
   and from beta.7: Google sign-in, a table
   with starting points, propose and call a bet, Settle table, tick Settled;
