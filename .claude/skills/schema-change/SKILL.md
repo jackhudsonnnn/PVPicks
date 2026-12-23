@@ -13,10 +13,11 @@ every V1 edit needs a wipe.
 
 **During the beta.** Production runs the beta with real players, so a schema
 change there needs the owner's OK: a forward migration, or a reset. The beta
-had one forward migration (`V2__suggested_bets.sql`, 2026-12-21). It was
-folded back into V1 for beta.7 (starting points), which ships with a reset that
-keeps only accounts and follows (owner, 2026-12-22; the reset steps are in the
-`deploy-beta` skill).
+had one forward migration (`V2__suggested_bets.sql`, 2026-12-21), folded back
+into V1 for beta.7 (starting points, a reset keeping accounts and follows).
+beta.8 ships `V2__beta8.sql` as a forward migration (owner, 2026-12-22): once
+it's on production it's never edited; a later beta change is a V3 (or added to
+V2 only while it's undeployed), and the MVP reset folds them into V1.
 
 ## 1. Change
 

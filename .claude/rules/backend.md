@@ -9,11 +9,10 @@ paths:
   lives in `demo` and `devdata`, switched on by a property that only
   that mode's profile sets. Shared modules stay unaware of it and ask the
   `AppMode` bean only where they must. Architecture: `docs/site/architecture.md`.
-- **Schema.** `V1__baseline.sql` is the only migration before the MVP. Edit it
-  in place and wipe the DBs (`schema-change` skill). During the beta,
-  production has players: a schema change ships with a reset the owner
-  approved (beta.7: starting points, keeping accounts and follows; V2 is
-  folded into V1). Ask before any other. Name constraints
+- **Schema.** `V1__baseline.sql` plus beta forward migrations (`V2__beta8.sql`,
+  never edited once deployed); before the beta V1 was edited in place
+  (`schema-change` skill). During the beta, production has players: a schema
+  change is a forward migration or a reset, as the owner approves. Name constraints
   explicitly (`<table>_<rule>_check`).
 - **API contract.** Every served endpoint is in `backend/api/openapi.yaml`,
   and realtime payloads are in `backend/api/realtime.schema.json`.

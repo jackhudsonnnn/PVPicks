@@ -15,11 +15,11 @@ ideas live in `docs/site/roadmap.md`, "Later".
 portable parts, transferable accounts, usage metrics and runbooks.
 
 **How to work** (the rest is in `CLAUDE.md`): work on `prod-prep` only, never
-`main`; commit each item with its tests; no pull request unless asked. The
-owner pushes (VS Code Sync or `git push origin prod-prep --tags`): the
-agent's shell has no GitHub credentials. Warn the owner before backend test
+`main`; commit each item with its tests; no pull request unless asked. Until
+GitHub access is set up (section 1), the owner pushes (`git push origin
+prod-prep --tags`). Warn the owner before backend test
 runs (Testcontainers). Deploy only when the owner asks in the current
-conversation, and only while they're on the phone hotspot (`deploy-beta`).
+conversation (`deploy-beta`; the hotspot only when they're away from home).
 
 **Cloud session setup.** No API keys (BallDontLie, OpenRouter), no local
 recordings and no `backend/.tools` JDK: set up Java 21 as
@@ -28,174 +28,127 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Next up, in order
+## 1. Next release: beta.8 (owner, 2026-12-23; building now)
 
-- [ ] **Finish and commit the uncommitted work on `prod-prep`** (built
-  2026-12-22, nothing of it committed yet). What's in it:
-  - **Starting points** (replaces settle-ups): host-set starting points, Top
-    up (gives back only what a player is down, never what's in play; never
-    the host), Settle table with standings and a host-ticked Settled box,
-    standings on leave and removal, V2 folded into V1. The review fixes are
-    in too: a deleting host hands over first (or the table closes with a
-    card); profile lookup through a standing only works at tables you can
-    still read; covering indexes for the points sums; reworded docs.
-  - **Blocking decisions** (owner, 2026-12-22): reactions from people you
-    blocked are hidden, and their poll votes count without a name
-    (`userId` null); a bet can be reported from its Details on the table
-    page (`POST /reports` takes `betId`, column `reports.bet_id`); the block
-    confirm (chat, profile, Friends) says "You're both at N tables. Their
-    chat is hidden there; bets and points go on." (`GET
-    /me/shared-tables/{userId}`). Blocked people's messages stay hidden
-    (no placeholder).
-  - Checks done: security, fairness, copy and docs reviews, all applied.
-    Client: 413 tests pass, tsc clean, lint 0 errors. Docs build clean.
-    Browser-checked in dev at iPhone mini and desktop: report a bet, the
-    block line, the unnamed vote, Host Settle.
-  - Still to do:
-    1. Done 2026-12-22: full backend suite 628 passed, 0 failed, 2 skipped;
-       Report this bet works at 375×667 (the earlier miss was the check).
-    2. The `commit` skill is owner-only: ASK OWNER to run `/commit`.
-    3. After the commit, tell the owner that `CLAUDE.md`,
-       `.claude/agents/copy-reviewer.md`, `.claude/agents/security-auditor.md`
-       and `.claude/rules/client.md` had their points wording updated.
-- [ ] **Release `v1.0.0-beta.7` (owner decided 2026-12-22: release as soon as
-  item 1 is committed, no warning to players).** It ships starting points with
-  a prod reset that keeps only accounts and follows; everything else is wiped
-  and everyone is signed out. Steps: `deploy-beta` skill, section 3b
-  (rehearsed on a dev copy). The deploy still needs the owner's go in the
-  current conversation and the hotspot: confirm both in one short dialog.
-  After it's live, delete section 3b from the skill.
-- [ ] **Beta.7 extras, built 2026-12-22, uncommitted** (owner's list): leavers
-  on the Settle table card (marked Left/Removed; read by time since the
-  previous session, no schema change); Run it back on the felt's strip for a
-  finished card game; spread choices away then home (matches the cover
-  widget; bets made before it would settle backwards, and the beta.7 reset
-  wipes them, so wipe dev too); "Proposed by" and
-  Details under the tear line on pick and sports tickets; For you choices
-  greyed out and the arrow (paper plane, no fly-off) opens Preview, with the
-  one-tap send, Undo and Sent row removed; paper plane on Type a bet too; rail
-  search 16px on phones (iOS zoom); outcome menu non-modal (possible U2Pick /
-  host override freeze: not reproduced in dev, so the fix is unconfirmed:
-  ASK OWNER to retry on their phone after beta.7). Checks done: targeted
-  backend 69/69, client 407 pass, lint and types clean, browser at mini and
-  desk. Still to do before the release: full backend suite, run the
-  fairness-auditor on the leavers card and docs-sync on the diff, then ASK
-  OWNER to run `/commit`.
-- [ ] **Next drive "needs more details": owner deferred 2026-12-22** ("we may
-  have already done this"). ASK OWNER later what's missing, with a
-  screenshot of a live Next drive ticket.
-- [ ] **ASK OWNER later (owner deferred 2026-12-22, optional):** an ADR for
-  starting points; more detail on the Privacy page about standings and
-  top-ups; a test pinning that account deletion keeps standings and top-ups.
-  Recommend: the test (cheap), the ADR in the Phase 6 docs pass, Privacy only
-  if the lawyer asks.
-- [ ] **Owner's own task (they keep it, 2026-12-22):** move
-  `~/p2picks-backup-age-key.txt` (the backups' private key) into their
-  password manager, then delete the file. Without it no backup can be
-  restored. Claude never prints or reads it. Remind once after beta.7.
-- [ ] **ASK OWNER:** phone smoke test on prod after beta.7: Google sign-in,
-  create a table with starting points, propose and settle one bet, Settle
-  table, tick Settled. Also the suggested bets flow: open Propose at a table
-  with a live game (For you first), scroll, change a wager and window, send
-  and tap Undo, send another and let 5 s run out, edit a third (pencil,
-  change the line, Preview, Send), League to Card games, All modes; a
-  host-only table hides For you for a member.
-- [ ] Remove the dead `bet` chat kind: nothing writes `chat_messages.kind =
-  'bet'` anymore, but chat reads, reactions, the user lookup, the demo
-  and the docs still handle it. A suggested session holds the full brief;
-  do it with Phase 6 at the latest.
+Build in this order, each committed with its tests. **Schema:** one forward
+migration, `V2__beta8.sql` (owner, 2026-12-23: keep players' points and
+history; no reset). Never edit V2 once it's on prod; fold it into V1 at the
+MVP reset.
 
-## 2. Beta (live since 2026-12-20; still pre-MVP)
+- [ ] **Built 2026-12-23, uncommitted (ASK OWNER to run `/commit`):** on
+  pick and sports tickets, choices other than your pick and the winner are
+  dashed and greyed once a bet is Pending, Resolved or Washed (like For
+  you); plus the docs cleanup of this session.
+- [x] **Built 2026-12-23, uncommitted, tests green:** mode level pills
+  (`GET /modes` level, pill in All modes and the (i)); Change result only
+  when a result could move points (409 `result_cannot_change_points`,
+  `viewerCanOverride` false; washing an open bet stays allowed; lock already
+  washes nobody picked / one option); the `bet` chat kind removed
+  (`V2__beta8.sql` drops it and `chat_messages.bet_id`; a deleted proposer
+  now resolves through their bets); CI actions pinned to SHAs plus wrapper
+  validation (Spring already skips ERROR logs for refused SUBSCRIBEs; a
+  throttled WARN on subscription-limit hits instead); deletion keeps
+  standings and top-ups test (the `table_invites` index was already in V1);
+  personal-feed queries (tables list, my-bets, invites, chat previews) keep
+  60 s staleTime via `setQueryDefaults` in `PersonalUpdates`, the rest
+  stay at 0 because table feeds only run while the page is open.
+  Reviewed: the fairness and security reviews found the open-bet refusal
+  leaked the hidden split. Fixed: a result on a bet still taking picks locks
+  first and a washing lock stands (test in `SportsBetIntegrationTest`).
+- [x] **For you learner, thumbs and metrics (built 2026-12-23, uncommitted):**
+  `Learner` (per-table Bayesian linear model, prior = hand weights × 0.05,
+  precision 10, fade 0.99, noise 0.1; rewards seen 0 / send 1 / edited
+  0.75 / thumb ±0.5 / lock 0.5 × share joined; 30 a day per account per
+  table), Thompson sampling seeded per (table, viewer, session), safe top
+  slot by mean, `mean_score` stored; thumbs `PUT /bets/{id}/vote` + footer
+  control; admin For you section on the Bet log tab
+  (`/admin/suggestions/metrics`); `scripts/suggestions-replay.py` (a replay
+  of served sessions, not IPS: Thompson propensities aren't computable).
+  Choices made: hand-made bets don't train the model directly (would need
+  the candidate pool on every proposal; they already shape the features);
+  no position feature (impressions only count after 1 s on screen); card
+  games get no lock reward (pick bets only). `scroll.md` deleted.
+  Security review fix: the cap counts teaching events in
+  `suggestion_teaching` (30 sends+thumbs, 300 skipped tickets per account
+  per table per day); `bet_votes.taught` keeps what a vote taught, so flips
+  and re-votes can't teach past it; account deletion removes thumbs.
+  Dev wiped and rebuilt 2026-12-23 on the final V2.
+- [x] Reviewers ran (copy, fairness, security, docs-sync); their findings
+  are fixed. Client 411 passed, lint 0 errors, tsc clean.
+- [ ] Owner chose (2026-12-23): deploy right after their `/commit`, with the
+  `deploy-beta` skill (backup first: V2 is a schema change; no live games).
 
-Production runs `v1.0.0-beta.6` on https://p2picks.com (Lightsail
-"Ubuntu-1", us-east-2, static IP 3.130.189.19; daily encrypted backups to S3;
-AWS Budgets alert `p2picks-monthly` at $20). Phase 6 waits until the beta ends.
+## 1b. Release after: beta.9 (owner, 2026-12-23: "another day")
 
-- **V2 rule:** never edit `V2__suggested_bets.sql` while it's on prod (Flyway
-  checks its checksum and prod would refuse to start). beta.7 folds it into V1
-  with the reset; after that, V1 is again the only migration until the MVP.
-- [ ] Watch: the admin Bet log, Perf and Sports tabs; note what players do and
-  where they get stuck.
+- [ ] **Running points totals per member** (V2): writers update a per-member
+  total under the table lock they already hold; points reads stop summing
+  the whole history. Backfill in V2 from today's sums, and a test that the
+  totals match the sums after every writer.
+- [ ] **Uptime check** (owner, 2026-12-23): `https://p2picks.com` and the
+  health endpoint every 5 minutes, emailing the owner. **ASK OWNER**: their
+  account (free service or Route 53 / CloudWatch), Claude walks them through.
+  Hosted logs stay in MVP hardening.
+- [ ] **Operator-access policy** (owner, 2026-12-23): who can reach the
+  server and the database, that open picks aren't read (picks stay
+  unencrypted at rest for the MVP); a page in the docs.
+
+## 2. Owner tasks (ask in chat, one at a time)
+
+- [ ] **ASK OWNER: push the beta.7 tag** (`git push origin v1.0.0-beta.7`),
+  unless GitHub access is set up first.
+- [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
+  They create a fine-grained token (only this repository, Contents read and
+  write, Administration read and write, 90-day expiry) and run `gh auth
+  login --with-token` in this Mac's terminal (never in chat). Then Claude
+  protects `main` (no direct or force pushes, no deletion) and pushes
+  branches and tags itself.
+- [ ] **ASK OWNER: phone smoke test of beta.7:** Google sign-in, a table
+  with starting points, propose and call a bet, Settle table, tick Settled;
+  For you: a ticket's arrow opens Preview, Send there; Edit opens the setup.
+- [ ] **ASK OWNER: retry the freeze** after calling a U2Pick and after a host
+  override, on their phone (the outcome menu fix wasn't reproduced in dev).
+- [ ] **ASK OWNER: a monthly credit limit on the OpenRouter key** in their
+  OpenRouter dashboard (owner, 2026-12-23; replaces a whole-app bet box cap).
+- [ ] **ASK OWNER every few beta days:** mark typed bets Good or Wrong in the
+  admin Bet log, then Export; Claude builds an eval set with that day's
+  slate (`bet-box-evals` skill), runs it blind, and proposes fixes with the
+  scores before and after. Open: "same as last time but double it"
+  sometimes becomes a custom question; "Bulls game, 3 points, 5 minutes" is
+  unchecked since the rebuild.
+- [ ] **ASK OWNER later:** what Next drive is missing (deferred 2026-12-22),
+  with a screenshot of a live Next drive ticket.
+- [ ] **ASK OWNER later, optional:** an ADR for starting points (recommend the
+  Phase 6 docs pass); more Privacy detail on standings and top-ups (only if
+  the lawyer asks). The deletion test is in beta.8.
+- [ ] Watch the admin Bet log, Perf and Sports tabs: what players do, where
+  they get stuck, and (owner, 2026-12-23, instead of a recorded game night)
+  whether Next Score and King Of The Hill bets still wash where the plays
+  should decide them.
 - [ ] **ASK OWNER at the end of the beta:** encrypted dump, Phase 6, wipe,
   `v1.0.0`.
 
-## 3. Phase 3 leftover (needs recordings)
+## 4. MVP hardening and production (before launch)
 
-- [ ] **Phase 3 exit check:** record a GOAT game night locally (dev backend
-  with `PVPICKS_DEV_REAL_SPORTS=1`, while prod isn't polling) and cut chunks
-  (`scripts/cut-sports-chunk.py`). Replayed, they should resolve every Next
-  Score and King Of The Hill bet that washed under the old snapshot logic,
-  except true ties.
-
-## 4. Bet box (built; closing)
-
-- [ ] **ASK OWNER every few beta days:** keep marking typed bets Good or Wrong
-  in the admin Bet log, then Export. Claude builds a new eval set with that
-  day's slate (`bet-box-evals` skill), runs it blind once, then proposes
-  fixes with the score before and after. Still open: "same as last time but
-  double it" sometimes becomes a custom question (model variance); "Bulls
-  game, 3 points, 5 minutes" is unchecked since the rebuild.
-
-## 5. Suggested bets, later phases (spec: `scroll.md`)
-
-- [ ] Phase 4 (per-table bandit), Phase 5 (thumbs on every bet), Phase 6
-  (admin metrics, docs): a later session. Delete `scroll.md` when they ship.
-
-## 6. MVP hardening and production (before launch)
-
-### Security
-
-- [ ] **ASK OWNER:** their security list.
-- [ ] Write an operator-access policy (who can reach the server and the
-  database, and that open picks aren't read). Owner, 2026-12-22: picks stay
-  unencrypted at rest for the MVP.
-- [ ] Scalability: points reads sum a member's whole table history (ledger
-  minus standings, and top-ups), some under the table lock. Covering indexes
-  are in; before the MVP, keep running per-member totals that the writers
-  update under the lock they already hold.
-- [ ] Optional: pin the CI workflow's actions to commit SHAs and add
-  `gradle/actions/wrapper-validation` before Gradle runs.
-- [ ] Optional: serve over IPv6 too (an IPv6 subnet on the edge network, with
-  Caddy's IPv6 address trusted as well).
-- [ ] Optional, last: a whole-app daily bet-box cap (or a credit limit on the
-  OpenRouter key); refused realtime subscriptions logged at WARN, not ERROR
-  (`StompSubProtocolHandler` "Failed to send message"); `{code, message}`
-  errors for firewall-rejected paths (`;`, `%2e`, `%5c`) and no `Via` header.
-
-### UI
-
-- [ ] **ASK OWNER:** their UI list.
-
-### Production setup
-
-- [ ] **ASK OWNER:** GitHub push access for Claude. They create a
-  fine-grained token (only this repository, Contents read and write,
-  Administration read and write, 90-day expiry) and run `gh auth login
-  --with-token` in this Mac's terminal (never in chat). Then Claude protects
-  `main` (no direct or force pushes, no deletion) and pushes itself.
-- [ ] A standard release process that enforces the release cadence
-  (Production, "Release cadence"). Today it's a written rule only.
-- [ ] GitHub Actions: check the test workflow's first run after the push. Add
-  a release workflow on version tags (build for the server's CPU, push to
-  GitHub's container registry, deploy; the web image needs
-  `--build-context caddy=infra/caddy`); prune old images.
-- [ ] **ASK OWNER (with a lawyer):** review the Terms and Privacy drafts
-  (`client/src/features/legal/`), fill in the three bracketed placeholders
-  (where P2Picks may be used, governing law, breach notice), then set `DRAFT`
-  to false in `legal/operator.ts`.
+- [ ] Release workflow on GitHub Actions (owner, 2026-12-23: before the
+  MVP): a version tag builds the images for the server's CPU, pushes them to
+  GitHub's container registry and deploys (the web image needs
+  `--build-context caddy=infra/caddy`); prune old images. With it, a check
+  that enforces the release cadence (Production, "Release cadence"). Check
+  the test workflow's first run once Claude can push.
+- [ ] Hosted logs and metrics (owner, 2026-12-23: before the MVP; the uptime
+  check is in beta.8), watching realtime reconnects (`RealtimeListener`), the feed
+  scheduler (`FeedScheduler`, `sports_feed_status`), lock and resolution
+  failures (`BetLockWorker`, `SportsResolutionWorker`), connected sockets
+  (`RealtimeSessions`) and limit rejections (`RateLimits`).
+- [ ] **ASK OWNER (with a lawyer), before the MVP:** review the Terms and
+  Privacy drafts (`client/src/features/legal/`), fill in the three
+  bracketed placeholders, then set `DRAFT` to false in `legal/operator.ts`.
 - [ ] Before any email beyond account notices: an unsubscribe setting and a
   Privacy Policy line about it.
 - [ ] Retry-key rotation and recovery (today, replacing the key makes
   protected writes fail closed and invalidates chat cursors).
-- [ ] **ASK OWNER (their account):** an uptime check of `https://p2picks.com`
-  and the health endpoint every 5 minutes, emailing them when it's down.
-- [ ] Later, observability on a hosted service. Watch realtime listener
-  reconnects (`RealtimeListener`), the feed scheduler's budget, backoffs and
-  stale datasets (`FeedScheduler`, `sports_feed_status`), lock and
-  resolution failures (`BetLockWorker`, `SportsResolutionWorker`), connected
-  sockets (`RealtimeSessions`) and limit rejections (`RateLimits`).
 
-## 7. Phase 6: Clean V1 and launch (last before the MVP)
+## 5. Phase 6: Clean V1 and launch (last before the MVP)
 
 Afterwards the code, schema and docs read as one fresh version 1.
 
@@ -207,10 +160,9 @@ Afterwards the code, schema and docs read as one fresh version 1.
   included (`debt_cap_exceeded`, `DebtCalculator`, `*_cents`, `wagerCents`,
   the `settlement` chat kind and report reason). **ASK OWNER** first for the
   new unit name (the roadmap's undecided rename of "points").
-- [ ] Re-read `V1__baseline.sql` against the code: no unused columns,
-  constraints or indexes, consistent names, comments that describe now.
-- [ ] Add an index on `table_invites (table_id, from_id, created_at)` for the
-  host's Requested list and the decline check.
+- [ ] Fold V2 into V1 and re-read `V1__baseline.sql` against the code: no
+  unused columns, constraints or indexes, consistent names, comments that
+  describe now.
 - [ ] Docs: fold superseded ADRs into the current pages (ADR 0003 still
   mentions the removed sign-in throttle), remove history notes and LAN-era
   wording.
@@ -221,7 +173,7 @@ Flyway migrations (expand, then contract), semantic version tags driving
 deploys, a `CHANGELOG.md` entry per release. Update `CLAUDE.md`,
 `.claude/rules/backend.md` and the `schema-change` skill in the same pass.
 
-## 8. Phase 7: Traction (after launch)
+## 6. Phase 7: Traction (after launch)
 
 - [ ] Usage metrics on a new admin tab: weekly active players, retention by
   sign-up week, tables and bets per week, modes played (server-side, plus a
@@ -230,14 +182,16 @@ deploys, a `CHANGELOG.md` entry per release. Update `CLAUDE.md`,
 - [ ] **ASK OWNER:** move the domain, Google OAuth client, BallDontLie key and
   AWS project into transferable (business) accounts; a lawyer on the entity
   and the points-only terms before any sale or paid feature.
-- [ ] Optional: serve the static client from S3 and CloudFront.
 
-## 9. Backlog
+## 7. To explore (no decision yet; owner, 2026-12-23)
 
-- [ ] Audience lookups run on every instance even when no member is connected
-  there (matters only with more than one instance).
-- [ ] Default React Query `staleTime` (approved 2026-11-23): first give the
-  queries without a realtime invalidation `staleTime: 0`.
+- Serving over IPv6 (an IPv6 subnet on the edge network, Caddy's IPv6
+  address trusted too).
+- The app's own `{code, message}` errors for firewall-rejected paths (`;`,
+  `%2e`, `%5c`) and no `Via` header.
+- Serving the static client from S3 and CloudFront.
+- A shared For you model across tables (maybe a small neural network) once
+  there are thousands of events; per-table data is too thin for one.
 
 ## Standing decisions (not in the docs)
 
