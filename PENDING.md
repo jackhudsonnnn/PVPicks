@@ -28,40 +28,23 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Live: v1.0.0-beta.9 (deployed 2026-12-23 14:45 UTC)
+## 1. Live: v1.0.0-beta.10 (deployed 2026-12-23 16:25 UTC)
 
-beta.9 (commit 9b0db44, client only): Follow, Follow back and Unfollow in a
-member's profile at a table. beta.8 (4078b83, 14:20 UTC) shipped
-`V2__beta8.sql` (Flyway history 1,2): never edit V2; a later beta schema
-change is a V3, folded into V1 at the MVP reset. Rollback images are tagged
-`:rollback` on the server (they are beta.8's).
+beta.10 (commit fc26aeb): running points totals (`V3__running_totals.sql`,
+Flyway history 1,2,3; no drift from the history on prod), the
+operator-access policy, and `p2picks_readonly` (created on prod; read-only
+checks use it). V2 and V3 are deployed: never edit them; a later beta schema
+change is a V4, folded into V1 at the MVP reset. beta.9 (Follow from a
+table) and beta.8 are live too. Rollback images (`:rollback`) are beta.9's.
 
-## 1b. Next release: beta.10 (was planned as beta.9) (owner, 2026-12-23: "another day")
+## 1b. Next release: beta.11
 
-- [x] **Running points totals per member** (built 2026-12-23, uncommitted):
-  `V3__running_totals.sql` adds `member_points` (top-ups and results since
-  the last standing), kept by an AFTER INSERT trigger on ledger_entries,
-  top_ups and standings (all insert-only), backfilled from the history.
-  TablePoints, TableBalanceController and Standings read it. Every
-  integration test checks afterwards that the totals equal the sums.
-- [x] **Operator-access policy** (built 2026-12-23, uncommitted): Production,
-  "Operator access".
-- [x] Security review fixes: `member_points` refuses direct UPDATE, DELETE
-  and TRUNCATE (only the trigger writes it); policy now says the Mac holds
-  `.env.prod`, snapshots and server dumps are unencrypted, MFA, full
-  handover checklist; Restore warns about data-only restores.
-- [x] Owner 2026-12-23: the Mac copy of `.env.prod` is gone (owner saved
-  it). Read-only role `p2picks_readonly` built
-  (`infra/postgres/operator/readonly.sql`, `OperatorReadonlyRoleTest`); the
-  deploy applies it after `up` (deploy-beta step 4).
-- [ ] Full suite, dev rebuild (V3 backfill on the demo data), reviewers
-  (security on the policy and trigger, docs-sync), then ASK OWNER to
-  `/commit` and deploy (backup first: schema change).
+- Nothing planned yet: ask the owner.
 
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
-  --tags`: v1.0.0-beta.7, beta.8 and beta.9), unless GitHub access is set up
+  --tags`: v1.0.0-beta.10), unless GitHub access is set up
   first.
 - [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
   They create a fine-grained token (only this repository, Contents read and
