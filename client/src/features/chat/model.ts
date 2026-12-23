@@ -69,12 +69,7 @@ export function mergeRange(loaded: ChatMessage[], items: ChatMessage[]): ChatMes
 }
 
 export function canReactTo(message: ChatMessage) {
-  return (
-    message.kind === "text" ||
-    message.kind === "gif" ||
-    message.kind === "bet" ||
-    message.kind === "poll"
-  );
+  return message.kind === "text" || message.kind === "gif" || message.kind === "poll";
 }
 
 /** Reaction chips for a message, most popular first. */

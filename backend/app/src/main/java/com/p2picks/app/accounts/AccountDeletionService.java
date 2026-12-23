@@ -132,6 +132,7 @@ class AccountDeletionService {
         feedback.deleted(user);
         betBox.deleted(user);
         suggestions.deleted(user);
+        washes.deleteVotesOf(user);
         status.revokeSessions(user);
         jdbc.update("""
                 UPDATE users SET status = 'DELETED', deleted_at = clock_timestamp(), username = NULL, hue = NULL,

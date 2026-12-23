@@ -48,7 +48,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID text = UUID.randomUUID();
         UUID gif = UUID.randomUUID();
         UUID system = UUID.randomUUID();
-        UUID betMessage = UUID.randomUUID();
+        UUID pollMessage = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO users (id, username, hue, role, status) VALUES
                 (?, 'reactactor', 1, 'PLAYER', 'ACTIVE'),
@@ -59,15 +59,15 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, actor, table, author);
-        UUID bet = insertBet(table, actor, author, "ACTIVE", false, false, 100, 0);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, author_id, text)
                 VALUES (?, ?, 'text', ?, 'Hello'), (?, ?, 'system', NULL, 'System')
                 """, text, table, author, system, table);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, gif_id) VALUES (?, ?, 'gif', ?, 'gif')",
                 gif, table, author);
-        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id) VALUES (?, ?, 'bet', ?, ?)",
-                betMessage, table, author, bet);
+        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text, poll_options) "
+                + "VALUES (?, ?, 'poll', ?, 'Who wins?', ARRAY['A', 'B'])",
+                pollMessage, table, author);
         Cookie session = loginAs("reactactor");
         Cookie authorSession = loginAs("reactauthor");
         Cookie outsideSession = loginAs("reactoutside");
@@ -118,15 +118,15 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNotFound());
         mvc.perform(reactionPut(gif, session, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNotFound());
-        mvc.perform(reactionPut(betMessage, session, csrf, "{\"emoji\":\"😀\"}"))
-                .andExpect(status().isNoContent());
+        mvc.perform(reactionPut(pollMessage, session, csrf, "{\"emoji\":\"😀\"}"))
+                .andExpect(status().isNotFound());
         jdbc.update("DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?", actor, author);
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", author, actor);
         mvc.perform(reactionPut(gif, session, csrf, "{\"emoji\":\"😀\"}"))
                 .andExpect(status().isNoContent());
         // The author blocked the actor, so the actor's reactions don't show to the author; others still see them.
         assertThat(reactors(table, authorSession, gif)).doesNotContain(actor.toString());
-        assertThat(reactors(table, authorSession, betMessage)).doesNotContain(actor.toString());
+        assertThat(reactors(table, authorSession, pollMessage)).doesNotContain(actor.toString());
         assertThat(reactors(table, session, gif)).contains(actor.toString());
         jdbc.update("DELETE FROM table_members WHERE table_id = ? AND user_id = ?", table, actor);
         mvc.perform(reactionPut(text, session, csrf, "{\"emoji\":\"👍🏽\"}"))
@@ -209,7 +209,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID first = UUID.randomUUID();
         UUID gif = UUID.randomUUID();
         UUID system = UUID.randomUUID();
-        UUID betMessage = UUID.randomUUID();
+        UUID pollMessage = UUID.randomUUID();
         UUID last = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO users (id, username, hue, role, status) VALUES
@@ -221,7 +221,6 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, user, table, author);
-        UUID bet = insertBet(table, user, author, "ACTIVE", false, false, 100, 0);
         jdbc.update("""
                 INSERT INTO chat_messages (id, table_id, kind, author_id, text)
                 VALUES (?, ?, 'text', ?, 'Own'), (?, ?, 'text', ?, 'First')
@@ -229,8 +228,9 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, gif_id) VALUES (?, ?, 'gif', ?, 'gif')",
                 gif, table, author);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, text) VALUES (?, ?, 'system', 'System')", system, table);
-        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id) VALUES (?, ?, 'bet', ?, ?)",
-                betMessage, table, author, bet);
+        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text, poll_options) "
+                + "VALUES (?, ?, 'poll', ?, 'Who wins?', ARRAY['A', 'B'])",
+                pollMessage, table, author);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, 'Last')",
                 last, table, author);
         Cookie session = loginAs("readchatuser");
@@ -255,21 +255,21 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         mvc.perform(chatReadPut(table, session, csrf, "first", "{\"messageId\":\"" + gif + "\"}"))
                 .andExpect(status().isConflict());
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", user, author);
-        assertUnread(table, session, system, 2);
+        assertUnread(table, session, system, 1);
         mvc.perform(chatReadPut(table, session, csrf, "first", "{\"messageId\":\"" + first + "\"}"))
                 .andExpect(status().isNotFound());
         mvc.perform(chatReadPut(table, session, csrf, "blocked", "{\"messageId\":\"" + gif + "\"}"))
                 .andExpect(status().isNotFound());
         mvc.perform(chatReadPut(table, session, csrf, "system", "{\"messageId\":\"" + system + "\"}"))
                 .andExpect(status().isNoContent());
-        assertUnread(table, session, betMessage, 1);
+        assertUnread(table, session, null, 0);
         jdbc.update("DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?", user, author);
-        assertUnread(table, session, betMessage, 2);
+        assertUnread(table, session, pollMessage, 2);
         mvc.perform(chatReadPut(table, session, csrf, "first", "{\"messageId\":\"" + first + "\"}"))
                 .andExpect(status().isNoContent());
         mvc.perform(chatReadPut(table, session, csrf, "older", "{\"messageId\":\"" + first + "\"}"))
                 .andExpect(status().isNoContent());
-        assertUnread(table, session, betMessage, 2);
+        assertUnread(table, session, pollMessage, 2);
         mvc.perform(chatReadPut(table, session, csrf, "last", "{\"messageId\":\"" + last + "\"}"))
                 .andExpect(status().isNoContent());
         assertUnread(table, session, null, 0);
@@ -477,7 +477,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         UUID table = UUID.randomUUID();
         UUID text = UUID.randomUUID();
         UUID gif = UUID.randomUUID();
-        UUID betMessage = UUID.randomUUID();
+        UUID pollMessage = UUID.randomUUID();
         UUID system = UUID.randomUUID();
         UUID settlementMessage = UUID.randomUUID();
         jdbc.update("""
@@ -490,7 +490,6 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         jdbc.update("""
                 INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER'), (?, ?, 'HOST')
                 """, table, user, table, author);
-        UUID bet = insertBet(table, user, author, "ACTIVE", false, false, 100, 0);
         UUID pointsSession = UUID.randomUUID();
         jdbc.update("INSERT INTO table_sessions (id, table_id, host_id) VALUES (?, ?, ?)", pointsSession, table, author);
         jdbc.update("""
@@ -502,24 +501,24 @@ class ChatIntegrationTest extends IntegrationTestSupport {
                 text, table, author);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, gif_id) VALUES (?, ?, 'gif', ?, 'gif')",
                 gif, table, author);
-        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id) VALUES (?, ?, 'bet', ?, ?)",
-                betMessage, table, author, bet);
+        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, text, poll_options) "
+                + "VALUES (?, ?, 'poll', ?, 'Who wins?', ARRAY['A', 'B'])",
+                pollMessage, table, author);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, text) VALUES (?, ?, 'system', 'System')", system, table);
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, session_id) VALUES (?, ?, 'settlement', ?)",
                 settlementMessage, table, pointsSession);
         jdbc.update("""
                 INSERT INTO reactions (message_id, user_id, emoji) VALUES (?, ?, '😀'), (?, ?, '👍'), (?, ?, '🔥')
-                """, betMessage, user, betMessage, author, betMessage, deleted);
+                """, pollMessage, user, pollMessage, author, pollMessage, deleted);
         Cookie session = loginAs("projectionuser");
         JsonNode window = chatWindow(table, session, null, null);
-        assertWindowItems(window, List.of(text, gif, betMessage, system, settlementMessage));
+        assertWindowItems(window, List.of(text, gif, pollMessage, system, settlementMessage));
         for (JsonNode message : window.path("items")) {
             assertThat(OpenApiSchemas.load("ChatMessage").validate(message)).isEmpty();
         }
-        JsonNode projectedBet = window.path("items").get(2);
-        assertThat(projectedBet.path("betId").asText()).isEqualTo(bet.toString());
-        assertThat(projectedBet.has("picks")).isFalse();
-        assertThat(projectedBet.path("reactions").size()).isEqualTo(2);
+        JsonNode projectedPoll = window.path("items").get(2);
+        assertThat(projectedPoll.path("poll").path("options").size()).isEqualTo(2);
+        assertThat(projectedPoll.path("reactions").size()).isEqualTo(2);
         JsonNode summary = window.path("items").get(4).path("sessionSummary");
         assertThat(summary.path("hostId").asText()).isEqualTo(author.toString());
         // Up first: the host's +1.23, then the user's -1.23 with their 2.00 of top-ups.
@@ -529,11 +528,9 @@ class ChatIntegrationTest extends IntegrationTestSupport {
         assertThat(summary.path("standings").get(1).has("settled")).isFalse();
         jdbc.update("INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", user, author);
         JsonNode filtered = chatWindow(table, session, null, null);
-        assertWindowItems(filtered, List.of(betMessage, system, settlementMessage));
-        // The bet card stays, but the blocked author's own reaction on it doesn't show to the blocker.
-        JsonNode reactions = filtered.path("items").get(0).path("reactions");
-        assertThat(reactions.size()).isEqualTo(1);
-        assertThat(reactions.get(0).path("userId").asText()).isEqualTo(user.toString());
+        // The blocked author's text, GIF and poll go; reactions from people you blocked are covered in the
+        // reactions test.
+        assertWindowItems(filtered, List.of(system, settlementMessage));
     }
 
     @Test

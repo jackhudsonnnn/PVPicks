@@ -26,8 +26,8 @@ active players, season averages, play-by-play, game lines and player props
 (the consensus of the sources), injury reports, and a current-season backfill
 in spare budget (see Polling). The propose form's suggested lines read the
 game and prop lines (`sports.MarketLines`, below), and the player picker tags
-players from the injury reports. Nothing reads plays yet: play-driven live
-tickets are Phase 2 work (not yet implemented). Each sports mode is settled
+players from the injury reports. The plays settle Predict Drive and help
+decide Next Score and King Of The Hill (which play came first). Each sports mode is settled
 from one dataset (`SportsProposalService.settledFrom`): Spreads and Totals
 from the scoreboard, the player modes and Next Score from player stats. A
 league whose plan lacks it doesn't offer the mode: `GET /modes` lists each

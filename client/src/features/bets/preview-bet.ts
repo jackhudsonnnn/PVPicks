@@ -46,5 +46,6 @@ export function previewBetFrom({
     viewerCanOverride: false,
     viewerCanJoin: false,
     viewerCanRematch: false,
+    viewerCanVote: false,
   };
 }

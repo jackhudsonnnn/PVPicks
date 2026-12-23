@@ -23,7 +23,7 @@ import { RealtimeProvider, useRealtimeFeed } from "@/lib/realtime";
 import { personalFeed } from "@/lib/realtime-connection";
 import { useInvalidateSoon } from "@/lib/invalidate-soon";
 import { chatPreviewsKey } from "@/features/chat";
-import { sessionKey, tablesKey, keys } from "@/lib/query-keys";
+import { sessionKey, tablesKey, keys, userKey } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { LoadingScreen, Spinner } from "@/components/loading";
 import { toast } from "sonner";
@@ -397,6 +397,9 @@ function TableWorkspace({
   );
 }
 
+/** How long data the personal feed keeps fresh counts as fresh without a refetch: a backstop for a missed event. */
+const FED_STALE_MS = 60_000;
+
 /**
  * Refreshes the table list, displayed profiles, your tickets and the chat previews when the personal
  * feed says they changed. The server also routes every one of your tables' bet and chat changes here, so Home
@@ -405,6 +408,19 @@ function TableWorkspace({
 function PersonalUpdates({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const invalidateSoon = useInvalidateSoon();
+  // What this feed refreshes needn't refetch on every page visit; a reconnect refreshes all of it (onConnected).
+  // Everything else keeps refetching when a page opens: table pages hear their feeds only while open.
+  useState(() => {
+    for (const key of [
+      keys.tables(user.id),
+      keys.myBets(user.id),
+      userKey(user.id, "invites"),
+      chatPreviewsKey(user.id),
+    ]) {
+      queryClient.setQueryDefaults(key, { staleTime: FED_STALE_MS });
+    }
+    return null;
+  });
   useRealtimeFeed(personalFeed, (event) => {
     if (event.type === "bet.changed" || event.type === "bets.changed") {
       // Home's tickets, in-play tables and the Tickets page all live under "my-bets".

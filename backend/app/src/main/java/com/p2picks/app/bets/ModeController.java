@@ -29,7 +29,16 @@ class ModeController {
     record Windows(List<Integer> choices, int start) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
     /** {@code leagues}: the leagues it's in ({@link ProposalDrafts#leagues}); a sports mode in none is unavailable. */
-    record Mode(String id, boolean available, CardGameSettings settings, List<BetLeague> leagues) {}
+    record Mode(String id, String level, boolean available, CardGameSettings settings, List<BetLeague> leagues) {}
+
+    /**
+     * How much a player needs to know to play each mode, shown as a pill on the mode (owner decisions, 2026-12-22,
+     * one by one). Every mode in {@link #ALL} has one.
+     */
+    static final Map<String, String> LEVELS = Map.of(
+            "u2pick", "beginner", "totals", "beginner", "next_score", "beginner",
+            "spreads", "medium", "player_props", "medium", "jackblack", "medium", "predict_drive", "medium",
+            "king_of_the_hill", "advanced", "holdem", "advanced");
     record Modes(Limit wagerCents, Windows pickWindowSec, List<Mode> modes) {}
     record Quote(long fewestCents, long mostCents) {}
 
@@ -104,9 +113,10 @@ class ModeController {
     ResponseEntity<Modes> list() {
         List<Mode> modes = ALL.stream().map(id -> {
             List<BetLeague> leagues = proposals.leagues(id);
-            if (cardGames.isCardGame(id)) return new Mode(id, true, cardGames.of(id).settings(), leagues);
-            if (!SportsProposalService.MODES.contains(id)) return new Mode(id, id.equals("u2pick"), null, leagues);
-            return new Mode(id, !leagues.isEmpty(), null, leagues);
+            String level = LEVELS.get(id);
+            if (cardGames.isCardGame(id)) return new Mode(id, level, true, cardGames.of(id).settings(), leagues);
+            if (!SportsProposalService.MODES.contains(id)) return new Mode(id, level, id.equals("u2pick"), null, leagues);
+            return new Mode(id, level, !leagues.isEmpty(), null, leagues);
         }).toList();
         return ResponseEntity.ok().body(new Modes(
                 new Limit(ProposalLimits.WAGER_MIN, ProposalLimits.WAGER_MAX, ProposalLimits.WAGER_DEFAULT),

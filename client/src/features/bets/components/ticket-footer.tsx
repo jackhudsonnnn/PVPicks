@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Bet } from "@/features/bets/api";
+import { ThumbVote } from "./thumb-vote";
 
 /**
  * The bottom of every ticket (pick modes, sports and card games alike): the table it's at, and the ticket's numbers on
  * the right (Wager and Participants, or Pot after lock; Ante and Participants). The table's name links to the table
- * with this ticket on the felt (if it's still there). A preview links nowhere.
+ * with this ticket on the felt (if it's still there). A preview links nowhere. Your thumbs sit beside the numbers
+ * while you can vote.
  */
 export function TicketFooter({
   table,
@@ -14,7 +16,7 @@ export function TicketFooter({
   stats,
 }: {
   table: { id: string; name: string; emoji: string };
-  bet: Pick<Bet, "id">;
+  bet: Pick<Bet, "id" | "tableId" | "viewerCanVote" | "myVote">;
   preview: boolean;
   stats: { label: string; value: ReactNode }[];
 }) {
@@ -40,14 +42,17 @@ export function TicketFooter({
           </Link>
         )}
       </p>
-      <dl className="flex gap-4 text-right font-mono text-[11px] uppercase tracking-wider text-ticket-muted">
-        {stats.map((stat) => (
-          <div key={stat.label}>
-            <dt>{stat.label}</dt>
-            <dd className="scoreboard text-base text-ticket-foreground">{stat.value}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="flex shrink-0 items-center gap-2">
+        {!preview && <ThumbVote bet={bet} />}
+        <dl className="flex gap-4 text-right font-mono text-[11px] uppercase tracking-wider text-ticket-muted">
+          {stats.map((stat) => (
+            <div key={stat.label}>
+              <dt>{stat.label}</dt>
+              <dd className="scoreboard text-base text-ticket-foreground">{stat.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </div>
   );
 }

@@ -244,6 +244,7 @@ limits directly.
 | Typed bets (the bet box) | `POST /tables/*/bet-box` | 6 a minute and 60 a day per account, kept in `BetBoxService` (a message code can't read in full calls outside AI models, which cost the operator per message; every message counts, so the limit stays simple). Over it: 429 "You've typed a lot of bets. Pick a mode below for now. Try again in …" |
 | Suggested bets, next page | `POST /tables/*/suggestions` | 30 a minute, and 200 an hour and 500 a day per account, kept in `SuggestionService` (a page is 10 tickets; one loads as the player nears the end of the last; each page stores what it served, so these caps keep one account from filling the database). Over the hour or day cap: 429 "You've loaded a lot of suggested bets this hour" (or "today") ". Pick a mode in All modes for now. Try again in …" |
 | Suggested bets, time on screen | `POST /tables/*/suggestions/seen` | 60 a minute, at most 50 tickets a report (the feed reports every 5 s while open) |
+| Thumbs on a bet | `PUT /bets/*/vote` | 60 a minute (one vote per bet you're in) |
 | Picks | `PUT`/`DELETE /bets/*/pick` | 30 a minute |
 | Card-game seats (Jackblack, Hold'em) | `PUT`/`DELETE /bets/*/game/seat` | 30 a minute |
 | Card-game moves | `POST /bets/*/game/actions` | 120 a minute |
@@ -265,7 +266,7 @@ limits directly.
 | Settle table | `POST /tables/*/settle-points` | 10 an hour (each posts a card to everyone; a host settles a few times a night at most) |
 | Starting points changes | `PUT /tables/*/starting-points` | 20 an hour (each moves everyone's points) |
 | Settled ticks | `PUT /standings/*/settled` | 60 a minute (ticking down a list after a settle) |
-| WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 325 a minute: five times a full connect (2 personal feeds and the open table's 3) plus 20 table switches. Home hears every table on the personal feed, so the number of tables doesn't count. Refused before the authorization queries, with an `ERROR` that says when to retry |
+| WebSocket subscriptions | STOMP `SUBSCRIBE` (`delivery.SubscriptionGuard`) | 325 a minute: five times a full connect (2 personal feeds and the open table's 3) plus 20 table switches. Home hears every table on the personal feed, so the number of tables doesn't count. Refused before the authorization queries, with an `ERROR` that says when to retry; logged as a WARN at most once every 10 s, with a count of the refusals since |
 | Every write (backstop) | `POST`/`PUT`/`PATCH`/`DELETE /**` | 120 a minute |
 | Every read (backstop) | `GET`/`HEAD /**` | 1,200 a minute |
 

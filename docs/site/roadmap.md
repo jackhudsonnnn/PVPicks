@@ -5,8 +5,8 @@ Where the project is and what's left, grouped by milestone. See
 dependencies allow. No milestone has a date.
 
 1. **LAN watch party:** done, then retired.
-2. **Beta:** production runs for a few days with invited friends, to see how
-   people play. Still pre-MVP: data may be reset once at the end.
+2. **Beta:** production runs with invited friends, to see how people play.
+   Still pre-MVP: data may be reset once at the end.
 3. **MVP: production:** people play from anywhere, over weeks, and their data
    must last. Security hardening and UI cleanup come first.
 4. **Traction:** measure how the app is used, improve onboarding and
@@ -22,19 +22,19 @@ own table, and one way to sign in (Google) keeps the code base small.
 
 ## Milestone 2: Beta
 
-Production runs on `p2picks.com` (from 2026-12-20, owner decision) for a few
-days with invited friends, to watch how people actually play before the MVP
-is locked in. It is still pre-MVP:
+Production runs on `p2picks.com` (from 2026-12-20, owner decision) with
+invited friends, to watch how people actually play before the MVP is locked
+in. It is still pre-MVP:
 
-- the no-backwards-compatibility rule holds: the V1 schema is still edited in
-  place, except `V2__suggested_bets.sql` (suggested bets), a forward migration
-  so production keeps its beta data;
+- the no-backwards-compatibility rule holds, except that a schema change
+  ships as a forward migration so production keeps its beta data (the
+  starting points release, beta.7, reset everything but accounts and
+  follows);
 - players are told up front that points and history may be reset once, when
   the beta ends (an encrypted dump is kept first);
 - the Terms and Privacy pages are still drafts (marked as such);
-- deploys are manual, from a pre-release tag (`v1.0.0-beta.N`), and the
-  backup bucket, release workflow and hosted monitoring can land during the
-  beta (Lightsail's daily snapshots cover the data meanwhile).
+- deploys are manual, from a pre-release tag (`v1.0.0-beta.N`); backups are
+  encrypted daily dumps in S3 plus Lightsail's daily snapshots.
 
 The beta ends when the owner decides. Then come the clean V1 pass (folding in
 V2), a wipe,
@@ -42,46 +42,25 @@ and version `1.0.0` (Milestone 3).
 
 ## Milestone 3: MVP: production
 
-People play from anywhere, over weeks. Data is kept and backed up. The
-richer sports data and the features built on it ship before launch, so the
-first production schema already holds them (not yet implemented):
+People play from anywhere, over weeks, and their data is kept and backed up.
+The production stack already runs the beta
+([ADR 0008](/adr/0008-production-hosting-and-sign-in), [Production](/production)):
+one Lightsail server running the Compose stack with daily encrypted backups,
+Google sign-in directly (the first sign-in creates the account; invite links
+bring friends in), and 30-day sessions that renew while used. The richer
+sports data (5-second live stats, play-by-play, injury tags, suggested
+lines) and Type a bet shipped during the beta.
 
-- livelier sports data from BallDontLie's GOAT plan (bought for both
-  leagues): about 5-second live stats, play-by-play, and injury tags in the
-  player picker;
-- a suggested line, prefilled in the propose form for spreads, totals and
-  player props, and lines that may be whole numbers (an exact tie washes);
-- Next Score and King Of The Hill decided from play-by-play, and Predict
-  Drive (NFL) finished on it;
-- describing a bet in plain words: a text box in the Propose
-  sheet's Type a bet tab turns a message into a draft (it never creates a bet) and opens the
-  Preview, or the mode's filled-in setup when something is missing or
-  unsure (prototype in `prototypes/nl-mode-config`).
+Before launch (not yet implemented):
 
-Then three tracks finish the milestone: security hardening, UI cleanup, and
-production setup. The production design is
-[ADR 0008](/adr/0008-production-hosting-and-sign-in). The stack is built and
-tested locally ([Production](/production)); the server, DNS, Google client and
-bucket aren't set up yet:
-
-- one Lightsail server in the AWS project running the Compose stack, with
-  nightly backups;
-- players sign in with Google directly (no Cognito); the first sign-in
-  creates the account, so anyone can join, and table invite links bring
-  friends in;
-- sessions last 30 days and renew while used.
-- optional, last in security hardening (not yet implemented), from the
-  attack test of the production stack (2026-12-19): a whole-app daily cap
-  on bet-box calls (today each account has its own, so many accounts could
-  drive up the wording model's cost; a credit limit on the provider key does
-  the same with no code); refused realtime subscriptions logged as warnings,
-  not errors, so nobody can flood the error log; and the app's own
-  `{code, message}` errors (not the framework's) for paths the firewall
-  rejects (`;`, `%2e`, `%5c`), without Caddy's `Via` header.
-- a final clean pass before launch (not yet implemented): dead code and
-  old names removed, one fresh V1 schema and version `1.0.0`; from the first
-  production deploy on, schema changes are forward-only migrations and
-  releases are semantic-version tags.
+- **Security hardening:** an operator-access policy and retry-key rotation.
+- **Release and monitoring:** a GitHub Actions release that builds images on
+  a version tag and enforces the release cadence; an uptime check and a
+  hosted logs and metrics service.
+- **Terms and Privacy:** the drafts reviewed by a lawyer.
+- **A final clean pass:** dead code and old names removed, one fresh V1
+  schema and version `1.0.0`. From the first MVP deploy on, schema changes
+  are forward-only migrations and releases are semantic-version tags.
 
 The working list, with the owner's open decisions, is `PENDING.md` in the
 repository root until the MVP ships.
@@ -113,8 +92,6 @@ hand over.
   copy's host can wash it or set its result, which stops it following the
   source. Each copy uses its own table's points. Open design:
   who may subscribe, safe code reuse, and backfill of bets already open.
-- More mode-specific wash triggers (owner's list; see the domain rules,
-  "Wash triggers").
 - Host-override options: a table setting for whether the host may override
   sports results they're in, and showing host-changed outcomes in the
   settlement message (domain rules, "Sports outcomes and host overrides").

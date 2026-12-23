@@ -27,9 +27,12 @@ public class BetLockService {
     private final Outbox outbox;
     private final BetResolutionWriter writer;
     private final ObjectProvider<LockWashRule> modeRules;
+    private final ObjectProvider<com.p2picks.app.common.SuggestionRewards> suggestions;
 
     BetLockService(JdbcTemplate jdbc, Outbox outbox, BetResolutionWriter writer,
-            ObjectProvider<LockWashRule> modeRules, ObjectProvider<BetLiveStats> liveStats) {
+            ObjectProvider<LockWashRule> modeRules, ObjectProvider<BetLiveStats> liveStats,
+            ObjectProvider<com.p2picks.app.common.SuggestionRewards> suggestions) {
+        this.suggestions = suggestions;
         this.liveStats = liveStats;
         this.jdbc = jdbc;
         this.outbox = outbox;
@@ -128,6 +131,8 @@ public class BetLockService {
         outbox.append(OutboxEvent.BET_LOCKED, betId, Map.of("tableId", tableId, "betId", betId));
         // The numbers a sports bet follows, as they were when picks locked (ticket Details, "Live stats").
         liveStats.ifAvailable(stats -> stats.capture(betId, "locked"));
+        // How much of the table joined a bet sent from For you teaches the table's suggestions.
+        suggestions.ifAvailable(rewards -> rewards.locked(betId));
         // A bet nobody can win or lose washes right away rather than waiting on a result (domain rules, "Wash
         // triggers"): no picks, or every pick on one option. Then any mode-specific lock rule.
         String wash = generalLockWash(betId);

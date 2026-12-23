@@ -27,6 +27,7 @@ const bet = {
   viewerCanOverride: false,
   viewerCanJoin: true,
   viewerCanRematch: false,
+  viewerCanVote: false,
 };
 const json = (value: unknown) => new Response(JSON.stringify(value));
 

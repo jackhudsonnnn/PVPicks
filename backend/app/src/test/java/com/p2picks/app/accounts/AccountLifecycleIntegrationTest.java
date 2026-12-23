@@ -177,6 +177,39 @@ class AccountLifecycleIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void deletingAnAccountKeepsItsStandingsAndTopUps() throws Exception {
+        seed("dk");
+        Cookie hostSession = loginAs("dkhost");
+        Cookie lateSession = loginAs("dklate");
+        Csrf csrf = csrf();
+        // A settled session before, then a top-up the host gave since.
+        UUID earlier = UUID.randomUUID();
+        jdbc.update("INSERT INTO table_sessions (id, table_id, host_id) VALUES (?, ?, ?)", earlier, table, host);
+        jdbc.update("""
+                INSERT INTO standings (id, table_id, user_id, host_id, session_id, reason, net_cents, top_ups_cents)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?, 'settle', 0, 0)
+                """, table, late, host, earlier);
+        jdbc.update("INSERT INTO top_ups (id, table_id, user_id, host_id, amount_cents) VALUES (?, ?, ?, ?, 500)",
+                UUID.randomUUID(), table, late, host);
+
+        mvc.perform(mutate(post("/me/delete"), lateSession, csrf).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"dklate\"}")).andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM top_ups WHERE table_id = ? AND user_id = ?",
+                Integer.class, table, late)).as("top-ups stay").isEqualTo(1);
+        assertThat(jdbc.queryForList("""
+                SELECT reason || ':' || top_ups_cents || ':' || (host_id = ?) FROM standings
+                WHERE table_id = ? AND user_id = ? ORDER BY created_at
+                """, String.class, host, table, late))
+                .as("the earlier standing stays, and leaving records the top-up since")
+                .containsExactly("settle:0:true", "left:500:true");
+        JsonNode listed = json.readTree(mvc.perform(get("/tables/" + table + "/standings").cookie(hostSession))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(listed.path("items").findValuesAsText("userId")).as("the host still sees them")
+                .contains(late.toString());
+    }
+
+    @Test
     void aTableWithNobodyActiveLeftIsArchived() throws Exception {
         seed("al");
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id IN (?, ?)", early, late);

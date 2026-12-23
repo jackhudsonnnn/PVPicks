@@ -188,6 +188,51 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void aResultThatCantMovePointsIsNotTheHostsToChange() throws Exception {
+        Instant start = Instant.now().plusSeconds(120);
+        seed("so", start);
+        Cookie hostSession = loginAs("soh");
+        Cookie aliceSession = loginAs("soa");
+        Cookie bobSession = loginAs("sob");
+        Csrf csrf = csrf();
+        UUID betId = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
+                csrf, proposal("totals", "224.5"))).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString()).path("id").asText());
+        // Everyone on one side: it washes at lock, and no result could move points (owner decision, 2026-12-22).
+        mvc.perform(send(put("/bets/" + betId + "/pick"), aliceSession, csrf, "{\"choice\":\"Over\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(send(put("/bets/" + betId + "/pick"), bobSession, csrf, "{\"choice\":\"Over\"}"))
+                .andExpect(status().isNoContent());
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", betId);
+        locks.lock(betId);
+        assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, betId))
+                .isEqualTo("WASHED");
+        JsonNode read = json.readTree(mvc.perform(get("/bets/" + betId).cookie(hostSession)).andReturn()
+                .getResponse().getContentAsString());
+        assertThat(read.path("viewerCanOverride").asBoolean()).isFalse();
+        String refused = mvc.perform(send(post("/bets/" + betId + "/override"), hostSession, csrf,
+                "{\"winningChoice\":\"Over\"}")).andExpect(status().isConflict()).andReturn().getResponse()
+                .getContentAsString();
+        assertThat(refused).contains("result_cannot_change_points");
+        assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, betId))
+                .isEqualTo("WASHED");
+
+        // While a bet takes picks they're hidden, so a host's result can't be refused on how the table picked: that
+        // would leak the split. The early lock stands and washes it, as its own lock would.
+        UUID open = UUID.fromString(json.readTree(mvc.perform(send(post("/tables/" + table + "/bets"), aliceSession,
+                csrf, proposal("totals", "230.5"))).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString()).path("id").asText());
+        mvc.perform(send(put("/bets/" + open + "/pick"), aliceSession, csrf, "{\"choice\":\"Under\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(send(put("/bets/" + open + "/pick"), bobSession, csrf, "{\"choice\":\"Under\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(send(post("/bets/" + open + "/override"), hostSession, csrf, "{\"winningChoice\":\"Over\"}"))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT status FROM bets WHERE id = ?", String.class, open))
+                .isEqualTo("WASHED");
+    }
+
+    @Test
     void spreadsStepByAHalfAndWashOnCancellationAndHostsCanOverrideBeforeLock() throws Exception {
         seed("sq", Instant.now().plusSeconds(3600));
         Cookie hostSession = loginAs("sqh");

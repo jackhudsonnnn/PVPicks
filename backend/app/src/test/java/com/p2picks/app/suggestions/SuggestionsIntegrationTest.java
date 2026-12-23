@@ -1,6 +1,8 @@
 package com.p2picks.app.suggestions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -35,6 +37,8 @@ class SuggestionsIntegrationTest extends IntegrationTestSupport {
     private final UUID table = UUID.randomUUID();
     private final String gameId = "NBA-" + ThreadLocalRandom.current().nextLong(1L << 40);
     private String prefix;
+    @Autowired
+    private com.p2picks.app.bets.BetLockService locks;
     private Cookie hostSession;
     private Cookie memberSession;
     private Csrf csrf;
@@ -354,6 +358,108 @@ class SuggestionsIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo(2400);
         mvc.perform(keyedRequest(HttpMethod.POST, path, memberSession, csrf, UUID.randomUUID().toString(),
                 "{\"items\":[{\"suggestionId\":\"" + id + "\",\"seenMs\":-1}]}")).andExpect(status().isBadRequest());
+    }
+
+    private int updates() {
+        return jdbc.queryForObject("SELECT coalesce(max(updates), 0) FROM suggestion_models WHERE table_id = ?",
+                Integer.class, table);
+    }
+
+    @Test
+    void theTableLearnsFromTicketsSeenSentJoinedAndThumbed() throws Exception {
+        List<JsonNode> items = mine(memberSession);
+        JsonNode seenOnly = item(items, "totals");
+        JsonNode sent = item(items, "spreads");
+        String path = "/tables/" + table + "/suggestions/seen";
+        // A glance teaches nothing; a second on screen counts the ticket, once.
+        mvc.perform(keyedRequest(HttpMethod.POST, path, memberSession, csrf, UUID.randomUUID().toString(),
+                "{\"items\":[{\"suggestionId\":\"" + seenOnly.path("suggestionId").asText() + "\",\"seenMs\":400}]}"))
+                .andExpect(status().isNoContent());
+        assertThat(updates()).isZero();
+        for (int ms : List.of(1500, 3000)) {
+            mvc.perform(keyedRequest(HttpMethod.POST, path, memberSession, csrf, UUID.randomUUID().toString(),
+                    "{\"items\":[{\"suggestionId\":\"" + seenOnly.path("suggestionId").asText() + "\",\"seenMs\":"
+                            + ms + "}]}")).andExpect(status().isNoContent());
+        }
+        assertThat(updates()).isEqualTo(1);
+
+        MvcResult created = send(memberSession, proposal(sent));
+        assertThat(created.getResponse().getStatus()).isEqualTo(201);
+        UUID bet = UUID.fromString(json.readTree(created.getResponse().getContentAsString()).path("id").asText());
+        assertThat(updates()).as("the send").isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT counted FROM suggestions WHERE id = ?::uuid", Boolean.class,
+                sent.path("suggestionId").asText())).isTrue();
+        // Learned at the table only, and the first ticket of a new feed is still the best mean score.
+        JsonNode next = page(memberSession, UUID.randomUUID(), "");
+        assertThat(next.path("items").get(0).path("position").asInt()).isEqualTo(1);
+
+        // Thumbs: the participant can vote, the read shows only their own, and it teaches the table.
+        String choice = json.readTree(created.getResponse().getContentAsString()).path("choices").get(0).asText();
+        mvc.perform(keyedRequest(HttpMethod.PUT, "/bets/" + bet + "/pick", memberSession, csrf,
+                UUID.randomUUID().toString(), "{\"choice\":\"" + choice + "\"}")).andExpect(status().isNoContent());
+        mvc.perform(get("/bets/" + bet).cookie(hostSession)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerCanVote").value(false));
+        mvc.perform(keyedRequest(HttpMethod.PUT, "/bets/" + bet + "/vote", hostSession, csrf,
+                UUID.randomUUID().toString(), "{\"vote\":\"up\"}")).andExpect(status().isForbidden());
+        mvc.perform(keyedRequest(HttpMethod.PUT, "/bets/" + bet + "/vote", memberSession, csrf,
+                UUID.randomUUID().toString(), "{\"vote\":\"sideways\"}")).andExpect(status().isBadRequest());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(keyedRequest(HttpMethod.PUT, "/bets/" + bet + "/vote", memberSession, csrf,
+                    UUID.randomUUID().toString(), "{\"vote\":\"up\"}")).andExpect(status().isNoContent());
+        }
+        assertThat(updates()).as("a repeat changes nothing").isEqualTo(3);
+        JsonNode read = json.readTree(mvc.perform(get("/bets/" + bet).cookie(memberSession))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(com.p2picks.app.OpenApiSchemas.load("Bet").validate(read)).isEmpty();
+        assertThat(read.path("viewerCanVote").asBoolean()).isTrue();
+        assertThat(read.path("myVote").asText()).isEqualTo("up");
+        mvc.perform(keyedRequest(HttpMethod.PUT, "/bets/" + bet + "/vote", memberSession, csrf,
+                UUID.randomUUID().toString(), "{\"vote\":null}")).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bet_votes WHERE bet_id = ?", Integer.class, bet))
+                .isZero();
+        assertThat(updates()).isEqualTo(4);
+
+        // Past the account's daily cap a thumb is kept but teaches nothing, and flipping it can't teach either.
+        jdbc.update("UPDATE suggestion_teaching SET taught = ? WHERE table_id = ? AND user_id = ?", Learner.DAILY_CAP,
+                table, member);
+        for (String vote : List.of("down", "up")) {
+            mvc.perform(keyedRequest(HttpMethod.PUT, "/bets/" + bet + "/vote", memberSession, csrf,
+                    UUID.randomUUID().toString(), "{\"vote\":\"" + vote + "\"}")).andExpect(status().isNoContent());
+        }
+        assertThat(updates()).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT taught FROM bet_votes WHERE bet_id = ?", Integer.class, bet)).isZero();
+
+        // At lock, how much of the table joined (one of two members) teaches it too.
+        jdbc.update("UPDATE bets SET locks_at = now() - interval '1 minute' WHERE id = ?", bet);
+        locks.lock(bet);
+        assertThat(updates()).isEqualTo(5);
+
+        // An outsider gets the same 404 as a missing bet; past seven days after it ends, voting is closed.
+        Cookie outsiderSession = loginAs(prefix + "o");
+        mvc.perform(keyedRequest(HttpMethod.PUT, "/bets/" + bet + "/vote", outsiderSession, csrf,
+                UUID.randomUUID().toString(), "{\"vote\":\"up\"}")).andExpect(status().isNotFound());
+        jdbc.update("UPDATE bets SET status = 'WASHED', locked_at = now() - interval '8 days', closed_at = now() - interval '8 days' WHERE id = ?", bet);
+        mvc.perform(keyedRequest(HttpMethod.PUT, "/bets/" + bet + "/vote", memberSession, csrf,
+                UUID.randomUUID().toString(), "{\"vote\":\"down\"}")).andExpect(status().isConflict());
+        mvc.perform(get("/bets/" + bet).cookie(memberSession)).andExpect(jsonPath("$.viewerCanVote").value(false));
+
+        // The admin's metrics: this table's sessions, seen tickets and send; players can't read them.
+        mvc.perform(get("/admin/suggestions/metrics").cookie(memberSession)).andExpect(status().isForbidden());
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, 'ADMIN', 'ACTIVE')",
+                UUID.randomUUID(), prefix + "a");
+        JsonNode metrics = json.readTree(mvc.perform(get("/admin/suggestions/metrics").cookie(loginAs(prefix + "a")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(com.p2picks.app.OpenApiSchemas.load("SuggestionTotals").validate(metrics.path("overall")))
+                .isEmpty();
+        JsonNode mine = null;
+        for (JsonNode row : metrics.path("tables")) if (row.path("tableId").asText().equals(table.toString())) mine = row;
+        assertThat(mine).isNotNull();
+        assertThat(com.p2picks.app.OpenApiSchemas.load("SuggestionTotals").validate(mine.path("totals"))).isEmpty();
+        assertThat(mine.path("totals").path("sends").asLong()).isEqualTo(1);
+        assertThat(mine.path("totals").path("seen").asLong()).isEqualTo(1);
+        assertThat(mine.path("totals").path("scrollsToSend").asDouble())
+                .isEqualTo(sent.path("position").asDouble());
+        assertThat(metrics.path("byDay").get(0).path("sendsByMode").path("spreads").asLong()).isPositive();
     }
 
     @Test

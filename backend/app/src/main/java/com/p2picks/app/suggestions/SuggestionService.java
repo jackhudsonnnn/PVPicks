@@ -27,10 +27,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Suggested bets (owner decisions, 2026-12-21; spec {@code scroll.md}): a table's feed of ready-to-send bets in the
+ * Suggested bets (owner decisions, 2026-12-21; domain rules, "Suggested bets"): a table's feed of ready-to-send bets in the
  * Propose sheet. Each page serves the next {@link #PAGE_SIZE} best candidates the viewer hasn't been served this feed
  * session (a session is one opening of the feed, named by the client), ranked for this table ({@link Features},
- * {@link HandWeights}, {@link Ranker}), and records them with what ranked them. The client reports how long each ticket
+ * {@link Learner}, {@link Ranker}), and records them with what ranked them. The client reports how long each ticket
  * was on screen ({@link #seen}), which the next page reads for live skips. Each page stores up to a page of rows, so
  * pages are capped at {@link #PAGES_PER_HOUR} an hour and {@link #PAGES_PER_DAY} a day per account, as well as the
  * per-minute limit (`RateLimits`).
@@ -92,9 +92,11 @@ public class SuggestionService {
     private final Clock clock;
     private final MutationAuthentication authentication;
     private final RateLimiter limiter;
+    private final Learner learner;
 
     SuggestionService(ProposalDrafts drafts, Candidates candidates, JdbcTemplate jdbc, ObjectMapper json,
-            Clock clock, MutationAuthentication authentication, RateLimiter limiter) {
+            Clock clock, MutationAuthentication authentication, RateLimiter limiter, Learner learner) {
+        this.learner = learner;
         this.drafts = drafts;
         this.candidates = candidates;
         this.jdbc = jdbc;
@@ -145,18 +147,33 @@ public class SuggestionService {
         Set<String> servedKeys = served.stream().map(Row::key).collect(Collectors.toSet());
 
         Instant now = clock.instant();
+        // The table's model, sampled once for this viewer's feed session, so the order holds while they scroll.
+        Learner.Model model = learner.model(tableId);
+        double[] mean = model.mean();
+        double[] sampled = model.sample(new java.util.Random(java.util.Objects.hash(tableId, viewer, session)));
         Map<Ranker.Scored, double[]> features = new HashMap<>();
+        Map<Ranker.Scored, Double> means = new HashMap<>();
         List<Ranker.Scored> pool = new ArrayList<>();
         for (Candidate candidate : matching) {
             if (servedKeys.contains(candidate.key())) continue;
             double[] x = Features.of(candidate, history, now);
-            Ranker.Scored scored = new Ranker.Scored(candidate, HandWeights.score(x));
+            Ranker.Scored scored = new Ranker.Scored(candidate, Learner.score(sampled, x));
             features.put(scored, x);
+            means.put(scored, Learner.score(mean, x));
             pool.add(scored);
         }
-        List<Ranker.Served> before = served.stream().map(row -> new Ranker.Served(row.mode(), row.gameId(),
-                !row.sent() && row.seenMs() != null && row.seenMs() < SKIP_MS)).toList();
-        List<Ranker.Scored> page = Ranker.order(pool, before, PAGE_SIZE);
+        List<Ranker.Served> before = new ArrayList<>(served.stream().map(row -> new Ranker.Served(row.mode(),
+                row.gameId(), !row.sent() && row.seenMs() != null && row.seenMs() < SKIP_MS)).toList());
+        List<Ranker.Scored> page = new ArrayList<>();
+        // The feed's first ticket plays it safe: the best mean score, not a sample.
+        if (served.isEmpty() && !pool.isEmpty()) {
+            Ranker.Scored top = pool.stream().max(Comparator.<Ranker.Scored>comparingDouble(means::get)
+                    .thenComparing(scored -> scored.candidate().key(), Comparator.reverseOrder())).orElseThrow();
+            page.add(top);
+            before.add(new Ranker.Served(top.candidate().mode(), top.candidate().gameId(), false));
+        }
+        List<Ranker.Scored> rest = pool.stream().filter(scored -> !page.contains(scored)).toList();
+        page.addAll(Ranker.order(rest, before, PAGE_SIZE - page.size()));
 
         List<Item> items = new ArrayList<>();
         int position = served.size();
@@ -171,12 +188,13 @@ public class SuggestionService {
             terms.set("choices", json.valueToTree(candidate.choices()));
             boolean stored = !jdbc.queryForList("""
                     INSERT INTO suggestions (id, table_id, viewer_id, feed_session, candidate_key, mode, game_id, terms,
-                                             features, score, "position")
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::double precision[], ?, ?)
+                                             features, score, mean_score, "position")
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::double precision[], ?, ?, ?)
                     ON CONFLICT (viewer_id, feed_session, candidate_key) DO NOTHING
                     RETURNING id
                     """, UUID.class, id, tableId, viewer, session, candidate.key(), candidate.mode(),
-                    candidate.gameId(), terms.toString(), array(features.get(scored)), scored.score(), position + 1)
+                    candidate.gameId(), terms.toString(), Learner.array(features.get(scored)), scored.score(), means.get(scored),
+                    position + 1)
                     .isEmpty();
             if (!stored) continue;
             position++;
@@ -214,6 +232,7 @@ public class SuggestionService {
                 UPDATE suggestions SET seen_ms = ?, seen_at = coalesce(seen_at, now())
                 WHERE id = ? AND table_id = ? AND viewer_id = ? AND (seen_ms IS NULL OR seen_ms < ?)
                 """, rows);
+        learner.seen(tableId, viewer);
     }
 
     /** The table's most common wager over its newest bets (a card game's over its own mode's), else the default. */
@@ -281,14 +300,5 @@ public class SuggestionService {
             case "CARD_GAMES" -> "Card games";
             default -> league;
         };
-    }
-
-    private static String array(double[] values) {
-        StringBuilder out = new StringBuilder("{");
-        for (int i = 0; i < values.length; i++) {
-            if (i > 0) out.append(',');
-            out.append(Double.isFinite(values[i]) ? values[i] : 0);
-        }
-        return out.append('}').toString();
     }
 }

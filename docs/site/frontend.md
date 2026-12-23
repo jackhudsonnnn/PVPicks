@@ -264,7 +264,7 @@ earlier prototype (git tag `prototype-ui`).
   A finished
   bet stays on the felt for 8 seconds (a card game 20) for its result, then
   leaves even if it's the one shown, and the felt goes to the start
-  (`openBets`). A bet card in chat or a profile brings the bet to the front of
+  (`openBets`). A bet in a profile brings the bet to the front of
   the felt when it's still there, and otherwise goes to its ticket on the
   Tickets page.
   With more people than
@@ -320,7 +320,7 @@ earlier prototype (git tag `prototype-ui`).
   tickets whose question or a player's username contains the text (`q` on
   `GET /me/bets`, searched on the server and paged like the rest; "No tickets
   match." when nothing does). `?table=` sets the table filter; `?bet=` (the
-  felt's Open ticket, or a bet card in chat or a profile) opens that ticket's
+  felt's Open ticket, or a bet in a profile) opens that ticket's
   tab (`?status=`, or the bet's status read from the server when the link
   doesn't say), scrolls to the ticket and highlights it for a moment, reading
   up to five more pages to find it. A ticket's table name links to its table
@@ -342,7 +342,11 @@ earlier prototype (git tag `prototype-ui`).
   `?profile=<id>`); the time is in Details. The footer shows the table's emoji
   and name (linking to the table with this bet on the felt, as does the
   Table row in Details) beside the wager and the participants (the pot
-  once it shows), on every ticket. While picks (or joins) are open, the clock
+  once it shows), on every ticket. While the server says you can vote
+  (`viewerCanVote`), small thumbs up and down sit before the numbers
+  (`thumb-vote.tsx`): a tap sets yours (`myVote`), a second tap clears it,
+  and a refusal puts it back with the server's message. They aren't on the
+  felt. While picks (or joins) are open, the clock
   beside the mode name rolls only the digits that change, turns red for the
   last 15 seconds and gives each of the last 10 a small beat, and the
   perforation doubles as a fuse: its lit dashes are the share of the pick
@@ -421,7 +425,9 @@ earlier prototype (git tag `prototype-ui`).
   that ticket. For you opens first unless its first page
   is empty (then Type a bet, or All modes without typing), and isn't offered
   on a resend, for a game, or where the player can't propose. **All modes**
-  is the mode list. There: pick a mode, set up a U2Pick, set up a
+  is the mode list: each card has its league pills and its level pill
+  (Beginner, Medium or Advanced from `GET /modes`, `level-pill.tsx`, also
+  in the mode's (i)). There: pick a mode, set up a U2Pick, set up a
   Jackblack game (its rules, each held to its minimum and maximum; no preview
   step), or pick one
   of today's games and set the terms: the line
@@ -483,6 +489,9 @@ earlier prototype (git tag `prototype-ui`).
   winning side lit with a trophy once it's called (the others dim). That's the
   split the seats can't show when most of the table is in "+N others". A
   washed bet keeps the row when anyone had picked, above why it washed.
+  On a pick or sports ticket, once picks lock (Pending, Resolved, Washed), the
+  choices other than your pick and the winner are dashed and greyed out, like
+  a For you ticket's, so it's plain they can't be tapped.
   **Resend** on a resolved or washed ticket (`resend-button.tsx`) opens its
   table's proposal sheet on the preview of the same terms (`?resend=<bet id>`),
   with the setup filled in behind it (a card game, which has no preview, opens
@@ -581,8 +590,7 @@ earlier prototype (git tag `prototype-ui`).
   it to your favorites, and a star toggle beside the search that shows just
   your favorites; `chat/gif-dialog.tsx`), toggles one reaction per
   message, and moves your read position forward as new messages reach the
-  bottom. Your text, GIF and reaction permissions apply. Bet cards show each
-  bet's question, mode and current status, also in deleted tables' archives.
+  bottom. Your text, GIF and reaction permissions apply.
   Other people's texts, GIFs and polls have a ⋯ menu with Report (the
   message goes with it) and Block. On the table page, the Details of someone
   else's bet ends with "Report this bet" (the bet's question and choices go
@@ -681,7 +689,10 @@ connection to the backend's `/ws` (through `/api/ws`), sends the CSRF token on
 CONNECT, and refreshes a table's bets, points or standings when the server says
 they changed. Home, the Tickets page and card-game tickets hear every one of
 your tables on the personal feed (`PersonalUpdates` in `app/app.tsx`); only an
-open table page subscribes to that table's own feeds. Other people's changes
+open table page subscribes to that table's own feeds. The personal feed's
+queries (tables, my bets, invites, chat previews) count as fresh for 60 s, a
+backstop for a missed event, and a reconnect refreshes them; other queries
+refetch when a page opens. Other people's changes
 refetch Home's tickets and chat previews at most once every 5 seconds
 (`lib/invalidate-soon.ts`, leading and trailing), because a busy evening can
 bring several events a second for the same list (ADR 0006). Your own actions

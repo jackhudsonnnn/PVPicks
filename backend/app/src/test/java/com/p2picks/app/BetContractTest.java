@@ -152,6 +152,7 @@ class BetContractTest {
         bet.put("viewerCanOverride", false);
         bet.put("viewerCanJoin", false);
         bet.put("viewerCanRematch", false);
+        bet.put("viewerCanVote", false);
         bet.put("wagerCents", 100);
         bet.put("forFun", false);
         bet.put("status", status);

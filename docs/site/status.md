@@ -73,12 +73,13 @@ Everything here runs in dev, and in the production stack locally; the production
 - Suggested bets: the Propose sheet opens on **For you** (beside **Type a
   bet** and **All modes**), the table's
   suggested sports bets and card games as ready-to-send tickets, ordered by
-  hand-set weights on what the table bets on, with League, Game and Mode
+  each table's own learned weights on what it bets on (starting from
+  hand-set ones), with League, Game and Mode
   filters. A ticket's arrow opens it on Preview to send (wager and window
   editable on the ticket)
-  ([Suggested bets](/reference/domain-rules#suggested-bets)). Not yet
-  implemented: the per-table learner, thumbs on every bet, and admin
-  metrics.
+  ([Suggested bets](/reference/domain-rules#suggested-bets)). Thumbs up and
+  down on every bet you're in, in its ticket footer; the admin's Bet log tab
+  shows For you's numbers (scrolls to send first).
 - Sports modes on NBA and NFL games, before or during a game: the score modes
   (Spreads, Totals), the player modes (Player Props, King Of The Hill, each
   player with their own stat and target), Next Score (which team scores next and how: NFL
@@ -171,12 +172,9 @@ Everything here runs in dev, and in the production stack locally; the production
 
 - Quick Picks: one table's bets copied to other tables (on the
   [roadmap](/roadmap)).
-- More mode-specific wash triggers (planned by the owner; see the domain
-  rules, "Wash triggers").
-- Production: the server itself (Lightsail, DNS, the Google client, the backup
-  bucket), the release workflow and hosted observability (the MVP milestone,
-  with more security hardening and UI cleanup; see [Production](/production)
-  and the [roadmap](/roadmap)).
+- The release workflow on GitHub Actions, an uptime check and hosted
+  observability (the MVP milestone, with more security hardening; see
+  [Production](/production) and the [roadmap](/roadmap)).
 - Usage metrics for the admin (the Traction milestone).
 
 Picks are stored in plaintext. The [roadmap](/roadmap) tracks what's next.

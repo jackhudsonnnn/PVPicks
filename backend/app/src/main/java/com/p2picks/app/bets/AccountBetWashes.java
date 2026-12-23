@@ -75,4 +75,11 @@ public class AccountBetWashes {
         }
         return washed;
     }
+
+    /** A deleted account's thumbs on bets go with it; what they taught a table's ranking stays, as numbers for it. */
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void deleteVotesOf(UUID userId) {
+        jdbc.update("DELETE FROM bet_votes WHERE user_id = ?", userId);
+    }
 }

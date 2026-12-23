@@ -24,20 +24,6 @@ const base = {
 const messageSchema = z.discriminatedUnion("kind", [
   z.object({ ...base, kind: z.literal("text"), authorId: uuid, text: z.string().min(1) }),
   z.object({ ...base, kind: z.literal("gif"), authorId: uuid, gifId: z.string().min(1) }),
-  z.object({
-    ...base,
-    kind: z.literal("bet"),
-    authorId: uuid,
-    betId: uuid,
-    /** What the card shows without loading the bet; absent only if the bet is gone. */
-    bet: z
-      .object({
-        question: z.string(),
-        modeId: z.string(),
-        status: z.enum(["ACTIVE", "PENDING", "SETTLED", "WASHED"]),
-      })
-      .optional(),
-  }),
   z.object({ ...base, kind: z.literal("system"), text: z.string().min(1) }),
   z.object({
     ...base,
@@ -80,7 +66,7 @@ const previewSchema = z.object({
   message: z
     .object({
       id: uuid,
-      kind: z.enum(["text", "gif", "bet", "system", "settlement", "poll"]),
+      kind: z.enum(["text", "gif", "system", "settlement", "poll"]),
       createdAt: timestamp,
       authorId: uuid.optional(),
       text: z.string().min(1).optional(),

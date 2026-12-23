@@ -32,6 +32,7 @@ const locked: Bet = {
   viewerCanOverride: false,
   viewerCanJoin: false,
   viewerCanRematch: false,
+  viewerCanVote: false,
   participantIds: [me, b],
   picks: [
     { userId: me, choice: "Yes" },

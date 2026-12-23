@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { modeReason, type Table } from "@/features/tables";
 import { MODES, type ModeDef } from "@/features/bets/modes";
 import { LEAGUE_LABELS, LEAGUE_PILLS, type BetLeague } from "@/features/bets/leagues";
+import { LevelPill, type ModeLevel } from "./level-pill";
 
 /**
  * The proposal sheet's first step: every mode as a card (or only `modes`, e.g. the sports modes for a game). A mode is
@@ -14,6 +15,7 @@ export function ModeGrid({
   table,
   availability,
   leagues,
+  levels,
   onPick,
 }: {
   modes?: ModeDef[];
@@ -22,6 +24,8 @@ export function ModeGrid({
   availability: ReadonlyMap<string, boolean> | undefined;
   /** Each mode's leagues from `GET /modes`, by mode id: its pills. */
   leagues?: ReadonlyMap<string, readonly BetLeague[]>;
+  /** Each mode's level from `GET /modes`, by mode id: its level pill. */
+  levels?: ReadonlyMap<string, ModeLevel>;
   onPick: (mode: ModeDef) => void;
 }) {
   return (
@@ -39,7 +43,8 @@ export function ModeGrid({
             onClick={() => onPick(m)}
             className="group flex h-auto flex-col items-stretch gap-2 whitespace-normal rounded-xl border bg-surface p-4 text-left transition-all enabled:hover:border-primary enabled:hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {/* The icon and the name side by side at one height, the pills at the end; the tagline under them. */}
+            {/* The icon and the name side by side at one height, the league pills at the end; the level pill and
+                the tagline under them. */}
             <span className="flex w-full items-center gap-2.5">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                 <Icon className="size-5" />
@@ -61,8 +66,9 @@ export function ModeGrid({
                 ))}
               </span>
             </span>
-            <span className="block text-sm text-muted-foreground">
-              {!available ? "Coming soon" : (modeBlock ?? m.tagline)}
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              {levels?.get(m.id) && <LevelPill level={levels.get(m.id)!} />}
+              <span>{!available ? "Coming soon" : (modeBlock ?? m.tagline)}</span>
             </span>
           </Button>
         );

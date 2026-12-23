@@ -34,6 +34,7 @@ export function PickTicket({ bet: served, table, className, actions, suggest }: 
   const user = useUser();
   const preview = !actions;
   const status = ticketStatus(bet);
+  const settledOrLocked = status === "pending" || status === "resolved" || status === "washed";
   const now = useNow(status === "active" && !preview);
   const left = secondsLeft(bet, now);
   const tallies = choiceTallies(bet);
@@ -119,8 +120,10 @@ export function PickTicket({ bet: served, table, className, actions, suggest }: 
                   "relative flex w-full items-center gap-3 overflow-hidden rounded-lg border px-3 py-2.5 text-left text-sm font-semibold transition-all",
                   "border-ticket-foreground/15 disabled:cursor-default",
                   enabled && "hover:border-ticket-foreground/60 active:scale-[0.99]",
-                  // A suggested bet isn't one yet: its choices are plainly out of reach until it's sent.
-                  suggest && "border-dashed text-ticket-muted opacity-60",
+                  // Out of reach, and plainly so: a suggested bet isn't one yet, and once picks lock (pending,
+                  // resolved, washed) the other choices fade; your pick and the winner keep their look.
+                  (suggest || (settledOrLocked && !selected && !winner)) &&
+                    "border-dashed text-ticket-muted opacity-60",
                   selected && "border-ticket-foreground bg-ticket-foreground text-ticket",
                   winner && "border-status-resolved bg-status-resolved text-primary-foreground",
                 )}

@@ -159,6 +159,7 @@ const bet: Bet = {
   // Open and not picked: the server says you can join.
   viewerCanJoin: true,
   viewerCanRematch: false,
+  viewerCanVote: false,
   participantIds: [],
 };
 
@@ -1204,6 +1205,7 @@ describe("U2Pick betting", () => {
         viewerCanOverride: true,
         viewerCanJoin: false,
         viewerCanRematch: false,
+        viewerCanVote: false,
       },
     ]);
     const ticket = await openTicket("PENDING");

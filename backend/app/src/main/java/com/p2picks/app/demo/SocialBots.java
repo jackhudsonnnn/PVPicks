@@ -74,7 +74,7 @@ final class SocialBots extends BotPlanner {
         if (world.tables().isEmpty()) return;
         jdbc.query("""
                 SELECT id, table_id, author_id FROM chat_messages
-                WHERE table_id = ANY (?::uuid[]) AND kind IN ('text', 'gif', 'bet') AND author_id IS NOT NULL
+                WHERE table_id = ANY (?::uuid[]) AND kind IN ('text', 'gif') AND author_id IS NOT NULL
                   AND created_at > ?
                 """, rs -> {
                     UUID message = rs.getObject("id", UUID.class);

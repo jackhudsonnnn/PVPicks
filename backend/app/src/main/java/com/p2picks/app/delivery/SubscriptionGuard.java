@@ -22,6 +22,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class SubscriptionGuard implements ChannelInterceptor {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SubscriptionGuard.class);
+    /** Limit hits log at most once this often, so a runaway client can't flood the log. */
+    private static final long LOG_EVERY_MS = 10_000;
+    private final java.util.concurrent.atomic.AtomicLong lastLimitLog = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong unloggedLimitHits = new java.util.concurrent.atomic.AtomicLong();
     static final Pattern TABLE_FEED = Pattern.compile("^/user/queue/tables/([0-9a-fA-F-]{36})(/bets|/chat)?$");
     static final Set<String> PERSONAL_FEEDS = Set.of(
             "/user" + RealtimeGateway.PERSONAL_DESTINATION,
@@ -88,7 +93,12 @@ class SubscriptionGuard implements ChannelInterceptor {
         if (limited) {
             com.p2picks.app.common.RateLimiter.Decision decision = limiter.acquire("ws.subscribe", "user:" + userId,
                     SUBSCRIBE_LIMIT, java.time.Duration.ofMinutes(1));
-            if (!decision.allowed()) throw new SubscriptionLimitReached(Math.max(1, decision.retryAfterSeconds()));
+            if (!decision.allowed()) {
+                // The abuse signal worth seeing. Other refusals (a stale tab after leaving a table) are routine, and
+                // Spring doesn't log a refused SUBSCRIBE at ERROR.
+                logLimitHit(userId);
+                throw new SubscriptionLimitReached(Math.max(1, decision.retryAfterSeconds()));
+            }
         }
         if (sessions.valid(Set.of(stomp.getSessionId())).isEmpty()) {
             throw new AccessDeniedException("The session has ended.");
@@ -106,6 +116,17 @@ class SubscriptionGuard implements ChannelInterceptor {
             if (access.currentMembers(tableId, Set.of(userId)).contains(userId)) return;
         }
         throw new AccessDeniedException("Subscription not permitted.");
+    }
+
+    private void logLimitHit(UUID userId) {
+        long now = System.currentTimeMillis();
+        long last = lastLimitLog.get();
+        if (now - last >= LOG_EVERY_MS && lastLimitLog.compareAndSet(last, now)) {
+            log.warn("Realtime subscription limit reached for user {} ({} more refused since the last report)", userId,
+                    unloggedLimitHits.getAndSet(0));
+        } else {
+            unloggedLimitHits.incrementAndGet();
+        }
     }
 
     private static Jwt login(StompHeaderAccessor stomp) {

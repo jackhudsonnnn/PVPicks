@@ -22,9 +22,9 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>What you do in the app:</strong> your tables, picks and bets, points records, chat
-          messages, reactions and poll votes, follows and blocks, reports and feedback, the bets you
-          type in the bet box, and the suggested bets shown to you in Propose with how long each was
-          on screen.
+          messages, reactions and poll votes, your thumbs up or down on bets, follows and blocks,
+          reports and feedback, the bets you type in the bet box, and the suggested bets shown to
+          you in Propose with how long each was on screen.
         </li>
         <li>
           <strong>To keep it working and safe:</strong> sign-in cookies, your IP address while
@@ -48,7 +48,8 @@ export function PrivacyPage() {
         </li>
         <li>
           To suggest bets your table is likely to want, from what it has bet on, and to make those
-          suggestions better from what was sent and skipped.
+          suggestions better from what was sent and skipped and the thumbs bets get. Each table's
+          learned ranking is kept as numbers for that table, with no messages or names.
         </li>
         <li>To sign you in and keep your account secure.</li>
         <li>To enforce the Terms: abuse limits, reports and moderation.</li>
@@ -90,8 +91,8 @@ export function PrivacyPage() {
         </li>
         <li>
           Deleting your account (Preferences) removes your username, email, Google id, chat
-          messages, reactions, votes, follows, blocks, feedback, the bets you typed and the
-          suggested bets shown to you, and signs you out everywhere.
+          messages, reactions, poll votes, thumbs on bets, follows, blocks, feedback, the bets you
+          typed and the suggested bets shown to you, and signs you out everywhere.
         </li>
         <li>
           Points records and settled picks stay, shown as a deleted player, so your friends' tables

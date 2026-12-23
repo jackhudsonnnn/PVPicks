@@ -142,6 +142,10 @@ export function ProposeBetSheet({
     () => new Map((offer?.modes ?? []).map((m) => [m.id, m.leagues] as const)),
     [offer],
   );
+  const levelsByMode = useMemo(
+    () => new Map((offer?.modes ?? []).map((m) => [m.id, m.level] as const)),
+    [offer],
+  );
   const jackblackSettings = cardSettingsOf(offer, "jackblack");
   const holdemSettings = cardSettingsOf(offer, "holdem");
   const [rulesChoice, setRules] = useState<JackblackRules | null>(null);
@@ -638,6 +642,7 @@ export function ProposeBetSheet({
                   table={table}
                   availability={availability}
                   leagues={leaguesByMode}
+                  levels={levelsByMode}
                   onPick={pickMode}
                 />
               )}

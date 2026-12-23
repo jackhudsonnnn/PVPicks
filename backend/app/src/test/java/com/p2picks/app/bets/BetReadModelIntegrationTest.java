@@ -10,6 +10,7 @@ import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -189,6 +190,14 @@ class BetReadModelIntegrationTest extends IntegrationTestSupport {
             if (mode.path("available").asBoolean()) available.add(mode.path("id").asText());
         });
         assertThat(modes.size()).isEqualTo(9);
+        // Every mode carries its level pill (owner decisions, 2026-12-22).
+        Map<String, String> levels = new java.util.LinkedHashMap<>();
+        modes.forEach(mode -> levels.put(mode.path("id").asText(), mode.path("level").asText()));
+        assertThat(levels).containsExactly(Map.entry("u2pick", "beginner"), Map.entry("spreads", "medium"),
+                Map.entry("totals", "beginner"), Map.entry("player_props", "medium"),
+                Map.entry("king_of_the_hill", "advanced"), Map.entry("next_score", "beginner"),
+                Map.entry("predict_drive", "medium"), Map.entry("jackblack", "medium"),
+                Map.entry("holdem", "advanced"));
         assertThat(available).containsExactly("u2pick", "spreads", "totals", "player_props",
                 "king_of_the_hill", "next_score", "predict_drive", "jackblack", "holdem");
         JsonNode holdem = modes.get(8).path("settings");

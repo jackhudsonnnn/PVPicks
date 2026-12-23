@@ -19,8 +19,6 @@ export function previewText(message: PreviewMessage | null, author: string | nul
       return author ? `${author}: ${message.text ?? ""}` : (message.text ?? "");
     case "gif":
       return `${who} sent a GIF`;
-    case "bet":
-      return `${who} sent a ticket`;
     case "settlement":
       return "Table settled";
     case "poll":

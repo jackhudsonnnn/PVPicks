@@ -13,7 +13,6 @@ describe("chat previews", () => {
   it("names the author of text, GIFs and tickets", () => {
     expect(previewText(message({ text: "calling it" }), "samo")).toBe("samo: calling it");
     expect(previewText(message({ kind: "gif" }), "samo")).toBe("samo sent a GIF");
-    expect(previewText(message({ kind: "bet" }), "You")).toBe("You sent a ticket");
   });
 
   it("shows text alone while the name loads", () => {

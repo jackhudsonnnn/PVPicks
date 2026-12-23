@@ -21,5 +21,6 @@ public class SuggestionAccountCleanup {
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(UUID userId) {
         jdbc.update("DELETE FROM suggestions WHERE viewer_id = ?", userId);
+        jdbc.update("DELETE FROM suggestion_teaching WHERE user_id = ?", userId);
     }
 }

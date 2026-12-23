@@ -48,7 +48,7 @@ class BetLockWorkerTest {
         }
         worker = new BetLockWorker(jdbc,
                 new BetLockService(jdbc, new Outbox(jdbc, new ObjectMapper()),
-                new BetResolutionWriter(jdbc, new Outbox(jdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats()), manager);
+                new BetResolutionWriter(jdbc, new Outbox(jdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats(), noSuggestions()), manager);
     }
 
     @Test
@@ -223,7 +223,7 @@ class BetLockWorkerTest {
         var failingJdbc = new JdbcTemplate(missing);
         var failing = new BetLockWorker(failingJdbc,
                 new BetLockService(failingJdbc, new Outbox(failingJdbc, new ObjectMapper()),
-                new BetResolutionWriter(failingJdbc, new Outbox(failingJdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats()),
+                new BetResolutionWriter(failingJdbc, new Outbox(failingJdbc, new ObjectMapper()), noLiveStats()), noModeRules(), noLiveStats(), noSuggestions()),
                 new DataSourceTransactionManager(missing));
         assertThatThrownBy(failing::poll).isInstanceOf(DataAccessException.class);
     }
@@ -269,6 +269,12 @@ class BetLockWorkerTest {
 
     private static org.springframework.beans.factory.ObjectProvider<BetLiveStats> noLiveStats() {
         return new org.springframework.beans.factory.support.StaticListableBeanFactory().getBeanProvider(BetLiveStats.class);
+    }
+
+    private static org.springframework.beans.factory.ObjectProvider<com.p2picks.app.common.SuggestionRewards>
+            noSuggestions() {
+        return new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                .getBeanProvider(com.p2picks.app.common.SuggestionRewards.class);
     }
 
     private static org.springframework.beans.factory.ObjectProvider<LockWashRule> noModeRules() {

@@ -23,15 +23,12 @@ import { LoadingChat } from "@/components/loading";
 /** A table's chat: paged history, text, GIFs and polls, reactions, votes and read position, updated live. */
 export function TableChat({
   table,
-  onOpenBet,
   onSelectUser,
   social,
   readOnly = false,
   fill = false,
 }: {
   table: Pick<Table, "id" | "disabledPermissions" | "pollsEnabled">;
-  /** Opens a bet's ticket from its card. */
-  onOpenBet?: (betId: string) => void;
   /** Opens someone's profile from their avatar. */
   onSelectUser?: (userId: string) => void;
   /** Report and Block on other people's messages; omitted in archives. */
@@ -59,8 +56,8 @@ export function TableChat({
   const disabled = table.disabledPermissions[user.id] ?? [];
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   // Rows are memoized, so they get stable handlers that read the latest props and actions.
-  const latest = useRef({ actions, onOpenBet, onSelectUser });
-  latest.current = { actions, onOpenBet, onSelectUser };
+  const latest = useRef({ actions, onSelectUser });
+  latest.current = { actions, onSelectUser };
   const react = useCallback(
     (message: ChatMessage, emoji: string) =>
       latest.current.actions.start({
@@ -82,7 +79,6 @@ export function TableChat({
       }),
     [table.id, user.id],
   );
-  const openBet = useCallback((betId: string) => latest.current.onOpenBet?.(betId), []);
   const selectUser = useCallback((userId: string) => latest.current.onSelectUser?.(userId), []);
 
   useMarkRead(table.id, !readOnly && state.atEnd ? state.messages.at(-1)?.id : undefined);
@@ -150,7 +146,6 @@ export function TableChat({
                   message={message}
                   unreadDivider={message.id === state.firstUnreadId}
                   tableId={table.id}
-                  onOpenBet={onOpenBet ? openBet : undefined}
                   onSelectUser={onSelectUser ? selectUser : undefined}
                   social={readOnly ? undefined : social}
                   canReact={

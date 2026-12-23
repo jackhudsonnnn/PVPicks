@@ -59,17 +59,15 @@ class ChatStorageTest {
                 UUID.randomUUID(), fixture.table(), fixture.first(), "Hello");
         jdbc.update("INSERT INTO chat_messages (id, table_id, kind, text) VALUES (?, ?, 'system', ?)",
                 UUID.randomUUID(), fixture.table(), "Picks locked");
-        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id) VALUES (?, ?, 'bet', ?, ?)",
-                UUID.randomUUID(), fixture.table(), fixture.first(), bet);
-        jdbc.update("INSERT INTO chat_messages (id, table_id, kind, session_id) VALUES (?, ?, 'settlement', ?)",
+                jdbc.update("INSERT INTO chat_messages (id, table_id, kind, session_id) VALUES (?, ?, 'settlement', ?)",
                 UUID.randomUUID(), fixture.table(), session);
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'text', ?, ?)",
                         UUID.randomUUID(), fixture.table(), fixture.first(), " "))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id) VALUES (?, ?, 'bet', ?, ?)",
-                        UUID.randomUUID(), otherTable, fixture.first(), bet))
+                        "INSERT INTO chat_messages (id, table_id, kind, author_id, text) VALUES (?, ?, 'bet', ?, ?)",
+                        UUID.randomUUID(), fixture.table(), fixture.first(), "Retired kind"))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO chat_messages (id, table_id, kind, session_id) VALUES (?, ?, 'settlement', ?)",

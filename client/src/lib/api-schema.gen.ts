@@ -422,6 +422,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bets/{betId}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                betId: components["parameters"]["BetId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear the current user's thumb on a bet
+         * @description Up, down, or null to clear. Only the bet's participants, from joining until 7 days after it ends (403 not_a_participant, 409 voting_closed); a bet at a table you're not in is 404. Only you see your vote. On a bet sent from For you it teaches the table's suggestions. Repeating a request leaves the same state, so it takes no Idempotency-Key.
+         */
+        put: operations["putMyVote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bets/{betId}/pick": {
         parameters: {
             query?: never;
@@ -575,7 +597,7 @@ export interface paths {
         put?: never;
         /**
          * A host washes a sports bet or sets its result
-         * @description Sports bets. A current host may wash (winningChoice null) or set the result to one of the bet's choices while it is Active (it locks first), Pending, or resolved and not yet in a standing (409 result_final once any of its players has a standing recorded since it resolved). A correction appends compensating ledger entries. No reason is asked for. The override is recorded on the bet (overriddenBy, overriddenAt) and posted in chat naming the host.
+         * @description Sports bets. A current host may wash (winningChoice null) or set the result to one of the bet's choices while it is Active (it locks first), Pending, or resolved and not yet in a standing (409 result_final once any of its players has a standing recorded since it resolved). Any result other than washing an Active bet needs one that could move points: not 4fun, with picks on at least two choices (409 result_cannot_change_points; viewerCanOverride is false then). A correction appends compensating ledger entries. No reason is asked for. The override is recorded on the bet (overriddenBy, overriddenAt) and posted in chat naming the host.
          */
         post: operations["overrideSportsBet"];
         delete?: never;
@@ -895,7 +917,7 @@ export interface paths {
         get?: never;
         /**
          * Set or replace the current user's reaction
-         * @description Dev accepts exactly one Unicode RGI emoji sequence as defined by ICU4J 76.1 (Emoji 16.0). The caller must be a current member of a non-archived table with react permission. Only visible text, GIF, poll and bet messages can be reacted to. Text and GIF messages from authors blocked by the caller are hidden; bet cards remain visible. Missing, inaccessible and non-reactable messages return the same 404. Repeating a request leaves the same state, so it takes no Idempotency-Key and keeps no retry record.
+         * @description Dev accepts exactly one Unicode RGI emoji sequence as defined by ICU4J 76.1 (Emoji 16.0). The caller must be a current member of a non-archived table with react permission. Only visible text, GIF and poll messages can be reacted to. Messages from authors blocked by the caller are hidden. Missing, inaccessible and non-reactable messages return the same 404. Repeating a request leaves the same state, so it takes no Idempotency-Key and keeps no retry record.
          */
         put: operations["putMyReaction"];
         post?: never;
@@ -1883,6 +1905,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/suggestions/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the For you feed is doing
+         * @description Admin only. Over the last 14 New York days: overall, by day (with sends by mode), and per table, busiest first, 50 tables a page. A ticket counts as seen after 1 s on screen. scrollsToSend is the median position of each feed session's first send (lower is better). Rates are null when there's nothing to divide by.
+         */
+        get: operations["getSuggestionMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/bet-box": {
         parameters: {
             query?: never;
@@ -2429,6 +2471,11 @@ export interface components {
         BetLeague: "NBA" | "NFL" | "CUSTOM" | "CARD_GAMES";
         ModeAvailability: {
             id: components["schemas"]["BetMode"];
+            /**
+             * @description How much a player needs to know to play the mode, shown as a pill on it: beginner, medium or advanced.
+             * @enum {string}
+             */
+            level: "beginner" | "medium" | "advanced";
             available: boolean;
             /** @description Card games only. */
             settings?: components["schemas"]["CardGameSettings"];
@@ -2461,27 +2508,18 @@ export interface components {
             }[];
         };
         ChatMessage: {
-            /** @description For bet messages, what the card shows without loading the bet. */
-            bet?: {
-                question: string;
-                modeId: string;
-                /** @enum {string} */
-                status: "ACTIVE" | "PENDING" | "SETTLED" | "WASHED";
-            };
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             tableId: string;
             /** @enum {string} */
-            kind: "text" | "gif" | "bet" | "system" | "settlement" | "poll";
+            kind: "text" | "gif" | "system" | "settlement" | "poll";
             /** Format: date-time */
             createdAt: string;
             /** Format: uuid */
             authorId?: string;
             text?: string;
             gifId?: string;
-            /** Format: uuid */
-            betId?: string;
             /**
              * Format: uuid
              * @description A standings card's session (one Settle table or table deletion).
@@ -2501,7 +2539,6 @@ export interface components {
             authorId: unknown;
             text: unknown;
             gifId?: never;
-            betId?: never;
             sessionId?: never;
             sessionSummary?: never;
             poll?: never;
@@ -2511,17 +2548,6 @@ export interface components {
             authorId: unknown;
             gifId: unknown;
             text?: never;
-            betId?: never;
-            sessionId?: never;
-            sessionSummary?: never;
-            poll?: never;
-        } | {
-            /** @constant */
-            kind?: "bet";
-            authorId: unknown;
-            betId: unknown;
-            text?: never;
-            gifId?: never;
             sessionId?: never;
             sessionSummary?: never;
             poll?: never;
@@ -2531,7 +2557,6 @@ export interface components {
             text: unknown;
             authorId?: never;
             gifId?: never;
-            betId?: never;
             sessionId?: never;
             sessionSummary?: never;
             poll?: never;
@@ -2543,7 +2568,6 @@ export interface components {
             authorId?: never;
             text?: never;
             gifId?: never;
-            betId?: never;
             poll?: never;
         } | {
             /** @constant */
@@ -2552,7 +2576,6 @@ export interface components {
             text: unknown;
             poll: unknown;
             gifId?: never;
-            betId?: never;
             sessionId?: never;
             sessionSummary?: never;
         });
@@ -3141,7 +3164,18 @@ export interface components {
         BetConfig: {
             [key: string]: string | number | string[] | number[];
         };
-        /** @description Snapshots of what a sports bet's mode follows (see GET /bets/{betId}/live), keyed by what they track: combined, margin, player:<id>, and for next_score away_big, away_small, home_big, home_small (NFL touchdowns and field goals, NBA 3s and 2s). */
+        SuggestionTotals: {
+            sessions: number;
+            seen: number;
+            sends: number;
+            sendRate: number | null;
+            scrollsToSend: number | null;
+            sessionsWithSend: number | null;
+            thumbsUp: number;
+            thumbsDown: number;
+            votesPerSend: number | null;
+        };
+        /** @description Snapshots of what a sports bet's mode follows (see GET /bets/{betId}/live), keyed by what they track: combined, margin, player:<id>, and for next_score away_big, away_small, home_big, home_small (NFL touchdowns and field goals, NBA 3s and 2s), and suggestedLine (the median market line then, on the 0.5 grid). */
         BetBaseline: {
             /** @description When the bet was proposed. */
             proposed?: {
@@ -3173,6 +3207,13 @@ export interface components {
             viewerCanJoin: boolean;
             /** @description A finished card game the caller may run back: no rematch yet, or one still taking players that they aren't in, and they may bet at the table. */
             viewerCanRematch: boolean;
+            /** @description Whether the caller may put a thumb on this bet: they're in it, and it's open or ended less than 7 days ago. */
+            viewerCanVote: boolean;
+            /**
+             * @description The caller's own thumb; absent when they haven't voted.
+             * @enum {string}
+             */
+            myVote?: "up" | "down";
             /** @description On a locked bet the caller picked in (not 4fun, not a card game): what their side winning would do for them, computed like the settle (leftover cents included). `upCents` is how many points they'd be up; `washes` means it would wash (everyone on one side). */
             viewerIfWin?: {
                 upCents: number;
@@ -4524,6 +4565,39 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    putMyVote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                betId: components["parameters"]["BetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string|null} */
+                    vote: "up" | "down" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Vote set or cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
         };
     };
     putMyPick: {
@@ -6958,6 +7032,50 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["AdminLogEntry"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getSuggestionMetrics: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from the preceding response. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metrics. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        days: number;
+                        overall: components["schemas"]["SuggestionTotals"];
+                        byDay: {
+                            /** Format: date */
+                            day: string;
+                            totals: components["schemas"]["SuggestionTotals"];
+                            sendsByMode: {
+                                [key: string]: number;
+                            };
+                        }[];
+                        tables: {
+                            /** Format: uuid */
+                            tableId: string;
+                            name: string;
+                            totals: components["schemas"]["SuggestionTotals"];
+                        }[];
                         nextCursor: string | null;
                     };
                 };

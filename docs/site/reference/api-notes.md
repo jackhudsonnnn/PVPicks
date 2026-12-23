@@ -88,14 +88,14 @@ one and sends the write once more).
   and before/after (up to 25) windows. Its opaque cursors are encrypted and
   user/table-bound, with a key derived from the dev idempotency secret; every
   nonempty page has a next cursor for later arrivals. Around takes a visible
-  message ID. Bet cards contain no picks and standings cards only the
+  message ID. Standings cards contain only the
   session's players and amounts. Reactions from deleted users and from people
   the caller blocked are excluded; a blocked voter's poll vote counts with a
   null `userId`.
   Archive members may read for 90 days after deletion.
   Chat changes publish a `chat.changed` invalidation on the table's chat feed.
 - Dev reaction PUT and DELETE require current membership and react permission,
-  filter blocked text and GIF authors, and permit bet cards. PUT accepts one
+  filter blocked text, GIF and poll authors. PUT accepts one
   ICU4J 76.1 RGI emoji sequence. They take no `Idempotency-Key`: a repeat
   leaves the same state, so they keep no retry record. Reaction changes
   invalidate the table's chat feed.

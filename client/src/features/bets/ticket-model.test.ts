@@ -37,6 +37,7 @@ const active: Bet = {
   viewerCanOverride: false,
   viewerCanJoin: false,
   viewerCanRematch: false,
+  viewerCanVote: false,
   participantIds: [],
 };
 

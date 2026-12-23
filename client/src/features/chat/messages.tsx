@@ -1,8 +1,7 @@
-/** Chat message rows: text and GIF bubbles, bet, standings and poll cards, and reactions. */
+/** Chat message rows: text and GIF bubbles, standings and poll cards, and reactions. */
 import { useState } from "react";
-import { ChartBar, Check, ChevronRight, Scale, SmilePlus } from "lucide-react";
+import { ChartBar, Check, Scale, SmilePlus } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { StatusBadge, MODES, statusOf } from "@/features/bets";
 import { useGifs } from "./gifs";
 import { cn } from "@/lib/utils";
 import { AvatarStack, PersonAvatar, usePerson, PersonName, useUser } from "@/features/people";
@@ -14,7 +13,6 @@ import { timeLabel } from "@/lib/time";
 
 interface RowProps {
   tableId: string;
-  onOpenBet?: ((betId: string) => void) | undefined;
   onSelectUser?: ((userId: string) => void) | undefined;
   social?: SocialActions | undefined;
   canReact: boolean;
@@ -24,7 +22,7 @@ interface RowProps {
   onVote: (option: number) => void;
 }
 
-/** Cards (bets, polls, standings) stay readable-width on wide screens instead of spanning the chat. */
+/** Cards (polls, standings) stay readable-width on wide screens instead of spanning the chat. */
 const CARD_WIDTH = "max-w-md";
 
 export function MessageRow({ message, ...props }: RowProps & { message: ChatMessage }) {
@@ -38,7 +36,6 @@ export function MessageRow({ message, ...props }: RowProps & { message: ChatMess
     );
   }
   if (message.kind === "settlement") return <SettlementCard message={message} {...props} />;
-  if (message.kind === "bet") return <BetCard message={message} {...props} />;
   if (message.kind === "poll") return <PollCard message={message} {...props} />;
   return <Bubble message={message} {...props} />;
 }
@@ -122,59 +119,6 @@ function Bubble({
           {timeLabel(message.createdAt)}
         </p>
       </div>
-    </div>
-  );
-}
-
-function BetCard({
-  message,
-  onOpenBet,
-  canReact,
-  onReact,
-}: RowProps & { message: Extract<ChatMessage, { kind: "bet" }> }) {
-  const person = usePerson(message.authorId);
-  const summary = message.bet;
-  const mode = MODES.find((m) => m.id === summary?.modeId) ?? MODES.find((m) => m.id === "u2pick")!;
-  const Icon = mode.icon;
-  return (
-    <div>
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          disabled={!onOpenBet || !summary}
-          onClick={() => onOpenBet?.(message.betId)}
-          className={cn(
-            "group flex min-w-0 flex-1 items-center gap-3 rounded-xl border bg-surface p-3 text-left transition-colors enabled:hover:border-primary/60",
-            CARD_WIDTH,
-          )}
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-ticket text-ticket-foreground">
-            <Icon className="size-4" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              <span>{person?.name ?? "…"}</span>
-              <span>{mode.name}</span>
-            </span>
-            <span className="mt-0.5 line-clamp-2 break-words text-sm font-semibold leading-snug">
-              {summary?.question ?? "A bet"}
-            </span>
-          </span>
-          <span className="flex shrink-0 flex-col items-end gap-1">
-            {summary && (
-              <StatusBadge
-                status={statusOf(summary.status)}
-                className="px-1.5 py-0.5 text-[10px]"
-              />
-            )}
-            {onOpenBet && summary && (
-              <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-            )}
-          </span>
-        </button>
-        {canReact && <ReactButton message={message} onReact={onReact} />}
-      </div>
-      <ReactionChips message={message} canReact={canReact} onReact={onReact} />
     </div>
   );
 }

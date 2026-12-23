@@ -313,16 +313,10 @@ describe("table chat", () => {
     expect(screen.queryByRole("button", { name: "Add a reaction" })).not.toBeInTheDocument();
   });
 
-  it("renders bet, system and standings messages", async () => {
+  it("renders system and standings messages", async () => {
     vi.mocked(getChatWindow).mockResolvedValue({
       items: [
         message(1, { kind: "system", text: "Table created", authorId: undefined } as never),
-        message(2, {
-          kind: "bet",
-          betId: table.id,
-          text: undefined,
-          bet: { question: "Who wins?", modeId: "u2pick", status: "ACTIVE" },
-        } as never),
         {
           id: message(3).id,
           tableId: table.id,
@@ -343,7 +337,6 @@ describe("table chat", () => {
     });
     renderChat();
     expect(await screen.findByText(/Table created/)).toBeInTheDocument();
-    expect(screen.getByText("Who wins?")).toBeInTheDocument();
     expect(await screen.findByText("up 90,071,992,547,409.93")).toBeInTheDocument();
     expect(screen.getByText("down 90,071,992,547,409.93")).toBeInTheDocument();
     expect(screen.getByText(/topped up 5\.00/)).toBeInTheDocument();

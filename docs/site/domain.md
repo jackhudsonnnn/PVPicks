@@ -93,8 +93,8 @@ ids in the paths are discarded and nothing is tied to the account.
   archiving its chat, read positions, invites and member snapshot are deleted
   (`ArchiveRetention`); its members, bets and points records stay.
 - Betting switches affect future proposals, not existing bets.
-- Text/GIF messages from authors blocked by the caller are hidden; bet cards
-  and system messages follow their own visibility rules.
+- Text, GIF and poll messages from authors blocked by the caller are hidden;
+  system messages and standings cards follow their own visibility rules.
 - Host-change system messages use subject IDs and resolve the current username
   or `Deleted user` at read time. Older free-text messages have not been
   retroactively repaired.

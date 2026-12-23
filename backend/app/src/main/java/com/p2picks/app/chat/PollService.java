@@ -83,7 +83,7 @@ public class PollService {
             outcome = WriteOutcome.DONE;
         }
         return new Created(outcome, new ChatWindowService.Message(messageId, tableId, "poll", createdAt, userId,
-                question, null, null, null, null, null,
+                question, null, null, null,
                 new ChatWindowService.Poll(List.copyOf(options), List.of()), List.of()));
     }
 

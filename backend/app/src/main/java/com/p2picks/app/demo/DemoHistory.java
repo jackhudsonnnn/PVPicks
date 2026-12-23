@@ -570,13 +570,11 @@ public class DemoHistory {
                         WHERE bet_id = ?
                         """, played.stream().map(p -> new Object[] {Timestamp.from(p.createdAt()),
                                 Timestamp.from(p.locksAt()), Timestamp.from(p.createdAt()), p.bet()}).toList());
-                // A day's chat: bet cards when their bet was made, everything else when the day's bets closed.
+                // A day's chat happened when the day's bets closed.
                 for (int i = 0; i < messageRanges.size(); i++) {
                     long[] range = messageRanges.get(i);
                     jdbc.update("""
-                            UPDATE chat_messages m SET created_at = coalesce(
-                                (SELECT b.created_at FROM bets b WHERE b.id = m.bet_id AND m.kind = 'bet'),
-                                ?::timestamptz)
+                            UPDATE chat_messages m SET created_at = ?::timestamptz
                             WHERE m.message_order > ? AND m.message_order <= ?
                             """, Timestamp.from(messageCloses.get(i)), range[0], range[1]);
                 }

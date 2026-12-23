@@ -46,6 +46,9 @@ const betSchema = z
     viewerCanJoin: z.boolean(),
     /** A finished card game you can run back, or whose running rematch you can join. */
     viewerCanRematch: z.boolean(),
+    /** You can put a thumb on it (you're in it, and it ended under 7 days ago); `myVote` is yours alone. */
+    viewerCanVote: z.boolean(),
+    myVote: z.enum(["up", "down"]).optional(),
     /**
      * On a locked bet you picked in: what your side winning would do for you (the server's settle math): how many
      * points you'd be up, or that it would wash (everyone on one side).
@@ -210,6 +213,8 @@ const proposalOptionsSchema = z.object({
   modes: z.array(
     z.object({
       id: betSchema.shape.modeId,
+      /** How much a player needs to know to play it: its pill. */
+      level: z.enum(["beginner", "medium", "advanced"]),
       available: z.boolean(),
       /** A card game's setup ranges and starting rules. */
       settings: z
@@ -542,3 +547,8 @@ export type BetsParseSpec = AllParse<
     ParsesSpec<Spec["SuggestedBetsPage"], typeof suggestedBetsPageSchema>,
   ]
 >;
+
+/** Sets (up or down) or clears (null) your thumb on a bet. A repeat leaves the same state, so it takes no retry key. */
+export async function setBetVote(betId: string, vote: "up" | "down" | null) {
+  await write(`/bets/${idSegment(betId, "Bet not found.")}/vote`, "PUT", { body: { vote } });
+}

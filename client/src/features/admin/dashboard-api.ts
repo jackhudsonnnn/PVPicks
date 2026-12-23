@@ -277,6 +277,49 @@ export async function exportBetLog(): Promise<unknown[]> {
   return read(await request("/admin/bet-box/export"), z.array(z.unknown()));
 }
 
+// ---- For you metrics --------------------------------------------------------------------------
+
+const suggestionTotals = z.object({
+  sessions: z.number(),
+  seen: z.number(),
+  sends: z.number(),
+  sendRate: z.number().nullable(),
+  scrollsToSend: z.number().nullable(),
+  sessionsWithSend: z.number().nullable(),
+  thumbsUp: z.number(),
+  thumbsDown: z.number(),
+  votesPerSend: z.number().nullable(),
+});
+/** One span's For you numbers: rates are null when there's nothing to divide by. */
+export type SuggestionTotals = z.infer<typeof suggestionTotals>;
+const suggestionMetrics = z.object({
+  days: z.number(),
+  overall: suggestionTotals,
+  byDay: z.array(
+    z.object({
+      day: z.string(),
+      totals: suggestionTotals,
+      sendsByMode: z.record(z.string(), z.number()),
+    }),
+  ),
+  tables: z.array(z.object({ tableId: idSchema, name: z.string(), totals: suggestionTotals })),
+  nextCursor: z.string().nullable(),
+});
+export type SuggestionMetrics = z.infer<typeof suggestionMetrics>;
+
+export type SuggestionMetricsChecks = ParsesSpec<Spec["SuggestionTotals"], typeof suggestionTotals>;
+
+/** How For you is doing over the last 14 days: overall, by day and per table (busiest first, 50 a page). */
+export async function getSuggestionMetrics(
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<SuggestionMetrics> {
+  return read(
+    await request(withCursor("/admin/suggestions/metrics", cursor), options(signal)),
+    suggestionMetrics,
+  );
+}
+
 // ---- Performance ------------------------------------------------------------------------------
 
 const stats = z.object({

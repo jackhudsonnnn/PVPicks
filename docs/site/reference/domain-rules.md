@@ -133,7 +133,8 @@ the client never re-derives permissions:
 - Bets carry `viewerCanCall` (call a Pending U2Pick's result under its settler
   rule, using the same `U2PickSettler` the result call enforces),
   `viewerCanOverride` (the host, a sports bet, the result not yet in a
-  standing),
+  standing, and a result that could move points: not 4fun, picks on two or
+  more choices, or still taking picks),
   `viewerCanJoin` (picks or the join window open, betting not off for you, and
   a card game not full) and `viewerCanRematch` (a finished card game whose
   rematch you can start or join).
@@ -162,7 +163,7 @@ settled), older bets are read one at a time, standings are paged 20 at
 a time (`GET /tables/{id}/standings`), and a member's bets at a table are paged
 (`GET /tables/{id}/members/{userId}/bets`) with their record computed by the
 server (`.../record`: resolved, non-4fun bets with a pick; washed and 4fun
-bets don't count). Chat bet messages embed the bet's question, mode and status.
+bets don't count).
 Points outside the 64-bit range fail with `points_out_of_range`; there is no
 separate fallback.
 
@@ -214,7 +215,14 @@ dropped first; free points aren't checked again. "No guess" isn't a pick.
 | Safety net: a finished game's results don't add up to zero, or take more from someone than the worst case held for them (an engine bug; logged as an error) | Jackblack, Hold'em | "The game's results didn't add up" | Implemented |
 
 Every wash trigger above is implemented and tested (owner
-decisions, 2026-11-15). The host can still override any automatic wash.
+decisions, 2026-11-15). The host can override an automatic wash when a
+result could move points: not a 4fun bet, with picks on at least two
+choices. Nobody picked, one player, or everyone on one option washes
+whatever happens, so no Change result is offered (owner decision,
+2026-12-22; 409 `result_cannot_change_points`). Washing a bet still taking
+picks stays the host's call. A result set on a bet still taking picks is
+never refused on how the table picked (picks are hidden until lock): it
+locks the bet first, and a lock that washes stands.
 
 Next Score bets on which team scores next and how, away team first: in the
 NFL a touchdown or a field goal (safeties and every other 2-point play don't
@@ -644,9 +652,9 @@ is deleted (`ArchiveRetention`, owner decision 2026-12-20); its points records
 stay.
 
 Dev reaction PUT replaces the caller's single reaction on a visible text, GIF
-or bet message; DELETE removes it if present. A current, non-archived table
+or poll message; DELETE removes it if present. A current, non-archived table
 membership and react permission are required. The caller's outgoing blocks hide
-the blocked author's text and GIF messages, but not bet cards. System and
+the blocked author's text, GIF and poll messages. System and
 standings-card messages are not reactable. PUT accepts exactly one RGI emoji
 sequence according to ICU4J 76.1 (Emoji 16.0), not arbitrary text or newer
 sequences. Reactions keep no retry record: repeating a request leaves the same
@@ -870,6 +878,19 @@ by (`GET /modes` sends each mode's, `bets.BetLeague`):
 U2Pick is in NBA and NFL because a custom question can be about a game: the
 sheet opened from a game offers it beside that league's sports modes, still
 with no game attached. A mode with no league its table has on isn't offered.
+
+## Mode levels
+
+Owner decisions, 2026-12-22. Every mode has a level, how much a player needs
+to know to play it, which `GET /modes` sends (`level`) and the mode cards
+and the mode's (i) show as a neutral pill. It changes nothing about how a
+mode plays.
+
+| Level | Modes |
+|---|---|
+| Beginner | U2Pick, Totals, Next Score |
+| Medium | Spreads, Player Props, Jackblack, Predict Drive |
+| Advanced | King Of The Hill, Hold'em |
 Hosts turn only NBA and NFL off as leagues (Bet types, Leagues); U2Pick and
 the card games keep their own switches.
 
@@ -987,7 +1008,7 @@ Send, so the Preview or the setup is the check.
 
 ## Suggested bets
 
-Owner decisions, 2026-12-21 (full spec: `scroll.md` at the repo root). The
+Owner decisions, 2026-12-21 and 2026-12-22. The
 Propose sheet has three tabs: **For you**, the table's suggested bets as
 ready-to-send tickets; **Type a bet**, the bet box; and **All modes**, the
 mode grid. For you comes first and is where the sheet opens.
@@ -1034,17 +1055,44 @@ The server builds, filters and orders the suggestions
   edited when the game, line, players, stats, targets, card rules or
   overtime changed (`suggestions.edited`; the wager and window are the
   chips, not edits); another mode set up from All modes isn't linked.
-- **Order.** Hand-set starting weights score each suggestion on what the
+- **Order.** Each suggestion is scored on what the
   table did lately (its newest 200 bets, fading with each newer one): the
   modes, teams, players and leagues it bets on, a shift in its recent modes,
   the game it's focused on, live and close games, games about to start, and
   a sportsbook line being available; a bet of the same kind in the last 6 hours
-  scores lower. The first ticket is always the best-scored one. Two quick skips
+  scores lower. Each table learns its own weights for these (below); every
+  table starts from the same hand-set weights. The first ticket is always
+  the best mean score. Two quick skips
   (on screen under 1.5 seconds, not sent) of one mode or game push it down
   for the rest of that feed session. No third ticket in a row of one mode or
-  one game unless it clearly outscores the rest. Every viewer at a table
-  sees the same order. Not yet implemented: the per-table learner (Phase 4,
-  which also samples a per-viewer order) and thumbs on every bet (Phase 5).
+  one game unless it clearly outscores the rest.
+- **Learning (per table; owner decision, 2026-12-22).** Each table has its
+  own Bayesian linear model over those features (`suggestion_models`),
+  starting from the hand-set weights, and learns only from its own play.
+  Rewards (`Learner`): a ticket on screen at least 1 second and not sent
+  counts 0; a send counts 1 (0.75 when its setup was edited first); each
+  participant's thumb on a bet sent from For you counts +0.5 up or −0.5
+  down; at lock, the bet adds 0.5 × the share of the table's members who
+  joined. A send, thumb or lock refines the same ticket's observation
+  rather than counting it again. Before each update the model fades
+  toward the starting weights (factor 0.99, so roughly the last hundred
+  events lead) and never fades below them; an idle table keeps what it
+  learned. One account's sends and thumbs teach a table at most 30 times a
+  day, and its skipped tickets at most 300, counted per event; taking back
+  what a thumb taught is always allowed, so flipping or re-voting can't teach
+  past the cap. Bets proposed by hand don't train it directly; they shape
+  the features (what the table bets on). Ranking samples from the model
+  (Thompson sampling) with a seed per table, viewer and feed session, so
+  the order holds while scrolling and differs a little per viewer; the
+  first ticket uses the mean, not a sample. Each served ticket keeps its
+  sampled and mean scores, so another ranking can be replayed offline
+  (`scripts/suggestions-replay.py`).
+- **Thumbs (owner decision, 2026-12-22).** Every bet's participants see a
+  thumbs up and down in its ticket footer (not on the felt) from joining
+  until 7 days after it ends (`viewerCanVote`, `myVote`; `PUT
+  /bets/{betId}/vote`). Tapping a thumb sets it, tapping it again clears
+  it. You see only your own vote; totals are only in the admin's For you
+  numbers. Votes stay with the bet.
 - **Filters.** League, Game and Mode, each Any by default, listing only
   what has suggestions now (games within the chosen league, modes within
   both). They're the same choice as the bet box's dropdowns (Type a bet):
@@ -1062,8 +1110,13 @@ The server builds, filters and orders the suggestions
 - **Fairness.** Suggestions use the same suggested lines anyone sees in the
   form, the sender proposes like anyone else, and nothing about other
   players' picks goes into them.
-- **Limits.** 30 feed pages a minute, 200 an hour and 500 a day, and 60
-  seen reports a minute, per account ([Limits and events](/limits-and-events)); sends count
+- **Measuring it.** The admin's Bet log tab opens with For you's numbers
+  over the last 14 days, overall, by day (with sends by mode) and per
+  table: scrolls to send (the median position of each feed session's first
+  send; lower is better), send rate (sends per ticket seen 1 second),
+  sessions with a send, thumbs up share and votes per send.
+- **Limits.** 30 feed pages a minute, 200 an hour and 500 a day, 60
+  seen reports a minute, and 60 thumbs a minute, per account ([Limits and events](/limits-and-events)); sends count
   as proposals.
 
 ## Starting points

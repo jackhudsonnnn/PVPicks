@@ -21,7 +21,7 @@ class ChatContractTest {
     }
 
     @Test
-    void messageKindsRequireTheirOwnContentAndCannotExposeBetPicks() {
+    void messageKindsRequireTheirOwnContent() {
         ObjectNode text = message("text");
         text.put("authorId", USER);
         text.put("text", "Hello");
@@ -32,11 +32,10 @@ class ChatContractTest {
         text.remove("authorId");
         assertThat(chatSchema.validate(text)).isNotEmpty();
 
+        // The retired bet card kind is no message at all.
         ObjectNode bet = message("bet");
         bet.put("authorId", USER);
         bet.put("betId", USER);
-        assertThat(chatSchema.validate(bet)).isEmpty();
-        bet.putArray("picks").add(USER);
         assertThat(chatSchema.validate(bet)).isNotEmpty();
 
         ObjectNode gif = message("gif");

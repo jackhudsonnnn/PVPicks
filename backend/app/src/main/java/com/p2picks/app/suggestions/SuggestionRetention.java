@@ -27,6 +27,7 @@ class SuggestionRetention {
         try {
             int deleted = deleteOlderThan(RETENTION);
             if (deleted > 0) log.info("Deleted {} unsent suggested bets older than {}", deleted, RETENTION);
+            jdbc.update("DELETE FROM suggestion_teaching WHERE day < current_date - 2");
         } catch (RuntimeException exception) {
             log.warn("Suggested bets cleanup failed; it will run again tomorrow", exception);
         }

@@ -36,10 +36,12 @@ class SuggestionLinkCheck implements SuggestionLinks {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final Learner learner;
 
-    SuggestionLinkCheck(JdbcTemplate jdbc, ObjectMapper json) {
+    SuggestionLinkCheck(JdbcTemplate jdbc, ObjectMapper json, Learner learner) {
         this.jdbc = jdbc;
         this.json = json;
+        this.learner = learner;
     }
 
     private record Row(String mode, String gameId, String config, Boolean includesOvertime, boolean sent) {}
@@ -66,6 +68,7 @@ class SuggestionLinkCheck implements SuggestionLinks {
             jdbc.update("UPDATE suggestions SET edited = true WHERE id = ? AND table_id = ? AND viewer_id = ?",
                     suggestionId, tableId, userId);
         }
+        learner.sent(suggestionId, tableId, userId, edited);
     }
 
     /** Only a mode with the overtime setting stores it on the bet; the others store null and have nothing to match. */

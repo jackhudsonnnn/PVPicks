@@ -79,7 +79,14 @@ you near the end.
 
 ## Bet log
 
-Every bet typed in the Propose sheet's bet box ([Bet box](/reference/domain-rules#bet-box)), newest first, 50 at
+The tab opens with **For you**: the suggested bets feed's numbers over the last 14 days
+([Suggested bets](/reference/domain-rules#suggested-bets)), overall and by day (each day listing its sends by mode),
+then per table, busiest first, 50 tables at a time (`GET /admin/suggestions/metrics`). Columns: **Scrolls to
+send** (the median position of each feed session's first send: the headline, lower is better), send rate (sends per
+ticket on screen 1 s), sessions with a send, thumbs up share, votes per send, then the counts. A dash means there
+was nothing to divide by. To compare another ranking on what was served, use `scripts/suggestions-replay.py`.
+
+Below it, the bet entry log: every bet typed in the Propose sheet's bet box ([Bet box](/reference/domain-rules#bet-box)), newest first, 50 at
 a time: the message (email addresses replaced, and no names), the steering dropdowns' hints, where it landed
 (Preview, Setup, Custom question or Refused), the mode, and what the player did next (sent as is, edited then
 sent, or backed out). **Reading** opens the server's reading with its trace (each model answer and code step).

@@ -4,7 +4,7 @@ package com.p2picks.app.chat;
 final class ChatVisibility {
     /** Whether message {@code m} (author {@code author}) is visible to {@code viewer}. */
     static final String VISIBLE = """
-            (m.kind IN ('bet', 'system', 'settlement')
+            (m.kind IN ('system', 'settlement')
              OR (m.kind IN ('text', 'gif', 'poll') AND author.status <> 'DELETED'
                  AND NOT EXISTS (SELECT 1 FROM blocks b
                                  WHERE b.blocker_id = viewer.id AND b.blocked_id = m.author_id)))

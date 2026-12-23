@@ -182,7 +182,7 @@ function TableLayout({ table }: { table: Table }) {
       to: "/tickets",
       search: { table: table.id, bet: betId, ...(status ? { status } : {}) },
     });
-  // A bet opened from chat or a profile: one still on the felt comes to the front there, any other opens its ticket.
+  // A bet opened from a profile: one still on the felt comes to the front there, any other opens its ticket.
   const openBet = (id: string) => {
     if (deck.some((b) => b.id === id)) {
       setFocusId(id);
@@ -355,13 +355,7 @@ function TableLayout({ table }: { table: Table }) {
                 className="min-h-0 flex-1"
               />
             ) : (
-              <TableChat
-                table={table}
-                fill
-                onOpenBet={openBet}
-                onSelectUser={setProfileId}
-                social={socialActions}
-              />
+              <TableChat table={table} fill onSelectUser={setProfileId} social={socialActions} />
             )}
           </aside>
         </div>

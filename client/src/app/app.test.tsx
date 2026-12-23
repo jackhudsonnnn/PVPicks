@@ -155,6 +155,7 @@ const bet: Bet = {
   viewerCanOverride: false,
   viewerCanJoin: false,
   viewerCanRematch: false,
+  viewerCanVote: false,
   participantIds: [user.id],
 };
 

@@ -96,11 +96,14 @@ class UserLookupController {
                             OR EXISTS (SELECT 1 FROM accessible_tables t
                                        JOIN table_archive_members m ON m.table_id = t.id
                                        WHERE m.user_id = u.id AND t.archived_at IS NOT NULL)
-                            -- Chat at an accessible table that names them. Each check starts from the person
-                            -- (by index), so its cost is their own history, not every message at the viewer's
-                            -- tables: a batch of 50 can't turn into 50 scans of a hundred tables' chat.
-                            OR EXISTS (SELECT 1 FROM chat_messages m JOIN accessible_tables t ON t.id = m.table_id
-                                       WHERE m.author_id = u.id AND m.kind = 'bet')
+                            -- A bet or chat at an accessible table that names them. Each check starts from the
+                            -- person (by index), so its cost is their own history, not every bet or message at the
+                            -- viewer's tables: a batch of 50 can't turn into 50 scans of a hundred tables.
+                            -- A scalar subquery in bets_proposer_idx's order stays a walk down that person's bets,
+                            -- newest first: Postgres would turn an EXISTS into a join over every bet.
+                            OR (SELECT b.id FROM bets b
+                                WHERE b.proposer_id = u.id AND b.table_id IN (SELECT t.id FROM accessible_tables t)
+                                ORDER BY b.proposer_id, b.created_at DESC, b.id DESC LIMIT 1) IS NOT NULL
                             OR EXISTS (SELECT 1 FROM chat_messages m JOIN accessible_tables t ON t.id = m.table_id
                                        WHERE m.system_subject_id = u.id AND m.kind = 'system')
                             -- A standings card at an accessible table that lists them.

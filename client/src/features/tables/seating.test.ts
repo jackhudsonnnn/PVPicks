@@ -29,6 +29,7 @@ const active: Bet = {
   viewerCanOverride: false,
   viewerCanJoin: false,
   viewerCanRematch: false,
+  viewerCanVote: false,
   // You picked, b picked, c cleared their pick (No guess).
   participantIds: [me, b, c],
 };

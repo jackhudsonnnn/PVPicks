@@ -161,10 +161,6 @@ class UserIntegrationTest extends IntegrationTestSupport {
                                   wager_cents, locks_at)
                 VALUES (?, ?, ?, 'u2pick', '{}'::jsonb, 'Test?', '["Yes","No"]'::jsonb, 0, now())
                 """, bet, active, ids.get("lkdelchat"));
-        jdbc.update("""
-                INSERT INTO chat_messages (id, table_id, kind, author_id, bet_id, created_at)
-                VALUES (?, ?, 'bet', ?, ?, now())
-                """, UUID.randomUUID(), active, ids.get("lkdelchat"), bet);
         UUID archiveSession = session(archive, ids.get("lkout"));
         standing(archiveSession, archive, ids.get("lkdelmsg"), ids.get("lkout"));
         jdbc.update("""

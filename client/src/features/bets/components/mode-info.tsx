@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollContainer } from "@/components/scroll-container";
 import { cn } from "@/lib/utils";
+import { ModeLevelPill } from "./level-pill";
 import type { ModeDef } from "@/features/bets/modes";
 import { MODE_INFO } from "@/features/bets/mode-info";
 import { Section } from "./form-parts";
@@ -97,6 +98,9 @@ export function ModeInfoButton({ mode, className }: { mode: ModeDef; className?:
           <DialogDescription className="font-mono text-[11px] uppercase tracking-wider text-primary">
             {mode.tagline}
           </DialogDescription>
+          <div className="pt-1">
+            <ModeLevelPill modeId={mode.id} />
+          </div>
         </DialogHeader>
         <ScrollContainer isVisible={false} className="min-h-0 flex-1 px-5 pb-5">
           <ModeInfo mode={mode} />

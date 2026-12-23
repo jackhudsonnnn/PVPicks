@@ -161,12 +161,19 @@ describe("the felt's game buttons", () => {
   });
 
   it("are Run it back once the game is over, when the server offers it", async () => {
-    vi.mocked(getCardGame).mockResolvedValue({ ...round, phase: "done", turnId: null, moves: null } as never);
+    vi.mocked(getCardGame).mockResolvedValue({
+      ...round,
+      phase: "done",
+      turnId: null,
+      moves: null,
+    } as never);
     const start = vi.fn();
     const over = { ...live("jackblack"), status: "SETTLED", viewerCanRematch: true } as Bet;
     const { unmount } = renderWithQuery(<Row bet={over} start={start} />);
     fireEvent.click(await screen.findByRole("button", { name: "Run it back" }));
-    expect(start).toHaveBeenCalledWith(expect.objectContaining({ kind: "rematch", betId: over.id }));
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "rematch", betId: over.id }),
+    );
     unmount();
     renderWithQuery(<Row bet={{ ...over, viewerCanRematch: false }} start={vi.fn()} />);
     expect(await screen.findByText("Bet and Open ticket")).toBeInTheDocument();

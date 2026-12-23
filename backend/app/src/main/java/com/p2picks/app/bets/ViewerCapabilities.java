@@ -35,7 +35,7 @@ class ViewerCapabilities {
      * Adds what the viewer may do with each bet, using the same rules the mutations enforce: `viewerCanCall` (call
      * a Pending U2Pick's result, per its settler rule) and `viewerCanOverride` (a host on a sports bet before points
      * are settled), `viewerCanJoin` (pick or take a seat now) and `viewerCanRematch` (run a finished card game back, or
-     * join the rematch running). The client only renders these; the writes still check everything.
+     * join the rematch running), `viewerCanVote` and `myVote` (thumbs, {@link BetVoteService}). The client only renders these; the writes still check everything.
      */
     List<JsonNode> add(UUID viewer, List<JsonNode> bets) {
         if (bets.isEmpty()) return List.of();
@@ -61,6 +61,18 @@ class ViewerCapabilities {
                         rs.getString("status").equals("ACTIVE") && rs.getString("account_role").equals("PLAYER"),
                         rs.getBoolean("can_bet"))),
                 (Object) tableIds.toArray(String[]::new), viewer, (Object) everyone.toArray(String[]::new));
+        // Thumbs: the bets on this page the viewer is in, open or ended within the voting days, and their own vote.
+        Map<String, Integer> votable = new HashMap<>();
+        jdbc.query("""
+                SELECT b.id, coalesce(v.vote, 0) AS vote
+                FROM bets b JOIN bet_participants p ON p.bet_id = b.id AND p.user_id = ?
+                LEFT JOIN bet_votes v ON v.bet_id = b.id AND v.user_id = p.user_id
+                WHERE b.id = ANY (?::uuid[])
+                  AND (b.closed_at IS NULL OR b.closed_at > now() - make_interval(days => ?))
+                """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> votable.put(rs.getString("id"),
+                        rs.getInt("vote")), viewer,
+                (Object) bets.stream().map(bet -> bet.path("id").asText()).toArray(String[]::new),
+                BetVoteService.VOTE_DAYS);
         OffsetDateTime now = OffsetDateTime.now();
         List<JsonNode> result = new ArrayList<>();
         for (JsonNode bet : bets) {
@@ -72,9 +84,12 @@ class ViewerCapabilities {
             withFlags.put("viewerCanCall", canCall(bet, viewer, atTable));
             withFlags.put("viewerCanOverride", host
                     && SportsProposalService.MODES.contains(bet.path("modeId").asText())
-                    && !bet.path("resultFinal").asBoolean());
+                    && !bet.path("resultFinal").asBoolean() && couldMovePoints(bet));
             withFlags.put("viewerCanJoin", canBet && canJoin(bet, viewer, now));
             withFlags.put("viewerCanRematch", canBet && canRematch(bet));
+            Integer vote = votable.get(bet.path("id").asText());
+            withFlags.put("viewerCanVote", vote != null);
+            if (vote != null && vote != 0) withFlags.put("myVote", vote > 0 ? "up" : "down");
             ObjectNode ifWin = ifWin(bet, viewer);
             if (ifWin != null) withFlags.set("viewerIfWin", ifWin);
             result.add(withFlags);
@@ -163,5 +178,19 @@ class ViewerCapabilities {
         JsonNode rematch = bet.path("rematch");
         return rematch.isMissingNode()
                 || rematch.path("status").asText().equals("ACTIVE") && !rematch.path("joined").asBoolean();
+    }
+
+    /**
+     * Whether a result could still move points, as {@link HostOverrideService} checks: not 4fun, and once picks are
+     * known (from lock), split between at least two choices. Open, the picks are hidden, so it's offered and the write
+     * decides (owner decision, 2026-12-22).
+     */
+    private static boolean couldMovePoints(JsonNode bet) {
+        if (bet.path("forFun").asBoolean()) return false;
+        JsonNode picks = bet.path("picks");
+        if (!picks.isArray()) return bet.path("status").asText().equals("ACTIVE");
+        Set<String> sides = new HashSet<>();
+        picks.forEach(pick -> sides.add(pick.path("choice").asText()));
+        return sides.size() >= 2;
     }
 }

@@ -803,6 +803,45 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /bets/{betId}/vote:
+    parameters:
+      - $ref: '#/components/parameters/BetId'
+    put:
+      operationId: putMyVote
+      summary: Set or clear the current user's thumb on a bet
+      description: >-
+        Up, down, or null to clear. Only the bet's participants, from joining
+        until 7 days after it ends (403 not_a_participant, 409 voting_closed);
+        a bet at a table you're not in is 404. Only you see your vote. On a
+        bet sent from For you it teaches the table's suggestions. Repeating a
+        request leaves the same state, so it takes no Idempotency-Key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [vote]
+              properties:
+                vote:
+                  type: [string, 'null']
+                  enum: [up, down, null]
+      responses:
+        '204':
+          description: Vote set or cleared.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /bets/{betId}/pick:
     parameters:
       - $ref: '#/components/parameters/BetId'
@@ -1096,7 +1135,10 @@ paths:
         (winningChoice null) or set the result to one of the bet's choices
         while it is Active (it locks first), Pending, or resolved and not yet
         in a standing (409 result_final once any of its players has a standing
-        recorded since it resolved). A
+        recorded since it resolved). Any result other than washing an Active
+        bet needs one that could move points: not 4fun, with picks on at
+        least two choices (409 result_cannot_change_points; viewerCanOverride
+        is false then). A
         correction appends compensating ledger entries. No reason is asked
         for. The override is recorded on the bet (overriddenBy, overriddenAt)
         and posted in chat naming the host.
@@ -1865,9 +1907,9 @@ paths:
       description: >-
         Dev accepts exactly one Unicode RGI emoji sequence as defined by
         ICU4J 76.1 (Emoji 16.0). The caller must be a current member of a
-        non-archived table with react permission. Only visible text, GIF,
-        poll and bet messages can be reacted to. Text and GIF messages from authors
-        blocked by the caller are hidden; bet cards remain visible. Missing,
+        non-archived table with react permission. Only visible text, GIF and
+        poll messages can be reacted to. Messages from authors blocked by the
+        caller are hidden. Missing,
         inaccessible and non-reactable messages return the same 404. Repeating
         a request leaves the same state, so it takes no Idempotency-Key and
         keeps no retry record.
@@ -3600,6 +3642,64 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/suggestions/metrics:
+    get:
+      operationId: getSuggestionMetrics
+      summary: How the For you feed is doing
+      description: >-
+        Admin only. Over the last 14 New York days: overall, by day (with
+        sends by mode), and per table, busiest first, 50 tables a page. A
+        ticket counts as seen after 1 s on screen. scrollsToSend is the median
+        position of each feed session's first send (lower is better). Rates
+        are null when there's nothing to divide by.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The metrics.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [days, overall, byDay, tables, nextCursor]
+                properties:
+                  days: {type: integer}
+                  overall:
+                    $ref: '#/components/schemas/SuggestionTotals'
+                  byDay:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [day, totals, sendsByMode]
+                      properties:
+                        day: {type: string, format: date}
+                        totals:
+                          $ref: '#/components/schemas/SuggestionTotals'
+                        sendsByMode:
+                          type: object
+                          additionalProperties: {type: integer}
+                  tables:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [tableId, name, totals]
+                      properties:
+                        tableId: {type: string, format: uuid}
+                        name: {type: string}
+                        totals:
+                          $ref: '#/components/schemas/SuggestionTotals'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/bet-box:
     get:
       operationId: listBetBoxEntries
@@ -4654,10 +4754,15 @@ components:
     ModeAvailability:
       type: object
       additionalProperties: false
-      required: [id, available, leagues]
+      required: [id, level, available, leagues]
       properties:
         id:
           $ref: '#/components/schemas/BetMode'
+        level:
+          description: >-
+            How much a player needs to know to play the mode, shown as a pill on it: beginner, medium or advanced.
+          type: string
+          enum: [beginner, medium, advanced]
         available:
           type: boolean
         settings:
@@ -4722,17 +4827,6 @@ components:
       additionalProperties: false
       required: [id, tableId, kind, createdAt]
       properties:
-        bet:
-          type: object
-          additionalProperties: false
-          required: [question, modeId, status]
-          description: For bet messages, what the card shows without loading the bet.
-          properties:
-            question: {type: string}
-            modeId: {type: string}
-            status:
-              type: string
-              enum: [ACTIVE, PENDING, SETTLED, WASHED]
         id:
           type: string
           format: uuid
@@ -4741,7 +4835,7 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [text, gif, bet, system, settlement, poll]
+          enum: [text, gif, system, settlement, poll]
         createdAt:
           type: string
           format: date-time
@@ -4754,9 +4848,6 @@ components:
         gifId:
           type: string
           minLength: 1
-        betId:
-          type: string
-          format: uuid
         sessionId:
           type: string
           format: uuid
@@ -4785,7 +4876,6 @@ components:
             authorId: true
             text: true
             gifId: false
-            betId: false
             sessionId: false
             sessionSummary: false
             poll: false
@@ -4795,17 +4885,6 @@ components:
             authorId: true
             gifId: true
             text: false
-            betId: false
-            sessionId: false
-            sessionSummary: false
-            poll: false
-        - required: [authorId, betId]
-          properties:
-            kind: { const: bet }
-            authorId: true
-            betId: true
-            text: false
-            gifId: false
             sessionId: false
             sessionSummary: false
             poll: false
@@ -4815,7 +4894,6 @@ components:
             text: true
             authorId: false
             gifId: false
-            betId: false
             sessionId: false
             sessionSummary: false
             poll: false
@@ -4827,7 +4905,6 @@ components:
             authorId: false
             text: false
             gifId: false
-            betId: false
             poll: false
         - required: [authorId, text, poll]
           description: A poll; its question is the text.
@@ -4837,7 +4914,6 @@ components:
             text: true
             poll: true
             gifId: false
-            betId: false
             sessionId: false
             sessionSummary: false
     ChatPoll:
@@ -5908,6 +5984,20 @@ components:
           - type: array
             items:
               type: number
+    SuggestionTotals:
+      type: object
+      additionalProperties: false
+      required: [sessions, seen, sends, sendRate, scrollsToSend, sessionsWithSend, thumbsUp, thumbsDown, votesPerSend]
+      properties:
+        sessions: {type: integer, minimum: 0}
+        seen: {type: integer, minimum: 0}
+        sends: {type: integer, minimum: 0}
+        sendRate: {type: [number, 'null']}
+        scrollsToSend: {type: [number, 'null']}
+        sessionsWithSend: {type: [number, 'null']}
+        thumbsUp: {type: integer, minimum: 0}
+        thumbsDown: {type: integer, minimum: 0}
+        votesPerSend: {type: [number, 'null']}
     BetBaseline:
       type: object
       additionalProperties: false
@@ -5915,23 +6005,24 @@ components:
         Snapshots of what a sports bet's mode follows (see GET
         /bets/{betId}/live), keyed by what they track: combined, margin,
         player:<id>, and for next_score away_big, away_small, home_big,
-        home_small (NFL touchdowns and field goals, NBA 3s and 2s).
+        home_small (NFL touchdowns and field goals, NBA 3s and 2s), and
+        suggestedLine (the median market line then, on the 0.5 grid).
       properties:
         proposed:
           type: object
           description: When the bet was proposed.
           additionalProperties:
-            type: integer
+            type: number
         locked:
           type: object
           description: When picks locked.
           additionalProperties:
-            type: integer
+            type: number
         result:
           type: object
           description: When the bet was resolved or washed (its numbers stop there).
           additionalProperties:
-            type: integer
+            type: number
         resultGame:
           type: object
           additionalProperties: false
@@ -5945,7 +6036,7 @@ components:
     Bet:
       type: object
       additionalProperties: false
-      required: [id, tableId, proposerId, modeId, config, question, choices, wagerCents, forFun, status, locksAt, createdAt, myPick, myParticipation, participantIds, pickCount, resultFinal, viewerCanCall, viewerCanOverride, viewerCanJoin, viewerCanRematch]
+      required: [id, tableId, proposerId, modeId, config, question, choices, wagerCents, forFun, status, locksAt, createdAt, myPick, myParticipation, participantIds, pickCount, resultFinal, viewerCanCall, viewerCanOverride, viewerCanJoin, viewerCanRematch, viewerCanVote]
       properties:
         viewerCanCall:
           type: boolean
@@ -5970,6 +6061,15 @@ components:
             A finished card game the caller may run back: no rematch yet, or
             one still taking players that they aren't in, and they may bet at
             the table.
+        viewerCanVote:
+          type: boolean
+          description: >-
+            Whether the caller may put a thumb on this bet: they're in it, and
+            it's open or ended less than 7 days ago.
+        myVote:
+          type: string
+          enum: [up, down]
+          description: The caller's own thumb; absent when they haven't voted.
         viewerIfWin:
           description: >-
             On a locked bet the caller picked in (not 4fun, not a card game):

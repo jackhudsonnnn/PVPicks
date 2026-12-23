@@ -89,6 +89,7 @@ export const bet = {
   viewerCanOverride: false,
   viewerCanJoin: false,
   viewerCanRematch: false,
+  viewerCanVote: false,
 };
 /** A 200 JSON response. */
 export const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
@@ -122,17 +123,24 @@ export const proposalOptions: ProposalOptions = {
   wagerCents: { min: 10, max: 1000, start: 100 },
   pickWindowSec: { choices: [30, 60, 120, 300, 600], start: 60 },
   modes: [
-    { id: "u2pick", available: true, leagues: ["NBA" as const, "NFL" as const, "CUSTOM" as const] },
+    {
+      id: "u2pick",
+      level: "beginner" as const,
+      available: true,
+      leagues: ["NBA" as const, "NFL" as const, "CUSTOM" as const],
+    },
     ...(["spreads", "totals", "player_props", "king_of_the_hill", "next_score"] as const).map(
       (id) => ({
         id,
+        level: "medium" as const,
         available: true,
         leagues: ["NBA" as const, "NFL" as const],
       }),
     ),
-    { id: "predict_drive", available: true, leagues: ["NFL" as const] },
+    { id: "predict_drive", level: "medium" as const, available: true, leagues: ["NFL" as const] },
     {
       id: "jackblack",
+      level: "medium" as const,
       available: true,
       leagues: ["CARD_GAMES" as const],
       settings: {
@@ -150,6 +158,7 @@ export const proposalOptions: ProposalOptions = {
     },
     {
       id: "holdem",
+      level: "advanced" as const,
       available: true,
       leagues: ["CARD_GAMES" as const],
       settings: {

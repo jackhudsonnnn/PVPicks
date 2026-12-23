@@ -28,6 +28,7 @@ import {
 import { ago, modeName, stamp } from "./format";
 import { JsonTree } from "./json-tree";
 import { Chip, SECTION_HEADING } from "./players";
+import { SuggestionMetricsSection } from "./suggestion-metrics";
 
 const LANDINGS: Record<BetBoxEntry["landing"], string> = {
   preview: "Preview",
@@ -72,64 +73,67 @@ export function BetLogTab() {
   });
 
   return (
-    <section className="mx-auto max-w-4xl space-y-4" aria-labelledby="bet-log-heading">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="bet-log-heading" className={SECTION_HEADING}>
-          Bet entry log
-        </h2>
-        <div className="flex items-center gap-2">
-          <Select value={filter} onValueChange={(value) => setFilter(value as BetLogFilter)}>
-            <SelectTrigger aria-label="Marked" className="h-9 w-36 bg-surface">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unmarked">Unmarked</SelectItem>
-              <SelectItem value="good">Good</SelectItem>
-              <SelectItem value="wrong">Wrong</SelectItem>
-              <SelectItem value="all">All</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9"
-            disabled={exporting.isPending}
-            onClick={() => exporting.mutate()}
-            title="The marked rows as eval cases (JSON)"
-          >
-            <Download /> Export
-          </Button>
+    <div className="mx-auto max-w-4xl space-y-8">
+      <SuggestionMetricsSection />
+      <section className="space-y-4" aria-labelledby="bet-log-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="bet-log-heading" className={SECTION_HEADING}>
+            Bet entry log
+          </h2>
+          <div className="flex items-center gap-2">
+            <Select value={filter} onValueChange={(value) => setFilter(value as BetLogFilter)}>
+              <SelectTrigger aria-label="Marked" className="h-9 w-36 bg-surface">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unmarked">Unmarked</SelectItem>
+                <SelectItem value="good">Good</SelectItem>
+                <SelectItem value="wrong">Wrong</SelectItem>
+                <SelectItem value="all">All</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9"
+              disabled={exporting.isPending}
+              onClick={() => exporting.mutate()}
+              title="The marked rows as eval cases (JSON)"
+            >
+              <Download /> Export
+            </Button>
+          </div>
         </div>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Typed bets from the Propose sheet, kept 90 days, with no names. Every page you open here is
-        recorded in the admin log.
-      </p>
-      {log.isPending ? (
-        <LoadingList label="Loading the bet entry log" rows={4} rowClassName="h-24" />
-      ) : log.isError ? (
-        <p role="alert">{backendErrorMessage(log.error)}</p>
-      ) : items.length === 0 ? (
-        <EmptyState boxed className="p-6">
-          {filter === "unmarked" ? "Every typed bet is marked." : "Nothing here."}
-        </EmptyState>
-      ) : (
-        <ul className="space-y-2.5" aria-label="Typed bets">
-          {items.map((entry) => (
-            <BetLogRow
-              key={entry.id}
-              entry={entry}
-              onMarked={() => void queryClient.invalidateQueries({ queryKey: key })}
-            />
-          ))}
-          {log.hasNextPage && !log.isFetchingNextPage && (
-            <li>
-              <PageEdge onMore={() => void log.fetchNextPage()} label="Load more" />
-            </li>
-          )}
-        </ul>
-      )}
-    </section>
+        <p className="text-sm text-muted-foreground">
+          Typed bets from the Propose sheet, kept 90 days, with no names. Every page you open here
+          is recorded in the admin log.
+        </p>
+        {log.isPending ? (
+          <LoadingList label="Loading the bet entry log" rows={4} rowClassName="h-24" />
+        ) : log.isError ? (
+          <p role="alert">{backendErrorMessage(log.error)}</p>
+        ) : items.length === 0 ? (
+          <EmptyState boxed className="p-6">
+            {filter === "unmarked" ? "Every typed bet is marked." : "Nothing here."}
+          </EmptyState>
+        ) : (
+          <ul className="space-y-2.5" aria-label="Typed bets">
+            {items.map((entry) => (
+              <BetLogRow
+                key={entry.id}
+                entry={entry}
+                onMarked={() => void queryClient.invalidateQueries({ queryKey: key })}
+              />
+            ))}
+            {log.hasNextPage && !log.isFetchingNextPage && (
+              <li>
+                <PageEdge onMore={() => void log.fetchNextPage()} label="Load more" />
+              </li>
+            )}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
 
