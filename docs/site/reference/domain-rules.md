@@ -1134,7 +1134,11 @@ the `settlement` chat kind and report reason) predate that wording.
   standing − what's in play.
   - Results come from each bet's ledger entries. A member's unrecorded result
     is their ledger sum at the table minus the net of their standings, so
-    nothing ever marks the ledger. Top-ups work the same way.
+    nothing ever marks the ledger. Top-ups work the same way. Both are kept
+    as running totals per member (`member_points`), updated by a database
+    trigger on every ledger entry, top-up and standing, so reads never sum
+    the history; the integration tests check after every test that the
+    totals equal those sums.
   - In play is the wager in every locked (Pending) non-4fun pot they picked
     in, plus each card game's worst case ([Jackblack](#jackblack),
     [Hold'em](#hold-em)). It assumes every pending ticket loses.

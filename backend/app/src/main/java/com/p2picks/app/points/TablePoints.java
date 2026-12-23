@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Each member's points at a table (domain rules, "Starting points"): the table's starting points, plus the host's
  * top-ups and their results since their last standing, minus what they have in play. Results come from the ledger:
  * a member's unrecorded result is every ledger entry of theirs at the table minus the net of their standings, so a
- * standing never has to mark the ledger. A result in a standing is final ({@link #RESULT_FINAL}): the host can't
+ * standing never has to mark the ledger. Both are kept as running totals in {@code member_points}, which a trigger
+ * updates on every ledger entry, top-up and standing (V3), so reads never sum the history. A result in a standing is final ({@link #RESULT_FINAL}): the host can't
  * override it any more.
  *
  * <p>In play counts locked (Pending) picks and card games' worst case. For a new risk, Active bets count too: you
@@ -130,14 +131,7 @@ public class TablePoints {
         Map<UUID, Points> points = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT m.user_id, t.starting_points_cents,
-                    COALESCE((SELECT sum(u.amount_cents) FROM top_ups u
-                              WHERE u.table_id = m.table_id AND u.user_id = m.user_id), 0)
-                    - COALESCE((SELECT sum(s.top_ups_cents) FROM standings s
-                                WHERE s.table_id = m.table_id AND s.user_id = m.user_id), 0) AS top_ups,
-                    COALESCE((SELECT sum(e.delta_cents) FROM ledger_entries e
-                              WHERE e.table_id = m.table_id AND e.user_id = m.user_id), 0)
-                    - COALESCE((SELECT sum(s.net_cents) FROM standings s
-                                WHERE s.table_id = m.table_id AND s.user_id = m.user_id), 0) AS results,
+                    COALESCE(r.top_ups_cents, 0) AS top_ups, COALESCE(r.results_cents, 0) AS results,
                     COALESCE((SELECT sum(b.wager_cents) FROM bets b JOIN picks p ON p.bet_id = b.id
                               WHERE b.table_id = m.table_id AND p.user_id = m.user_id AND b.status = 'PENDING'
                                 AND NOT b.is_4fun AND b.id IS DISTINCT FROM ?::uuid), 0)
@@ -156,6 +150,7 @@ public class TablePoints {
                                 WHERE b.table_id = m.table_id AND j.user_id = m.user_id AND b.status = 'ACTIVE'
                                   AND NOT b.is_4fun AND b.id IS DISTINCT FROM ?::uuid), 0) AS open
                 FROM table_members m JOIN tables t ON t.id = m.table_id AND t.archived_at IS NULL
+                LEFT JOIN member_points r ON r.table_id = m.table_id AND r.user_id = m.user_id
                 WHERE m.table_id = ? AND (?::uuid IS NULL OR m.user_id = ?::uuid)
                 ORDER BY m.user_id
                 """, rs -> {

@@ -55,6 +55,17 @@ class LedgerStorageTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.execute("TRUNCATE ledger_entries"))
                 .isInstanceOf(DataIntegrityViolationException.class);
+        // The running totals follow the ledger and refuse any change of their own.
+        assertThat(jdbc.queryForObject("SELECT results_cents FROM member_points WHERE table_id = ? AND user_id = ?",
+                Long.class, fixture.table(), fixture.first())).isEqualTo(jdbc.queryForObject(
+                "SELECT sum(delta_cents) FROM ledger_entries WHERE table_id = ? AND user_id = ?", Long.class,
+                fixture.table(), fixture.first()));
+        assertThatThrownBy(() -> jdbc.update("UPDATE member_points SET results_cents = 0 WHERE table_id = ?",
+                fixture.table())).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM member_points WHERE table_id = ?", fixture.table()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.execute("TRUNCATE member_points"))
+                .isInstanceOf(DataIntegrityViolationException.class);
 
         transaction.executeWithoutResult(status -> {
             entry(UUID.randomUUID(), fixture.bet(), fixture.table(), fixture.first(), -100);

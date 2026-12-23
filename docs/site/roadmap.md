@@ -37,7 +37,7 @@ in. It is still pre-MVP:
   encrypted daily dumps in S3 plus Lightsail's daily snapshots.
 
 The beta ends when the owner decides. Then come the clean V1 pass (folding in
-V2), a wipe,
+V2 and V3), a wipe,
 and version `1.0.0` (Milestone 3).
 
 ## Milestone 3: MVP: production
@@ -53,10 +53,16 @@ lines) and Type a bet shipped during the beta.
 
 Before launch (not yet implemented):
 
-- **Security hardening:** an operator-access policy and retry-key rotation.
+- **Security hardening:** retry-key rotation.
 - **Release and monitoring:** a GitHub Actions release that builds images on
   a version tag and enforces the release cadence; an uptime check and a
-  hosted logs and metrics service.
+  hosted logs and metrics service. The uptime check is meant to load
+  `https://p2picks.com` and the backend health endpoint every 5 minutes and
+  email the owner when either is down. The likely choice is a Route 53
+  health check with a CloudWatch alarm (inside the AWS project, so it
+  transfers with it; about $1–2 a month). The other options are a
+  CloudWatch Synthetics canary (catches a blank page, about $10 a month) or
+  a free outside service.
 - **Terms and Privacy:** the drafts reviewed by a lawyer.
 - **A final clean pass:** dead code and old names removed, one fresh V1
   schema and version `1.0.0`. From the first MVP deploy on, schema changes

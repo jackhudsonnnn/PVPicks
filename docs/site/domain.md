@@ -66,7 +66,8 @@ in the domain rules ("Wash triggers").
 ## Privacy
 
 The current pick schema stores plaintext; an operator with infrastructure
-access can inspect or modify stored data. Player and admin views must enforce
+access could inspect or modify stored data, so the operator-access policy
+(Production, "Operator access") forbids reading hidden picks and cards. Player and admin views must enforce
 the Active-bet restrictions on the server. Dev bet reads enforce them.
 
 Admins can audit any player, including what they wrote in every table, but

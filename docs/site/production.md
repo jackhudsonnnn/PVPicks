@@ -42,7 +42,9 @@ one address, so they'd share one set of limits. If Caddy ever sits behind anothe
 (`infra/postgres/02-roles.sh`), the stack creates `p2picks`, which owns the app's database and nothing else (Flyway
 migrates as it), and `p2picks_backup`, which can read every table and create databases for its restore check.
 Neither is a superuser, so an injected query can't run programs on the database server. `pg_stat_statements` lives
-in the `postgres` database, so the app's dumps restore without a superuser.
+in the `postgres` database, so the app's dumps restore without a superuser. Operators check production as
+`p2picks_readonly` (Operator access), which every deploy (re)creates with
+`P exec -T postgres psql -U postgres -d p2picks -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/operator/readonly.sql`.
 
 ## Settings and the startup check
 
@@ -174,6 +176,9 @@ Schema changes apply on start (Flyway). Take a backup first (below) when a relea
 
 ### Restore
 
+Restore whole dumps, as below: `pg_restore` creates the triggers after the data. A data-only restore into an
+existing schema needs `--disable-triggers`, or the running points totals (`member_points`) count the history twice.
+
 ```sh
 P() { docker compose -f infra/compose/docker-compose.prod.yml --env-file infra/compose/.env.prod "$@"; }
 P stop backend
@@ -241,6 +246,67 @@ have shows up there as failing requests.
   lost, the bucket's uploads can't be read; snapshots and the server's last 3 dumps still can.
 - **Backup upload key:** make a second access key for the IAM user, put it in `.env.prod`, `up -d`, then delete
   the old key.
+
+## Operator access
+
+Who can reach production, how, and what they may look at (owner decision, 2026-12-23). An operator is anyone with
+infrastructure access: today the owner, and Claude Code working in the owner's session with the owner's key and
+sign-in.
+
+**Who and how.**
+
+- **AWS project:** the owner signs in (AWS Settings, `aws login` for the CLI), with MFA. No other team members.
+  Access to the project is full access to the data and every secret: Lightsail's daily snapshots hold the whole
+  disk (the database, the server's dumps and `.env.prod`) unencrypted, and the project's browser SSH reaches the
+  server.
+- **Server:** SSH with the owner's key (`p2picks-prod.pem`, kept only on the owner's Mac), and only from the
+  addresses on the Lightsail port 22 rule: the owner's home. Elsewhere, an address is added for one task (a
+  deploy) and removed after it; a shared company proxy's address never is. Lightsail's browser SSH also works,
+  through the AWS sign-in.
+- **Database:** no port is published. It's reached only from the server. Checks use the read-only role:
+  `P exec postgres psql -U p2picks_readonly -d p2picks`. The superuser (`-U postgres`) is only for setup, restores
+  and approved fixes.
+- **Backups:** encrypted with `age` before they leave the server. The private key is only in the owner's password
+  manager; the bucket's IAM user can only upload. The server's own last 3 dumps and the snapshots are not
+  encrypted.
+- **Secrets** (`infra/compose/.env.prod`): only on the server, readable by its user, plus the owner's own saved
+  copy (`provision-prod.sh` makes the file in the checkout: move it off the Mac once the server has it). They're never printed, pasted into chat or committed; a
+  check of the file says only which settings are set. Rotation is under Keys.
+- **Google, Cloudflare (DNS), GitHub, BallDontLie and OpenRouter:** the owner's accounts.
+
+**What operators don't do.**
+
+- **Never read hidden game information:** another player's pick on a bet that hasn't locked, a pending choice,
+  unturned or hole cards, or a shoe's seed. Picks are stored unencrypted (not planned to change before the MVP),
+  so this rule is what keeps them hidden: production queries never select from `picks`, `card_players` or
+  `card_games` for a bet that is still Active, and never in a way that shows a live game's cards.
+- **Read-only by default.** Production SQL is read-only and selects only the columns it needs. The role
+  `p2picks_readonly` enforces it (`infra/postgres/operator/readonly.sql`): read-only transactions, a 30 s statement
+  limit, no network login, and only an allowlist of tables. It can't see picks, card games, chat or anything else
+  players write, sessions or retry keys, or emails and Google ids; a new table stays hidden until it's added
+  (`OperatorReadonlyRoleTest`). The deploy reapplies it after migrations. Emails are never
+  printed. Chat is read only through the admin portal, which logs every read (Admin, "Audit log"); never by SQL.
+- **Writes only with the owner's OK:** a data fix by hand, a restore or a reset is approved by the owner for that
+  case, taken with a backup first, and goes through the app's rules where one exists (a host action, a
+  migration).
+- **Deploys** follow Deploy and Release cadence, never while a game is live.
+
+**Handing over** (a new operator, or a sale):
+
+1. Add the new person as a team member in AWS Settings, with MFA.
+2. Make a new SSH key pair, replace the old public key on the server, and put the new person's address on the port
+   22 rule; remove the old operator's address.
+3. Rotate the keys under Keys: session, database passwords, Google client secret, backup upload key, and the
+   BallDontLie and OpenRouter keys (new keys in their consoles, then `.env.prod` and `up -d`). The retry key can't
+   be rotated yet, so it passes on as is.
+4. Backups: hand over the `age` private key (or old uploads stay unreadable to the new operator) and make a new
+   pair for new uploads.
+5. Change `PVPICKS_GOOGLE_ADMINS` to the new admins.
+6. Move the outside accounts: Google Cloud, Cloudflare DNS, BallDontLie, OpenRouter, and the GitHub repository
+   with its Actions secrets.
+7. Delete the old operator's copies of `.env.prod` and the SSH key, then remove them from AWS Settings.
+
+For a data reset or a sale without the data, also delete the snapshots and the server's dumps.
 
 ## Logs and health
 

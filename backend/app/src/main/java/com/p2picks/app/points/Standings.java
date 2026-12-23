@@ -28,16 +28,12 @@ public class Standings {
         }
     }
 
-    /** A member's unrecorded result and top-ups; reads {@code m} (table_members). */
+    /** A member's unrecorded result and top-ups, from the running totals; reads {@code m} (table_members). */
     private static final String UNRECORDED = """
-            COALESCE((SELECT sum(e.delta_cents) FROM ledger_entries e
-                      WHERE e.table_id = m.table_id AND e.user_id = m.user_id), 0)
-            - COALESCE((SELECT sum(s.net_cents) FROM standings s
-                        WHERE s.table_id = m.table_id AND s.user_id = m.user_id), 0) AS net,
-            COALESCE((SELECT sum(u.amount_cents) FROM top_ups u
-                      WHERE u.table_id = m.table_id AND u.user_id = m.user_id), 0)
-            - COALESCE((SELECT sum(s.top_ups_cents) FROM standings s
-                        WHERE s.table_id = m.table_id AND s.user_id = m.user_id), 0) AS top_ups
+            COALESCE((SELECT r.results_cents FROM member_points r
+                      WHERE r.table_id = m.table_id AND r.user_id = m.user_id), 0) AS net,
+            COALESCE((SELECT r.top_ups_cents FROM member_points r
+                      WHERE r.table_id = m.table_id AND r.user_id = m.user_id), 0) AS top_ups
             """;
 
     private final JdbcTemplate jdbc;

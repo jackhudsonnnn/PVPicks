@@ -60,14 +60,10 @@ class TableBalanceController {
     private static final String MEMBER_POINTS = """
             (SELECT t.starting_points_cents FROM tables t WHERE t.id = m.table_id) AS start,
             m.role::text = 'HOST' AS hosting,
-            COALESCE((SELECT sum(u.amount_cents) FROM top_ups u
-                      WHERE u.table_id = m.table_id AND u.user_id = m.user_id), 0)
-            - COALESCE((SELECT sum(s.top_ups_cents) FROM standings s
-                        WHERE s.table_id = m.table_id AND s.user_id = m.user_id), 0) AS top_ups,
-            COALESCE((SELECT sum(le.delta_cents) FROM ledger_entries le
-                      WHERE le.table_id = m.table_id AND le.user_id = m.user_id), 0)
-            - COALESCE((SELECT sum(s.net_cents) FROM standings s
-                        WHERE s.table_id = m.table_id AND s.user_id = m.user_id), 0) AS unsettled,
+            COALESCE((SELECT r.top_ups_cents FROM member_points r
+                      WHERE r.table_id = m.table_id AND r.user_id = m.user_id), 0) AS top_ups,
+            COALESCE((SELECT r.results_cents FROM member_points r
+                      WHERE r.table_id = m.table_id AND r.user_id = m.user_id), 0) AS unsettled,
             COALESCE((SELECT sum(b.wager_cents) FROM bets b
                       JOIN picks p ON p.bet_id = b.id
                       WHERE b.table_id = m.table_id AND p.user_id = m.user_id

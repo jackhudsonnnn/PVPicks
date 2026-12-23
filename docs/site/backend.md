@@ -293,10 +293,12 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
 - The schema is `V1__baseline.sql` (V1–V47 squashed 2026-11-23) plus
   `V2__beta8.sql` (beta.8: drops the `bet` chat message kind, adds
   `suggestion_models`, `suggestion_teaching`, `bet_votes` and two
-  `suggestions` columns). Before the beta, V1 was edited in place and the
+  `suggestions` columns) and `V3__running_totals.sql` (beta.10: each
+  member's running points totals, `member_points`, kept by a trigger).
+  Before the beta, V1 was edited in place and the
   dev database wiped. Production keeps its beta data, so beta changes ship
-  as forward migrations the owner approves; V2 is never edited once
-  deployed, and the MVP reset folds it into V1. From the MVP on, changes are
+  as forward migrations the owner approves; a migration is never edited once
+  deployed, and the MVP reset folds them into V1. From the MVP on, changes are
   new migrations and applied ones are never edited.
 - The database role needs permission to install the `citext` extension.
 - The bet lock worker is on by default in the dev profile: it scans at

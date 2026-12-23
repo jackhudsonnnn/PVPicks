@@ -177,4 +177,5 @@ Everything here runs in dev, and in the production stack locally; the production
   [Production](/production) and the [roadmap](/roadmap)).
 - Usage metrics for the admin (the Traction milestone).
 
-Picks are stored in plaintext. The [roadmap](/roadmap) tracks what's next.
+Picks are stored in plaintext; operators may not read hidden picks or cards
+([Production](/production), "Operator access"). The [roadmap](/roadmap) tracks what's next.

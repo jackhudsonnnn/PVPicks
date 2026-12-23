@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -118,6 +119,29 @@ public abstract class IntegrationTestSupport {
 
     @Autowired
     protected PlatformTransactionManager transactions;
+
+    /**
+     * Every member's running points totals ({@code member_points}, kept by a trigger) still equal the sums of the
+     * history they replace, after whatever this test wrote: ledger entries, top-ups and standings by any writer.
+     */
+    @AfterEach
+    void runningPointsTotalsMatchTheHistory() {
+        List<Map<String, Object>> drift = jdbc.queryForList("""
+                SELECT coalesce(h.table_id, p.table_id) AS table_id, coalesce(h.user_id, p.user_id) AS user_id,
+                       h.top_ups, p.top_ups_cents, h.results, p.results_cents
+                FROM (SELECT table_id, user_id, sum(top_ups) AS top_ups, sum(results) AS results FROM (
+                          SELECT table_id, user_id, amount_cents::numeric AS top_ups, 0::numeric AS results
+                          FROM top_ups
+                          UNION ALL SELECT table_id, user_id, -top_ups_cents, -net_cents FROM standings
+                          UNION ALL SELECT table_id, user_id, 0, delta_cents FROM ledger_entries) x
+                      GROUP BY table_id, user_id) h
+                FULL JOIN member_points p ON p.table_id = h.table_id AND p.user_id = h.user_id
+                WHERE coalesce(h.top_ups, 0) <> coalesce(p.top_ups_cents, 0)
+                   OR coalesce(h.results, 0) <> coalesce(p.results_cents, 0)
+                LIMIT 5
+                """);
+        assertThat(drift).as("running points totals that drifted from the history").isEmpty();
+    }
 
     protected void appendDelta(UUID bet, UUID table, UUID user, UUID other, long userDelta) {
         new TransactionTemplate(transactions).executeWithoutResult(ignored -> jdbc.update("""
