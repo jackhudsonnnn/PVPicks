@@ -40,6 +40,20 @@ the owner's call, with no bets open. Backup before beta.12:
 never edit them; the next schema change is a V6. Rollback images are
 beta.11's (a rollback past V5 needs the backup restore).
 
+## 1b. Next release: beta.13 (built, uncommitted, not deployed)
+
+Joining needs the admin's approval (owner, 2026-12-23): sign-up files a
+request (`V6__signup_requests.sql`, `security.SignupRequests`), Admin >
+Users > Sign-up requests lets in or declines; declines and expiry (30 days)
+delete everything; account deletion also deletes any leftover request.
+Checks: backend 641/0, client 419 passed, lint 0 errors, tsc clean, browser
+(admin desk + mini, welcome SE). Security and copy reviews applied. Open:
+a flood of throwaway Google accounts could fill the 200 cap (per-address
+daily limits would break the Privacy page's "addresses for up to an hour");
+the admin declines one by one. A bulk decline is the fix if it ever happens.
+Deploy needs a backup first (V6). Before deploying, tell the owner that new
+friends must be let in from Admin > Users.
+
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
