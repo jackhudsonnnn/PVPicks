@@ -28,37 +28,23 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Live: v1.0.0-beta.10 (deployed 2026-12-23 16:25 UTC)
+## 1. Live: v1.0.0-beta.11 (deployed 2026-12-24 01:44 UTC)
 
-beta.10 (commit fc26aeb): running points totals (`V3__running_totals.sql`,
-Flyway history 1,2,3; no drift from the history on prod), the
-operator-access policy, and `p2picks_readonly` (created on prod; read-only
-checks use it). V2 and V3 are deployed: never edit them; a later beta schema
-change is a V4, folded into V1 at the MVP reset. beta.9 (Follow from a
-table) and beta.8 are live too. Rollback images (`:rollback`) are beta.9's.
-
-## 1b. Next release: beta.11
-
-Approved 2026-12-23, one release (details in memory `beta11-decisions`).
-Built and checked 2026-12-23, uncommitted on prod-prep: backend 641 + touched
-re-runs green, client 415, lint and types clean, browser at desktop, mini, SE;
-fairness, security, copy and docs reviews applied; bet box evals 251/258
-(beta.10 252/258 on the same run; the 2 different misses didn't repeat).
-Next: owner `/commit`, then deploy on request. V4 schema change, so back up
-first. Includes:
-- Lines and King of the Hill targets only from sportsbook lines, with a
-  min/floor and a toast otherwise; suggestions and the bet box too.
-- "alex, sam and 3 others were added" (V4).
-- Settle table gate: points moved (results that cancel out still count) or
-  someone left or was removed. Past settles with tickets in Host and About.
-  Tickets read limited to 60 a minute.
-- Shared person card; Propose tabs For you | Type a bet | U2Pick.
-- Dev demo: ledger rows back-dated with their bets, so past settles list tickets.
+beta.11 (commit 5ad8797): sportsbook-only lines with a no-line toast, "alex,
+sam and 3 others were added" (`V4__beta11.sql`; Flyway now at 4), the Settle
+table gate, past settles with tickets, the shared person card and the Propose
+tabs For you | Type a bet | U2Pick. Shipped during live NBA games at the
+owner's call; no bets were open and the feed caught up within seconds.
+Backup before it: `daily/p2picks-2026-12-24T0138Z.dump` (restore check
+passed). V2, V3 and V4 are deployed: never edit them; a later beta schema
+change is a V5, folded into V1 at the MVP reset. `p2picks_readonly` reapplied.
+Rollback images (`:rollback`) are beta.10's (a rollback past V4 needs the
+backup restore).
 
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
-  --tags`: v1.0.0-beta.10), unless GitHub access is set up
+  --tags`: v1.0.0-beta.10 and beta.11), unless GitHub access is set up
   first.
 - [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
   They create a fine-grained token (only this repository, Contents read and
