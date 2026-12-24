@@ -41,6 +41,18 @@ change is a V5, folded into V1 at the MVP reset. `p2picks_readonly` reapplied.
 Rollback images (`:rollback`) are beta.10's (a rollback past V4 needs the
 backup restore).
 
+## 1b. Next release: beta.12
+
+Built and checked 2026-12-23, uncommitted: the "Hosts who follow you" invite
+setting (default Closed; `V5__followers_invites.sql` with `table_invite_mode`,
+the one invite rule), `openFollowingIds` in the relationships read for Add
+players and New table, clearer Preferences wording, Host tab member cards.
+A decline now survives the host's own unfollow or block (security review).
+Backend 642, client 416, lint and types clean; browser at desktop and mini.
+V5 changes the schema: back up before the deploy.
+"Hosts who follow you" offers only Request and Closed (owner, 2026-12-23).
+Owner chose to ship it during live games.
+
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
