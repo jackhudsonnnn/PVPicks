@@ -48,7 +48,7 @@ and setup form`, `Move Hold'em's controls into holdem-controls.tsx`):
   Never just "changes" or "fix".
 - Body (when the change isn't obvious): what and why in 1–5 short lines.
   Mention DB wipes (V1 edits), new env vars or manual steps. Beta migrations
-  (`V2__beta8.sql`, `V3__running_totals.sql`, `V4__beta11.sql`, `V5__followers_invites.sql`) migrate forward with no wipe;
+  (`V2__beta8.sql`, `V3__running_totals.sql`, `V4__beta11.sql`, `V5__followers_invites.sql`, `V6__signup_requests.sql`) migrate forward with no wipe;
   once one is deployed, change it only through a new migration.
 - End with the attribution trailer the session's instructions give, if any.
 

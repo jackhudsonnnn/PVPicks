@@ -18,8 +18,8 @@ into V1 for beta.7 (starting points, a reset keeping accounts and follows).
 beta.8 ships `V2__beta8.sql` as a forward migration (owner, 2026-12-22): once
 it's on production it's never edited; a later beta change is a V3 (or added to
 V2 only while it's undeployed), and the MVP reset folds them into V1.
-beta.10 adds `V3__running_totals.sql`, beta.11 `V4__beta11.sql` and beta.12
-`V5__followers_invites.sql` the same way.
+beta.10 adds `V3__running_totals.sql`, beta.11 `V4__beta11.sql`, beta.12
+`V5__followers_invites.sql` and beta.13 `V6__signup_requests.sql` the same way.
 
 ## 1. Change
 
