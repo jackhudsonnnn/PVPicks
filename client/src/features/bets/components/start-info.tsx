@@ -15,10 +15,10 @@ const ABOUT: Record<ProposeStart, readonly string[]> = {
     "You check it on the preview or the mode's setup first.",
     "League, Game and Mode steer how it's read.",
   ],
-  all: [
-    "Every mode, to set up a bet yourself.",
-    "Choose a mode, set it up and send it. The (i) beside a mode's name explains how it works.",
-    "A mode this table can't take right now says why.",
+  u2pick: [
+    "Write your own question and its answers; the hosts settle it.",
+    "Back from its setup, every mode, to set up any bet yourself. The (i) beside a mode's name explains how it works.",
+    "Tapping a game on the scoreboard sets up a bet on that game.",
   ],
 };
 

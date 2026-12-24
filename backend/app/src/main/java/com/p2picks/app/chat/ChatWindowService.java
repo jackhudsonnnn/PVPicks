@@ -127,6 +127,7 @@ public class ChatWindowService {
                 FROM viewer LEFT JOIN access ON true LEFT JOIN anchor ON true
                 LEFT JOIN chosen m ON true
                 LEFT JOIN users subject ON subject.id = m.system_subject_id
+                LEFT JOIN users second ON second.id = m.system_second_subject_id
                 LEFT JOIN table_sessions s ON s.id = m.session_id AND s.table_id = m.table_id
                 ORDER BY m.message_order
                 """).formatted(ChatVisibility.VISIBLE, selection, ChatVisibility.TEXT);

@@ -62,6 +62,34 @@ public class Standings {
     }
 
     /**
+     * Whether Settle table has anything to record (owner decision, 2026-12-23): a current member's result or top-ups
+     * since their last standing aren't zero, a bet moved someone's points since the last Settle table (results that
+     * cancel out still count, so they become final; a wash or a result changed back nets to nothing and doesn't), or
+     * someone left or was removed since then. Reads the running totals and the table's ledger since the last settle
+     * (by its table and time index), so it stays a few index lookups.
+     */
+    public boolean anythingToSettle(UUID tableId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM member_points r
+                               JOIN table_members m ON m.table_id = r.table_id AND m.user_id = r.user_id
+                               WHERE r.table_id = ? AND (r.results_cents <> 0 OR r.top_ups_cents <> 0))
+                    OR EXISTS (SELECT 1 FROM ledger_entries e
+                               WHERE e.table_id = ?
+                                 AND e.created_at > COALESCE((SELECT max(ts.created_at) FROM table_sessions ts
+                                                              WHERE ts.table_id = ?), '-infinity'::timestamptz)
+                               GROUP BY e.bet_id, e.user_id HAVING sum(e.delta_cents) <> 0)
+                    OR EXISTS (SELECT 1 FROM standings s
+                               WHERE s.table_id = ? AND s.reason IN ('left', 'removed')
+                                 AND s.created_at > COALESCE((SELECT max(ts.created_at) FROM table_sessions ts
+                                                              WHERE ts.table_id = ?), '-infinity'::timestamptz))
+                """, Boolean.class, tableId, tableId, tableId, tableId, tableId));
+    }
+
+    /** Why Settle table is off when there's nothing to record; also the refusal's message. */
+    public static final String NOTHING_TO_SETTLE = "No points have moved since the last settle, so settle once a bet "
+            + "with points ends.";
+
+    /**
      * Records one member's standing as they leave or are removed, while they're still a member. It's recorded even
      * when they're all even: it makes every result they were in final ({@link TablePoints#RESULT_FINAL}), so no
      * override can change a result of someone no longer here to have it recorded (fairness audit, 2026-12-22).

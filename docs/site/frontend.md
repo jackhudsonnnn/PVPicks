@@ -386,7 +386,9 @@ earlier prototype (git tag `prototype-ui`).
   sports bet's state lives in `use-sports-draft.ts` and its form in
   `sports-setup.tsx`). Its first step has three tabs (`SegmentedTabs`, a
   dropdown when the labels don't fit): **For you**, **Type a bet** and
-  **All modes**, opening on the first one offered, in that order (below).
+  **U2Pick**, opening on the first one offered, in that order (below). For
+  you pins the card games the table can deal now (Jackblack, Hold'em) above
+  the suggested tickets; each opens its setup.
   The (i) beside "Propose a bet" shows the open tab's few lines on what it's
   for (`start-info.tsx`; Type a bet's adds the server's five tips from
   `GET /bet-box`) in place of the list, with Back in the header and footer,
@@ -425,9 +427,12 @@ earlier prototype (git tag `prototype-ui`).
   is in) or its mode's setup, then Send, which carries the `suggestionId`
   while the mode is the suggestion's; Back returns to For you scrolled to
   that ticket. For you opens first unless its first page
-  is empty (then Type a bet, or All modes without typing), and isn't offered
-  on a resend, for a game, or where the player can't propose. **All modes**
-  is the mode list: each card has its league pills and its level pill
+  is empty (then Type a bet, or U2Pick without typing), and isn't offered
+  on a resend, for a game, or where the player can't propose. **U2Pick**
+  opens U2Pick's setup; its back arrow ("Back to modes") shows the mode list
+  under the tabs, and choosing the tab again opens the setup again. With
+  U2Pick off at the table (or opened for a game) the tab is the mode list:
+  each card has its league pills and its level pill
   (Beginner, Medium or Advanced from `GET /modes`, `level-pill.tsx`, also
   in the mode's (i)). There: pick a mode, set up a U2Pick, set up a
   Jackblack game (its rules, each held to its minimum and maximum; no preview
@@ -451,10 +456,12 @@ earlier prototype (git tag `prototype-ui`).
   and every 15 s on a live game): the question and choices, what's wrong (shown
   under the form; Preview waits until the check is in), each number's Min, Max
   and step, how many players to pick, and a suggested line or target (the
-  median sportsbook line while it's fresh, else, for Player Props and King Of
-  The Hill, the season average; the value carries a "Suggested" or "Season
-  avg" tag while you follow it). Without a suggestion the line reads "Set a
-  line" and the slider waits at the server's `start` until you move it.
+  median sportsbook line while it's fresh, never a season average; the value
+  carries a "Suggested" tag while you follow it). Without a suggestion the
+  line reads "Set a line" and the slider waits at the server's `start` until
+  you move it; the draft's `notes` ("No line for Steph Curry right now. Set
+  the line yourself.") show as toasts, each once while it stays in the
+  drafts (`use-sports-draft.ts`).
   Details' Live stats end with the server's "Suggested line" row
   (`liveStats.suggestedLine`: proposed, at lock, now or result; `signed` puts
   a + on a spread's) in the same three columns as the stats above it. The form keeps no copy of those rules (`sports-model.ts`

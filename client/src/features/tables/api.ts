@@ -279,13 +279,86 @@ const standingPageSchema = z.object({
 /** One recorded standing: a member's result since their last one, and their top-ups. */
 export type Standing = z.infer<typeof standingSchema>;
 
+const pastSettleSchema = z.object({
+  id: uuid,
+  hostId: uuid,
+  createdAt: z.string().datetime({ offset: true }),
+  /** As its card showed it: the session's standings, then those who left or were removed since the last one. */
+  standings: z.array(
+    z.object({
+      userId: uuid,
+      netCents: cents,
+      topUpsCents: cents.refine((value) => value >= 0n),
+      departed: z.enum(["left", "removed"]).optional(),
+    }),
+  ),
+});
+const settlePageSchema = z.object({
+  items: z.array(pastSettleSchema).max(50),
+  nextCursor: z.string().nullable(),
+  /** The viewer hosts and something has moved since the last settle. */
+  viewerCanSettle: z.boolean(),
+  /** Why the host can't settle now; null when they can, or don't host. */
+  settleNote: z.string().nullable(),
+});
+/** One past Settle table, as its standings card showed it. */
+export type PastSettle = z.infer<typeof pastSettleSchema>;
+
+const settleTicketSchema = z.object({
+  betId: uuid,
+  mode: z.string(),
+  question: z.string(),
+  status: z.enum(["ACTIVE", "PENDING", "SETTLED", "WASHED"]),
+  winningChoice: z.string().nullable(),
+  recordedAt: z.string().datetime({ offset: true }),
+  /** Each player's result on it in that settle's period (up positive, down negative). */
+  results: z.array(z.object({ userId: uuid, deltaCents: cents })),
+});
+const settleTicketPageSchema = z.object({
+  items: z.array(settleTicketSchema).max(50),
+  nextCursor: z.string().nullable(),
+});
+/** A ticket a past settle covered, with each player's result. */
+export type SettleTicket = z.infer<typeof settleTicketSchema>;
+
 export type PointsChecks = AllParse<
   [
     ParsesSpec<Spec["Table"], typeof tableSchema>,
     ParsesSpec<Spec["TableBalance"], typeof balanceSchema>,
     ParsesSpec<Spec["Standing"], typeof standingSchema>,
+    ParsesSpec<Spec["PastSettle"], typeof pastSettleSchema>,
   ]
 >;
+
+/** Past settles at a table, newest first, 20 at a time, and whether the viewer can settle now. */
+export async function listSettles(
+  tableId: string,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<z.infer<typeof settlePageSchema>> {
+  const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
+  return read(
+    await request(`${tablePath(tableId)}/settles${query}`, signal ? { signal } : undefined),
+    settlePageSchema,
+  );
+}
+
+/** The tickets a past settle covered, newest first, 20 at a time. */
+export async function listSettleTickets(
+  tableId: string,
+  settleId: string,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<z.infer<typeof settleTicketPageSchema>> {
+  const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
+  return read(
+    await request(
+      `${tablePath(tableId)}/settles/${idSegment(settleId, "Settle not found.")}/tickets${query}`,
+      signal ? { signal } : undefined,
+    ),
+    settleTicketPageSchema,
+  );
+}
 
 /** Settle table (host only): records everyone's standing, posts the card and puts everyone back at the start. */
 export async function settleTable(tableId: string, key: string) {

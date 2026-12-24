@@ -549,14 +549,15 @@ public class DemoHistory {
         }
 
         /**
-         * Rewrites timestamps so the story happened when it says it did. Chat positions, sessions and standings are
-         * normally immutable; their guards are off only inside this transaction (dev demo only).
+         * Rewrites timestamps so the story happened when it says it did. Chat positions, sessions, standings and the
+         * ledger are normally immutable; their guards are off only inside this transaction (dev demo only).
          */
         void backdate() {
             transaction.executeWithoutResult(status -> {
                 jdbc.execute("ALTER TABLE chat_messages DISABLE TRIGGER chat_messages_position_immutable");
                 jdbc.execute("ALTER TABLE table_sessions DISABLE TRIGGER table_sessions_append_only");
                 jdbc.execute("ALTER TABLE standings DISABLE TRIGGER standings_protected");
+                jdbc.execute("ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_append_only");
                 jdbc.batchUpdate("""
                         UPDATE bets SET created_at = ?, locks_at = ?,
                             locked_at = CASE WHEN locked_at IS NULL THEN NULL ELSE ?::timestamptz END,
@@ -570,6 +571,9 @@ public class DemoHistory {
                         WHERE bet_id = ?
                         """, played.stream().map(p -> new Object[] {Timestamp.from(p.createdAt()),
                                 Timestamp.from(p.locksAt()), Timestamp.from(p.createdAt()), p.bet()}).toList());
+                // A bet's points were recorded when it closed, so each past settle lists the tickets it covered.
+                jdbc.batchUpdate("UPDATE ledger_entries SET created_at = ? WHERE bet_id = ?", played.stream()
+                        .map(p -> new Object[] {Timestamp.from(p.closedAt()), p.bet()}).toList());
                 // A day's chat happened when the day's bets closed.
                 for (int i = 0; i < messageRanges.size(); i++) {
                     long[] range = messageRanges.get(i);
@@ -591,6 +595,7 @@ public class DemoHistory {
                 jdbc.execute("ALTER TABLE chat_messages ENABLE TRIGGER chat_messages_position_immutable");
                 jdbc.execute("ALTER TABLE table_sessions ENABLE TRIGGER table_sessions_append_only");
                 jdbc.execute("ALTER TABLE standings ENABLE TRIGGER standings_protected");
+                jdbc.execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_append_only");
             });
         }
     }

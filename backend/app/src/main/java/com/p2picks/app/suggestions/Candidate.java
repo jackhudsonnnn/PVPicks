@@ -20,8 +20,8 @@ record Candidate(String key, String mode, String league, String gameId, ObjectNo
 
     /**
      * What the ranking reads about the bet's game and players. {@code margin} is the live score difference (null before
-     * the start); {@code teams} the game's two abbreviations; {@code marketLine} whether the line is the sportsbooks'
-     * median rather than a season average. All empty for a card game.
+     * the start); {@code teams} the game's two abbreviations; {@code marketLine} whether the line or targets come from
+     * the sportsbooks' median. All empty for a card game.
      */
     record Facts(boolean live, Instant startsAt, Integer margin, List<String> teams, List<String> players,
                  boolean marketLine) {

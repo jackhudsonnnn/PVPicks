@@ -43,21 +43,19 @@ final class PlayerPropsMode extends PlayerMode {
             return Worded.incomplete(null, List.of());
         }
         PlayerStatsLookup.GamePlayer player = picked.players().getFirst();
-        // Above the player's current number. The median sportsbook line while it's fresh, else their season average
-        // (as a .5 line), else none.
+        // Above the player's current number. The median sportsbook line while it's fresh, else none: the slider
+        // waits at the lowest line and a toast says so (a season average read as a market line; owner, 2026-12-23).
         SportsDraftService.NumberRule rule = SportsDraftService.PROP.from(BigDecimal.valueOf(player.stat(stat))
                 .add(SportsDraftService.HALF));
         Optional<BigDecimal> market = drafting.propLine(game, player.id(), stat);
-        Double average = picked.average(player, stat);
         rule = market.isPresent()
                 ? rule.suggesting(SportsDraftService.toStep(market.get()), SportsDraftService.FROM_LINES)
-                : average != null ? rule.suggesting(BigDecimal.valueOf(Math.floor(average))
-                        .add(SportsDraftService.HALF), SportsDraftService.FROM_AVERAGE)
                 : rule.waitingAt(rule.min());
+        List<String> notes = market.isPresent() ? List.of() : List.of(noLine(player, "the line"));
         BigDecimal line = terms.line() == null ? rule.suggested() : terms.line();
         if (line == null) {
             problems.add(new SportsDraftService.Problem("line", "Set a line."));
-            return Worded.incomplete(rule, List.of());
+            return new Worded(null, List.of(), rule, List.of(), null, notes);
         }
         if (!rule.allows(line)) {
             problems.add(new SportsDraftService.Problem("line",
@@ -69,7 +67,8 @@ final class PlayerPropsMode extends PlayerMode {
         var config = drafting.object().put("line", line).put("stat", stat);
         config.putArray("players").add(player.id());
         return new Worded(names(picked.players()).getFirst() + " " + label + ": over or under "
-                + line.stripTrailingZeros().toPlainString() + "?", List.of("Over", "Under"), rule, List.of(), config);
+                + line.stripTrailingZeros().toPlainString() + "?", List.of("Over", "Under"), rule, List.of(), config,
+                notes);
     }
 
     @Override

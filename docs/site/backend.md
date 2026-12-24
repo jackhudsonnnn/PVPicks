@@ -294,7 +294,10 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   `V2__beta8.sql` (beta.8: drops the `bet` chat message kind, adds
   `suggestion_models`, `suggestion_teaching`, `bet_votes` and two
   `suggestions` columns) and `V3__running_totals.sql` (beta.10: each
-  member's running points totals, `member_points`, kept by a trigger).
+  member's running points totals, `member_points`, kept by a trigger) and
+  `V4__beta11.sql` (beta.11: a second subject on chat notices, for "alex,
+  sam and 3 others were added", and an index on ledger entries by table and
+  time for past settles).
   Before the beta, V1 was edited in place and the
   dev database wiped. Production keeps its beta data, so beta changes ship
   as forward migrations the owner approves; a migration is never edited once

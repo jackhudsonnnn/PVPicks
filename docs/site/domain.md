@@ -18,7 +18,7 @@ this" is never ambiguous.
 | **Friend** | Two accounts that follow each other (a mutual follow). Friendship doesn't depend on any table: friends need not share one, and peers need not be friends. The Friends page lists them. | Account-wide |
 | **Host** | The one member with a table's management powers, handed over by the host or, when they go, to the most senior active player. The host is still a peer to the other members. | One table |
 | **Starting points** | What everyone at a table starts with, set by the host. Your **points** there are the start plus top-ups and results since your last standing, minus what's in play. | One table |
-| **Standing** | A record of how far a player ended up or down at a table, made when the host taps **Settle table** (or when they leave, are removed or the table is deleted). The host it was recorded with ticks **Settled** once they've gone over it with the player. | One table |
+| **Standing** | A record of how far a player ended up or down at a table, made when the host taps **Settle table** (only once points have moved since the last one), or when they leave, are removed or the table is deleted. Everyone at the table can look back at past settles and the tickets each covered. The host it was recorded with ticks **Settled** once they've gone over it with the player. | One table |
 
 Table-scoped rules (picks, points, standings, chat, removal) are about
 peers. Account-scoped rules (invite preferences, follows, blocks, profiles)

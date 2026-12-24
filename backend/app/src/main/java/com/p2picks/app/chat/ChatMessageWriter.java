@@ -2,6 +2,7 @@ package com.p2picks.app.chat;
 
 import com.p2picks.app.common.Outbox;
 import com.p2picks.app.common.OutboxEvent;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,6 +48,23 @@ public class ChatMessageWriter {
                 """, messageId, tableId, text, systemEvent, subjectId);
         created(tableId, messageId, "system");
         return messageId;
+    }
+
+    /**
+     * "alex, sam and 3 others were added": names the first two people added at read time (current usernames, or
+     * {@code Deleted user}), and counts the rest. {@code added} is in the order they were added; empty writes nothing.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void membersAdded(UUID tableId, List<UUID> added) {
+        if (added.isEmpty()) return;
+        UUID messageId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id,
+                                           system_second_subject_id)
+                VALUES (?, ?, 'system', ?, 'members_added', ?, ?)
+                """, messageId, tableId, added.size() == 1 ? "A member was added" : added.size() + " members were added",
+                added.getFirst(), added.size() == 1 ? null : added.get(1));
+        created(tableId, messageId, "system");
     }
 
     /** The standings card shown in chat after the host settles the table (one per session). */

@@ -52,8 +52,8 @@ export function PlayerSetup({
   line: number;
   /** Player Props: no line yet (no suggestion, and the proposer hasn't set one). */
   lineUnset?: boolean;
-  /** Where the line the form starts with came from (sportsbook lines or the season average); null once set. */
-  lineSource?: "lines" | "average" | null;
+  /** Where the line the form starts with came from (sportsbook lines); null without one or once set. */
+  lineSource?: "lines" | null;
   onLine: (line: number) => void;
   /** Player Props' line: its range and step (null until a player is picked). */
   lineRule: DraftNumber | null;

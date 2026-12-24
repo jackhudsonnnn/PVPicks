@@ -6,7 +6,10 @@ import com.p2picks.app.sports.StatLine;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
-/** King Of The Hill's suggested target: the season average, never under the stat's floor or the current number. */
+/**
+ * King Of The Hill's target without a line: the stat's floor, never under the current number. With a line it's the
+ * next whole number above it ({@code SportsBetIntegrationTest}).
+ */
 class KingOfTheHillTargetTest {
     private static SportsDraftService.NumberRule above(int current) {
         return SportsDraftService.TARGET.from(BigDecimal.valueOf(current + 1L));
@@ -19,25 +22,15 @@ class KingOfTheHillTargetTest {
     }
 
     @Test
-    void anEarlyOrBenchSuggestionStartsAtTheFloor() {
-        assertThat(KingOfTheHillMode.suggestion(above(0), null, "points")).isEqualByComparingTo("10");
-        assertThat(KingOfTheHillMode.suggestion(above(0), 0.4, "points")).isEqualByComparingTo("10");
-        assertThat(KingOfTheHillMode.suggestion(above(0), null, "passing_yards")).isEqualByComparingTo("150");
-        assertThat(KingOfTheHillMode.suggestion(above(0), 0.2, "touchdowns")).isEqualByComparingTo("1");
+    void anEarlyOrBenchTargetStartsAtTheFloor() {
+        assertThat(KingOfTheHillMode.floor(above(0), "points")).isEqualByComparingTo("10");
+        assertThat(KingOfTheHillMode.floor(above(0), "passing_yards")).isEqualByComparingTo("150");
+        assertThat(KingOfTheHillMode.floor(above(0), "touchdowns")).isEqualByComparingTo("1");
     }
 
     @Test
-    void theAverageWinsAboveTheFloorAndTheCurrentNumberAboveBoth() {
-        assertThat(KingOfTheHillMode.suggestion(above(4), 26.3, "points")).isEqualByComparingTo("26");
-        assertThat(KingOfTheHillMode.suggestion(above(30), 26.3, "points")).isEqualByComparingTo("31");
-        assertThat(KingOfTheHillMode.suggestion(above(7), null, "rebounds")).isEqualByComparingTo("8");
-    }
-
-    @Test
-    void itsSeasonAvgOnlyWhenTheAverageSetIt() {
-        assertThat(KingOfTheHillMode.setsTarget(above(4), 26.3, "points")).isTrue();
-        assertThat(KingOfTheHillMode.setsTarget(above(30), 26.3, "points")).isFalse();
-        assertThat(KingOfTheHillMode.setsTarget(above(0), 4.2, "points")).isFalse();
-        assertThat(KingOfTheHillMode.setsTarget(above(0), null, "points")).isFalse();
+    void theCurrentNumberWinsAboveTheFloor() {
+        assertThat(KingOfTheHillMode.floor(above(30), "points")).isEqualByComparingTo("31");
+        assertThat(KingOfTheHillMode.floor(above(7), "rebounds")).isEqualByComparingTo("8");
     }
 }

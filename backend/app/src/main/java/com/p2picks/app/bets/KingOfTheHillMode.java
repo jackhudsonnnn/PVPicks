@@ -16,7 +16,7 @@ import java.util.function.IntUnaryOperator;
 /**
  * King Of The Hill: two players, each with their own stat and target; the first to reach theirs wins, else Neither.
  * Decided as soon as someone reaches their target (or after Final, for Neither). With "Overtime counts" off, a target
- * reached in overtime doesn't count. Targets come from season averages (owner decision, 2026-12-19).
+ * reached in overtime doesn't count. Targets start from sportsbook lines (owner decision, 2026-12-23).
  */
 final class KingOfTheHillMode extends PlayerMode {
     static final String SAME_UPDATE = "Both reached it in the same update";
@@ -57,36 +57,34 @@ final class KingOfTheHillMode extends PlayerMode {
             rules.add(SportsDraftService.TARGET.from(BigDecimal.valueOf(picked.get(i).stat(statOf.get(i)))
                     .add(BigDecimal.ONE)));
         }
-        // Suggested targets: the season average, rounded, but never under the stat's floor. With one stat for both, one
-        // shared target that suits both (the higher of the two); with different stats, each player's own. Without an
-        // average, the floor (no source); the source is the average only when the average set the number.
+        // Suggested targets: the next whole number above the player's sportsbook line (the median, while it's fresh),
+        // never under their current number. Without a line, the stat's floor, no source, and a toast (owner decision,
+        // 2026-12-23: a season average read as a market number). With one stat for both, one shared target: the higher
+        // of the two projections when both players have a line, else the floor.
         boolean shared = statOf.stream().distinct().count() <= 1;
-        BigDecimal sharedSuggestion = null;
-        boolean allAveraged = true;
+        List<BigDecimal> projected = new ArrayList<>();
+        List<String> notes = new ArrayList<>();
         for (int i = 0; i < picked.size(); i++) {
-            Double average = found.average(picked.get(i), statOf.get(i));
-            allAveraged &= average != null;
-            if (!shared) continue;
-            BigDecimal own = suggestion(rules.get(i), average, statOf.get(i));
+            BigDecimal next = drafting.propLine(game, picked.get(i).id(), statOf.get(i))
+                    .map(line -> line.setScale(0, RoundingMode.FLOOR).add(BigDecimal.ONE)).orElse(null);
+            projected.add(next);
+            if (next == null) notes.add(noLine(picked.get(i), "their target"));
+        }
+        boolean allProjected = projected.stream().allMatch(java.util.Objects::nonNull);
+        BigDecimal sharedSuggestion = null;
+        for (int i = 0; i < picked.size() && shared; i++) {
+            BigDecimal own = allProjected ? projected.get(i).max(rules.get(i).min()) : floor(rules.get(i), statOf.get(i));
             sharedSuggestion = sharedSuggestion == null ? own : sharedSuggestion.max(own);
         }
-        // Shared, the source is the average when a player's average set the shared number.
-        boolean sharedFromAverage = false;
-        for (int i = 0; i < picked.size() && shared && allAveraged; i++) {
-            Double average = found.average(picked.get(i), statOf.get(i));
-            sharedFromAverage |= setsTarget(rules.get(i), average, statOf.get(i))
-                    && BigDecimal.valueOf(Math.round(average)).compareTo(sharedSuggestion) == 0;
-        }
         for (int i = 0; i < rules.size(); i++) {
-            Double average = found.average(picked.get(i), statOf.get(i));
-            boolean averaged = shared ? sharedFromAverage : setsTarget(rules.get(i), average, statOf.get(i));
-            rules.set(i, rules.get(i).suggesting(
-                    shared ? sharedSuggestion : suggestion(rules.get(i), average, statOf.get(i)),
-                    averaged ? SportsDraftService.FROM_AVERAGE : null));
+            boolean fromLines = shared ? allProjected : projected.get(i) != null;
+            BigDecimal suggestion = shared ? sharedSuggestion
+                    : fromLines ? projected.get(i) : floor(rules.get(i), statOf.get(i));
+            rules.set(i, rules.get(i).suggesting(suggestion, fromLines ? SportsDraftService.FROM_LINES : null));
         }
         if (picked.size() < shape().players()) {
             problems.add(new SportsDraftService.Problem("players", "Pick two players."));
-            return Worded.incomplete(null, rules);
+            return new Worded(null, List.of(), null, List.copyOf(rules), null, List.copyOf(notes));
         }
         List<BigDecimal> targets = terms.targets().size() == picked.size() ? terms.targets()
                 : rules.stream().map(SportsDraftService.NumberRule::suggested).toList();
@@ -115,7 +113,7 @@ final class KingOfTheHillMode extends PlayerMode {
         wholeTargets.forEach(targetArray::add);
         var stats = config.putArray("stats");
         statOf.forEach(stats::add);
-        return new Worded(worded.question(), worded.choices(), null, List.copyOf(rules), config);
+        return new Worded(worded.question(), worded.choices(), null, List.copyOf(rules), config, List.copyOf(notes));
     }
 
     /**
@@ -126,17 +124,9 @@ final class KingOfTheHillMode extends PlayerMode {
             "points", 10, "rebounds", 5, "assists", 5, "threes", 2, "stocks", 2,
             "passing_yards", 150, "rushing_yards", 40, "receiving_yards", 40, "receptions", 3, "touchdowns", 1);
 
-    /** The suggested target: the rounded average, at least the stat's floor, and above the current number. */
-    static BigDecimal suggestion(SportsDraftService.NumberRule rule, Double average, String stat) {
-        BigDecimal floor = BigDecimal.valueOf(TARGET_FLOORS.getOrDefault(stat, 1));
-        BigDecimal base = average == null ? floor : BigDecimal.valueOf(Math.round(average)).max(floor);
-        return base.max(rule.min());
-    }
-
-    /** Whether the average sets the suggestion (not the floor, nor a current number already past it). */
-    static boolean setsTarget(SportsDraftService.NumberRule rule, Double average, String stat) {
-        return average != null
-                && suggestion(rule, average, stat).compareTo(BigDecimal.valueOf(Math.round(average))) == 0;
+    /** The target to start from without a line: the stat's floor, above the current number. */
+    static BigDecimal floor(SportsDraftService.NumberRule rule, String stat) {
+        return BigDecimal.valueOf(TARGET_FLOORS.getOrDefault(stat, 1)).max(rule.min());
     }
 
     /**

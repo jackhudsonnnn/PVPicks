@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 class BallDontLiePropLines implements PropLineFeed {
     /**
      * Canonical stat key per provider prop type, checked against live responses on 2026-12-19. NFL touchdowns have
-     * no over/under market (only "anytime" milestones), so they use the season average.
+     * no over/under market (only "anytime" milestones), so their props start with no line.
      */
     static final Map<League, Map<String, String>> STATS = Map.of(
             League.NBA, Map.of("points", "points", "rebounds", "rebounds", "assists", "assists", "threes", "threes",

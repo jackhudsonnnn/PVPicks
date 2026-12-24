@@ -45,6 +45,12 @@ public class PointsHostService {
         }
     }
 
+    static class NothingToSettle extends Refusal {
+        NothingToSettle() {
+            super(409, "settle_nothing_to_record", Standings.NOTHING_TO_SETTLE);
+        }
+    }
+
     private static final String NOT_FOUND = "Table or member not found.";
 
     private final JdbcTemplate jdbc;
@@ -68,7 +74,8 @@ public class PointsHostService {
 
     /**
      * Settle table: every member's standing is recorded at once, posted to chat as one card, and everyone is back at
-     * the starting points (less what they still have in play). Allowed any time; pending bets keep running.
+     * the starting points (less what they still have in play). Allowed any time there's something to record (points
+     * moved, or someone left or was removed, since the last one); pending bets keep running.
      */
     @Transactional
     public Settled settleTable(Jwt jwt, UUID tableId, String key) {
@@ -82,6 +89,7 @@ public class PointsHostService {
         if (claim == IdempotencyGuard.Claim.REPLAY) {
             return new Settled(WriteOutcome.REPLAYED, idempotency.responseReference(actor, key, operation));
         }
+        if (!standings.anythingToSettle(tableId)) throw new NothingToSettle();
         UUID sessionId = standings.recordSession(tableId, actor, Standings.Reason.SETTLE);
         chatMessages.settlementCard(tableId, sessionId);
         outbox.append(OutboxEvent.TABLE_POINTS_CHANGED, tableId, Map.of("tableId", tableId));

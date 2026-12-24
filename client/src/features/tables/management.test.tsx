@@ -205,8 +205,19 @@ describe("home", () => {
     );
     fireEvent.change(screen.getByLabelText("Starting points"), { target: { value: "1,000" } });
     fireEvent.click(screen.getByRole("tab", { name: "🔥" }));
-    fireEvent.click(await screen.findByLabelText("friend"));
-    fireEvent.click(await screen.findByLabelText("fan"));
+    fireEvent.click(
+      within(await screen.findByRole("group", { name: "friend" })).getByRole("button", {
+        name: /Add/,
+      }),
+    );
+    fireEvent.click(
+      within(await screen.findByRole("group", { name: "fan" })).getByRole("button", {
+        name: /Add/,
+      }),
+    );
+    expect(
+      within(screen.getByRole("group", { name: "fan" })).getByRole("button", { name: /Added/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Create table" }));
     await waitFor(() =>
       expect(createTable).toHaveBeenCalledWith(
@@ -582,7 +593,9 @@ describe("table members", () => {
     expect(note.closest("[data-sonner-toast]")).not.toHaveAttribute("data-type", "success");
     expect(await screen.findByText("Can't add")).toBeInTheDocument();
     // Still labelled by who they are to the host, and out of the All buttons.
-    expect(within(screen.getByText("fan").closest("li")!).getByText("Friend")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "fan" })).getByText("Friend"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /All followers \(0\)/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /All friends \(0\)/ })).toBeDisabled();

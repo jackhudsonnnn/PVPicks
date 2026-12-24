@@ -231,10 +231,48 @@ class PointsIntegrationTest extends IntegrationTestSupport {
         assertThat(balance(t, ann).path("pointsCents").asLong()).isEqualTo(1100);
         MockHttpServletResponse second = send(HttpMethod.POST, path, t.as(t.host()), "settle-2", null);
         assertThat(second.getStatus()).isEqualTo(201);
-        // With nothing new, it still posts a card where everyone is even.
+        // With nothing new it's refused (no all-even card), and the settles read says so ahead, to the host only.
         MockHttpServletResponse third = send(HttpMethod.POST, path, t.as(t.host()), "settle-3", null);
-        json.readTree(third.getContentAsString()).path("standings")
-                .forEach(line -> assertThat(line.path("netCents").asLong()).isZero());
+        assertThat(third.getStatus()).isEqualTo(409);
+        assertThat(code(third)).isEqualTo("settle_nothing_to_record");
+        assertThat(message(third).asText())
+                .isEqualTo("No points have moved since the last settle, so settle once a bet with points ends.");
+        JsonNode hostSettles = read("/tables/" + t.id() + "/settles", t.as(t.host()));
+        assertThat(hostSettles.path("viewerCanSettle").asBoolean()).isFalse();
+        assertThat(hostSettles.path("settleNote").asText()).startsWith("No points have moved");
+        JsonNode annSettles = read("/tables/" + t.id() + "/settles", t.as(ann));
+        assertThat(annSettles.path("viewerCanSettle").asBoolean()).isFalse();
+        assertThat(annSettles.path("settleNote").isNull()).isTrue();
+        // Everyone sees every settle, newest first, each with the tickets whose points it recorded.
+        assertThat(annSettles.path("items")).hasSize(2);
+        assertThat(annSettles.path("items").get(1).path("id").asText()).isEqualTo(session.path("id").asText());
+        String firstTickets = "/tables/" + t.id() + "/settles/" + session.path("id").asText() + "/tickets";
+        JsonNode tickets = read(firstTickets, t.as(ann));
+        assertThat(tickets.path("items")).hasSize(1);
+        JsonNode ticket = tickets.path("items").get(0);
+        assertThat(ticket.path("results")).hasSize(2);
+        assertThat(ticket.at("/results/0/userId").asText()).isEqualTo(ann.toString());
+        assertThat(ticket.at("/results/0/deltaCents").asLong()).isEqualTo(250);
+        assertThat(ticket.at("/results/1/deltaCents").asLong()).isEqualTo(-250);
+        JsonNode secondTickets = read("/tables/" + t.id() + "/settles/" + annSettles.path("items").get(0)
+                .path("id").asText() + "/tickets", t.as(t.host()));
+        assertThat(secondTickets.path("items")).extracting(item -> item.path("betId").asText())
+                .containsExactly(running.toString());
+        Table other = table(0);
+        assertThat(mvc.perform(get(firstTickets.replace(t.id().toString(), other.id().toString()))
+                .cookie(other.as(other.host()))).andReturn().getResponse().getStatus()).as("another table's settle")
+                .isEqualTo(404);
+        assertThat(mvc.perform(get(firstTickets).cookie(other.as(other.host()))).andReturn().getResponse()
+                .getStatus()).as("not a member").isEqualTo(404);
+        // Results that cancel out (Ann wins 0.50 from Bob, then loses it back) still moved points: they're recorded,
+        // so both become final.
+        insertBet(t.id(), ann, bob, "SETTLED", false, true, 50, 50);
+        UUID back = insertBet(t.id(), ann, bob, "SETTLED", false, true, 50, -50);
+        assertThat(balance(t, ann).path("resultsCents").asLong()).isZero();
+        assertThat(read("/tables/" + t.id() + "/settles", t.as(t.host())).path("viewerCanSettle").asBoolean())
+                .isTrue();
+        assertThat(send(HttpMethod.POST, path, t.as(t.host()), "settle-3b", null).getStatus()).isEqualTo(201);
+        assertThat(read("/bets/" + back, t.as(t.host())).path("resultFinal").asBoolean()).isTrue();
         // Ann wins 3 more from Bob and leaves: her Left standing has her +3, so the next card alone doesn't add up
         // (Bob down 3, the host even).
         insertBet(t.id(), ann, bob, "SETTLED", false, true, 300, 300);
@@ -274,6 +312,11 @@ class PointsIntegrationTest extends IntegrationTestSupport {
                 """, Integer.class, t.id())).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_sessions WHERE table_id = ?", Integer.class,
                 t.id())).isEqualTo(4);
+        JsonNode settles = read("/tables/" + t.id() + "/settles", t.as(bob));
+        for (JsonNode settle : settles.path("items")) {
+            assertThat(OpenApiSchemas.load("PastSettle").validate(settle)).isEmpty();
+        }
+        assertThat(settles.path("items").get(0).path("standings")).isEqualTo(cardLines);
     }
 
     @Test

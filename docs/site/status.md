@@ -71,7 +71,8 @@ Everything here runs in dev, and in the production stack locally; the production
   Every typed bet goes to the bet entry log, which admins mark and export as
   eval cases.
 - Suggested bets: the Propose sheet opens on **For you** (beside **Type a
-  bet** and **All modes**), the table's
+  bet** and **U2Pick**, whose back leads to every mode), with the card games
+  pinned on top, then the table's
   suggested sports bets and card games as ready-to-send tickets, ordered by
   each table's own learned weights on what it bets on (starting from
   hand-set ones), with League, Game and Mode

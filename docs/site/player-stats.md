@@ -144,8 +144,9 @@ is the ticker's freshness.
 
 Owner decision, 2026-11-24. Before kickoff every player is on 0, so the
 player picker ranks ties by each player's per-game average this season and
-starts a Player Props line (or King Of The Hill target) at it, never below what
-they've already done. Every minute, ranked as work that can wait an hour (so
+shows it beside the player ("avg 24.3"). It never sets a line or target: those
+come only from prop lines (owner decision, 2026-12-23; domain rules, "Sports
+bet rules"). Every minute, ranked as work that can wait an hour (so
 live data comes first), one request fetches up to 100 players on teams
 with a game in the next day whose averages are missing or a day old:
 `/nfl/v1/season_stats` (All-Star; totals divided by games played) or
@@ -220,7 +221,7 @@ player's stat, only while it's fresh (newest source within 2 minutes in a live
 game, an hour before one); the bets module's draft turns it into the suggested
 line (domain rules, "Sports bet rules"). Prop lines exist for every bet stat
 except NFL touchdowns, which only have "anytime" markets, so their suggestion
-is the season average (prop types checked against live responses, 2026-12-19).
+starts with no line (prop types checked against live responses, 2026-12-19).
 
 Raw responses are also saved as files, in development only, under
 `recordings/sports/<league>/<date>/`. They're used for replay and test

@@ -146,7 +146,9 @@ class Candidates {
 
     /**
      * The mode's terms on the game with the suggested line or targets, worded by the draft, or empty when the draft
-     * finds a problem (no suggestion to start from, the game can't take the mode now).
+     * finds a problem (no suggestion to start from, the game can't take the mode now). A player's number is suggested
+     * only from their sportsbook line: Player Props without one has no line, and King Of The Hill is left out unless
+     * both targets come from lines (its floor would read as a projection).
      */
     private Optional<Candidate> draft(SportsSlate.Game game, String mode, String stat, List<String> players,
             List<String> stats, Candidate.Facts facts) {
@@ -167,7 +169,11 @@ class Candidates {
             List<BigDecimal> targets = draft.targets().stream().map(SportsDraftService.NumberRule::suggested)
                     .toList();
             if (targets.stream().anyMatch(Objects::isNull)) return Optional.empty();
+            if (!draft.targets().stream().allMatch(rule -> SportsDraftService.FROM_LINES.equals(rule.source()))) {
+                return Optional.empty();
+            }
             config.set("targets", json.valueToTree(targets));
+            marketLine = true;
         }
         if (stat != null) config.put("stat", stat);
         if (!stats.isEmpty()) config.set("stats", json.valueToTree(stats));

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Check, Heart, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,12 +11,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { SegmentedTabs } from "@/components/segmented-tabs";
 import { ActionStatus } from "@/components/action-status";
 import { TABLE_EMOJIS } from "@/features/tables/emojis";
 import { backendErrorMessage } from "@/lib/api-client";
-import { PersonName, useUser } from "@/features/people";
+import { PeopleRow, PersonCard, useUser } from "@/features/people";
 import { useRelationships } from "@/features/social";
 import { useTableActions } from "@/features/tables/actions";
 import { useFormRules } from "@/lib/app-mode";
@@ -40,6 +39,7 @@ export function CreateTableDialog() {
   const [problem, setProblem] = useState<string | null>(null);
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const candidates = relationships.data?.followerIds ?? [];
+  const friendIds = new Set(relationships.data?.followingIds ?? []);
   const nameRule = useFormRules()?.tableName;
   const length = charCount(name.trim());
 
@@ -88,8 +88,8 @@ export function CreateTableDialog() {
               invitation.
             </DialogDescription>
           </DialogHeader>
-          <form className="space-y-4" onSubmit={submit}>
-            <fieldset disabled={blocked} className="space-y-4">
+          <form className="min-w-0 space-y-4" onSubmit={submit}>
+            <fieldset disabled={blocked} className="min-w-0 space-y-4">
               <div className="space-y-1">
                 <div className="flex items-baseline justify-between">
                   <Label htmlFor="table-name">Table name</Label>
@@ -137,7 +137,7 @@ export function CreateTableDialog() {
                 />
               </div>
               <div className="space-y-2">
-                <p className="text-sm font-medium">Invite people who follow you</p>
+                <p className="text-sm font-medium">Add people who follow you</p>
                 {relationships.isError ? (
                   <p role="alert">{backendErrorMessage(relationships.error)}</p>
                 ) : candidates.length === 0 ? (
@@ -145,22 +145,52 @@ export function CreateTableDialog() {
                     Nobody follows you yet. You can add members later from the table.
                   </p>
                 ) : (
-                  <ul className="space-y-2">
-                    {candidates.map((id) => (
-                      <li key={id} className="flex items-center gap-2">
-                        <Switch
-                          id={`invite-${id}`}
-                          checked={members.includes(id)}
-                          onCheckedChange={(on) =>
-                            setMembers(on ? [...members, id] : members.filter((m) => m !== id))
+                  <PeopleRow
+                    ids={candidates}
+                    label="People who follow you"
+                    row={(id) => {
+                      const picked = members.includes(id);
+                      return (
+                        <PersonCard
+                          id={id}
+                          size="sm"
+                          selected={picked}
+                          status={
+                            friendIds.has(id) ? (
+                              <>
+                                <Heart className="size-3 text-primary" /> Friend
+                              </>
+                            ) : (
+                              "Follows you"
+                            )
                           }
-                        />
-                        <Label htmlFor={`invite-${id}`}>
-                          <PersonName id={id} />
-                        </Label>
-                      </li>
-                    ))}
-                  </ul>
+                        >
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={picked ? "default" : "outline"}
+                            className="h-9 w-full"
+                            aria-pressed={picked}
+                            onClick={() =>
+                              setMembers(
+                                picked ? members.filter((m) => m !== id) : [...members, id],
+                              )
+                            }
+                          >
+                            {picked ? (
+                              <>
+                                <Check /> Added
+                              </>
+                            ) : (
+                              <>
+                                <Plus /> Add
+                              </>
+                            )}
+                          </Button>
+                        </PersonCard>
+                      );
+                    }}
+                  />
                 )}
               </div>
               {problem && (

@@ -150,6 +150,8 @@ function TableLayout({ table }: { table: Table }) {
   });
   useRealtimeFeed(tableBetsFeed(table.id), () => {
     void queryClient.invalidateQueries({ queryKey: betsKey });
+    // A result or top-up can make Settle table possible (its availability comes with the past settles).
+    void queryClient.invalidateQueries({ queryKey: standingsKey(user.id, table.id, "settles") });
   });
   const unauthorized = [bets.error, balances.error].some(isUnauthorized);
 

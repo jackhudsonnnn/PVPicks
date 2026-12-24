@@ -26,11 +26,12 @@ import { formatCents } from "@/lib/money";
 import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { listStandings, type Standing } from "@/features/tables/api";
-import { STANDING_REASONS, standingsKey } from "@/features/tables/standings";
+import { STANDING_REASONS, standingsKey, useSettles } from "@/features/tables/standings";
 import { wholePointsCents } from "@/features/tables/rules";
 import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { PanelProps, busy } from "./host-shared";
 import { PersonLabel } from "./host-panel";
+import { PastSettles } from "./past-settles";
 
 /** "up 4.37", "down 3.00" or "even": a result's exact amount. */
 export function ResultAmount({ cents, className }: { cents: bigint; className?: string }) {
@@ -248,6 +249,10 @@ function NotSettledYet({ table, tableActions }: PanelProps) {
 /** The host's Settle section: starting points, each player's result and Top up, Settle table, and Settled ticks. */
 export function SettleSection(props: PanelProps) {
   const { table, tableActions } = props;
+  // The server says whether there's anything to settle (points moved, or someone left, since the last one).
+  const settles = useSettles(table.id);
+  const first = settles.data?.pages[0];
+  const canSettle = first?.viewerCanSettle ?? false;
   return (
     <SettingsSection
       title="Settle"
@@ -270,7 +275,11 @@ export function SettleSection(props: PanelProps) {
         <PlayerResults {...props} />
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button size="sm" disabled={busy(tableActions)}>
+            <Button
+              size="sm"
+              disabled={busy(tableActions) || !canSettle}
+              aria-describedby={first?.settleNote ? "settle-note" : undefined}
+            >
               <CheckCheck /> Settle table
             </Button>
           </AlertDialogTrigger>
@@ -293,12 +302,23 @@ export function SettleSection(props: PanelProps) {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+        {first?.settleNote && (
+          <p id="settle-note" className="text-xs text-muted-foreground">
+            {first.settleNote}
+          </p>
+        )}
       </div>
       <div className="space-y-2 border-t px-4 py-3.5 sm:px-5">
         <h3 className="font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
           Not settled yet
         </h3>
         <NotSettledYet {...props} />
+      </div>
+      <div className="space-y-2 border-t px-4 py-3.5 sm:px-5">
+        <h3 className="font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          Past settles
+        </h3>
+        <PastSettles tableId={table.id} />
       </div>
     </SettingsSection>
   );
@@ -361,6 +381,12 @@ export function PointsSection({ table, balances }: PanelProps) {
             )}
           </>
         )}
+      </div>
+      <div className="space-y-2 border-t px-4 py-3.5 sm:px-5">
+        <h3 className="font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          Past settles
+        </h3>
+        <PastSettles tableId={table.id} />
       </div>
     </SettingsSection>
   );

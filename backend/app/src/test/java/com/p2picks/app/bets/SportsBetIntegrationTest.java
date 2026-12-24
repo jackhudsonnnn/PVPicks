@@ -175,7 +175,12 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT status || ':' || wash_reason FROM bets WHERE id = ?", String.class,
                 betId)).isEqualTo("WASHED:Washed by the host");
 
-        // Once the host settles the table, the result is in the standings, so it's final.
+        // A washed bet leaves nothing to settle; back to Under, the host settles the table, and the result is in the
+        // standings, so it's final.
+        mvc.perform(send(post("/tables/" + table + "/settle-points"), hostSession, csrf, "{}"))
+                .andExpect(status().isConflict());
+        mvc.perform(send(post("/bets/" + betId + "/override"), hostSession, csrf, "{\"winningChoice\":\"Under\"}"))
+                .andExpect(status().isNoContent());
         mvc.perform(send(post("/tables/" + table + "/settle-points"), hostSession, csrf, "{}"))
                 .andExpect(status().isCreated());
         org.springframework.test.web.servlet.MvcResult finalResult = mvc.perform(send(post("/bets/" + betId + "/override"),
@@ -357,17 +362,25 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(draft(session, "totals", "gameId=" + gameId + "&line=118").at("/problems/0/message").asText())
                 .isEqualTo("The line must be above the current combined score.");
 
-        // Player Props: pick a player first; then the line starts above their number, suggested from the average.
+        // Player Props: pick a player first; then the line starts above their number. Without a prop line there's no
+        // suggestion (never the season average): the proposer sets it, and the note says so.
         JsonNode noPlayer = draft(session, "player_props", "gameId=" + gameId + "&stat=points");
         assertThat(noPlayer.at("/problems/0/message").asText()).isEqualTo("Pick a player.");
         assertThat(noPlayer.path("playerCount").asInt()).isEqualTo(1);
+        assertThat(noPlayer.path("notes").size()).isZero();
         JsonNode prop = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1");
+        assertThat(OpenApiSchemas.load("SportsDraft").validate(prop)).isEmpty();
         assertThat(prop.at("/line/min").decimalValue()).isEqualByComparingTo("20.5");
-        assertThat(prop.at("/line/suggested").decimalValue()).isEqualByComparingTo("26.5");
-        assertThat(prop.at("/line/source").asText()).isEqualTo("average");
-        assertThat(prop.at("/liveStats/suggestedLine").isNull()).isTrue();
-        assertThat(prop.path("question").asText()).isEqualTo("Ann Archer points scored: over or under 26.5?");
-        // A fresh prop line wins over the average; without either, the proposer sets it.
+        assertThat(prop.at("/line/suggested").isNull()).isTrue();
+        assertThat(prop.at("/line/start").decimalValue()).isEqualByComparingTo("20.5");
+        assertThat(prop.at("/line/source").isNull()).isTrue();
+        assertThat(prop.at("/problems/0/message").asText()).isEqualTo("Set a line.");
+        assertThat(prop.path("notes")).extracting(JsonNode::asText)
+                .containsExactly("No line for Ann Archer right now. Set the line yourself.");
+        JsonNode own = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1&line=26.5");
+        assertThat(own.path("question").asText()).isEqualTo("Ann Archer points scored: over or under 26.5?");
+        assertThat(own.at("/liveStats/suggestedLine").isNull()).isTrue();
+        // A fresh prop line is the suggestion; without one, the proposer sets it.
         jdbc.update("""
                 INSERT INTO player_prop_lines (game_id, player_id, stat, line, sources, newest_source_at, observed_at)
                 VALUES (?, 'NBA-dr1', 'points', 24.5, 3, now(), now())
@@ -375,6 +388,7 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         JsonNode market = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr1");
         assertThat(market.at("/line/suggested").decimalValue()).isEqualByComparingTo("24.5");
         assertThat(market.at("/line/source").asText()).isEqualTo("lines");
+        assertThat(market.path("notes").size()).isZero();
         assertThat(market.at("/liveStats/suggestedLine/current").decimalValue()).isEqualByComparingTo("24.5");
         JsonNode none = draft(session, "player_props", "gameId=" + gameId + "&stat=points&players=NBA-dr2");
         assertThat(none.at("/line/suggested").isNull()).isTrue();
@@ -385,15 +399,38 @@ class SportsBetIntegrationTest extends IntegrationTestSupport {
         assertThat(draft(session, "player_props", "gameId=" + gameId + "&stat=nope&players=NBA-dr1")
                 .at("/problems/0/field").asText()).isEqualTo("stat");
 
-        // King Of The Hill: one stat for both shares a target that suits both (26 from Ann's average, above Ben's 10).
+        // King Of The Hill: one stat for both shares one target. Ben has no line, so it's the floor (above Ann's 20),
+        // with no source and a note; never the season average.
         JsonNode king = draft(session, "king_of_the_hill",
                 "gameId=" + gameId + "&stats=points&players=NBA-dr1&players=NBA-dr2");
         assertThat(king.path("targets").size()).isEqualTo(2);
         assertThat(king.at("/targets/0/min").asInt()).isEqualTo(21);
         assertThat(king.at("/targets/1/min").asInt()).isEqualTo(11);
-        assertThat(king.at("/targets/0/suggested").asInt()).isEqualTo(26);
-        assertThat(king.at("/targets/1/suggested").asInt()).isEqualTo(26);
-        assertThat(king.path("question").asText()).isEqualTo("First to 26 points scored: Ann Archer or Ben Baker?");
+        assertThat(king.at("/targets/0/suggested").asInt()).isEqualTo(21);
+        assertThat(king.at("/targets/1/suggested").asInt()).isEqualTo(21);
+        assertThat(king.at("/targets/0/source").isNull()).isTrue();
+        assertThat(king.path("notes")).extracting(JsonNode::asText)
+                .containsExactly("No line for Ben Baker right now. Set their target yourself.");
+        assertThat(king.path("question").asText()).isEqualTo("First to 21 points scored: Ann Archer or Ben Baker?");
+        // With both lines: the next whole number above each, shared as the higher (Ann's 24.5 → 25 over Ben's 13).
+        jdbc.update("""
+                INSERT INTO player_prop_lines (game_id, player_id, stat, line, sources, newest_source_at, observed_at)
+                VALUES (?, 'NBA-dr2', 'points', 12.5, 3, now(), now())
+                """, gameId);
+        JsonNode lined = draft(session, "king_of_the_hill",
+                "gameId=" + gameId + "&stats=points&players=NBA-dr1&players=NBA-dr2");
+        assertThat(lined.at("/targets/0/suggested").asInt()).isEqualTo(25);
+        assertThat(lined.at("/targets/1/suggested").asInt()).isEqualTo(25);
+        assertThat(lined.at("/targets/1/source").asText()).isEqualTo("lines");
+        assertThat(lined.path("notes").size()).isZero();
+        // Different stats: each player's own (Ben's rebounds have no line: their floor, 5, above his current number).
+        JsonNode mixedStats = draft(session, "king_of_the_hill",
+                "gameId=" + gameId + "&stats=points&stats=rebounds&players=NBA-dr1&players=NBA-dr2");
+        assertThat(mixedStats.at("/targets/0/suggested").asInt()).isEqualTo(25);
+        assertThat(mixedStats.at("/targets/0/source").asText()).isEqualTo("lines");
+        assertThat(mixedStats.at("/targets/1/source").isNull()).isTrue();
+        assertThat(mixedStats.path("notes")).extracting(JsonNode::asText)
+                .containsExactly("No line for Ben Baker right now. Set their target yourself.");
         assertThat(draft(session, "king_of_the_hill",
                 "gameId=" + gameId + "&stats=points&players=NBA-dr1&players=NBA-dr2&targets=20&targets=30")
                 .at("/problems/0/message").asText()).isEqualTo("Each target must be above that player's current number.");

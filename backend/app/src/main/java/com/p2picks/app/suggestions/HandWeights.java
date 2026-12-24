@@ -36,7 +36,7 @@ final class HandWeights {
         w[Features.PLAYER_AFFINITY] = 0.7;
         // The same bet again within hours is rarely wanted.
         w[Features.RECENT_REPEAT] = -1.0;
-        // A sportsbook line is a fairer starting line than a season average.
+        // A sportsbook line is a fairer starting line than one the proposer has to guess.
         w[Features.MARKET_LINE] = 0.4;
         // League and time of day: nothing to start with; the learned ranking may find a table's habits.
         w[Features.LEAGUE_NBA] = 0;

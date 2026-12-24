@@ -512,9 +512,12 @@ archived like a host deletion (former members keep read-only chat for 90 days),
 even with open bets, since nobody could settle them. `tables.TableAccountChanges`
 does this, locking each affected table after the account's user lock.
 
-Host-change and leave system messages ("{name} is now the host", "{name} left")
-store a constrained event and subject ID, not a username; chat reads render the
-current username or `Deleted user` from the tombstone. Host and chat
+Host-change, leave and add system messages ("{name} is now the host", "{name}
+left", "alex, sam and 3 others were added") store a constrained event and
+subject IDs, not usernames; chat reads render the current username or `Deleted
+user` from the tombstone. An add names up to two of the people added (the
+first two, as asked) and counts the rest, which the stored text keeps ("3
+members were added"). Host and chat
 invalidations are internal events only.
 
 Bet creation and status writers must acquire their required user locks,
@@ -945,7 +948,7 @@ Send, so the Preview or the setup is the check.
 - **A name typed alone is a bet.** A player is Player Props on their
   position's headline stat (`sports/headline-stats.json`: QB passing yards,
   RB rushing yards, WR and TE receiving yards, NBA points; the first stat in
-  the position's list with a published line, else one with a season average)
+  the position's list with a published line, else the first)
   at the suggested line, with "Assumed receiving yards." A team is the
   moneyline: Spreads at 0, with "Assumed the moneyline: a 0-point spread, so
   a tie washes." Both teams of a game are its total at the suggested line.
@@ -1010,14 +1013,19 @@ Send, so the Preview or the setup is the check.
 
 Owner decisions, 2026-12-21 and 2026-12-22. The
 Propose sheet has three tabs: **For you**, the table's suggested bets as
-ready-to-send tickets; **Type a bet**, the bet box; and **All modes**, the
-mode grid. For you comes first and is where the sheet opens.
+ready-to-send tickets, with the card games the table can deal (Jackblack,
+Hold'em) pinned above them; **Type a bet**, the bet box; and **U2Pick**, which
+opens U2Pick's setup, and back from it the mode grid (owner decision,
+2026-12-23: writing your own comes after suggested and typed bets; a game
+tapped on the scoreboard still opens its league's modes). With U2Pick off at
+the table, the U2Pick tab is the mode grid. For you comes first and is where
+the sheet opens.
 The server builds, filters and orders the suggestions
 (`suggestions.SuggestionService`); the client draws what it's sent.
 
 - **Where it shows.** For you opens first; when its first page is empty (and
-  the player hasn't picked a tab) the sheet moves to Type a bet, or to All
-  modes where typing isn't offered. It isn't
+  the player hasn't picked a tab) the sheet moves to Type a bet, or to U2Pick
+  where typing isn't offered. It isn't
   offered on a resend or when the sheet was opened for a game, and players
   who can't propose at the table (Hosts only bets for a member) don't get
   the tab: the server answers `canSend: false` with the reason.
@@ -1054,7 +1062,7 @@ The server builds, filters and orders the suggestions
   the mode (owner decision, 2026-12-22), and the server marks the suggestion
   edited when the game, line, players, stats, targets, card rules or
   overtime changed (`suggestions.edited`; the wager and window are the
-  chips, not edits); another mode set up from All modes isn't linked.
+  chips, not edits); another mode set up from the mode grid isn't linked.
 - **Order.** Each suggestion is scored on what the
   table did lately (its newest 200 bets, fading with each newer one): the
   modes, teams, players and leagues it bets on, a shift in its recent modes,
@@ -1183,7 +1191,8 @@ the `settlement` chat kind and report reason) predate that wording.
   - The host can't top themselves up (409 `top_up_self`): they'd be the one
     player who can't run out, so their way back is Settle table (fairness
     audit, 2026-12-22). Nothing to give back: 409 `top_up_not_needed`.
-- **Settle table** (host only, any time; `POST /tables/{id}/settle-points`):
+- **Settle table** (host only, whenever there's something to record;
+  `POST /tables/{id}/settle-points`):
   - It records a **standing** for every current member: their net result
     since their last standing (up, down or even) and their top-ups. One
     session (`table_sessions`) holds them. Together with the Left and Removed
@@ -1198,8 +1207,25 @@ the `settlement` chat kind and report reason) predate that wording.
     points minus what they still have in play. Pending bets keep running and
     land in the next standings, so a host can't time a settle to cut a bet
     short.
-  - Settling with nothing to record is allowed and posts an all-even card. A
+  - It needs something to record (owner decision, 2026-12-23): a current
+    member's result or top-ups since their last standing aren't zero, a bet
+    since the last settle moved someone's points (results that cancel out
+    still count, so they become final), or someone left or was removed
+    since then. Otherwise it's
+    refused (409 `settle_nothing_to_record`, "No points have moved since the
+    last settle, so settle once a bet with points ends."), and the Host tab shows
+    the button off with that reason (`viewerCanSettle` and `settleNote` on
+    `GET /tables/{id}/settles`). 4fun bets and washes record nothing. A
     matching retry returns the same session.
+- **Past settles** (owner decision, 2026-12-23). The Host tab's Settle
+  section and About list every settle at the table, newest first, 20 at a
+  time (`GET /tables/{id}/settles`), for everyone at the table, as everyone
+  saw the cards. Tapping one opens it over the page with a back button: its
+  standings as the card showed them, then the tickets it covered
+  (`GET /tables/{id}/settles/{settleId}/tickets`, 20 at a time): each bet
+  whose points were recorded after the previous settle and up to this one,
+  with each player's result in that period. A result the host changed after
+  a settle lands in the next one, as it does in the standings.
 - **Settled.** Each standing except a host's own has a Settled box for the
   host it was recorded with (`standings.host_id`).
   - Only that host ticks or unticks it (`PUT /standings/{id}/settled`),
@@ -1230,10 +1256,10 @@ the `settlement` chat kind and report reason) predate that wording.
   host's.
 - **Where it shows.** Seats and Peers show each member's points. The Host
   tab's Settle section has the starting points, each player's points and
-  result with Top up, Settle table, and "Not settled yet" (standings without
-  a tick, newest first). About shows the starting points, your points and
-  "Your results here" (your standings at the table, each with its Settled
-  state). Amounts are exact to the cent ("up 4.37"), so a card (which lists
+  result with Top up, Settle table, "Not settled yet" (standings without
+  a tick, newest first) and Past settles. About shows the starting points,
+  your points, "Your results here" (your standings at the table, each with
+  its Settled state) and Past settles. Amounts are exact to the cent ("up 4.37"), so a card (which lists
   the Left and Removed standings since the previous one) adds up to exactly
   zero.
 - **What-if** (Peers tab: tap a member's points, yours or a peer's): that
@@ -1618,31 +1644,37 @@ Sports bet rules (decided 2026-11-14):
   washes with every pick's points back, so nobody gains from it. A live total
   starts above the combined score, and a player's line above their number,
   since a line at the current number would already rule out Under.
-- **Suggested and projected lines** (owner decisions, 2026-12-18 and
-  2026-12-19). The form starts a Totals or Spreads line at the median
+- **Suggested and projected lines** (owner decisions, 2026-12-18, 2026-12-19
+  and 2026-12-23). The form starts a Totals or Spreads line at the median
   sportsbook line (prediction markets left out), and a Player Props line at the
-  median prop line, else the player's season average (as a .5 line). A line
+  median prop line. A season average never starts a line: players read the
+  number as a market line, and a player who's out has no line at all (owner
+  decision, 2026-12-23). Without a prop line the line starts at its lowest and
+  the form shows the draft's note as a toast ("No line for Steph Curry right
+  now. Set the line yourself."); NFL touchdowns never have one. A line
   is only used while it's fresh: its newest source changed within 2 minutes in
   a live game, or within an hour before the game. A median between two
   half-points goes to the nearest one, and halfway to the one ending in .5. A
   live line below what's already happened is raised to the lowest allowed.
   Without a suggestion the proposer sets the line ("Set a line"; the slider
   waits at a typical line for the league). The form tags a followed
-  suggestion "Suggested" (sportsbook lines) or "Season avg". For Spreads,
+  suggestion "Suggested". For Spreads,
   Totals and Player Props, the bet's Live stats end with a "Suggested line"
   row: the fresh median line when proposed, at lock and now (stored beside the
   live-stats numbers in `bets.baseline` as `suggestedLine`; "–" when none is
   fresh). Once the bet is called, its Result is the last line recorded then,
   however old. A spread's is the home team's. It shows only in Details, never
   on game cards or tickets, and plays no part in the result. User-facing text never names a book or shows
-  odds, prices or links. King Of The Hill targets keep the season average,
-  rounded, but the suggestion never goes below a floor per stat (owner,
-  2026-12-22), so an early-game or bench pick isn't "First to 1 point": NBA
-  points 10, rebounds 5, assists 5, threes 2, steals + blocks 2; NFL passing
-  yards 150, rushing and receiving yards 40, receptions 3, touchdowns 1
-  (`KingOfTheHillMode.TARGET_FLOORS`). It's tagged "Season avg" only when the
-  average set it. The proposer can still set any target above the current
-  number.
+  odds, prices or links. A King Of The Hill target starts at the next whole
+  number above the player's prop line (24.5 makes 25), never under their
+  current number; with one stat for both, the shared target is the higher of
+  the two, and only when both players have a line. Without a line the target
+  starts at a floor per stat (owner, 2026-12-22), so an early-game or bench
+  pick isn't "First to 1 point": NBA points 10, rebounds 5, assists 5, threes
+  2, steals + blocks 2; NFL passing yards 150, rushing and receiving yards 40,
+  receptions 3, touchdowns 1 (`KingOfTheHillMode.TARGET_FLOORS`), with the
+  same toast naming the player. It's tagged "Suggested" only when lines set
+  it. The proposer can still set any target above the current number.
 - **One check for the form and the proposal.** `bets.SportsDraftService` works
   out a sports proposal's terms: the question and choices, every problem (one
   sentence each, with its field), each number's range and step, and the

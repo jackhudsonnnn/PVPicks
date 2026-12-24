@@ -47,6 +47,7 @@ class ChatPreviewService {
                     FROM chat_messages m
                     LEFT JOIN users author ON author.id = m.author_id
                     LEFT JOIN users subject ON subject.id = m.system_subject_id
+                    LEFT JOIN users second ON second.id = m.system_second_subject_id
                     WHERE m.table_id = member_table.id AND %s
                     ORDER BY m.message_order DESC
                     LIMIT 1

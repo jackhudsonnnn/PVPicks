@@ -67,6 +67,8 @@ public class RateLimits implements WebMvcConfigurer {
             new Rule("tables.create", Set.of("POST"), "/tables", 10, Duration.ofHours(1)),
             new Rule("tables.add", Set.of("POST"), "/tables/*/members", 30, Duration.ofHours(1)),
             new Rule("tables.member_search", Set.of("GET"), "/tables/*/members", 60, MINUTE),
+            // Each page totals the whole settle period, so scrolling an old settle is bounded well below the backstop.
+            new Rule("tables.settle_tickets", Set.of("GET"), "/tables/*/settles/*/tickets", 60, MINUTE),
             // Starting points: each Settle table posts a chat card to everyone, and each starting-points change moves
             // everyone's points. A host settles a few times a night at most and sets the start once or twice.
             new Rule("points.settle", Set.of("POST"), "/tables/*/settle-points", 10, Duration.ofHours(1)),

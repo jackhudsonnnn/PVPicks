@@ -109,7 +109,7 @@ class TableCreationService {
     private List<MemberOutcome> addRequested(UUID tableId, UUID actor, List<UUID> requested,
             Map<UUID, String> statuses) {
         List<MemberOutcome> outcomes = new ArrayList<>();
-        boolean added = false;
+        List<UUID> added = new ArrayList<>();
         for (UUID target : requested) {
             String outcome = "not_added";
             String status = statuses.get(target);
@@ -160,7 +160,7 @@ class TableCreationService {
                     outbox.append(OutboxEvent.TABLE_MEMBER_JOINED, tableId,
                             Map.of("tableId", tableId, "userId", target));
                     outcome = "added";
-                    added = true;
+                    added.add(target);
                 } else if (mode.equals("request")) {
                     UUID inviteId = UUID.randomUUID();
                     jdbc.update("""
@@ -176,7 +176,7 @@ class TableCreationService {
             }
             outcomes.add(new MemberOutcome(target, outcome));
         }
-        if (added) chatMessages.system(tableId, "Members were added to the table");
+        chatMessages.membersAdded(tableId, added);
         return List.copyOf(outcomes);
     }
 

@@ -1,5 +1,7 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { keys } from "@/lib/query-keys";
-import type { Standing } from "@/features/tables/api";
+import { listSettles, type Standing } from "@/features/tables/api";
+import { useUser } from "@/features/people";
 
 /**
  * Where a table's standings are cached: beside the table (not under it, which refreshes with `exact`), so the
@@ -18,3 +20,14 @@ export const STANDING_REASONS: Record<Standing["reason"], string> = {
   removed: "Removed",
   closed: "Table deleted",
 };
+
+/** Past settles from the server, 20 a page, with whether the viewer can settle now (the first page says). */
+export function useSettles(tableId: string) {
+  const user = useUser();
+  return useInfiniteQuery({
+    queryKey: standingsKey(user.id, tableId, "settles"),
+    queryFn: ({ pageParam, signal }) => listSettles(tableId, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+  });
+}

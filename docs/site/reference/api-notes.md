@@ -191,7 +191,13 @@ one and sends the write once more).
   `{startingPointsCents}` (host; 409 `starting_points_too_low` names the
   lowest allowed). `POST /tables/{id}/members/{userId}/top-up` (host; returns
   `{amountCents}`; 409 `top_up_not_needed`, `top_up_self`). `POST
-  /tables/{id}/settle-points` (host; 201 with the session and its standings).
+  /tables/{id}/settle-points` (host; 201 with the session and its standings;
+  409 `settle_nothing_to_record` when nothing has moved since the last one).
+  `GET /tables/{id}/settles?cursor=` pages 20 past settles, newest first, each
+  with its card's standings (`departed` on Left and Removed lines), plus
+  `viewerCanSettle` and `settleNote`; `GET
+  /tables/{id}/settles/{settleId}/tickets?cursor=` pages 20 of the tickets
+  whose points that settle recorded, each with every player's `deltaCents`.
   `GET /tables/{id}/standings?open=&mine=&cursor=` pages 20 standings, newest
   first: your own and those recorded with you as their host. `open=true` only
   those still for you to tick (yours as the host, not even, not your own);

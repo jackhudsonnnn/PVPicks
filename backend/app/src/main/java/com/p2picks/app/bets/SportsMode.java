@@ -124,16 +124,22 @@ interface SportsMode {
     interface Drafting extends MarketLookup {
         Optional<PlayerStatsLookup.GamePlayer> player(String gameId, String playerId);
 
-        Map<String, Map<String, Double>> seasonAverages(List<String> playerIds);
-
         ObjectNode object();
     }
 
-    /** The question and choices (when complete), the number rules, and the config the bet would store. */
+    /**
+     * The question and choices (when complete), the number rules, the config the bet would store, and notes the form
+     * shows as toasts (such as a player with no line to start from).
+     */
     record Worded(String question, List<String> choices, SportsDraftService.NumberRule line,
-                  List<SportsDraftService.NumberRule> targets, ObjectNode config) {
+                  List<SportsDraftService.NumberRule> targets, ObjectNode config, List<String> notes) {
+        Worded(String question, List<String> choices, SportsDraftService.NumberRule line,
+                List<SportsDraftService.NumberRule> targets, ObjectNode config) {
+            this(question, choices, line, targets, config, List.of());
+        }
+
         static Worded incomplete(SportsDraftService.NumberRule line, List<SportsDraftService.NumberRule> targets) {
-            return new Worded(null, List.of(), line, List.copyOf(targets), null);
+            return new Worded(null, List.of(), line, List.copyOf(targets), null, List.of());
         }
     }
 

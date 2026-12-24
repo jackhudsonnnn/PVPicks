@@ -717,7 +717,7 @@ final class BetBoxPipeline {
 
         /**
          * The player's headline stat ({@link HeadlineStats}): the first with a sportsbook line, else the first with any
-         * suggestion (the season average), else the first.
+         * other suggestion (a King Of The Hill floor), else the first.
          */
         private String headline(String mode, BetBoxSlate.Game game, String playerId, boolean overtime) {
             BetBoxSlate.Player player = game.player(playerId);
@@ -735,7 +735,7 @@ final class BetBoxPipeline {
                 if (averaged == null && check.suggested()) averaged = stat;
             }
             String stat = averaged != null ? averaged : order.isEmpty() ? null : order.getFirst();
-            trace.add("headline stat: " + stat + (averaged != null ? " (season average)" : " (no line)"));
+            trace.add("headline stat: " + stat + (averaged != null ? " (suggested, no line)" : " (no line)"));
             return stat;
         }
 

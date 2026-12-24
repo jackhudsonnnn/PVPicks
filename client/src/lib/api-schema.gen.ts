@@ -944,7 +944,7 @@ export interface paths {
         put?: never;
         /**
          * Settle table (host only)
-         * @description Records a standing for every current member, all at once (a session): their result since their last standing and the top-ups they had since then. Posts the standings to the table chat as one card, and puts everyone back at the starting points less what they still have in play; Pending bets keep running and land in the next standings. Allowed any time, even with nothing to record (an all-even card). A matching retry replays the same session. Rate limited to 10 an hour (429).
+         * @description Records a standing for every current member, all at once (a session): their result since their last standing and the top-ups they had since then. Posts the standings to the table chat as one card, and puts everyone back at the starting points less what they still have in play; Pending bets keep running and land in the next standings. Refused with 409 settle_nothing_to_record when nothing has moved since the last settle: no current member has a result or top-ups since their last standing, and nobody left or was removed (the settles read's viewerCanSettle says so ahead). A matching retry replays the same session. Rate limited to 10 an hour (429).
          */
         post: operations["settleTable"];
         delete?: never;
@@ -1012,6 +1012,51 @@ export interface paths {
          * @description Newest first, 20 a page: your own standings, and those recorded with you as their host. open=true lists only those still for you to tick Settled (yours as the host, not even, not your own); mine=true only your own. A Settled tick is between that host and that player, so nobody else sees it. Current members of a non-archived table only. Not cached (no-store).
          */
         get: operations["listStandings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/settles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Past settles at the table
+         * @description Every Settle table at the table, newest first, 20 a page, each as its standings card showed it: the session's standings, then the Left and Removed standings recorded since the previous settle (marked departed), so each adds up to zero. Everyone at the table sees them. viewerCanSettle is true when the viewer hosts and something has moved since the last settle; settleNote says why not when they host, and is null otherwise. Current members of a non-archived table only. Not cached (no-store).
+         */
+        get: operations["listSettles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/settles/{settleId}/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+                settleId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The tickets a past settle covered
+         * @description Newest first, 20 a page: each bet whose points were recorded at the table after the previous settle and up to this one, with each player's result in that period (up positive, down negative; players who came out even are left out). 4fun bets and washes record no points, so they aren't listed. A result the host changed after a settle lands in the next one, as it does in the standings. Current members of a non-archived table only. Not cached (no-store).
+         */
+        get: operations["listSettleTickets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2610,6 +2655,45 @@ export interface components {
                 topUpsCents: number;
             }[];
         };
+        PastSettle: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            hostId: string;
+            /** Format: date-time */
+            createdAt: string;
+            standings: {
+                /** Format: uuid */
+                userId: string;
+                /** Format: int64 */
+                netCents: number;
+                /** Format: int64 */
+                topUpsCents: number;
+                /** @enum {string} */
+                departed?: "left" | "removed";
+            }[];
+        };
+        SettleTicket: {
+            /** Format: uuid */
+            betId: string;
+            /** @enum {string} */
+            mode: "u2pick" | "spreads" | "totals" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive" | "jackblack" | "holdem";
+            question: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "PENDING" | "SETTLED" | "WASHED";
+            winningChoice: string | null;
+            /**
+             * Format: date-time
+             * @description When its last points in this period were recorded.
+             */
+            recordedAt: string;
+            results: {
+                /** Format: uuid */
+                userId: string;
+                /** Format: int64 */
+                deltaCents: number;
+            }[];
+        };
         /** @description A member's result against the host since their last standing (up positive, down negative), and their top-ups since then. */
         Standing: {
             /** Format: uuid */
@@ -2672,6 +2756,8 @@ export interface components {
         SportsDraft: {
             /** @enum {string} */
             mode: "totals" | "spreads" | "player_props" | "king_of_the_hill" | "next_score" | "predict_drive";
+            /** @description Shown as toasts, as written: a picked player with no line to start from ("No line for Steph Curry right now. Set the line yourself."). */
+            notes: string[];
             gameId: string | null;
             /** @description Null until the terms are complete enough to word. */
             question: string | null;
@@ -2698,10 +2784,10 @@ export interface components {
             /** @description Where the slider waits while the value is unset (the suggestion when there is one). */
             start: number;
             /**
-             * @description Where the suggestion came from: lines (the median sportsbook line, fresh), average (the season average), or null.
+             * @description Where the suggestion came from: lines (the median sportsbook line, fresh), or null (a King Of The Hill floor, or no suggestion). Season averages never set one.
              * @enum {string|null}
              */
-            source: "lines" | "average" | null;
+            source: "lines" | null;
         };
         BetLiveStats: {
             /** @description The bet is resolved or washed: current, the score, status, period and clock are as they were when it was called, and stop changing. */
@@ -5640,6 +5726,69 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["Standing"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSettles: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of settles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PastSettle"][];
+                        nextCursor: string | null;
+                        viewerCanSettle: boolean;
+                        settleNote: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSettleTickets: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+                settleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SettleTicket"][];
                         nextCursor: string | null;
                     };
                 };

@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 class SuggestionLinkCheck implements SuggestionLinks {
     static final String GONE = "That suggested bet isn't available anymore. Scroll on for another.";
     static final String SENT = "That suggested bet was already sent to this table.";
-    static final String OTHER = "That suggested bet was for a different mode. Set this one up in All modes.";
+    static final String OTHER = "That suggested bet was for a different mode, so back out and set this one up from the mode list.";
 
     /** Numbers compare by value (a line read back as 220.50 is 220.5); everything else exactly. */
     private static final Comparator<JsonNode> SAME = (a, b) -> {

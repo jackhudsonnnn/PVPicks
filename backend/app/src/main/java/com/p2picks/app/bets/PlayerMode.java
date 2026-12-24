@@ -141,15 +141,15 @@ abstract class PlayerMode implements SportsMode {
             problems.add(new SportsDraftService.Problem("stat", "Pick a stat for each player."));
             return null;
         }
-        return new Picked(picked, drafting.seasonAverages(picked.stream().map(PlayerStatsLookup.GamePlayer::id)
-                .toList()));
+        return new Picked(picked);
     }
 
-    /** Checked players, with their season averages by stat. */
-    record Picked(List<PlayerStatsLookup.GamePlayer> players, Map<String, Map<String, Double>> averages) {
-        Double average(PlayerStatsLookup.GamePlayer player, String stat) {
-            return averages.getOrDefault(player.id(), Map.of()).get(stat);
-        }
+    /** Checked players. */
+    record Picked(List<PlayerStatsLookup.GamePlayer> players) {}
+
+    /** The toast for a player with no line to start from; the proposer sets the number. */
+    static String noLine(PlayerStatsLookup.GamePlayer player, String what) {
+        return "No line for " + player.name() + " right now. Set " + what + " yourself.";
     }
 
     /** Display names as choices; two players with the same name are told apart by team. */

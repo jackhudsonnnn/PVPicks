@@ -106,6 +106,8 @@ class UserLookupController {
                                 ORDER BY b.proposer_id, b.created_at DESC, b.id DESC LIMIT 1) IS NOT NULL
                             OR EXISTS (SELECT 1 FROM chat_messages m JOIN accessible_tables t ON t.id = m.table_id
                                        WHERE m.system_subject_id = u.id AND m.kind = 'system')
+                            OR EXISTS (SELECT 1 FROM chat_messages m JOIN accessible_tables t ON t.id = m.table_id
+                                       WHERE m.system_second_subject_id = u.id AND m.kind = 'system')
                             -- A standings card at an accessible table that lists them.
                             OR EXISTS (SELECT 1 FROM standings s
                                        JOIN chat_messages m ON m.session_id = s.session_id AND m.kind = 'settlement'

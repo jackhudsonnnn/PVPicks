@@ -78,8 +78,10 @@ import { SuggestedFeed } from "./suggestions/suggested-feed";
 type Start = ProposeStart;
 
 /**
- * Propose a bet, from one of three tabs: send one of the table's suggested bets (For you, `SuggestedFeed`), type it
- * (Type a bet, `BetBox`), or choose a mode (All modes, `ModeGrid`), set it up, preview its Details, send. The server
+ * Propose a bet, from one of three tabs: send one of the table's suggested bets (For you, `SuggestedFeed`, with the
+ * card games pinned on top), type it (Type a bet, `BetBox`), or write your own (U2Pick: its setup opens, and back from
+ * it every mode, `ModeGrid`), set it up, preview its Details, send. With U2Pick off at the table, the U2Pick tab is
+ * the mode list. The server
  * says which modes can be proposed; the rest show "Coming soon". The sheet opens on the first tab it offers, in that
  * order: For you isn't offered on a resend, for a game, or where the player can't propose, and moves on to the next
  * tab when the table has no suggestions; Type a bet isn't offered for a game or when the server doesn't offer typing.
@@ -202,24 +204,35 @@ export function ProposeBetSheet({
   const canType = !forGame && typing?.available !== false;
   const starts = useMemo(
     () =>
-      (["for-you", "type", "all"] as const)
+      (["for-you", "type", "u2pick"] as const)
         .filter((id) => (id === "for-you" ? showFeed : id === "type" ? canType : true))
         .map((id) => ({ id, label: START_LABELS[id] })),
     [showFeed, canType],
   );
   const [chosenStart, setStart] = useState<Start>("for-you");
   // The chosen tab, or the first one offered when it isn't (yet).
-  const start = starts.some((s) => s.id === chosenStart) ? chosenStart : (starts[0]?.id ?? "all");
+  const start = starts.some((s) => s.id === chosenStart)
+    ? chosenStart
+    : (starts[0]?.id ?? "u2pick");
+  // The U2Pick tab opens U2Pick's setup; back from it (or with U2Pick off, or for a game) the tab is every mode.
+  const u2pickMode = MODES.find((m) => m.id === "u2pick");
+  const u2pickOpen =
+    !forGame &&
+    u2pickMode !== undefined &&
+    (availabilityOf(offer)?.get("u2pick") ?? false) &&
+    !modeReason(table, "u2pick");
+  const [listModes, setListModes] = useState(false);
   // Once the player picks a tab, it stays; until then, an empty first page moves on to the next tab.
   const startChosen = useRef(false);
   useEffect(() => {
     if (!open) return;
     startChosen.current = false;
     setStart("for-you");
+    setListModes(false);
   }, [open]);
   const emptyFeed = feed.loaded && feed.items.length === 0 && Object.keys(filters.ids).length === 0;
   useEffect(() => {
-    if (emptyFeed && !startChosen.current) setStart(canType ? "type" : "all");
+    if (emptyFeed && !startChosen.current) setStart(canType ? "type" : "u2pick");
   }, [emptyFeed, canType]);
   const onFeed = start === "for-you";
   // The sheet's scrolling box: the feed reads what's on screen against it.
@@ -299,6 +312,17 @@ export function ProposeBetSheet({
     setAbout(false);
     sports.startMode(next, forGame, closedLeaguesFor(next.id));
   }
+
+  // The U2Pick tab opens U2Pick's setup, until the player backs out of it to every mode.
+  const enterU2pick = useLatest(() => u2pickMode && pickMode(u2pickMode));
+  useEffect(() => {
+    if (!open || mode || checking || seed || start !== "u2pick" || listModes || !u2pickOpen) return;
+    enterU2pick.current();
+  }, [open, mode, checking, seed, start, listModes, u2pickOpen, enterU2pick]);
+  // The card games the table can deal now, pinned above the suggested bets.
+  const cardGames = MODES.filter(
+    (m) => m.cardGame && (availability?.get(m.id) ?? false) && !modeReason(table, m.id),
+  );
 
   // Once the setup and the game's data have loaded, filled-in terms open on the preview if they still work. If not, a
   // resent bet's toast says so and the mode starts over with an empty setup; a typed bet stays on its setup, which
@@ -411,10 +435,14 @@ export function ProposeBetSheet({
     setReturnTo(item.suggestionId);
   }
 
-  /** Back from a mode's setup to the tabs; a suggested bet's link goes with it (another mode is set up afresh). */
+  /**
+   * Back from a mode's setup to the tabs; a suggested bet's link goes with it (another mode is set up afresh). On the
+   * U2Pick tab, back goes to every mode.
+   */
   function backToStart() {
     endTyped("backed_out");
     if (seed?.source === "suggested") setGiven(null);
+    if (start === "u2pick") setListModes(true);
     setMode(null);
   }
 
@@ -536,7 +564,7 @@ export function ProposeBetSheet({
                     ? "Back"
                     : about || previewing
                       ? "Back to setup"
-                      : start === "all"
+                      : start === "u2pick"
                         ? "Back to modes"
                         : `Back to ${START_LABELS[start]}`
                 }
@@ -619,24 +647,54 @@ export function ProposeBetSheet({
                     value={start}
                     onChange={(next) => {
                       startChosen.current = true;
+                      if (next === "u2pick") setListModes(false);
                       setStart(next);
                     }}
                   />
                 </div>
               )}
               {onFeed ? (
-                <SuggestedFeed
-                  feed={feed}
-                  filters={filters}
-                  table={table}
-                  offer={offer}
-                  scrollRoot={scrollRoot}
-                  onOpen={handOver}
-                  returnTo={returnTo}
-                />
+                <>
+                  {cardGames.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {cardGames.map((m) => {
+                        const Icon = m.icon;
+                        return (
+                          <Button
+                            key={m.id}
+                            variant="outline"
+                            className="h-auto justify-start gap-2.5 whitespace-normal rounded-xl bg-surface p-3 text-left hover:border-primary"
+                            onClick={() => pickMode(m)}
+                          >
+                            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                              <Icon className="size-5" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block font-display text-lg font-bold uppercase leading-6">
+                                {m.name}
+                              </span>
+                              <span className="block text-xs text-muted-foreground">
+                                Deal a game
+                              </span>
+                            </span>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <SuggestedFeed
+                    feed={feed}
+                    filters={filters}
+                    table={table}
+                    offer={offer}
+                    scrollRoot={scrollRoot}
+                    onOpen={handOver}
+                    returnTo={returnTo}
+                  />
+                </>
               ) : start === "type" ? (
                 <BetBox table={table} offer={offer} filters={filters} onReading={land} />
-              ) : (
+              ) : !(listModes || forGame || (offer && !u2pickOpen)) ? null : (
                 <ModeGrid
                   modes={forGame ? gameModes : MODES}
                   table={table}

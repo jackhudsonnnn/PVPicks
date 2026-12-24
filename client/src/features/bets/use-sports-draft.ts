@@ -1,7 +1,8 @@
 import { useLatest } from "@/lib/use-latest";
 import { useDebounced } from "@/lib/use-debounced";
 import { userKey } from "@/lib/query-keys";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   getSportsDraft,
@@ -111,6 +112,21 @@ export function useSportsDraft(
   // Only a draft of this mode counts (a kept one can be the previous mode's while the new one loads).
   const draft = draftQuery.data?.mode === sportsMode ? draftQuery.data : undefined;
   const current = draft !== undefined && !draftQuery.isPlaceholderData && settledKey === termsKey;
+
+  // The draft's notes as toasts (a player with no line to start from), each once while it stays in the drafts: a live
+  // game's refetch doesn't repeat it, and picking another player without a line adds theirs.
+  const notesKey = current ? JSON.stringify(draft.notes) : null;
+  const shownNotes = useRef<string[]>([]);
+  useEffect(() => {
+    if (!open || sportsMode === null) {
+      shownNotes.current = [];
+      return;
+    }
+    if (notesKey === null) return;
+    const notes: string[] = JSON.parse(notesKey);
+    for (const note of notes) if (!shownNotes.current.includes(note)) toast(note);
+    shownNotes.current = notes;
+  }, [notesKey, open, sportsMode]);
 
   const lineRule: DraftNumber | null = draft?.line ?? null;
   const targetRules: DraftNumber[] = draft?.targets ?? [];

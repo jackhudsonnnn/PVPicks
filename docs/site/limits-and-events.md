@@ -242,7 +242,7 @@ limits directly.
 | Bet proposals | `POST /tables/*/bets` | 10 a minute |
 | Sports bet drafts | `GET /modes/*/draft` | 300 a minute (the propose form asks once its setup has stayed still for 0.3 s, and every 15 s on a live game) |
 | Typed bets (the bet box) | `POST /tables/*/bet-box` | 6 a minute and 60 a day per account, kept in `BetBoxService` (a message code can't read in full calls outside AI models, which cost the operator per message; every message counts, so the limit stays simple). Over it: 429 "You've typed a lot of bets. Pick a mode below for now. Try again in …" |
-| Suggested bets, next page | `POST /tables/*/suggestions` | 30 a minute, and 200 an hour and 500 a day per account, kept in `SuggestionService` (a page is 10 tickets; one loads as the player nears the end of the last; each page stores what it served, so these caps keep one account from filling the database). Over the hour or day cap: 429 "You've loaded a lot of suggested bets this hour" (or "today") ". Pick a mode in All modes for now. Try again in …" |
+| Suggested bets, next page | `POST /tables/*/suggestions` | 30 a minute, and 200 an hour and 500 a day per account, kept in `SuggestionService` (a page is 10 tickets; one loads as the player nears the end of the last; each page stores what it served, so these caps keep one account from filling the database). Over the hour or day cap: 429 "You've loaded a lot of suggested bets this hour" (or "today") ". Type a bet, or write your own in U2Pick, for now. Try again in …" |
 | Suggested bets, time on screen | `POST /tables/*/suggestions/seen` | 60 a minute, at most 50 tickets a report (the feed reports every 5 s while open) |
 | Thumbs on a bet | `PUT /bets/*/vote` | 60 a minute (one vote per bet you're in) |
 | Picks | `PUT`/`DELETE /bets/*/pick` | 30 a minute |
@@ -263,6 +263,7 @@ limits directly.
 | New tables | `POST /tables` | 10 an hour |
 | Adding members or sending requests | `POST /tables/*/members` | 30 an hour (each call up to 100 people) |
 | Member search | `GET /tables/*/members` | 60 a minute |
+| Past settle tickets | `GET /tables/*/settles/*/tickets` | 60 a minute |
 | Settle table | `POST /tables/*/settle-points` | 10 an hour (each posts a card to everyone; a host settles a few times a night at most) |
 | Starting points changes | `PUT /tables/*/starting-points` | 20 an hour (each moves everyone's points) |
 | Settled ticks | `PUT /standings/*/settled` | 60 a minute (ticking down a list after a settle) |

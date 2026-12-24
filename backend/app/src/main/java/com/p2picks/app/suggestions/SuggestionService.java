@@ -48,12 +48,12 @@ public class SuggestionService {
     static final int PAGES_PER_HOUR = 200;
     static final int PAGES_PER_DAY = 500;
     static final String TOO_MANY_THIS_HOUR =
-            "You've loaded a lot of suggested bets this hour. Pick a mode in All modes for now.";
-    static final String TOO_MANY = "You've loaded a lot of suggested bets today. Pick a mode in All modes for now.";
+            "You've loaded a lot of suggested bets this hour. Type a bet, or write your own in U2Pick, for now.";
+    static final String TOO_MANY = "You've loaded a lot of suggested bets today. Type a bet, or write your own in U2Pick, for now.";
 
-    static final String NOTHING = "No bets to suggest right now. Pick a mode in All modes.";
+    static final String NOTHING = "No bets to suggest right now. Type one, or write your own in U2Pick.";
     static final String NOTHING_FILTERED = "Nothing to suggest for these filters. Set one back to Any for more.";
-    static final String END = "That's every suggestion for now. Pick a mode in All modes for more.";
+    static final String END = "That's every suggestion for now. Type a bet, or write your own in U2Pick.";
 
     /** The filters a page is asked with; null means Any. */
     public record Filters(String league, String gameId, String mode) {

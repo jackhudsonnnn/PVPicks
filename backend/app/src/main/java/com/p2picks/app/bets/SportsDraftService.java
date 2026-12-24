@@ -29,8 +29,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>The suggested line is the median sportsbook line while it's fresh ({@link MarketLines}); the bet's live stats
  * follow it from proposal to result ({@link BetLiveStats}, "Suggested line"). Without one, a total or spread has no suggestion (the proposer sets it;
- * the slider waits at a typical line for the league), and Player Props falls back to the season average. King Of The
- * Hill targets come from season averages (owner decisions, 2026-12-18 and 2026-12-19).
+ * the slider waits at a typical line for the league). Player Props and King Of The Hill start from the player's line
+ * too; without one the number starts at its lowest and the draft's note says so. Season averages never set a number:
+ * players read it as a market line (owner decision, 2026-12-23).
  */
 @Service
 public class SportsDraftService implements SportsMode.Drafting {
@@ -59,7 +60,8 @@ public class SportsDraftService implements SportsMode.Drafting {
      * A number's allowed values: {@code min}, {@code min + step}, … up to {@code max}. {@code suggested} is the one
      * the form starts with, or null when there's none (the proposer sets it); {@code start} is where the slider waits
      * meanwhile (the suggestion when there is one). {@code source} says where the suggestion came from: "lines" (the
-     * median sportsbook line), "average" (the season average) or null.
+     * median sportsbook line) or null. Season averages never set one (owner decision, 2026-12-23): a number that
+     * reads like a market line has to be one.
      */
     public record NumberRule(BigDecimal min, BigDecimal max, BigDecimal step, BigDecimal suggested, BigDecimal start,
                              String source) {
@@ -104,13 +106,13 @@ public class SportsDraftService implements SportsMode.Drafting {
     /**
      * The draft. {@code question} and {@code choices} are empty until the terms are complete enough to word them;
      * {@code line} is the score modes' and Player Props' rule, {@code targets} King Of The Hill's (one per picked
-     * player); {@code playerCount} is how many players the mode takes.
+     * player); {@code playerCount} is how many players the mode takes; {@code notes} are shown as toasts.
      */
     public record Draft(String mode, String gameId, String question, List<String> choices, List<Problem> problems,
-                        NumberRule line, List<NumberRule> targets, int playerCount, BetLiveStats.Live liveStats) {}
+                        NumberRule line, List<NumberRule> targets, int playerCount, BetLiveStats.Live liveStats,
+                        List<String> notes) {}
 
     public static final String FROM_LINES = "lines";
-    static final String FROM_AVERAGE = "average";
 
     private final GameLookup games;
     private final PlayerStatsLookup players;
@@ -139,7 +141,8 @@ public class SportsDraftService implements SportsMode.Drafting {
         Optional<GameLookup.Game> found = terms.gameId() == null ? Optional.empty() : games.find(terms.gameId());
         if (found.isEmpty()) {
             problems.add(new Problem("game", "Pick a game."));
-            return new Draft(mode, terms.gameId(), null, List.of(), problems, null, List.of(), playerCount, null);
+            return new Draft(mode, terms.gameId(), null, List.of(), problems, null, List.of(), playerCount, null,
+                    List.of());
         }
         GameLookup.Game game = found.get();
         gameProblem(definition, terms.includesOvertime(), game).ifPresent(problems::add);
@@ -149,7 +152,7 @@ public class SportsDraftService implements SportsMode.Drafting {
                 .orElse(null);
         NumberRule line = worded.line();
         return new Draft(mode, game.id(), worded.question(), worded.choices(), List.copyOf(problems), line,
-                worded.targets(), playerCount, preview);
+                worded.targets(), playerCount, preview, worded.notes());
     }
 
     @Override
@@ -165,11 +168,6 @@ public class SportsDraftService implements SportsMode.Drafting {
     @Override
     public Optional<PlayerStatsLookup.GamePlayer> player(String gameId, String playerId) {
         return players.player(gameId, playerId);
-    }
-
-    @Override
-    public Map<String, Map<String, Double>> seasonAverages(List<String> playerIds) {
-        return players.seasonAverages(playerIds);
     }
 
     @Override

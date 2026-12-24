@@ -21,18 +21,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { AnimatedItem, AnimatedList } from "@/components/animated-list";
 import { ScrollContainer } from "@/components/scroll-container";
-import { PageEdge } from "@/components/client-pages";
-import { useClientPages } from "@/components/use-client-pages";
 import { SettingRow, SettingsSection } from "@/components/settings";
-import { PersonAvatar, usePerson, useUser } from "@/features/people";
+import { PeopleRow, PersonAvatar, PersonCard, usePerson, useUser } from "@/features/people";
 import { addableFollowers } from "@/features/tables/rules";
 import { refusedAddsKey } from "@/features/tables/actions";
 import { useQuery } from "@tanstack/react-query";
 import { useRelationships } from "@/features/social";
 import { PERMISSIONS, PanelProps, busy } from "./host-shared";
-import { PersonLabel } from "./host-panel";
 import { ActionStatus } from "@/components/action-status";
 import { ConfirmAction } from "@/components/confirm-action";
 import { LoadingList } from "@/components/loading";
@@ -244,7 +240,6 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
   const askable = candidates.filter((id) => stateOf(id) === null);
   const isFriend = (id: string) => data?.followingIds.includes(id) ?? false;
   const friends = askable.filter(isFriend);
-  const candidatePages = useClientPages(candidates);
   const disabled = busy(tableActions);
   const add = (userIds: string[]) =>
     tableActions.start({ kind: "add", tableId: table.id, userIds });
@@ -288,57 +283,43 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
           Everyone who follows you is already here.
         </p>
       ) : (
-        <ScrollContainer isVisible={false} className="max-h-72">
-          <ul className="divide-y">
-            <AnimatedList>
-              {candidatePages.shown.map((id) => (
-                <AnimatedItem
-                  as="li"
-                  key={id}
-                  className="flex items-center gap-3 px-4 py-2.5 sm:px-5"
-                >
-                  <PersonAvatar id={id} size="sm" className="ring-surface" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-semibold">
-                      <PersonLabel id={id} />
-                    </span>
-                    <span className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                      {isFriend(id) ? (
-                        <>
-                          <Heart className="size-3 text-primary" /> Friend
-                        </>
-                      ) : (
-                        "Follows you"
-                      )}
-                    </span>
-                  </span>
-                  {stateOf(id) ? (
-                    <span className="flex h-8 items-center px-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                      {stateOf(id)}
-                    </span>
+        <div className="px-4 py-3 sm:px-5">
+          <PeopleRow
+            ids={candidates}
+            label="People to add"
+            row={(id) => (
+              <PersonCard
+                id={id}
+                size="sm"
+                status={
+                  isFriend(id) ? (
+                    <>
+                      <Heart className="size-3 text-primary" /> Friend
+                    </>
                   ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 px-2.5 text-xs"
-                      disabled={disabled}
-                      onClick={() => add([id])}
-                    >
-                      <Plus /> Add
-                    </Button>
-                  )}
-                </AnimatedItem>
-              ))}
-            </AnimatedList>
-          </ul>
-          {candidatePages.hasMore && (
-            <PageEdge
-              onMore={candidatePages.more}
-              label="More followers"
-              className="mx-4 my-2 w-[calc(100%-2rem)]"
-            />
-          )}
-        </ScrollContainer>
+                    "Follows you"
+                  )
+                }
+              >
+                {stateOf(id) ? (
+                  <Button size="sm" variant="outline" className="h-9 w-full" disabled>
+                    {stateOf(id)}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9 w-full"
+                    disabled={disabled}
+                    onClick={() => add([id])}
+                  >
+                    <Plus /> Add
+                  </Button>
+                )}
+              </PersonCard>
+            )}
+          />
+        </div>
       )}
     </SettingsSection>
   );

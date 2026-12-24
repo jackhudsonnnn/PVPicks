@@ -1967,9 +1967,11 @@ paths:
         then. Posts the standings to the table chat as one card, and puts
         everyone back at the starting points less what they still have in
         play; Pending bets keep running and land in the next standings.
-        Allowed any time, even with nothing to record (an all-even card). A
-        matching retry replays the same session. Rate limited to 10 an hour
-        (429).
+        Refused with 409 settle_nothing_to_record when nothing has moved
+        since the last settle: no current member has a result or top-ups
+        since their last standing, and nobody left or was removed (the
+        settles read's viewerCanSettle says so ahead). A matching retry
+        replays the same session. Rate limited to 10 an hour (429).
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -2116,6 +2118,99 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Standing'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tables/{tableId}/settles:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    get:
+      operationId: listSettles
+      summary: Past settles at the table
+      description: >-
+        Every Settle table at the table, newest first, 20 a page, each as its
+        standings card showed it: the session's standings, then the Left and
+        Removed standings recorded since the previous settle (marked
+        departed), so each adds up to zero. Everyone at the table sees them.
+        viewerCanSettle is true when the viewer hosts and something has moved
+        since the last settle; settleNote says why not when they host, and is
+        null otherwise. Current members of a non-archived table only. Not
+        cached (no-store).
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of settles.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor, viewerCanSettle, settleNote]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PastSettle'
+                  nextCursor:
+                    type: [string, 'null']
+                  viewerCanSettle: {type: boolean}
+                  settleNote: {type: [string, 'null']}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tables/{tableId}/settles/{settleId}/tickets:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+      - name: settleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listSettleTickets
+      summary: The tickets a past settle covered
+      description: >-
+        Newest first, 20 a page: each bet whose points were recorded at the
+        table after the previous settle and up to this one, with each
+        player's result in that period (up positive, down negative; players
+        who came out even are left out). 4fun bets and washes record no
+        points, so they aren't listed. A result the host changed after a
+        settle lands in the next one, as it does in the standings. Current
+        members of a non-archived table only. Not cached (no-store).
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of tickets.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SettleTicket'
                   nextCursor:
                     type: [string, 'null']
         '400':
@@ -4983,6 +5078,73 @@ components:
                 type: integer
                 format: int64
                 minimum: 0
+    PastSettle:
+      type: object
+      additionalProperties: false
+      required: [id, hostId, createdAt, standings]
+      properties:
+        id:
+          type: string
+          format: uuid
+        hostId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        standings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [userId, netCents, topUpsCents]
+            properties:
+              userId:
+                type: string
+                format: uuid
+              netCents:
+                type: integer
+                format: int64
+              topUpsCents:
+                type: integer
+                format: int64
+                minimum: 0
+              departed:
+                type: string
+                enum: [left, removed]
+    SettleTicket:
+      type: object
+      additionalProperties: false
+      required: [betId, mode, question, status, winningChoice, recordedAt, results]
+      properties:
+        betId:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum: [u2pick, spreads, totals, player_props, king_of_the_hill, next_score, predict_drive, jackblack, holdem]
+        question: {type: string}
+        status:
+          type: string
+          enum: [ACTIVE, PENDING, SETTLED, WASHED]
+        winningChoice: {type: [string, 'null']}
+        recordedAt:
+          type: string
+          format: date-time
+          description: When its last points in this period were recorded.
+        results:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [userId, deltaCents]
+            properties:
+              userId:
+                type: string
+                format: uuid
+              deltaCents:
+                type: integer
+                format: int64
     Standing:
       type: object
       additionalProperties: false
@@ -5102,9 +5264,16 @@ components:
     SportsDraft:
       type: object
       additionalProperties: false
-      required: [mode, gameId, question, choices, problems, line, targets, playerCount, liveStats]
+      required: [mode, gameId, question, choices, problems, line, targets, playerCount, liveStats, notes]
       properties:
         mode: {type: string, enum: [totals, spreads, player_props, king_of_the_hill, next_score, predict_drive]}
+        notes:
+          description: >-
+            Shown as toasts, as written: a picked player with no line to start
+            from ("No line for Steph Curry right now. Set the line yourself.").
+          type: array
+          maxItems: 2
+          items: {type: string}
         gameId: {type: [string, 'null']}
         question: {type: [string, 'null'], description: Null until the terms are complete enough to word.}
         choices:
@@ -5152,10 +5321,11 @@ components:
           description: Where the slider waits while the value is unset (the suggestion when there is one).
         source:
           type: [string, 'null']
-          enum: [lines, average, null]
+          enum: [lines, null]
           description: >-
             Where the suggestion came from: lines (the median sportsbook line,
-            fresh), average (the season average), or null.
+            fresh), or null (a King Of The Hill floor, or no suggestion).
+            Season averages never set one.
     BetLiveStats:
       type: object
       additionalProperties: false

@@ -21,10 +21,11 @@ export function PrivacyPage() {
           you're 18 or older and agreed to the Terms.
         </li>
         <li>
-          <strong>What you do in the app:</strong> your tables, picks and bets, points records, chat
-          messages, reactions and poll votes, your thumbs up or down on bets, follows and blocks,
-          reports and feedback, the bets you type in the bet box, and the suggested bets shown to
-          you in Propose with how long each was on screen.
+          <strong>What you do in the app:</strong> your tables, picks and bets, points records (past
+          settles and their tickets, which everyone at the table sees), chat messages, reactions and
+          poll votes, your thumbs up or down on bets, follows and blocks, reports and feedback, the
+          bets you type in the bet box, and the suggested bets shown to you in Propose with how long
+          each was on screen.
         </li>
         <li>
           <strong>To keep it working and safe:</strong> sign-in cookies, your IP address while

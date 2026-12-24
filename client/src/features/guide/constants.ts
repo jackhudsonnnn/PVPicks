@@ -54,7 +54,7 @@ export const SETTLE_POINTS = [
   {
     icon: CheckCheck,
     title: "Settle table",
-    text: "When the host taps Settle table, everyone's result since the last time is posted in chat as up, down or even, and everyone starts again from the starting points.",
+    text: "Once points have moved, the host can tap Settle table: everyone's result since the last time is posted in chat as up, down or even, and everyone starts again from the starting points. Past settles and their tickets stay in the Host tab and About.",
   },
   {
     icon: Handshake,

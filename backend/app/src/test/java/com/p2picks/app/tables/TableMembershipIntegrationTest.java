@@ -1061,6 +1061,57 @@ class TableMembershipIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void addedMembersAreNamedTwoAtATimeThenCountedAtReadTime() throws Exception {
+        UUID host = UUID.randomUUID();
+        List<UUID> friends = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'addnhost', 1, 'PLAYER', 'ACTIVE')",
+                host);
+        for (int i = 0; i < friends.size(); i++) {
+            jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')",
+                    friends.get(i), "addnf" + i);
+            jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)",
+                    host, friends.get(i), friends.get(i), host);
+        }
+        Cookie session = loginAs("addnhost");
+        Csrf csrf = csrf();
+        var input = json.createObjectNode().put("name", "Named").put("emoji", "🏈").put("startingPointsCents", 10_000);
+        var ids = input.putArray("memberIds");
+        friends.forEach(id -> ids.add(id.toString()));
+        UUID table = UUID.fromString(json.readTree(mvc.perform(tablePost("/tables", session, csrf, "create-named",
+                        json.writeValueAsString(input))).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString()).path("table").path("id").asText());
+        // One and two people read in full; a second subject that was deleted reads as Deleted user.
+        jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id,
+                                           system_second_subject_id)
+                VALUES (?, ?, 'system', 'A member was added', 'members_added', ?, NULL),
+                       (?, ?, 'system', '2 members were added', 'members_added', ?, ?),
+                       (?, ?, 'system', '3 members were added', 'members_added', ?, ?)
+                """, UUID.randomUUID(), table, friends.get(0), UUID.randomUUID(), table, friends.get(1), friends.get(2),
+                UUID.randomUUID(), table, friends.get(3), friends.get(0));
+        jdbc.update("UPDATE users SET status = 'DELETED', username = NULL, hue = NULL, deleted_at = now() WHERE id = ?",
+                friends.get(0));
+        JsonNode chat = json.readTree(mvc.perform(get("/chat/" + table + "/messages").cookie(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(chat.path("items").findValuesAsText("text")).containsExactly("Table created",
+                "Deleted user, addnf1 and 2 others were added", "Deleted user was added", "addnf1 and addnf2 were added",
+                "addnf3, Deleted user and 1 other were added");
+        // The stored shape is checked: a second subject needs a count of two or more.
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id,
+                                           system_second_subject_id)
+                VALUES (?, ?, 'system', 'A member was added', 'members_added', ?, ?)
+                """, UUID.randomUUID(), table, friends.get(1), friends.get(2)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, kind, text, system_event, system_subject_id,
+                                           system_second_subject_id)
+                VALUES (?, ?, 'system', '1 members were added', 'members_added', ?, ?)
+                """, UUID.randomUUID(), table, friends.get(1), friends.get(2)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void concurrentTableCreationRetriesCreateOnlyOneTable() throws Exception {
         UUID user = UUID.randomUUID();
         jdbc.update("""
