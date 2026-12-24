@@ -28,35 +28,22 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Live: v1.0.0-beta.11 (deployed 2026-12-24 01:44 UTC)
+## 1. Live: v1.0.0-beta.12 (deployed 2026-12-24 04:04 UTC)
 
-beta.11 (commit 5ad8797): sportsbook-only lines with a no-line toast, "alex,
-sam and 3 others were added" (`V4__beta11.sql`; Flyway now at 4), the Settle
-table gate, past settles with tickets, the shared person card and the Propose
-tabs For you | Type a bet | U2Pick. Shipped during live NBA games at the
-owner's call; no bets were open and the feed caught up within seconds.
-Backup before it: `daily/p2picks-2026-12-24T0138Z.dump` (restore check
-passed). V2, V3 and V4 are deployed: never edit them; a later beta schema
-change is a V5, folded into V1 at the MVP reset. `p2picks_readonly` reapplied.
-Rollback images (`:rollback`) are beta.10's (a rollback past V4 needs the
-backup restore).
-
-## 1b. Next release: beta.12
-
-Built and checked 2026-12-23, uncommitted: the "Hosts who follow you" invite
-setting (default Closed; `V5__followers_invites.sql` with `table_invite_mode`,
-the one invite rule), `openFollowingIds` in the relationships read for Add
-players and New table, clearer Preferences wording, Host tab member cards.
-A decline now survives the host's own unfollow or block (security review).
-Backend 642, client 416, lint and types clean; browser at desktop and mini.
-V5 changes the schema: back up before the deploy.
-"Hosts who follow you" offers only Request and Closed (owner, 2026-12-23).
-Owner chose to ship it during live games.
+beta.12 (commit c45f19d): the "Hosts who follow you" invite setting (Request
+or Closed, default Closed; `V5__followers_invites.sql`, Flyway at 5, with
+`table_invite_mode`), Add players listing people you follow who chose
+Request, declines that survive the host's unfollow, Host tab member cards.
+beta.11 (5ad8797, V4) is live under it. Both shipped during live NBA games at
+the owner's call, with no bets open. Backup before beta.12:
+`daily/` at 2026-12-24T03:59Z (restore check passed). V2 to V5 are deployed:
+never edit them; the next schema change is a V6. Rollback images are
+beta.11's (a rollback past V5 needs the backup restore).
 
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
-  --tags`: v1.0.0-beta.10 and beta.11), unless GitHub access is set up
+  --tags`: v1.0.0-beta.10, beta.11 and beta.12), unless GitHub access is set up
   first.
 - [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
   They create a fine-grained token (only this repository, Contents read and
