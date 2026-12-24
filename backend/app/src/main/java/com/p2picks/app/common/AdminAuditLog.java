@@ -18,7 +18,12 @@ public class AdminAuditLog {
         VIEW_USER, SEARCH_ACTIVITY, VIEW_ACTIVITY, DELETE_PLAYER, UNFREEZE, CLEAR_STRIKES, STRIKE_REPORT,
         DISMISS_REPORT,
         /** A page of the bet entry log, or its export: many players' typed bets, so no subject. */
-        VIEW_BET_BOX, EXPORT_BET_BOX;
+        VIEW_BET_BOX, EXPORT_BET_BOX,
+        /**
+         * A page of sign-up requests (their emails; no subject), one approved (the new account is the subject) or one
+         * declined (no subject and no detail: nothing is kept about someone who never joined).
+         */
+        VIEW_SIGNUP_REQUESTS, APPROVE_SIGNUP, DECLINE_SIGNUP;
 
         String value() {
             return name().toLowerCase(java.util.Locale.ROOT);

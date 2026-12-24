@@ -153,14 +153,20 @@ paths:
     post:
       operationId: signUpWithGoogle
       security: []
-      summary: Create the account after a first Google sign-in
+      summary: Request to join, or create an admin's account, after a first Google sign-in
       description: >-
         Needs the pending sign-up cookie from Google sign-in (410
         `sign_up_expired` without it, or after 10 minutes). The person picks
         a username and confirms they're 18 or older and agree to the Terms
-        and Privacy Policy (`agreed`; 400 `terms_required` otherwise); the
-        account stores its Google id, verified email and the time they
-        agreed. Then it's signed in like a returning account. A repeat for
+        and Privacy Policy (`agreed`; 400 `terms_required` otherwise).
+        Joining needs the admin's approval: for anyone but an admin this
+        files a sign-up request with that username, Google id and verified
+        email (202), which the admin approves or declines; they sign in with
+        Google again once approved. One request per Google account (409
+        `already_requested`), at most 200 waiting (429 `too_many_requests`,
+        retry when the oldest expires).
+        An admin's account is created with its Google id, verified email
+        and the time they agreed, then signed in like a returning account. A repeat for
         an account that already exists is refused (409 `already_signed_up`):
         signing in again goes through Google. An admin email already held by
         another Google account is refused (409 `admin_taken`). 30 per hour
@@ -181,8 +187,19 @@ paths:
                 agreed:
                   type: boolean
       responses:
+        '202':
+          description: The request is filed for the admin; nothing is signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [message]
+                properties:
+                  message:
+                    type: string
         '204':
-          description: Signed in; the server sets the session cookie.
+          description: An admin's account, signed in; the server sets the session cookie.
           headers:
             Set-Cookie:
               schema:
@@ -200,9 +217,11 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: >-
-            Someone already has that username (`username_taken`), this Google
-            account already has an account (`already_signed_up`), or another
-            Google account already holds this admin email (`admin_taken`).
+            Someone already has that username or asked for it
+            (`username_taken`), this Google account already has an account
+            (`already_signed_up`) or a request waiting (`already_requested`),
+            or another Google account already holds this admin email
+            (`admin_taken`).
           content:
             application/json:
               schema:
@@ -3894,6 +3913,108 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/signup-requests:
+    get:
+      operationId: listSignupRequests
+      summary: Sign-up requests waiting, oldest first
+      description: >-
+        Admin only, 50 at a time; each page read is audited (it shows emails). Joining needs the admin's approval: each
+        is a Google account with no P2Picks account that picked a username and accepted the Terms. `email` is the one Google verified (null if none). A request is
+        deleted once approved or declined, or at `expiresAt` (30 days).
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/SignupRequest'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/signup-requests/{requestId}/approve:
+    post:
+      operationId: approveSignupRequest
+      summary: Let a person in
+      description: >-
+        Admin only. Creates the account with the requested username, Google id and email (the Terms accepted when the
+        request was filed) and deletes the request; they sign in with Google from then on. 404 when the request is
+        gone. 409 `already_signed_up` when that Google account has an account already (the request is deleted), or
+        `username_taken` when someone took the username meanwhile.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The new account.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [accountId, username]
+                properties:
+                  accountId:
+                    type: string
+                    format: uuid
+                  username:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Already has an account, or the username was taken meanwhile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/signup-requests/{requestId}:
+    delete:
+      operationId: declineSignupRequest
+      summary: Decline a sign-up request
+      description: >-
+        Admin only. Deletes the request, email and all; they may ask again. Gone already is fine.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Declined.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/feedback:
     get:
       operationId: listFeedback
@@ -6863,11 +6984,29 @@ components:
         adminName: {type: [string, 'null']}
         adminHue: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Avatar color; null for a deleted account.}
         subjectHue: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Avatar color; null for a deleted account.}
-        action: {type: string, enum: [view_user, search_activity, view_activity, delete_player, unfreeze, clear_strikes, strike_report, dismiss_report, view_bet_box, export_bet_box]}
+        action: {type: string, enum: [view_user, search_activity, view_activity, delete_player, unfreeze, clear_strikes, strike_report, dismiss_report, view_bet_box, export_bet_box, view_signup_requests, approve_signup, decline_signup]}
         subjectId: {type: [string, 'null'], format: uuid, description: Null for reads of the bet entry log (many players).}
         subjectName: {type: [string, 'null']}
         query: {type: [string, 'null']}
         at: {type: string, format: date-time}
+    SignupRequest:
+      type: object
+      additionalProperties: false
+      required: [id, username, email, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        email:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
     FeedbackItem:
       type: object
       additionalProperties: false

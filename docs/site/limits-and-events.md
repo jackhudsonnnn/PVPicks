@@ -257,6 +257,7 @@ limits directly.
 | Reports | `POST /reports` | 10 an hour |
 | Browser timings | `POST /perf` | 10 a minute |
 | New accounts after Google sign-in | `POST /auth/google/sign-up` | 30 an hour per address (a whole group on one Wi-Fi fits) |
+| Sign-up requests waiting for the admin | `POST /auth/google/sign-up` | One per Google account, 200 waiting at once (429, retry when the oldest expires); each deleted after 30 days |
 | Finishing a returning Google sign-in | `POST /auth/google/sign-in` | 60 an hour per address (everyone at a party, more than once) |
 | What's waiting after Google sign-in | `GET /auth/google/pending` | 60 a minute per address (one or two reads per sign-in) |
 | Google sign-in starts and returns | `/auth/oauth2/**` (a security filter, `GoogleSignIn`, before the interceptor; each return calls Google) | 60 a minute per address; over it, `/welcome` says when to retry |

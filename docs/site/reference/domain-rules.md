@@ -23,6 +23,18 @@ remain frontend tests rather than being artificially ported.
 
 ## Moderation and account lifecycle
 
+**Joining needs the admin's approval** (owner decision, 2026-12-23). A Google
+account with no P2Picks account picks a username and accepts the Terms as
+usual, but that sends the admin a **sign-up request** (Admin, Users) instead of
+creating the account. The admin lets them in (the account is created with that
+username) or declines (the request is deleted; they may ask again). They find
+out by signing in again: no email or notification is sent. One request per
+Google account; a waiting request holds its username; at most 200 wait at once.
+A request is deleted once decided or after 30 days, so nothing is kept about
+someone who never joined. Admins (`PVPICKS_GOOGLE_ADMINS`) sign up directly,
+and accounts that exist sign in as usual. Deleting an account removes its email
+everywhere: it's kept only on the account (and in backups, gone within 60 days).
+
 Owner decisions, 2026-11-14:
 
 - **Reports.** A player has at most one open report per person. Reporting

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ParsesSpec, Spec } from "@/lib/api-spec";
 import { idSchema, mutationRequest, read, request, write, idSegment } from "@/lib/api-client";
 
 const person = z.object({
@@ -137,4 +138,41 @@ export async function deletePlayer(playerId: string): Promise<number> {
       z.object({ washedBets: z.number().int().min(0) }),
     )
   ).washedBets;
+}
+
+const signupRequestSchema = z.object({
+  id: idSchema,
+  username: z.string(),
+  email: z.string().nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+  expiresAt: z.string().datetime({ offset: true }),
+});
+
+export type SignupRequest = z.infer<typeof signupRequestSchema>;
+export type SignupRequestChecks = ParsesSpec<Spec["SignupRequest"], typeof signupRequestSchema>;
+
+/** Sign-up requests waiting for the admin, oldest first, 50 at a time. */
+export async function listSignupRequests(
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<AdminPage<SignupRequest>> {
+  return read(
+    await request(withCursor("/admin/signup-requests", cursor), signal ? { signal } : undefined),
+    page(signupRequestSchema),
+  );
+}
+
+const GONE = "That request isn't here anymore.";
+
+/** Lets the person in: the server creates their account with the username they asked for. */
+export async function approveSignupRequest(id: string): Promise<{ username: string }> {
+  return read(
+    await write(`/admin/signup-requests/${idSegment(id, GONE)}/approve`, "POST", {}),
+    z.object({ accountId: idSchema, username: z.string() }),
+  );
+}
+
+/** Declines (deletes) the request; they may ask again. */
+export async function declineSignupRequest(id: string): Promise<void> {
+  await write(`/admin/signup-requests/${idSegment(id, GONE)}`, "DELETE", {});
 }

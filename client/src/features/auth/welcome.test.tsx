@@ -31,6 +31,9 @@ function renderWelcome() {
   );
 }
 
+const REQUESTED =
+  "Request sent: once the admin lets you in, continue with Google again to sign in.";
+
 beforeEach(() => {
   vi.resetAllMocks();
   onDone.mockResolvedValue(undefined);
@@ -46,7 +49,7 @@ describe("Google welcome", () => {
     });
     vi.mocked(signUpWithGoogle)
       .mockRejectedValueOnce(new BackendError("terms", 400, "terms_required", TERMS))
-      .mockResolvedValueOnce(user);
+      .mockResolvedValueOnce({ kind: "requested", message: REQUESTED });
     renderWelcome();
     expect(
       await screen.findByText(/Signed in with Google as casey@example.com/),
@@ -54,15 +57,32 @@ describe("Google welcome", () => {
     expect(screen.getByLabelText("Username")).toHaveValue("casey");
     expect(screen.getAllByRole("link", { name: "Terms" })[0]).toHaveAttribute("href", "/terms");
 
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask to join" }));
     expect(await screen.findByText(TERMS)).toBeInTheDocument();
     expect(signUpWithGoogle).toHaveBeenLastCalledWith("casey", false);
 
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: " Casey_Q " } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask to join" }));
+    // Joining needs the admin's approval: the page says what the server said, and nobody is signed in.
+    expect(await screen.findByRole("status")).toHaveTextContent(REQUESTED);
+    expect(screen.getByRole("heading", { name: "Request sent" })).toBeInTheDocument();
+    expect(signUpWithGoogle).toHaveBeenLastCalledWith("casey_q", true);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("creates and signs in an admin's account straight away", async () => {
+    vi.mocked(pendingGoogleSignIn).mockResolvedValue({
+      kind: "signUp",
+      email: "admin@example.com",
+      suggestedUsername: "boss",
+      admin: true,
+    });
+    vi.mocked(signUpWithGoogle).mockResolvedValue({ kind: "signedIn", user });
+    renderWelcome();
+    fireEvent.click(await screen.findByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(user));
-    expect(signUpWithGoogle).toHaveBeenLastCalledWith("casey_q", true);
   });
 
   it("signs a returning account in from here, once, and hands over to the app", async () => {

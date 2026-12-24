@@ -260,8 +260,13 @@ OAuth 2 code flow with PKCE through Spring Security's client
    (whoever's it was) ends. The cookie signs in once: its id is recorded in
    `counters` for its 10 minutes, so a copy can't mint more sessions. A new person picks
    a username and tick "I'm 18 or older and agree to the Terms and Privacy
-   Policy" (`POST /auth/google/sign-up`), which creates the account with its
-   Google id, verified email and `terms_accepted_at`. A repeat of that call
+   Policy" (`POST /auth/google/sign-up`). Joining needs the admin's approval:
+   for anyone but an admin that files a request in `signup_requests`
+   (`security.SignupRequests`; 202 with what to do next, nothing signed in),
+   and approving it in the admin portal creates the account with its Google
+   id, verified email, username and `terms_accepted_at`. A later sign-in with
+   a request still waiting says so on `/welcome`. An admin's call creates the
+   account and signs it in. A repeat of that call
    (409 `already_signed_up`) opens nothing. A frozen account, a cancelled
    sign-in or a former admin also land on `/welcome`, with the reason. A return
    that doesn't match the browser's own `google_request` cookie (a forged link)
@@ -297,9 +302,10 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   member's running points totals, `member_points`, kept by a trigger) and
   `V4__beta11.sql` (beta.11: a second subject on chat notices, for "alex,
   sam and 3 others were added", and an index on ledger entries by table and
-  time for past settles) and `V5__followers_invites.sql` (beta.12: the
+  time for past settles), `V5__followers_invites.sql` (beta.12: the
   `followers` invite setting and `table_invite_mode`, the one rule for how a
-  host may add someone).
+  host may add someone) and `V6__signup_requests.sql` (beta.13: joining
+  needs the admin's approval, `signup_requests`).
   Before the beta, V1 was edited in place and the
   dev database wiped. Production keeps its beta data, so beta changes ship
   as forward migrations the owner approves; a migration is never edited once

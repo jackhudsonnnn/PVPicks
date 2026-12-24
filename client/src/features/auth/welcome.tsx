@@ -12,13 +12,14 @@ import { textProblem } from "@/lib/form-rules";
 import { continueWithGoogle, pendingGoogleSignIn, signInWithGoogle, signUpWithGoogle } from "./api";
 import { GoogleButton } from "./google-button";
 
-type User = Awaited<ReturnType<typeof signUpWithGoogle>>;
+type User = Awaited<ReturnType<typeof signInWithGoogle>>;
 
 /**
  * `/welcome`, where Google sends every browser back: a returning account is signed in straight away (from here, so the
  * request carries the browser's earlier session cookie and the server ends it), a new person picks a username and
- * confirms they're 18 or older and agree to the Terms and Privacy Policy, or the page says why sign-in failed (the
- * server's words). Continue with Google is there to try again.
+ * confirms they're 18 or older and agree to the Terms and Privacy Policy (which, for anyone but an admin, sends the
+ * admin a request to join: the page then says so in the server's words), or the page says why sign-in failed. Continue
+ * with Google is there to try again.
  */
 export function GoogleWelcome({ onDone }: { onDone: (user: User) => Promise<void> }) {
   // Read once: a failure is shown once, so a refetch would only find nothing waiting.
@@ -107,6 +108,7 @@ function SignUpForm({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [requested, setRequested] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -116,12 +118,25 @@ function SignUpForm({
     if (invalid) return;
     setBusy(true);
     try {
-      await onDone(await signUpWithGoogle(normalized, agreed));
+      const outcome = await signUpWithGoogle(normalized, agreed);
+      if (outcome.kind === "requested") setRequested(outcome.message);
+      else await onDone(outcome.user);
     } catch (failure) {
       setError(backendErrorMessage(failure));
       setBusy(false);
     }
   }
+
+  if (requested)
+    return (
+      <div className="space-y-4 rounded-2xl border bg-surface p-5">
+        <h1 className="font-display text-2xl font-extrabold uppercase">Request sent</h1>
+        <p role="status" className="text-sm">
+          {requested}
+        </p>
+        <GoogleButton busy={false} onClick={continueWithGoogle} />
+      </div>
+    );
 
   return (
     <form
@@ -131,8 +146,9 @@ function SignUpForm({
       <h1 className="font-display text-2xl font-extrabold uppercase">Welcome</h1>
       <p className="text-sm text-muted-foreground">
         {email ? `Signed in with Google as ${email}. ` : ""}
-        {admin ? "This is an admin account. " : ""}
-        Pick the username your friends will see.
+        {admin
+          ? "This is an admin account. Pick the username your friends will see."
+          : "Pick the username your friends will see. The admin has to let you in before you can play."}
       </p>
       <div className="space-y-1.5">
         <Label htmlFor="new-username">Username</Label>
@@ -176,7 +192,7 @@ function SignUpForm({
         </p>
       )}
       <Button type="submit" variant="hero" size="lg" className="w-full" disabled={busy}>
-        {busy ? <Spinner /> : <UserPlus />} Create account
+        {busy ? <Spinner /> : <UserPlus />} {admin ? "Create account" : "Ask to join"}
       </Button>
     </form>
   );

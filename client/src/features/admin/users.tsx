@@ -12,10 +12,11 @@ import { NameTag } from "./avatar";
 import { listAuditLog } from "./dashboard-api";
 import { ago, stamp } from "./format";
 import { PlayerList, SECTION_HEADING } from "./players";
+import { SignupRequests } from "./signup-requests";
 
 /**
- * Users: two sideways rows, the players (search, audit, delete) and below them the admin audit log; picking a
- * player opens their audit underneath.
+ * Users: sideways rows of the players (search, audit, delete), the sign-up requests (joining needs the admin's approval) and
+ * the admin audit log; picking a player opens their audit underneath.
  */
 export function UsersTab({
   playerId,
@@ -37,6 +38,7 @@ export function UsersTab({
         onOpen={(id) => openPlayer(id)}
         onClose={() => openPlayer(null)}
       />
+      <SignupRequests />
       <AuditLog onOpenPlayer={(id) => openPlayer(id)} />
       {playerId && (
         <div ref={auditRef} className="scroll-mt-4 border-t pt-6">
@@ -89,7 +91,13 @@ function AuditLog({ onOpenPlayer }: { onOpenPlayer: (id: string) => void }) {
               className="flex w-64 shrink-0 snap-start flex-col gap-2 rounded-xl border bg-surface p-3 text-sm"
             >
               <NameTag
-                name={entry.subjectId ? entry.subjectName : "Bet entry log"}
+                name={
+                  entry.subjectId
+                    ? entry.subjectName
+                    : entry.action === "decline_signup" || entry.action === "view_signup_requests"
+                      ? "Sign-up requests"
+                      : "Bet entry log"
+                }
                 hue={entry.subjectHue}
                 size="sm"
                 onOpen={entry.subjectId ? () => onOpenPlayer(entry.subjectId!) : undefined}

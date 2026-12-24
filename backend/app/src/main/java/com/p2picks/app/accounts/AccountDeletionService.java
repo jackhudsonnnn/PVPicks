@@ -10,6 +10,7 @@ import com.p2picks.app.bets.BetAccountChecks;
 import com.p2picks.app.chat.ChatAccountCleanup;
 import com.p2picks.app.feedback.FeedbackAccountCleanup;
 import com.p2picks.app.security.MutationAuthentication;
+import com.p2picks.app.security.SignupRequestAccountCleanup;
 import com.p2picks.app.social.SocialAccountCleanup;
 import com.p2picks.app.tables.TableAccountChanges;
 import java.util.ArrayList;
@@ -53,12 +54,15 @@ class AccountDeletionService {
     private final AdminAuditLog auditLog;
     private final BetBoxAccountCleanup betBox;
     private final SuggestionAccountCleanup suggestions;
+    private final SignupRequestAccountCleanup signupRequests;
 
     AccountDeletionService(JdbcTemplate jdbc, MutationAuthentication authentication,
             AccountStatus status, BetAccountChecks bets,
             TableAccountChanges tables, ChatAccountCleanup chat, SocialAccountCleanup social,
             FeedbackAccountCleanup feedback, AccountBetWashes washes, AdminAuditLog auditLog,
-            BetBoxAccountCleanup betBox, SuggestionAccountCleanup suggestions) {
+            BetBoxAccountCleanup betBox, SuggestionAccountCleanup suggestions,
+            SignupRequestAccountCleanup signupRequests) {
+        this.signupRequests = signupRequests;
         this.suggestions = suggestions;
         this.auditLog = auditLog;
         this.betBox = betBox;
@@ -133,6 +137,7 @@ class AccountDeletionService {
         betBox.deleted(user);
         suggestions.deleted(user);
         washes.deleteVotesOf(user);
+        signupRequests.deleted(user);
         status.revokeSessions(user);
         jdbc.update("""
                 UPDATE users SET status = 'DELETED', deleted_at = clock_timestamp(), username = NULL, hue = NULL,

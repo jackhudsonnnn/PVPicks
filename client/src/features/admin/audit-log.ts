@@ -10,6 +10,9 @@ export const AUDIT_ACTIONS = [
   "dismiss_report",
   "view_bet_box",
   "export_bet_box",
+  "view_signup_requests",
+  "approve_signup",
+  "decline_signup",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -37,6 +40,14 @@ export function auditPhrase(entry: { action: AuditAction; query: string | null }
       return "read the bet entry log";
     case "export_bet_box":
       return `exported the bet entry log (${entry.query ?? ""})`;
+    case "view_signup_requests":
+      return "read the sign-up requests";
+    case "approve_signup":
+      return "let them in from a sign-up request";
+    case "decline_signup":
+      return entry.query
+        ? `declined ${entry.query}’s sign-up request`
+        : "declined a sign-up request";
   }
 }
 

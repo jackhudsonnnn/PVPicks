@@ -30,6 +30,8 @@ class GoogleSignUpController {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record PendingView(String kind, String email, String suggestedUsername, Boolean admin, String message) {}
 
+    record Requested(String message) {}
+
     record SignUpBody(@JsonProperty(required = true) String username, @JsonProperty(required = true) Boolean agreed) {}
 
     private final GoogleSettings settings;
@@ -85,17 +87,26 @@ class GoogleSignUpController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Creates the new account with its username, after the 18+ and terms confirmation, and signs it in. */
+    /**
+     * After the 18+ and terms confirmation: an admin's account is created and signed in (204); anyone else's username
+     * goes to the admin as a sign-up request (202, with what to do next).
+     */
     @PostMapping("/auth/google/sign-up")
-    ResponseEntity<Void> signUp(@RequestBody JsonNode input, HttpServletRequest request,
+    ResponseEntity<?> signUp(@RequestBody JsonNode input, HttpServletRequest request,
             HttpServletResponse response) {
         if (!settings.enabled()) throw Refusal.notFound("Google sign-in isn't available here.");
         var body = JsonBodies.read(input, SignUpBody.class);
         if (!(cookies.pending(request).orElse(null) instanceof GoogleCookies.Pending.SignUp pending)) {
             throw new Refusal(410, "sign_up_expired", EXPIRED);
         }
-        Sessions.Issued session = accounts.signUp(pending, body.username(), Boolean.TRUE.equals(body.agreed()),
+        var issued = accounts.signUp(pending, body.username(), Boolean.TRUE.equals(body.agreed()),
                 sessionCookies.sessionToken(request));
+        if (issued.isEmpty()) {
+            // A request for the admin to approve (SignupRequests): nothing is signed in.
+            return ResponseEntity.accepted().header(HttpHeaders.SET_COOKIE, cookies.clearPending())
+                    .body(new Requested(SignupRequests.REQUESTED));
+        }
+        Sessions.Issued session = issued.get();
         response.addHeader(HttpHeaders.SET_COOKIE, sessionCookies.session(session.token(), session.maxAge()));
         response.addHeader(HttpHeaders.SET_COOKIE, cookies.clearPending());
         csrfTokens.saveToken(null, request, response);

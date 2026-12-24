@@ -20,7 +20,7 @@ Code lives in `client/src/features/admin/` (one file per tab) and the backend mo
 
 ## Users
 
-The tab has two sideways rows of cards: **Players**, and below it the **Audit log**. Players are searchable by
+The tab has three sideways rows of cards: **Players**, **Sign-up requests** and the **Audit log**. Players are searchable by
 username prefix, and each card shows a player's avatar, last sign-in, strikes, open reports and frozen status.
 A player's Google email shows only in their audit, which is logged. From here an admin can:
 
@@ -28,10 +28,16 @@ A player's Google email shows only in their audit, which is logged. From here an
   below. Only one player is selected at a time; tapping the name again deselects them;
 - **Delete account** (after a warning that it can disrupt their tables): deletes the player outright, even with
   open bets, which wash for everyone ([Admin account deletion](/reference/domain-rules#admin-account-deletion)).
-  A toast says how many bets washed, the username becomes free, and the person can sign up again with Google;
+  A toast says how many bets washed, the username becomes free, and the person can ask to join again with
+  Google (a new sign-up request);
 - in dev with the demo on, **Sign in as** the player (see [Demo world](/demo-data)).
 
-Players create their own accounts by signing in with Google; the admin doesn't create them.
+Joining needs the admin's approval (owner decision, 2026-12-23). A new person signs in with Google, picks a
+username and accepts the Terms, and `/welcome` says "Request sent". Their card under **Sign-up requests** (oldest
+first) shows the username, the email Google verified, when they asked and when the request expires (30 days).
+**Let in** creates the account with that username, and they get in by signing in again; tell them yourself, since
+P2Picks sends no email. **Decline** deletes the request, email and all; they may ask again. Reading the list (it
+shows emails), letting in and declining are in the audit log, a decline with nothing about who it was. Admins (`PVPICKS_GOOGLE_ADMINS`) skip the request.
 
 The audit log is everything any admin saw of a player's private writing or did to their account, newest first. Picking a player (from
 either row) opens their **audit** underneath. Both rows load 50 more as you scroll toward the end.
@@ -190,6 +196,7 @@ All `/admin/**` endpoints are admin-only (`security.SessionSecurity`). Full shap
 | `GET /admin/users/{id}/audit` | `admin` | The audit (logged) |
 | `GET /admin/users/{id}/activity?kind=&q=&cursor=` | `admin` | What they wrote (a search is logged) |
 | `GET /admin/audit-log?cursor=` | `admin` | The admin audit log |
+| `GET /admin/signup-requests?cursor=`, `POST /admin/signup-requests/{id}/approve`, `DELETE /admin/signup-requests/{id}` | `security` | Sign-up requests (let in and decline logged) |
 | `GET /admin/feedback?status=&kind=&cursor=`, `PUT /admin/feedback/{id}` | `feedback` | The feedback inbox |
 | `GET /admin/bet-box?verdict=&cursor=`, `PUT /admin/bet-box/{id}/verdict`, `GET /admin/bet-box/export` | `betbox` | The bet entry log (reads and exports logged) |
 | `GET /admin/perf?window=&source=&method=&route=` | `admin` | Stored request performance |

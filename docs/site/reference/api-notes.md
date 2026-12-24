@@ -52,7 +52,10 @@ one and sends the write once more).
   data and the demo) works without a session, so the Dev page works signed
   out. The security filter checks the current database role for `/admin`
   routes (see [Admin dashboard](/admin#endpoints)). Accounts come from
-  Google sign-up; the admin can list and delete them.
+  Google sign-up, which needs the admin's approval: for anyone but an admin,
+  `POST /auth/google/sign-up` answers 202 with what to do next and files a
+  sign-up request, and `/admin/signup-requests` approves (creates the
+  account) or declines (deletes) it. The admin can list and delete accounts.
 - Initial state and read APIs for tables, users, bets, games, follows, blocks,
   invitations and permissions; paginated history and chat.
   Invitees are not table members and cannot read the full table; the invite

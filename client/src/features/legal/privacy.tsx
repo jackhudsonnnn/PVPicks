@@ -17,6 +17,11 @@ export function PrivacyPage() {
           address Google has verified. Not your name, photo or contacts.
         </li>
         <li>
+          <strong>Sign-up requests:</strong> joining needs the admin's approval, so your sign-up
+          request (your Google id, verified email and the username you picked) waits for the admin.
+          It's deleted once they let you in or decline it, or after 30 days.
+        </li>
+        <li>
           <strong>What you choose:</strong> your username and avatar color, and when you confirmed
           you're 18 or older and agreed to the Terms.
         </li>

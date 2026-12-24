@@ -74,8 +74,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create the account after a first Google sign-in
-         * @description Needs the pending sign-up cookie from Google sign-in (410 `sign_up_expired` without it, or after 10 minutes). The person picks a username and confirms they're 18 or older and agree to the Terms and Privacy Policy (`agreed`; 400 `terms_required` otherwise); the account stores its Google id, verified email and the time they agreed. Then it's signed in like a returning account. A repeat for an account that already exists is refused (409 `already_signed_up`): signing in again goes through Google. An admin email already held by another Google account is refused (409 `admin_taken`). 30 per hour per address.
+         * Request to join, or create an admin's account, after a first Google sign-in
+         * @description Needs the pending sign-up cookie from Google sign-in (410 `sign_up_expired` without it, or after 10 minutes). The person picks a username and confirms they're 18 or older and agree to the Terms and Privacy Policy (`agreed`; 400 `terms_required` otherwise). Joining needs the admin's approval: for anyone but an admin this files a sign-up request with that username, Google id and verified email (202), which the admin approves or declines; they sign in with Google again once approved. One request per Google account (409 `already_requested`), at most 200 waiting (429 `too_many_requests`, retry when the oldest expires). An admin's account is created with its Google id, verified email and the time they agreed, then signed in like a returning account. A repeat for an account that already exists is refused (409 `already_signed_up`): signing in again goes through Google. An admin email already held by another Google account is refused (409 `admin_taken`). 30 per hour per address.
          */
         post: operations["signUpWithGoogle"];
         delete?: never;
@@ -2032,6 +2032,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/signup-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign-up requests waiting, oldest first
+         * @description Admin only, 50 at a time; each page read is audited (it shows emails). Joining needs the admin's approval: each is a Google account with no P2Picks account that picked a username and accepted the Terms. `email` is the one Google verified (null if none). A request is deleted once approved or declined, or at `expiresAt` (30 days).
+         */
+        get: operations["listSignupRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/signup-requests/{requestId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let a person in
+         * @description Admin only. Creates the account with the requested username, Google id and email (the Terms accepted when the request was filed) and deletes the request; they sign in with Google from then on. 404 when the request is gone. 409 `already_signed_up` when that Google account has an account already (the request is deleted), or `username_taken` when someone took the username meanwhile.
+         */
+        post: operations["approveSignupRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/signup-requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Decline a sign-up request
+         * @description Admin only. Deletes the request, email and all; they may ask again. Gone already is fine.
+         */
+        delete: operations["declineSignupRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/feedback": {
         parameters: {
             query?: never;
@@ -3691,7 +3751,7 @@ export interface components {
             /** @description Avatar color; null for a deleted account. */
             subjectHue: number | null;
             /** @enum {string} */
-            action: "view_user" | "search_activity" | "view_activity" | "delete_player" | "unfreeze" | "clear_strikes" | "strike_report" | "dismiss_report" | "view_bet_box" | "export_bet_box";
+            action: "view_user" | "search_activity" | "view_activity" | "delete_player" | "unfreeze" | "clear_strikes" | "strike_report" | "dismiss_report" | "view_bet_box" | "export_bet_box" | "view_signup_requests" | "approve_signup" | "decline_signup";
             /**
              * Format: uuid
              * @description Null for reads of the bet entry log (many players).
@@ -3701,6 +3761,16 @@ export interface components {
             query: string | null;
             /** Format: date-time */
             at: string;
+        };
+        SignupRequest: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            email: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         FeedbackItem: {
             /** Format: uuid */
@@ -4101,7 +4171,18 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed in; the server sets the session cookie. */
+            /** @description The request is filed for the admin; nothing is signed in. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                    };
+                };
+            };
+            /** @description An admin's account, signed in; the server sets the session cookie. */
             204: {
                 headers: {
                     "Set-Cookie"?: string;
@@ -4120,7 +4201,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description Someone already has that username (`username_taken`), this Google account already has an account (`already_signed_up`), or another Google account already holds this admin email (`admin_taken`). */
+            /** @description Someone already has that username or asked for it (`username_taken`), this Google account already has an account (`already_signed_up`) or a request waiting (`already_requested`), or another Google account already holds this admin email (`admin_taken`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7329,6 +7410,103 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listSignupRequests: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from the preceding response. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SignupRequest"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    approveSignupRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        accountId: string;
+                        username: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Already has an account, or the username was taken meanwhile. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    declineSignupRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listFeedback: {

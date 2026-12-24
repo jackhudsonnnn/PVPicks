@@ -76,10 +76,21 @@ export async function signInWithGoogle(): Promise<CurrentUser> {
   return signedIn();
 }
 
-/** Creates the account after a first Google sign-in, once the person agreed to the terms, and signs it in. */
-export async function signUpWithGoogle(username: string, agreed: boolean): Promise<CurrentUser> {
-  await write("/auth/google/sign-up", "POST", { body: { username, agreed } });
-  return signedIn();
+/** What a first Google sign-in's username led to: an admin's account, signed in, or a request for the admin. */
+export type GoogleSignUp =
+  { kind: "signedIn"; user: CurrentUser } | { kind: "requested"; message: string };
+
+/**
+ * Sends the username once the person agreed to the terms. Joining needs the admin's approval, so for anyone but an
+ * admin the server files a request (202, with what to do next) and signs nobody in.
+ */
+export async function signUpWithGoogle(username: string, agreed: boolean): Promise<GoogleSignUp> {
+  const response = await write("/auth/google/sign-up", "POST", { body: { username, agreed } });
+  if (response.status === 202) {
+    const { message } = await read(response, z.object({ message: z.string() }));
+    return { kind: "requested", message };
+  }
+  return { kind: "signedIn", user: await signedIn() };
 }
 
 /**

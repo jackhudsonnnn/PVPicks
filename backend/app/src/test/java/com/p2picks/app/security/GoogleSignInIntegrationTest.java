@@ -1,6 +1,7 @@
 package com.p2picks.app.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.p2picks.app.FakeGoogle;
 import com.p2picks.app.IntegrationTestSupport;
+import com.p2picks.app.OpenApiSchemas;
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -34,6 +36,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 /** Signing in with Google (ADR 0008), against {@link FakeGoogle}. */
 class GoogleSignInIntegrationTest extends IntegrationTestSupport {
     private final FakeGoogle google = FakeGoogle.get();
+
+    @Autowired
+    private SignupRequests requests;
 
     @Autowired
     private JwtEncoder encoder;
@@ -88,7 +93,7 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void aNewPlayerPicksAUsernameAgreesToTheTermsAndStaysSignedInForThirtyDays() throws Exception {
+    void aNewPlayerRequestsAUsernameAndOnceApprovedStaysSignedInForThirtyDays() throws Exception {
         String sub = "google-" + UUID.randomUUID();
         Returned back = signInWithGoogle(sub, "Casey.Q@example.com", true);
         assertThat(back.location()).isEqualTo("http://127.0.0.1:8080/welcome");
@@ -116,25 +121,43 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
         assertThat(refused.path("message").asText()).isEqualTo("Someone already has that username.");
 
         String username = "gp" + Math.abs(UUID.randomUUID().hashCode() % 1000000);
-        MockHttpServletResponse created = mvc.perform(signUp(pending,
-                "{\"username\":\"" + username.toUpperCase() + "\",\"agreed\":true}")).andExpect(status().isNoContent())
+        MockHttpServletResponse requested = mvc.perform(signUp(pending,
+                "{\"username\":\"" + username.toUpperCase() + "\",\"agreed\":true}")).andExpect(status().isAccepted())
                 .andReturn().getResponse();
-        Cookie session = created.getCookie("session");
+        assertThat(json.readTree(requested.getContentAsString()).path("message").asText())
+                .isEqualTo(SignupRequests.REQUESTED);
+        assertThat(requested.getCookie("session")).as("nothing is signed in before the admin approves").isNull();
+        assertThat(requested.getCookie("google_pending").getMaxAge()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE google_sub = ?", Integer.class, sub)).isZero();
+        // One request per Google account.
+        JsonNode twice = json.readTree(mvc.perform(signUp(pending, "{\"username\":\"other_name\",\"agreed\":true}"))
+                .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
+        assertThat(twice.path("code").asText()).isEqualTo("already_requested");
+        // Signing in again before the admin decides says it's waiting.
+        assertThat(pending(signInWithGoogle(sub, "Casey.Q@example.com", true).cookie("google_pending"))
+                .path("message").asText()).isEqualTo(SignupRequests.WAITING);
+
+        JsonNode approved = approve(sub);
+        assertThat(approved.path("username").asText()).isEqualTo(username);
+        Map<String, Object> row = jdbc.queryForMap("""
+                SELECT email::text, role, terms_accepted_at IS NOT NULL AS agreed FROM users WHERE google_sub = ?
+                """, sub);
+        assertThat(row).containsEntry("email", "Casey.Q@example.com").containsEntry("role", "PLAYER")
+                .containsEntry("agreed", true);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM signup_requests WHERE google_sub = ?", Integer.class, sub))
+                .isZero();
+
+        Cookie session = finishedSignIn(sub, "Casey.Q@example.com");
         assertThat(session.getMaxAge()).isEqualTo((int) Duration.ofDays(30).toSeconds());
-        assertThat(created.getCookie("google_pending").getMaxAge()).isZero();
         JsonNode user = me(session);
         assertThat(user.path("username").asText()).isEqualTo(username);
         assertThat(user.path("role").asText()).isEqualTo("PLAYER");
-        Map<String, Object> row = jdbc.queryForMap("""
-                SELECT email::text, terms_accepted_at IS NOT NULL AS agreed FROM users WHERE google_sub = ?
-                """, sub);
-        assertThat(row).containsEntry("email", "Casey.Q@example.com").containsEntry("agreed", true);
         assertThat(jdbc.queryForObject("""
                 SELECT renewable AND expires_at > now() + interval '29 days' FROM auth_sessions
                 WHERE user_id = (SELECT id FROM users WHERE google_sub = ?)
                 """, Boolean.class, sub)).isTrue();
 
-        // A repeat of the same sign-up (a double tap, or a copied cookie) opens nothing: signing in goes through Google.
+        // The old sign-up cookie (a double tap, or a copy) opens nothing: signing in goes through Google.
         JsonNode repeat = json.readTree(mvc.perform(signUp(pending, "{\"username\":\"other_name\",\"agreed\":true}"))
                 .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
         assertThat(repeat.path("code").asText()).isEqualTo("already_signed_up");
@@ -304,11 +327,12 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
     @Test
     void deletingAGoogleAccountForgetsItsGoogleIdAndEmail() throws Exception {
         String sub = "google-" + UUID.randomUUID();
-        Cookie pending = signInWithGoogle(sub, "leaving@example.com", true).cookie("google_pending");
         String username = "gd" + Math.abs(UUID.randomUUID().hashCode() % 1000000);
-        Cookie session = mvc.perform(signUp(pending, "{\"username\":\"" + username + "\",\"agreed\":true}"))
-                .andExpect(status().isNoContent()).andReturn().getResponse().getCookie("session");
+        Cookie session = joined(sub, "leaving@example.com", username);
         UUID id = UUID.fromString(me(session).path("id").asText());
+        // A request left over for the same Google account (filed before it became an admin, say) goes too.
+        jdbc.update("INSERT INTO signup_requests (id, google_sub, email, username) VALUES (?, ?, ?, ?)",
+                UUID.randomUUID(), sub, "leaving@example.com", "gx" + Math.abs(UUID.randomUUID().hashCode() % 1000000));
         Csrf csrf = csrf();
         mvc.perform(post("/me/delete").cookie(session, csrf.cookie()).header("Origin", "http://127.0.0.1:8080")
                 .header("X-CSRF-TOKEN", csrf.token()).header("Idempotency-Key", UUID.randomUUID().toString())
@@ -316,8 +340,149 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForMap("SELECT status, google_sub, email FROM users WHERE id = ?", id))
                 .containsEntry("status", "DELETED").containsEntry("google_sub", null).containsEntry("email", null);
-        // The same Google account can sign up afresh.
-        assertThat(signInWithGoogle(sub, "leaving@example.com", true).location()).endsWith("/welcome");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM signup_requests WHERE google_sub = ? OR email = ?",
+                Integer.class, sub, "leaving@example.com")).isZero();
+        // The same Google account can ask to join afresh.
+        assertThat(pending(signInWithGoogle(sub, "leaving@example.com", true).cookie("google_pending")).path("kind")
+                .asText()).isEqualTo("signUp");
+    }
+
+    private Cookie admin() throws Exception {
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, role, status) VALUES (?, 'reqadmin', 1, 'ADMIN', 'ACTIVE')
+                ON CONFLICT (username) DO NOTHING
+                """, UUID.randomUUID());
+        return loginAs("reqadmin");
+    }
+
+    private String requestId(String sub) {
+        return jdbc.queryForObject("SELECT id::text FROM signup_requests WHERE google_sub = ?", String.class, sub);
+    }
+
+    private MockHttpServletRequestBuilder adminWrite(MockHttpServletRequestBuilder request) throws Exception {
+        Csrf csrf = csrf();
+        return request.cookie(admin(), csrf.cookie()).header("Origin", "http://127.0.0.1:8080")
+                .header("X-CSRF-TOKEN", csrf.token());
+    }
+
+    /** The admin lets in this Google account's waiting request. */
+    private JsonNode approve(String sub) throws Exception {
+        JsonNode approved = json.readTree(mvc.perform(adminWrite(post("/admin/signup-requests/" + requestId(sub)
+                + "/approve"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(approved.path("accountId").asText()).isNotEmpty();
+        return approved;
+    }
+
+    /** Continue with Google as a returning account and finish at /welcome: the new session. */
+    private Cookie finishedSignIn(String sub, String email) throws Exception {
+        Cookie returning = signInWithGoogle(sub, email, true).cookie("google_pending");
+        return mvc.perform(finishSignIn(returning, null)).andExpect(status().isNoContent()).andReturn().getResponse()
+                .getCookie("session");
+    }
+
+    /** A new player: asks to join, the admin approves, and they sign in. */
+    private Cookie joined(String sub, String email, String username) throws Exception {
+        Cookie pending = signInWithGoogle(sub, email, true).cookie("google_pending");
+        mvc.perform(signUp(pending, "{\"username\":\"" + username + "\",\"agreed\":true}"))
+                .andExpect(status().isAccepted());
+        approve(sub);
+        return finishedSignIn(sub, email);
+    }
+
+    private void request(String sub, String username) throws Exception {
+        Cookie pending = signInWithGoogle(sub, sub + "@example.com", true).cookie("google_pending");
+        mvc.perform(signUp(pending, "{\"username\":\"" + username + "\",\"agreed\":true}"))
+                .andExpect(status().isAccepted());
+    }
+
+    /**
+     * Joining needs the admin's approval (owner decision, 2026-12-23): admins list waiting requests and decline them,
+     * which keeps nothing (they may ask again); a request holds its username; a request over 30 days old is gone;
+     * players can't see the list.
+     */
+    @Test
+    void adminsListAndDeclineRequestsWhichHoldTheirUsernameAndExpire() throws Exception {
+        String sub = "google-" + UUID.randomUUID();
+        String username = "rq" + Math.abs(UUID.randomUUID().hashCode() % 1000000);
+        request(sub, username);
+
+        JsonNode page = json.readTree(mvc.perform(get("/admin/signup-requests").cookie(admin()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode mine = null;
+        for (JsonNode item : page.path("items")) if (item.path("username").asText().equals(username)) mine = item;
+        assertThat(mine).isNotNull();
+        assertThat(OpenApiSchemas.load("SignupRequest").validate(mine)).isEmpty();
+        assertThat(mine.path("email").asText()).isEqualTo(sub + "@example.com");
+        mvc.perform(get("/admin/signup-requests").param("cursor", "nope").cookie(admin()))
+                .andExpect(status().isBadRequest());
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, role, status) VALUES (?, 'reqplayer', 1, 'PLAYER', 'ACTIVE')
+                ON CONFLICT (username) DO NOTHING
+                """, UUID.randomUUID());
+        mvc.perform(get("/admin/signup-requests").cookie(loginAs("reqplayer"))).andExpect(status().isForbidden());
+
+        // Another Google account can't ask for the same username while it waits.
+        Cookie other = signInWithGoogle("google-" + UUID.randomUUID(), "other@example.com", true)
+                .cookie("google_pending");
+        JsonNode held = json.readTree(mvc.perform(signUp(other, "{\"username\":\"" + username + "\",\"agreed\":true}"))
+                .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
+        assertThat(held.path("code").asText()).isEqualTo("username_taken");
+
+        String id = requestId(sub);
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(adminWrite(delete("/admin/signup-requests/" + id))).andExpect(status().isNoContent());
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM signup_requests WHERE id = ?::uuid", Integer.class, id))
+                .isZero();
+        // Reading the list (it shows emails) is audited; a decline is too, with nothing about who it was.
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM admin_audit_log WHERE action = 'view_signup_requests' AND subject_id IS NULL
+                """, Integer.class)).isPositive();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM admin_audit_log WHERE action = 'decline_signup' AND subject_id IS NULL
+                  AND query IS NULL AND created_at > now() - interval '1 minute'
+                """, Integer.class)).isPositive();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM admin_audit_log WHERE query LIKE ? OR query = ?",
+                Integer.class, "%" + sub + "%", username)).isZero();
+        mvc.perform(adminWrite(post("/admin/signup-requests/" + id + "/approve"))).andExpect(status().isNotFound());
+        // Declined, they may ask again.
+        assertThat(pending(signInWithGoogle(sub, sub + "@example.com", true).cookie("google_pending")).path("kind")
+                .asText()).isEqualTo("signUp");
+
+        // Over 30 days old: not waiting, not listed, and the daily cleanup deletes it.
+        String stale = "google-" + UUID.randomUUID();
+        request(stale, "st" + Math.abs(UUID.randomUUID().hashCode() % 1000000));
+        jdbc.update("UPDATE signup_requests SET created_at = now() - interval '31 days' WHERE google_sub = ?", stale);
+        assertThat(pending(signInWithGoogle(stale, stale + "@example.com", true).cookie("google_pending")).path("kind")
+                .asText()).isEqualTo("signUp");
+        mvc.perform(adminWrite(post("/admin/signup-requests/" + requestId(stale) + "/approve")))
+                .andExpect(status().isNotFound());
+        requests.deleteExpired();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM signup_requests WHERE google_sub = ?", Integer.class,
+                stale)).isZero();
+    }
+
+    @Test
+    void approvingAuditsTheNewAccountAndRefusesAUsernameTakenMeanwhile() throws Exception {
+        String sub = "google-" + UUID.randomUUID();
+        String username = "ra" + Math.abs(UUID.randomUUID().hashCode() % 1000000);
+        request(sub, username);
+        UUID account = UUID.fromString(approve(sub).path("accountId").asText());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM admin_audit_log WHERE action = 'approve_signup' AND subject_id = ? AND query IS NULL
+                """, Integer.class, account)).isOne();
+
+        // A player renamed to it while the request waited: approving says so and keeps the request.
+        String taken = "google-" + UUID.randomUUID();
+        String name = "rt" + Math.abs(UUID.randomUUID().hashCode() % 1000000);
+        request(taken, name);
+        jdbc.update("UPDATE signup_requests SET username = ? WHERE google_sub = ?", name + "x", taken);
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')",
+                UUID.randomUUID(), name + "x");
+        JsonNode refused = json.readTree(mvc.perform(adminWrite(post("/admin/signup-requests/" + requestId(taken)
+                + "/approve"))).andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
+        assertThat(refused.path("message").asText()).isEqualTo(SignupRequests.NAME_TAKEN);
+        assertThat(requestId(taken)).isNotNull();
     }
 
     private Cookie issuedTwoDaysAgo(UUID player, boolean renewable) {

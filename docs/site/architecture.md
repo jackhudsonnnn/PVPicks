@@ -50,7 +50,7 @@ flowchart LR
 
 | Module | Owns (writes) these tables |
 |---|---|
-| `security` | `auth_sessions`, `users.google_sub` and `users.email` (Google sign-in links accounts; emails in `PVPICKS_GOOGLE_ADMINS` sign up as admins) |
+| `security` | `auth_sessions`, `users.google_sub` and `users.email` (Google sign-in links accounts; emails in `PVPICKS_GOOGLE_ADMINS` sign up as admins), `signup_requests` (joining needs the admin's approval; the admin's Sign-up requests) |
 | `users` | `users` (profile fields) |
 | `social` | `follows`, `blocks`, `invite_preferences`, `table_invites` (responses) |
 | `tables` | `tables`, `table_members`, `table_archive_members`, `table_invites` (creation) |
