@@ -40,7 +40,13 @@ the owner's call, with no bets open. Backup before beta.12:
 never edit them; the next schema change is a V6. Rollback images are
 beta.11's (a rollback past V5 needs the backup restore).
 
-## 1b. Next release: beta.13 (built, uncommitted, not deployed)
+## 1b. Next release: beta.13 (built, committed on `prod-prep`, not deployed)
+
+Also in it (owner, 2026-12-24): the realtime fix. A signed-in player could
+send a STOMP `MESSAGE` frame that reached another online player's feed as if
+the server had sent it (live in beta.12; no data exposed);
+`delivery.SubscriptionGuard` now refuses every frame but the five a client
+needs. Backend 656 passed, 2 skipped, 0 failed with it.
 
 Joining needs the admin's approval (owner, 2026-12-23): sign-up files a
 request (`V6__signup_requests.sql`, `security.SignupRequests`), Admin >

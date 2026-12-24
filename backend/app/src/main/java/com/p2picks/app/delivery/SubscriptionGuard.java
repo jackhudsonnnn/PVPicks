@@ -16,9 +16,9 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 
 /**
- * Authorizes inbound STOMP frames. CSRF is checked on CONNECT before this runs. Clients may only subscribe to
- * their own personal feeds or to the feeds of a table they currently belong to, and may never
- * SEND.
+ * Authorizes inbound STOMP frames. CSRF is checked on CONNECT before this runs. Clients may only connect, leave,
+ * and subscribe to their own personal feeds or to the feeds of a table they currently belong to. Every other frame
+ * is refused.
  */
 @Component
 class SubscriptionGuard implements ChannelInterceptor {
@@ -75,14 +75,15 @@ class SubscriptionGuard implements ChannelInterceptor {
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor stomp = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-        if (stomp == null || stomp.getCommand() == null) return message;
+        if (stomp == null || stomp.getCommand() == null) return message; // A heartbeat.
         StompCommand command = stomp.getCommand();
-        if (command == StompCommand.CONNECT || command == StompCommand.STOMP) {
-            sessions.connected(stomp.getSessionId(), login(stomp));
-        } else if (command == StompCommand.SUBSCRIBE) {
-            authorizeSubscription(stomp);
-        } else if (command == StompCommand.SEND) {
-            throw new AccessDeniedException("Clients cannot publish messages.");
+        switch (command) {
+            case CONNECT, STOMP -> sessions.connected(stomp.getSessionId(), login(stomp));
+            case SUBSCRIBE -> authorizeSubscription(stomp);
+            case UNSUBSCRIBE, DISCONNECT -> { }
+            // Everything else, not only SEND: Spring routes a client's MESSAGE frame like the server's own, straight
+            // into another player's feed.
+            default -> throw new AccessDeniedException("Clients cannot publish messages.");
         }
         return message;
     }

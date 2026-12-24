@@ -29,8 +29,10 @@ interrupted.
   Active bet's individual picks or a caller-specific `myPick`; the authorized
   HTTP bet view supplies the requesting user's own pick. Block filtering is
   applied by the HTTP chat window for each recipient.
-- Clients cannot send: any STOMP `SEND` frame is rejected, as is a
-  subscription to any other destination. A rejected frame closes the
+- Clients cannot send: they may only connect, subscribe, unsubscribe,
+  disconnect and heartbeat. Every other STOMP frame is rejected (`SEND`, and
+  also `MESSAGE`, which Spring would otherwise route like the server's own),
+  as is a subscription to any other destination. A rejected frame closes the
   connection with a STOMP `ERROR` whose `message` gives the reason. A
   subscription refused by the rate limit also carries `retry-after` (seconds),
   and clients wait that long before reconnecting.

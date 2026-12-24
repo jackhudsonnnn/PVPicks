@@ -115,6 +115,25 @@ class RealtimeIntegrationTest extends IntegrationTestSupport {
         assertThat(sender.ended.get(10, TimeUnit.SECONDS)).isEqualTo("error: Clients cannot publish messages.");
     }
 
+    /** Spring would route a client's MESSAGE frame like the server's own, straight into another player's feed. */
+    @Test
+    void aClientCannotForgeAServerMessageToAnotherPlayer() throws Exception {
+        StompTestClient victim = connect("rm" + suffix);
+        BlockingQueue<JsonNode> feed = victim.subscribe("/user/queue/me");
+        awaitSubscribers("/user/queue/me", 1);
+
+        Csrf csrf = csrf();
+        List<String> replies = StompTestClient.sendRaw(serverPort, ORIGIN,
+                List.of(cookie(loginAs("ro" + suffix)), cookie(csrf.cookie())), csrf.token(),
+                "MESSAGE\ndestination:/user/" + member + "/queue/me\ncontent-type:application/json\n\n"
+                        + "{\"type\":\"forged\"}\0");
+
+        assertThat(feed.poll(1, TimeUnit.SECONDS)).as("forged message").isNull();
+        assertThat(replies).anySatisfy(reply -> assertThat(reply).startsWith("ERROR")
+                .contains("Clients cannot publish messages."));
+        assertThat(victim.ended).as("the other player's connection").isNotDone();
+    }
+
     @Test
     void anAccountHoldsAtMostTenOpenConnections() throws Exception {
         Cookie session = loginAs("rm" + suffix);
