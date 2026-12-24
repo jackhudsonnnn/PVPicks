@@ -60,6 +60,42 @@ the admin declines one by one. A bulk decline is the fix if it ever happens.
 Deploy needs a backup first (V6). Before deploying, tell the owner that new
 friends must be let in from Admin > Users.
 
+## Nightly findings (2026-12-24, after the audit)
+
+Full report (private artifact, for the owner):
+https://claude.ai/artifact/Kq7bNheuz7zThyYTSusP1x
+
+**Decided by the owner (2026-12-24, dialog):** the realtime fix ships in
+beta.13; Spring Boot goes to a supported version next, as its own release
+(3.5's free support ended 2026-06-30; recommend 4.2, check Modulith first);
+targeted cleanup (one shared table-write path, one payout writer, one paging
+helper, own threads for scheduled jobs, a Java formatter, dead code and stale
+docs); no written report for management.
+
+**Bugs still open from the audit** (part of the targeted cleanup): scheduled
+jobs share the WebSocket heartbeat pool (production has 2 CPUs);
+`BetBoxPipeline.run`'s two parallel fills share one plain `ArrayList` trace;
+`OpenRouterModels.post` checks its size cap after reading the whole reply;
+`RealtimeListener.run` catches only `SQLException`; `ArchiveRetention.clean`
+calls its `@Transactional` method directly, so the four deletes aren't one
+transaction (harmless: the next night finishes the job).
+
+**ASK OWNER** (options and trade-offs are in the report; recommendation first):
+
+1. Low-risk cuts: approve (leftovers, the For you learner with thumbs, docs
+   trim) / keep thumbs / not yet.
+2. Which modes survive the beta: a mode goes if fewer than 3 tables used it in
+   the last two weeks / by feel / keep all.
+3. Type a bet: test one structured AI request against the current reader with
+   the existing evals, then decide / remove / leave.
+4. Demo world: move to a dev-only module / move and shrink / leave.
+5. Big structural changes (code-first API contract, client-made ids instead of
+   retry keys, opaque sessions, one bet-mode interface): at the clean V1 / now /
+   after launch.
+6. Fresh Google sign-in for deleting players and strikes: yes / no.
+7. Is the GitHub repository private? If public, deploy beta.13 before pushing
+   (the realtime commit shows how the live hole works).
+
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
