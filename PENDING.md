@@ -39,7 +39,21 @@ table) and beta.8 are live too. Rollback images (`:rollback`) are beta.9's.
 
 ## 1b. Next release: beta.11
 
-- Nothing planned yet: ask the owner.
+Approved 2026-12-23, one release (details in memory `beta11-decisions`).
+Built and checked 2026-12-23, uncommitted on prod-prep: backend 641 + touched
+re-runs green, client 415, lint and types clean, browser at desktop, mini, SE;
+fairness, security, copy and docs reviews applied; bet box evals 251/258
+(beta.10 252/258 on the same run; the 2 different misses didn't repeat).
+Next: owner `/commit`, then deploy on request. V4 schema change, so back up
+first. Includes:
+- Lines and King of the Hill targets only from sportsbook lines, with a
+  min/floor and a toast otherwise; suggestions and the bet box too.
+- "alex, sam and 3 others were added" (V4).
+- Settle table gate: points moved (results that cancel out still count) or
+  someone left or was removed. Past settles with tickets in Host and About.
+  Tickets read limited to 60 a minute.
+- Shared person card; Propose tabs For you | Type a bet | U2Pick.
+- Dev demo: ledger rows back-dated with their bets, so past settles list tickets.
 
 ## 2. Owner tasks (ask in chat, one at a time)
 
