@@ -200,7 +200,11 @@ describe("table archives", () => {
 
 describe("display settings", () => {
   it("apply the chosen theme to the page", async () => {
-    vi.mocked(getInvitePreferences).mockResolvedValue({ friends: "open", following: "request" });
+    vi.mocked(getInvitePreferences).mockResolvedValue({
+      friends: "open",
+      following: "request",
+      followers: "closed",
+    });
     wrap(<PreferencesPage onAccountDeleted={() => {}} />);
     fireEvent.click(screen.getByRole("tab", { name: "Display" }));
     fireEvent.click(await screen.findByRole("tab", { name: "Light" }));

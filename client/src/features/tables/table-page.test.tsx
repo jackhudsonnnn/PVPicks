@@ -102,6 +102,7 @@ beforeEach(() => {
     followerIds: [],
     friendIds: [],
     blockedIds: [],
+    openFollowingIds: [],
   });
   vi.mocked(submitReport).mockResolvedValue();
   vi.mocked(markRead).mockResolvedValue();
@@ -194,6 +195,7 @@ describe("follow from a table", () => {
       followerIds: [friend],
       friendIds: [],
       blockedIds: [],
+      openFollowingIds: [],
     });
     wrap(<Profile onOpenChange={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: /Follow back/ }));
@@ -206,6 +208,7 @@ describe("follow from a table", () => {
       followerIds: [],
       friendIds: [],
       blockedIds: [],
+      openFollowingIds: [],
     });
     const view = wrap(<Profile onOpenChange={() => {}} />);
     expect(await screen.findByRole("button", { name: "Unfollow" })).toBeInTheDocument();
@@ -215,6 +218,7 @@ describe("follow from a table", () => {
       followerIds: [],
       friendIds: [],
       blockedIds: [friend],
+      openFollowingIds: [],
     });
     wrap(<Profile onOpenChange={() => {}} />);
     expect(await screen.findByRole("button", { name: /Unblock/ })).toBeInTheDocument();

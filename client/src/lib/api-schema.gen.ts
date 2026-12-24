@@ -2397,12 +2397,17 @@ export interface components {
             /** @description Mutual follows, newest friendship first (when the second follow happened). */
             friendIds: components["schemas"]["UuidList"];
             blockedIds: components["schemas"]["UuidList"];
+            /** @description People you follow who don't follow you back and let hosts who follow them add them (their `followers` setting is request), so you can send them a request to join your tables. */
+            openFollowingIds: components["schemas"]["UuidList"];
         };
+        /** @description How hosts may add you, by the follows between you: `friends` (you follow each other), `following` (you follow the host) and `followers` (the host follows you; request or closed only, closed until you change it). */
         InvitePreferences: {
             /** @enum {string} */
             friends: "open" | "request" | "closed";
             /** @enum {string} */
             following: "open" | "request" | "closed";
+            /** @enum {string} */
+            followers: "request" | "closed";
         };
         TableInvite: {
             /** Format: uuid */

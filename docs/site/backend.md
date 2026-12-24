@@ -297,7 +297,9 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   member's running points totals, `member_points`, kept by a trigger) and
   `V4__beta11.sql` (beta.11: a second subject on chat notices, for "alex,
   sam and 3 others were added", and an index on ledger entries by table and
-  time for past settles).
+  time for past settles) and `V5__followers_invites.sql` (beta.12: the
+  `followers` invite setting and `table_invite_mode`, the one rule for how a
+  host may add someone).
   Before the beta, V1 was edited in place and the
   dev database wiped. Production keeps its beta data, so beta changes ship
   as forward migrations the owner approves; a migration is never edited once

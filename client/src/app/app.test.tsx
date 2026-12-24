@@ -183,6 +183,7 @@ beforeEach(() => {
     followerIds: [],
     friendIds: [],
     blockedIds: [],
+    openFollowingIds: [],
   });
   vi.mocked(listInvites).mockResolvedValue([]);
   vi.mocked(listTables).mockResolvedValue([]);
@@ -281,6 +282,7 @@ describe("backend app", () => {
       followerIds: ["123e4567-e89b-42d3-a456-426614174004"],
       friendIds: ["123e4567-e89b-42d3-a456-426614174004"],
       blockedIds: [],
+      openFollowingIds: [],
     });
     renderApp();
     await waitFor(() => expect(getRelationships).toHaveBeenCalled());

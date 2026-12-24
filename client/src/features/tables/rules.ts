@@ -1,12 +1,26 @@
-import type { Table } from "./api";
+import type { Relationships } from "@/features/social";
 
-/** People who follow you, are not members yet and are not blocked: the ones a host can try to add. */
-export function addableFollowers(
-  table: Table,
-  followerIds: string[],
-  blockedIds: string[],
-): string[] {
-  return followerIds.filter((id) => !table.memberIds.includes(id) && !blockedIds.includes(id));
+/**
+ * The people a host can try to add, newest follow first: everyone who follows them, then people they follow who
+ * let hosts who follow them add them (`openFollowingIds`, from the server), leaving out members and blocks. Their
+ * own settings still decide on the server whether each one joins, gets a request or isn't added.
+ */
+export function addablePeople(relationships: Relationships, memberIds: string[] = []): string[] {
+  const seen = new Set([...memberIds, ...relationships.blockedIds]);
+  return [...relationships.followerIds, ...relationships.openFollowingIds].filter((id) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+/** How someone in that list is related to you, for their card: a friend, a follower, or someone you follow. */
+export function addableStatus(
+  relationships: Relationships,
+  id: string,
+): "friend" | "follower" | "following" {
+  if (relationships.friendIds.includes(id)) return "friend";
+  return relationships.followerIds.includes(id) ? "follower" : "following";
 }
 
 /**

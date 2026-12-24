@@ -64,6 +64,10 @@ export function PrivacyPage() {
           Other players see your username, avatar color, the tables you share, your messages there,
           and your picks once a pick locks. Picks stay hidden until then.
         </li>
+        <li>
+          If you let hosts who follow you add you to tables, anyone who follows you sees you in
+          their list of players to add, even if you don't follow them back.
+        </li>
         <li>Your email is never shown to other players.</li>
         <li>
           Admins can see account details and reports to moderate the app, and the bets typed in the

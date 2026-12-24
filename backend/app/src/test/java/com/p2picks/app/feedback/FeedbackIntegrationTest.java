@@ -86,7 +86,7 @@ class FeedbackIntegrationTest extends IntegrationTestSupport {
                 .isInstanceOf(IllegalStateException.class);
         mvc.perform(feedbackPost(session, csrf, "feedback-first", feedbackBody("gif", "other idea!", null)))
                 .andExpect(status().isConflict());
-        mvc.perform(invitePreferencesPut(session, csrf, "feedback-first", "{\"friends\":\"open\",\"following\":\"request\"}"))
+        mvc.perform(invitePreferencesPut(session, csrf, "feedback-first", "{\"friends\":\"open\",\"following\":\"request\",\"followers\":\"closed\"}"))
                 .andExpect(status().isConflict());
         mvc.perform(feedbackPost(otherSession, csrf, "feedback-first", feedbackBody("bug", "other idea!", null)))
                 .andExpect(status().isCreated());

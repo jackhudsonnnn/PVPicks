@@ -100,8 +100,8 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         Csrf csrf = csrf();
         MvcResult read = mvc.perform(get("/me").cookie(session, csrf.cookie())).andExpect(status().isOk()).andReturn();
         assertThat(read.getResponse().getHeaders("Set-Cookie")).noneMatch(cookie -> cookie.startsWith("XSRF-TOKEN="));
-        for (String body : new String[] {"{\"friends\":\"closed\",\"following\":\"open\"}",
-                "{\"friends\":\"open\",\"following\":\"closed\"}"}) {
+        for (String body : new String[] {"{\"friends\":\"closed\",\"following\":\"open\",\"followers\":\"closed\"}",
+                "{\"friends\":\"open\",\"following\":\"closed\",\"followers\":\"closed\"}"}) {
             MvcResult update = mvc.perform(invitePreferencesPut(session, csrf, UUID.randomUUID().toString(), body))
                     .andExpect(status().isNoContent()).andReturn();
             assertThat(update.getResponse().getHeaders("Set-Cookie")).noneMatch(cookie -> cookie.startsWith("XSRF-TOKEN="));

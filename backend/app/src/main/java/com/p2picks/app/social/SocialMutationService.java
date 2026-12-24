@@ -70,10 +70,12 @@ public class SocialMutationService {
                         DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?)
                             OR (follower_id = ? AND followee_id = ?)
                         """, userId, targetId, targetId, userId);
+                // A decline the blocker had from the other stays: a host can't block, unblock and follow to ask a
+                // decliner again before its 30 days (security review, 2026-12-23). It's never shown or accepted.
                 jdbc.update("""
                         UPDATE table_invites SET status = 'CANCELLED'
-                        WHERE status IN ('PENDING', 'DECLINED') AND ((from_id = ? AND user_id = ?)
-                            OR (from_id = ? AND user_id = ?))
+                        WHERE ((from_id = ? AND user_id = ? AND status = 'PENDING')
+                            OR (from_id = ? AND user_id = ? AND status IN ('PENDING', 'DECLINED')))
                         """, userId, targetId, targetId, userId);
             }
             case UNBLOCK -> jdbc.update(

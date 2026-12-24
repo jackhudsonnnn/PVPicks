@@ -4594,7 +4594,7 @@ components:
     Relationships:
       type: object
       additionalProperties: false
-      required: [followingIds, followerIds, friendIds, blockedIds]
+      required: [followingIds, followerIds, friendIds, blockedIds, openFollowingIds]
       description: Every list is newest first.
       properties:
         followingIds:
@@ -4606,10 +4606,18 @@ components:
           description: Mutual follows, newest friendship first (when the second follow happened).
         blockedIds:
           $ref: '#/components/schemas/UuidList'
+        openFollowingIds:
+          $ref: '#/components/schemas/UuidList'
+          description: >-
+            People you follow who don't follow you back and let hosts who follow them add them (their `followers`
+            setting is request), so you can send them a request to join your tables.
     InvitePreferences:
       type: object
       additionalProperties: false
-      required: [friends, following]
+      required: [friends, following, followers]
+      description: >-
+        How hosts may add you, by the follows between you: `friends` (you follow each other), `following` (you
+        follow the host) and `followers` (the host follows you; request or closed only, closed until you change it).
       properties:
         friends:
           type: string
@@ -4617,6 +4625,9 @@ components:
         following:
           type: string
           enum: [open, request, closed]
+        followers:
+          type: string
+          enum: [request, closed]
     TableInvite:
       type: object
       additionalProperties: false

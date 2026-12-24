@@ -816,11 +816,18 @@ the [realtime contract](/reference/realtime-contract)).
 The dev invitation read returns eligible pending invitations with the table
 name and emoji, not full table access. It excludes archived tables, deleted
 senders, existing memberships, blocks and invitations failing host, follow or
-preference requirements. Frozen senders remain eligible. The recipient must
-follow the sender, the sender must still be a host, and the recipient's
-current friends preference (mutual follow) or following preference must not be
-`closed`. Both `open` and `request` permit responding to an existing request.
-Defaults are friends `open` and following `request`.
+preference requirements. Frozen senders remain eligible. One of them must
+follow the other, the sender must still be a host, and the recipient's
+current setting for that follow must not be `closed`: friends (both follow),
+following (the recipient follows the host) or followers (the host follows the
+recipient, who doesn't follow back; owner decision, 2026-12-23). Both `open`
+and `request` permit responding to an existing request. Defaults are friends
+`open`, following `request` and followers `closed`, so a host who follows you
+can't add you until you change it. Followers has no `open`, only `request` and
+`closed`: someone you don't follow can never put you straight into a table
+(owner decision, 2026-12-23, after the security review). A decline outlives
+the host's own unfollow or block, so it isn't asked again in its 30 days. The database function `table_invite_mode`
+(`V5__followers_invites.sql`) is the one place this rule lives.
 
 Losing eligibility permanently cancels a pending invitation; it is no longer
 available to decline or restored when eligibility returns. Dev follow and
@@ -835,8 +842,9 @@ invitations, waiting or declined, using compatible locks, so a freeze ends
 them the way a Closed setting does.
 
 Dev table creation and host member requests accept at most 100 unique IDs.
-The creator is the host. For recipients who follow the host, mutual follows
-use their friends preference and one-way follows use following; `open` adds
+The creator is the host. Mutual follows use the recipient's friends setting,
+a recipient who follows the host their following setting, and a host who
+follows the recipient their followers setting; `open` adds
 immediately, `request` creates a pending invitation, and `closed` does neither.
 The host is told which: `added`, `invited` ("Request sent: their settings say
 Request.") or `not_accepting` ("Not added: they aren't taking table adds right
@@ -845,8 +853,8 @@ their account is frozen, when they're at their table limit, or (for a request)
 when their request list is full, so a freeze or a limit reads like a Closed
 setting (owner decision, 2026-12-22). Deleted, missing, blocked, already-member
 and already-asked recipients (a waiting request, or one they declined from this
-host in its 30 days: a decline isn't asked again or told apart), anyone who
-doesn't follow the host, and adds to a full table all yield `not_added`
+host in its 30 days: a decline isn't asked again or told apart), anyone with
+no follow either way, and adds to a full table all yield `not_added`
 ("couldn't be added"). Neither creates a request. Add players shows someone
 with a request from the host as Requested (`invitedIds` on the host's table
 read: waiting or declined within the request's 30 days) and someone an add was

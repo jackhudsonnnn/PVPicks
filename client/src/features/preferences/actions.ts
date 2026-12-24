@@ -7,7 +7,12 @@ import { putInvitePreferences, updateProfile } from "./api";
 
 const mode = z.enum(["open", "request", "closed"]);
 const intentSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("invites"), friends: mode, following: mode }),
+  z.object({
+    kind: z.literal("invites"),
+    friends: mode,
+    following: mode,
+    followers: z.enum(["request", "closed"]),
+  }),
   z.object({
     kind: z.literal("profile"),
     username: z.string().min(1).max(64).optional(),
@@ -32,7 +37,10 @@ export function usePreferencesActions() {
     execute: async (intent, key) => {
       switch (intent.kind) {
         case "invites":
-          await putInvitePreferences({ friends: intent.friends, following: intent.following }, key);
+          await putInvitePreferences(
+            { friends: intent.friends, following: intent.following, followers: intent.followers },
+            key,
+          );
           return "Saved. Pending invitations that no longer qualify were cancelled.";
         case "profile":
           await updateProfile(

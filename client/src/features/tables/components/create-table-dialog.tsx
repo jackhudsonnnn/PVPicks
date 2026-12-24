@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Heart, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +21,8 @@ import { useTableActions } from "@/features/tables/actions";
 import { useFormRules } from "@/lib/app-mode";
 import { charCount, textProblem } from "@/lib/form-rules";
 import { useNewcomer } from "@/features/tables/newcomer";
-import { wholePointsCents } from "@/features/tables/rules";
+import { addablePeople, wholePointsCents } from "@/features/tables/rules";
+import { AddableStatus } from "./addable-status";
 import { FindFriendsDialog } from "@/components/find-friends-dialog";
 
 /** "New table": name, icon, starting points, and people who follow you to ask along. */
@@ -38,8 +39,7 @@ export function CreateTableDialog() {
   const [members, setMembers] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const blocked = actions.busy || !!actions.pending || !!actions.storageError;
-  const candidates = relationships.data?.followerIds ?? [];
-  const friendIds = new Set(relationships.data?.followingIds ?? []);
+  const candidates = relationships.data ? addablePeople(relationships.data) : [];
   const nameRule = useFormRules()?.tableName;
   const length = charCount(name.trim());
 
@@ -137,17 +137,18 @@ export function CreateTableDialog() {
                 />
               </div>
               <div className="space-y-2">
-                <p className="text-sm font-medium">Add people who follow you</p>
+                <p className="text-sm font-medium">Add players</p>
                 {relationships.isError ? (
                   <p role="alert">{backendErrorMessage(relationships.error)}</p>
                 ) : candidates.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    Nobody follows you yet. You can add members later from the table.
+                    Nobody to add yet: people who follow you show up here. You can add members later
+                    from the table.
                   </p>
                 ) : (
                   <PeopleRow
                     ids={candidates}
-                    label="People who follow you"
+                    label="Players to add"
                     row={(id) => {
                       const picked = members.includes(id);
                       return (
@@ -156,12 +157,8 @@ export function CreateTableDialog() {
                           size="sm"
                           selected={picked}
                           status={
-                            friendIds.has(id) ? (
-                              <>
-                                <Heart className="size-3 text-primary" /> Friend
-                              </>
-                            ) : (
-                              "Follows you"
+                            relationships.data && (
+                              <AddableStatus relationships={relationships.data} id={id} />
                             )
                           }
                         >

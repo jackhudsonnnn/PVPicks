@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Heart, Palette, UserCheck, UserRound } from "lucide-react";
+import { Heart, Palette, UserCheck, UserPlus, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedTabs } from "@/components/segmented-tabs";
@@ -31,10 +31,24 @@ const INVITE_ROWS = [
   {
     key: "following",
     icon: UserCheck,
-    label: "People you follow",
+    label: "Hosts you follow",
     description: "Hosts you follow who don't follow you back.",
   },
-] as const;
+  {
+    key: "followers",
+    icon: UserPlus,
+    label: "Hosts who follow you",
+    description: "Hosts who follow you, if you don't follow them back.",
+    // No Open: they can only send a request (owner decision, 2026-12-23; the server refuses Open).
+    modes: ["request", "closed"],
+  },
+] as const satisfies readonly {
+  key: keyof InvitePreferences;
+  icon: unknown;
+  label: string;
+  description: string;
+  modes?: readonly InviteMode[];
+}[];
 
 /** Preferences: who can add you to tables, and your account (username, color). */
 export function PreferencesPage({
@@ -102,7 +116,8 @@ function InviteSettings({
       title="Adding you to tables"
       info={
         <p>
-          Only friends and people you follow can add you. Requests appear as invitations on Home.
+          How hosts can add you, by how you're connected. Requests appear as invitations on Home.
+          Hosts who follow you starts Closed.
         </p>
       }
     >
@@ -113,7 +128,9 @@ function InviteSettings({
             <SegmentedTabs<InviteMode>
               size="sm"
               ariaLabel={`${row.label}: who can add you`}
-              tabs={INVITE_MODES.map((m) => ({ id: m.id, label: m.label, disabled }))}
+              tabs={INVITE_MODES.filter(
+                (m) => !("modes" in row) || (row.modes as readonly InviteMode[]).includes(m.id),
+              ).map((m) => ({ id: m.id, label: m.label, disabled }))}
               value={mode}
               onChange={(value) =>
                 actions.start({ kind: "invites", ...preferences, [row.key]: value })

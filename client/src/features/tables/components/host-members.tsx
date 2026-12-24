@@ -1,6 +1,6 @@
 /** The Host panel's members: roles and permissions per member, and adding players. */
 import { plural } from "@/lib/plural";
-import { ChevronRight, Crown, Heart, Plus, UserMinus } from "lucide-react";
+import { Crown, Heart, Plus, Settings2, UserMinus } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,7 +24,8 @@ import { Switch } from "@/components/ui/switch";
 import { ScrollContainer } from "@/components/scroll-container";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { PeopleRow, PersonAvatar, PersonCard, usePerson, useUser } from "@/features/people";
-import { addableFollowers } from "@/features/tables/rules";
+import { addablePeople } from "@/features/tables/rules";
+import { AddableStatus } from "./addable-status";
 import { refusedAddsKey } from "@/features/tables/actions";
 import { useQuery } from "@tanstack/react-query";
 import { useRelationships } from "@/features/social";
@@ -33,33 +34,33 @@ import { ActionStatus } from "@/components/action-status";
 import { ConfirmAction } from "@/components/confirm-action";
 import { LoadingList } from "@/components/loading";
 
-export function MemberButton({
-  id,
-  onOpen,
-  table,
-}: PanelProps & { id: string; onOpen: () => void }) {
-  const person = usePerson(id);
+/** A member's card in the Host tab's sideways row: their role (and any limits) and Settings for their popup. */
+export function MemberCard({ id, onOpen, table }: PanelProps & { id: string; onOpen: () => void }) {
   const host = table.hostId === id;
   const limits = table.disabledPermissions[id]?.length ?? 0;
+  const name = usePerson(id)?.name ?? "…";
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-raised sm:px-5"
-    >
-      <PersonAvatar id={id} size="sm" className="ring-surface" />
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-1.5 break-words text-sm font-semibold">
-          {person?.name ?? "…"}
-          {host && <Crown className="size-3.5 shrink-0 text-primary" aria-label="Host" />}
-        </span>
-        <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+    <PersonCard
+      id={id}
+      size="sm"
+      status={
+        <>
+          {host && <Crown className="size-3 text-primary" aria-hidden />}
           {host ? "Host" : "Member"}
           {limits > 0 && <span className="text-status-pending">, {plural(limits, "limit")}</span>}
-        </span>
-      </span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-    </button>
+        </>
+      }
+    >
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-9 w-full"
+        aria-label={`Settings for ${name}`}
+        onClick={onOpen}
+      >
+        <Settings2 /> Settings
+      </Button>
+    </PersonCard>
   );
 }
 
@@ -225,7 +226,7 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
   const user = useUser();
   const relationships = useRelationships(user.id);
   const data = relationships.data;
-  const candidates = data ? addableFollowers(table, data.followerIds, data.blockedIds) : [];
+  const candidates = data ? addablePeople(data, table.memberIds) : [];
   const requested = new Set(table.invitedIds ?? []);
   // Kept in the query cache by the add action; nothing to fetch.
   const refused = new Set(
@@ -238,8 +239,8 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
   const stateOf = (id: string) =>
     requested.has(id) ? "Requested" : refused.has(id) ? "Can't add" : null;
   const askable = candidates.filter((id) => stateOf(id) === null);
-  const isFriend = (id: string) => data?.followingIds.includes(id) ?? false;
-  const friends = askable.filter(isFriend);
+  const friends = askable.filter((id) => data?.friendIds.includes(id));
+  const followers = askable.filter((id) => data?.followerIds.includes(id));
   const disabled = busy(tableActions);
   const add = (userIds: string[]) =>
     tableActions.start({ kind: "add", tableId: table.id, userIds });
@@ -261,14 +262,14 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
         <ConfirmAction
           label={
             <>
-              <Plus /> All followers ({askable.length})
+              <Plus /> All followers ({followers.length})
             </>
           }
-          title={`Add ${askable.length === 1 ? "" : "all "}${plural(askable.length, "follower")}?`}
+          title={`Add ${followers.length === 1 ? "" : "all "}${plural(followers.length, "follower")}?`}
           description={`Followers join ${table.name} right away, get a request or aren't added, as their own settings say.`}
-          confirmLabel={`Add ${askable.length}`}
-          disabled={askable.length === 0 || disabled}
-          onConfirm={() => add(askable)}
+          confirmLabel={`Add ${followers.length}`}
+          disabled={followers.length === 0 || disabled}
+          onConfirm={() => add(followers)}
         />
       </div>
       {relationships.isPending ? (
@@ -280,26 +281,19 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
         />
       ) : candidates.length === 0 ? (
         <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">
-          Everyone who follows you is already here.
+          Nobody left to add. People who follow you show up here, and people you follow who let you
+          add them.
         </p>
       ) : (
         <div className="px-4 py-3 sm:px-5">
           <PeopleRow
             ids={candidates}
-            label="People to add"
+            label="Players to add"
             row={(id) => (
               <PersonCard
                 id={id}
                 size="sm"
-                status={
-                  isFriend(id) ? (
-                    <>
-                      <Heart className="size-3 text-primary" /> Friend
-                    </>
-                  ) : (
-                    "Follows you"
-                  )
-                }
+                status={data && <AddableStatus relationships={data} id={id} />}
               >
                 {stateOf(id) ? (
                   <Button size="sm" variant="outline" className="h-9 w-full" disabled>

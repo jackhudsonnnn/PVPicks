@@ -28,7 +28,7 @@ import { TableCards } from "@/features/tables/components/table-cards";
 import { SidebarTables } from "@/features/tables/components/sidebar-tables";
 import { AboutPanel, HostPanel } from "@/features/tables/components/host-panel";
 import { useBetActions } from "@/features/bets/actions";
-import { addableFollowers } from "./rules";
+import { addablePeople, addableStatus } from "./rules";
 import { peopleIn, searchTerm } from "@/features/social/rules";
 import {
   getRelationships,
@@ -143,6 +143,7 @@ beforeEach(() => {
     followerIds: [friend, fan],
     friendIds: [friend],
     blockedIds: [],
+    openFollowingIds: [],
   });
   vi.mocked(listInvites).mockResolvedValue([]);
   vi.mocked(listStandings).mockResolvedValue({ items: [], nextCursor: null });
@@ -161,10 +162,23 @@ describe("rules", () => {
       followerIds: [friend, fan],
       friendIds: [friend],
       blockedIds: [],
+      openFollowingIds: [],
     };
     expect(peopleIn("followers", relationships)).toEqual([friend, fan]);
     expect(peopleIn("following", relationships)).toEqual([friend, stranger]);
-    expect(addableFollowers(table, [friend, fan, stranger], [stranger])).toEqual([fan]);
+    // Followers first, then people you follow who opened "Hosts who follow you"; members and blocks left out.
+    const opener = "00000000-0000-4000-8000-0000000000aa";
+    const withOpen = {
+      ...relationships,
+      blockedIds: [stranger],
+      openFollowingIds: [stranger, opener, fan],
+    };
+    expect(addablePeople(withOpen, table.memberIds)).toEqual(
+      table.memberIds.includes(friend) ? [fan, opener] : [friend, fan, opener],
+    );
+    expect(addableStatus(withOpen, friend)).toBe("friend");
+    expect(addableStatus(withOpen, fan)).toBe("follower");
+    expect(addableStatus(withOpen, opener)).toBe("following");
     expect(
       describeOutcomes([
         { userId: friend, outcome: "added" },
@@ -491,6 +505,7 @@ describe("friends", () => {
       followerIds: [friend],
       friendIds: [friend],
       blockedIds: [stranger],
+      openFollowingIds: [],
     });
     vi.mocked(setFollow).mockResolvedValue();
     vi.mocked(setBlock).mockResolvedValue();
@@ -540,7 +555,7 @@ describe("table members", () => {
     vi.mocked(removeMember).mockResolvedValue();
     wrap(<Members value={table} />);
     expect(await screen.findByText(/1 limit/)).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: /^friend/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Settings for friend" }));
     const dialog = within(await screen.findByRole("dialog"));
     fireEvent.click(dialog.getByLabelText(/^GIFs/));
     await waitFor(() =>
@@ -584,6 +599,7 @@ describe("table members", () => {
       followerIds: [friend, fan],
       friendIds: [friend, fan],
       blockedIds: [],
+      openFollowingIds: [],
     });
     wrap(<Members value={table} />);
     expect(await screen.findByText("fan")).toBeInTheDocument();
@@ -655,7 +671,7 @@ describe("table members", () => {
   it("hands over hosting once confirmed", async () => {
     vi.mocked(handOverHost).mockResolvedValue();
     wrap(<Members value={table} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^friend/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Settings for friend" }));
     fireEvent.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: /Make host/ }),
     );

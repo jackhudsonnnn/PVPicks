@@ -61,6 +61,22 @@ class SocialReadController {
                              OR (b.blocker_id = other_user.id AND b.blocked_id = viewer.id))
                     ORDER BY greatest(mine.created_at, theirs.created_at) DESC, mine.followee_id
                 ) AS friend_ids,
+                -- People the viewer follows who don't follow back and set "Hosts who follow you" to request: the
+                -- viewer, as a host, can ask them to join (owner decision, 2026-12-23).
+                ARRAY(
+                    SELECT f.followee_id::text FROM follows f
+                    JOIN users other_user ON other_user.id = f.followee_id
+                    WHERE f.follower_id = viewer.id AND other_user.status <> 'DELETED'
+                      AND NOT EXISTS (SELECT 1 FROM follows back
+                          WHERE back.follower_id = f.followee_id AND back.followee_id = viewer.id)
+                      AND COALESCE((SELECT p.followers FROM invite_preferences p WHERE p.user_id = f.followee_id),
+                          'closed') <> 'closed'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM blocks b
+                          WHERE (b.blocker_id = viewer.id AND b.blocked_id = other_user.id)
+                             OR (b.blocker_id = other_user.id AND b.blocked_id = viewer.id))
+                    ORDER BY f.created_at DESC, f.followee_id
+                ) AS open_following_ids,
                 ARRAY(
                     SELECT b.blocked_id::text FROM blocks b
                     JOIN users other_user ON other_user.id = b.blocked_id
@@ -71,7 +87,8 @@ class SocialReadController {
                 WHERE viewer.id = ?
                 """, (rs, row) -> new Relationships(
                         ids(rs.getArray("following_ids")), ids(rs.getArray("follower_ids")),
-                        ids(rs.getArray("friend_ids")), ids(rs.getArray("blocked_ids"))),
+                        ids(rs.getArray("friend_ids")), ids(rs.getArray("blocked_ids")),
+                        ids(rs.getArray("open_following_ids"))),
                 UUID.fromString(jwt.getSubject()));
         return ResponseEntity.ok().body(result.getFirst());
     }
@@ -119,13 +136,7 @@ class SocialReadController {
                     WHERE i.user_id = viewer.id AND %s
                       AND EXISTS (SELECT 1 FROM table_members host
                           WHERE host.table_id = i.table_id AND host.user_id = i.from_id AND host.role = 'HOST')
-                      AND EXISTS (SELECT 1 FROM follows f
-                          WHERE f.follower_id = viewer.id AND f.followee_id = i.from_id)
-                      AND (CASE WHEN EXISTS (SELECT 1 FROM follows f
-                              WHERE f.follower_id = i.from_id AND f.followee_id = viewer.id)
-                          THEN COALESCE((SELECT p.friends FROM invite_preferences p WHERE p.user_id = viewer.id), 'open')
-                          ELSE COALESCE((SELECT p.following FROM invite_preferences p WHERE p.user_id = viewer.id), 'request')
-                          END) <> 'closed'
+                      AND table_invite_mode(viewer.id, i.from_id) NOT IN ('none', 'closed')
                       AND NOT EXISTS (
                           SELECT 1 FROM blocks b
                           WHERE (b.blocker_id = viewer.id AND b.blocked_id = i.from_id)
@@ -159,7 +170,7 @@ class SocialReadController {
 
     /** Each list newest first: following and followers by follow time, friends by when both followed. */
     private record Relationships(List<UUID> followingIds, List<UUID> followerIds, List<UUID> friendIds,
-            List<UUID> blockedIds) {}
+            List<UUID> blockedIds, List<UUID> openFollowingIds) {}
 
     private record InvitationRow(TableInvite invite) {}
 

@@ -118,8 +118,8 @@ class TableCreationService {
                 // A request past its lifetime no longer stands in the way of a new one.
                 MembershipLimits.expireLapsed(jdbc, tableId, target);
                 // 'none' when they can't be asked at all (already here, already asked: waiting, or declined from this
-                // host within its 30 days, a block either way, or they don't follow the host); else their own
-                // setting for the host: open, request or closed.
+                // host within its 30 days, a block either way, or no follow between them); else their own setting
+                // for the host (table_invite_mode, V5): open, request or closed.
                 List<String> modes = jdbc.query("""
                         SELECT CASE
                             WHEN EXISTS (SELECT 1 FROM table_members WHERE table_id = ? AND user_id = ?)
@@ -130,15 +130,12 @@ class TableCreationService {
                                     AND created_at > now() - make_interval(days => ?))
                               OR EXISTS (SELECT 1 FROM blocks WHERE
                                   (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))
-                              OR NOT EXISTS (SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?)
                             THEN 'none'
-                            WHEN EXISTS (SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?)
-                            THEN COALESCE((SELECT friends FROM invite_preferences WHERE user_id = ?), 'open')
-                            ELSE COALESCE((SELECT following FROM invite_preferences WHERE user_id = ?), 'request')
+                            ELSE table_invite_mode(?, ?)
                         END AS mode
                         """, (rs, row) -> rs.getString("mode"),
                         tableId, target, tableId, target, tableId, target, actor, MembershipLimits.REQUEST_DAYS,
-                        actor, target, target, actor, target, actor, actor, target, target, target);
+                        actor, target, target, actor, target, actor);
                 String mode = modes.getFirst();
                 if (!mode.equals("none")) {
                     // A follower who could be asked. A Closed setting, a frozen account and their own limits (at their

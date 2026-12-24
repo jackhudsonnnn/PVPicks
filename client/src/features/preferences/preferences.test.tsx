@@ -1,7 +1,7 @@
 import { testQueryClient } from "@/test/render";
 import { signInForTests } from "@/test/signed-in";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, within, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendError } from "@/lib/api-client";
 import { PreferencesPage } from "./preferences";
@@ -37,7 +37,11 @@ function renderPage() {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  vi.mocked(getInvitePreferences).mockResolvedValue({ friends: "open", following: "request" });
+  vi.mocked(getInvitePreferences).mockResolvedValue({
+    friends: "open",
+    following: "request",
+    followers: "closed",
+  });
   vi.mocked(putInvitePreferences).mockResolvedValue();
   vi.mocked(updateProfile).mockResolvedValue({ ...me, username: "new_name" });
 });
@@ -49,13 +53,31 @@ describe("preferences page", () => {
     fireEvent.click((await screen.findAllByRole("tab", { name: "Closed" }))[0]!);
     await waitFor(() =>
       expect(putInvitePreferences).toHaveBeenCalledWith(
-        { friends: "closed", following: "request" },
+        { friends: "closed", following: "request", followers: "closed" },
         expect.any(String),
       ),
     );
     expect(
       await screen.findByText(/Pending invitations that no longer qualify/),
     ).toBeInTheDocument();
+  });
+
+  it("opens Hosts who follow you, which starts closed", async () => {
+    renderPage();
+    const row = await screen.findByRole("tablist", {
+      name: "Hosts who follow you: who can add you",
+    });
+    expect(within(row).getByRole("tab", { name: "Closed" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.click(within(row).getByRole("tab", { name: "Request" }));
+    await waitFor(() =>
+      expect(putInvitePreferences).toHaveBeenCalledWith(
+        { friends: "open", following: "request", followers: "request" },
+        expect.any(String),
+      ),
+    );
   });
 
   it("validates and saves a new username and color", async () => {

@@ -17,6 +17,7 @@ const relationshipsSchema = z.object({
   followerIds: z.array(uuid),
   friendIds: z.array(uuid),
   blockedIds: z.array(uuid),
+  openFollowingIds: z.array(uuid),
 });
 const inviteSchema = z.object({
   id: uuid,

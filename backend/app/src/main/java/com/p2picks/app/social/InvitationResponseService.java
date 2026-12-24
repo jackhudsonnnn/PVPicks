@@ -125,12 +125,8 @@ public class InvitationResponseService {
     private boolean eligible(UUID table, UUID invitee, UUID sender) {
         return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM table_members WHERE table_id = ? AND user_id = ? AND role = 'HOST')
-                    AND EXISTS (SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?)
-                    AND (CASE WHEN EXISTS (SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?)
-                        THEN COALESCE((SELECT friends FROM invite_preferences WHERE user_id = ?), 'open')
-                        ELSE COALESCE((SELECT following FROM invite_preferences WHERE user_id = ?), 'request')
-                        END) <> 'closed'
-                """, Boolean.class, table, sender, invitee, sender, sender, invitee, invitee, invitee));
+                    AND table_invite_mode(?, ?) NOT IN ('none', 'closed')
+                """, Boolean.class, table, sender, invitee, sender));
     }
 
     private record Invitation(UUID sender, UUID table, String status) {}

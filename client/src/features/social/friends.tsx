@@ -22,6 +22,7 @@ const noRelationships: Relationships = {
   followerIds: [],
   friendIds: [],
   blockedIds: [],
+  openFollowingIds: [],
 };
 
 type Tab = "find" | "followers" | "following" | "blocked";

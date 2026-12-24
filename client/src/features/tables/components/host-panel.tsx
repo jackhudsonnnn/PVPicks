@@ -1,18 +1,15 @@
 import { plural } from "@/lib/plural";
 import { useState } from "react";
 import { Crown } from "lucide-react";
-import { AnimatedItem, AnimatedList } from "@/components/animated-list";
 import { ScrollContainer } from "@/components/scroll-container";
-import { PageEdge } from "@/components/client-pages";
-import { useClientPages } from "@/components/use-client-pages";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { cn } from "@/lib/utils";
-import { PersonAvatar, usePerson, useUser } from "@/features/people";
+import { PeopleRow, PersonAvatar, usePerson, useUser } from "@/features/people";
 import { ActionStatus } from "@/components/action-status";
 import { PERMISSIONS, PanelProps, SWITCHES } from "./host-shared";
 import { PointsSection, SettleSection } from "./host-settle";
 import { DeleteTableSection, LeaveTableSection, TableDetailsSection } from "./host-table-settings";
-import { AddPlayersSection, MemberButton, MemberSettingsDialog } from "./host-members";
+import { AddPlayersSection, MemberCard, MemberSettingsDialog } from "./host-members";
 
 /**
  * The host's tools: Settle (starting points, top-ups, Settle table, Settled ticks), table details, members (making
@@ -24,8 +21,6 @@ export function HostPanel(props: PanelProps) {
   const members = [...table.memberIds].sort(
     (a, b) => Number(b === table.hostId) - Number(a === table.hostId),
   );
-  // Up to 500 members: mount them 20 at a time as you scroll.
-  const memberPages = useClientPages(members);
   return (
     <ScrollContainer isVisible={false} className={cn("space-y-4 p-4", className)}>
       <ActionStatus
@@ -36,20 +31,14 @@ export function HostPanel(props: PanelProps) {
       <SettleSection {...props} />
       <TableDetailsSection {...props} />
       <SettingsSection title="Members" description={plural(table.memberIds.length, "member")}>
-        <ScrollContainer isVisible={false} className="max-h-80">
-          <ul className="divide-y">
-            <AnimatedList>
-              {memberPages.shown.map((id) => (
-                <AnimatedItem as="li" key={id}>
-                  <MemberButton id={id} onOpen={() => setOpenId(id)} {...props} />
-                </AnimatedItem>
-              ))}
-            </AnimatedList>
-          </ul>
-          {memberPages.hasMore && (
-            <PageEdge onMore={memberPages.more} label="More members" className="my-2 w-full" />
-          )}
-        </ScrollContainer>
+        <div className="px-4 py-3 sm:px-5">
+          {/* Up to 500 members: the row mounts them 20 at a time as you scroll. */}
+          <PeopleRow
+            ids={members}
+            label="Members"
+            row={(id) => <MemberCard id={id} onOpen={() => setOpenId(id)} {...props} />}
+          />
+        </div>
       </SettingsSection>
       <MemberSettingsDialog
         {...props}

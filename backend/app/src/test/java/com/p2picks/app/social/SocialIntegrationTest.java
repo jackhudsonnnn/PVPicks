@@ -265,7 +265,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 VALUES (?, 'prefconcurrent', 1, 'PLAYER', 'ACTIVE')
                 """, user);
         Jwt jwt = decoder.decode(loginAs("prefconcurrent").getValue());
-        var preferences = new InvitePreferencesService.Preferences("open", "request");
+        var preferences = new InvitePreferencesService.Preferences("open", "request", "closed");
         java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
@@ -294,7 +294,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
             IdempotencyGuard changedKey = new IdempotencyGuard(jdbc, "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA=");
             TransactionTemplate tx = new TransactionTemplate(transactions);
             assertThatThrownBy(() -> tx.execute(status -> changedKey.claim(user, "concurrent",
-                    "invite-preferences.replace.v1", preferences.friends() + "|" + preferences.following())))
+                    "invite-preferences.replace.v1", preferences.friends() + "|" + preferences.following() + "|" + preferences.followers())))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                     .isEqualTo(1);
@@ -332,29 +332,32 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         assertThat(OpenApiSchemas.load("InvitePreferences").validate(state)).isEmpty();
         assertThat(state.path("friends").asText()).isEqualTo("open");
         assertThat(state.path("following").asText()).isEqualTo("request");
-        assertThat(state.size()).isEqualTo(2);
+        assertThat(state.path("followers").asText()).isEqualTo("closed");
+        assertThat(state.size()).isEqualTo(3);
         mvc.perform(put("/me/invite-preferences").cookie(session, csrf.cookie())
                         .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"friends\":\"closed\",\"following\":\"open\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"friends\":\"closed\",\"following\":\"open\",\"followers\":\"closed\"}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(put("/me/invite-preferences").cookie(session)
                         .header("Origin", "http://127.0.0.1:8080").header("Idempotency-Key", "invite-first")
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"friends\":\"closed\",\"following\":\"open\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"friends\":\"closed\",\"following\":\"open\",\"followers\":\"closed\"}"))
                 .andExpect(status().isForbidden());
-        mvc.perform(invitePreferencesPut(session, csrf, "bad", "{\"friends\":\"closed\",\"following\":\"unknown\"}"))
+        mvc.perform(invitePreferencesPut(session, csrf, "bad", "{\"friends\":\"closed\",\"following\":\"unknown\",\"followers\":\"closed\"}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(invitePreferencesPut(session, csrf, "bad", "{\"friends\":\"open\",\"following\":\"open\",\"extra\":1}"))
                 .andExpect(status().isBadRequest());
+        mvc.perform(invitePreferencesPut(session, csrf, "bad", "{\"friends\":\"open\",\"following\":\"open\"}"))
+                .andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?",
                 Integer.class, user)).isZero();
-        String first = "{\"friends\":\"closed\",\"following\":\"open\"}";
-        String second = "{\"friends\":\"request\",\"following\":\"closed\"}";
+        String first = "{\"friends\":\"closed\",\"following\":\"open\",\"followers\":\"closed\"}";
+        String second = "{\"friends\":\"request\",\"following\":\"closed\",\"followers\":\"closed\"}";
         MvcResult saved = mvc.perform(invitePreferencesPut(session, csrf, "invite-first", first))
                 .andExpect(status().isNoContent()).andReturn();
         assertThat(saved.getResponse().getHeader("Cache-Control")).contains("no-store");
         mvc.perform(invitePreferencesPut(session, csrf, "invite-second", second)).andExpect(status().isNoContent());
         mvc.perform(invitePreferencesPut(session, csrf, "invite-first",
-                "{\"following\":\"open\",\"friends\":\"closed\"}")).andExpect(status().isNoContent());
+                "{\"following\":\"open\",\"followers\":\"closed\",\"friends\":\"closed\"}")).andExpect(status().isNoContent());
         mvc.perform(invitePreferencesPut(session, csrf, "invite-first", second)).andExpect(status().isConflict());
         state = json.readTree(mvc.perform(get("/me/invite-preferences").cookie(session))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -375,20 +378,20 @@ class SocialIntegrationTest extends IntegrationTestSupport {
                 .isInstanceOf(DataIntegrityViolationException.class);
         Jwt validated = decoder.decode(session.getValue());
         assertThatThrownBy(() -> invitePreferences.replace(validated, "db-invalid",
-                new InvitePreferencesService.Preferences("invalid", "open")))
+                new InvitePreferencesService.Preferences("invalid", "open", "closed")))
                 .isInstanceOf(DataIntegrityViolationException.class);
         Jwt expired = Jwt.withTokenValue("expired").header("alg", "HS256")
                 .subject(user.toString()).claim("jti", validated.getId())
                 .issuedAt(java.time.Instant.now().minusSeconds(10))
                 .expiresAt(java.time.Instant.now().minusSeconds(1)).build();
         assertThatThrownBy(() -> invitePreferences.replace(expired, "expired",
-                new InvitePreferencesService.Preferences("open", "open")))
+                new InvitePreferencesService.Preferences("open", "open", "closed")))
                 .isInstanceOf(MutationAuthentication.ExpiredSession.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM http_idempotency WHERE user_id = ?", Integer.class, user))
                 .isEqualTo(2);
         jdbc.update("UPDATE users SET status = 'FROZEN' WHERE id = ?", user);
         assertThatThrownBy(() -> invitePreferences.replace(validated, "invite-first",
-                new InvitePreferencesService.Preferences("closed", "open")))
+                new InvitePreferencesService.Preferences("closed", "open", "closed")))
                 .isInstanceOf(MutationAuthentication.ExpiredSession.class);
         mvc.perform(get("/me/invite-preferences").cookie(session)).andExpect(status().isUnauthorized());
     }
@@ -406,11 +409,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         try {
             var first = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return replaceOrConflict(jwt, new InvitePreferencesService.Preferences("open", "closed"));
+                return replaceOrConflict(jwt, new InvitePreferencesService.Preferences("open", "closed", "closed"));
             });
             var second = executor.submit(() -> {
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return replaceOrConflict(jwt, new InvitePreferencesService.Preferences("closed", "open"));
+                return replaceOrConflict(jwt, new InvitePreferencesService.Preferences("closed", "open", "closed"));
             });
             start.countDown();
             assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
@@ -689,7 +692,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         Cookie hostSession = loginAs("respondhost");
         Csrf csrf = csrf();
         mvc.perform(invitePreferencesPut(session, csrf, "open-invites",
-                "{\"friends\":\"closed\",\"following\":\"open\"}")).andExpect(status().isNoContent());
+                "{\"friends\":\"closed\",\"following\":\"open\",\"followers\":\"closed\"}")).andExpect(status().isNoContent());
         mvc.perform(invitationResponse(invite, hostSession, csrf, "wrong-user", true))
                 .andExpect(status().isNotFound());
         mvc.perform(invitationResponse(invite, session, csrf, "accept", true)).andExpect(status().isNoContent());
@@ -707,11 +710,11 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
                 Integer.class, declineTable, recipient)).isZero();
         mvc.perform(invitePreferencesPut(session, csrf, "close-invites",
-                "{\"friends\":\"open\",\"following\":\"closed\"}")).andExpect(status().isNoContent());
+                "{\"friends\":\"open\",\"following\":\"closed\",\"followers\":\"closed\"}")).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, stale))
                 .isEqualTo("CANCELLED");
         mvc.perform(invitePreferencesPut(session, csrf, "reopen-invites",
-                "{\"friends\":\"open\",\"following\":\"open\"}")).andExpect(status().isNoContent());
+                "{\"friends\":\"open\",\"following\":\"open\",\"followers\":\"closed\"}")).andExpect(status().isNoContent());
         mvc.perform(invitationResponse(stale, session, csrf, "stale", false)).andExpect(status().isConflict());
         assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, stale))
                 .isEqualTo("CANCELLED");
@@ -747,7 +750,7 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         Cookie hostSession = loginAs("followinviter");
         Csrf csrf = csrf();
         mvc.perform(invitePreferencesPut(session, csrf, "close-friends",
-                "{\"friends\":\"closed\",\"following\":\"open\"}")).andExpect(status().isNoContent());
+                "{\"friends\":\"closed\",\"following\":\"open\",\"followers\":\"closed\"}")).andExpect(status().isNoContent());
         mvc.perform(socialRequest(HttpMethod.POST, "/follows/", recipient, hostSession, csrf, "make-friends"))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, invite))
@@ -830,4 +833,93 @@ class SocialIntegrationTest extends IntegrationTestSupport {
         }
     }
 
+    /**
+     * A host can add someone they follow who doesn't follow back only once that person opens "Hosts who follow you"
+     * (owner decision, 2026-12-23): closed by default, request asks, no Open; the relationships read lists only
+     * those who opened it, and the host unfollowing cancels a waiting request.
+     */
+    @Test
+    void hostsWhoFollowYouAddYouOnlyOnceYouOpenIt() throws Exception {
+        UUID host = UUID.randomUUID();
+        UUID fan = UUID.randomUUID();
+        UUID table = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users (id, username, hue, role, status) VALUES
+                (?, 'fanhost', 1, 'PLAYER', 'ACTIVE'), (?, 'fanfollowed', 1, 'PLAYER', 'ACTIVE')
+                """, host, fan);
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Fans', 'T', 10000)", table);
+        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", table, host);
+        jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", host, fan);
+        Cookie hostSession = loginAs("fanhost");
+        Cookie fanSession = loginAs("fanfollowed");
+        Csrf csrf = csrf();
+        String path = "/tables/" + table + "/members";
+        String body = "{\"userIds\":[\"" + fan + "\"]}";
+
+        JsonNode relationships = json.readTree(mvc.perform(get("/me/relationships").cookie(hostSession))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(OpenApiSchemas.load("Relationships").validate(relationships)).isEmpty();
+        assertThat(relationships.path("openFollowingIds").isEmpty()).isTrue();
+        assertThat(addOutcome(path, hostSession, csrf, "fan-closed", body)).isEqualTo("not_accepting");
+
+        mvc.perform(invitePreferencesPut(fanSession, csrf, "fan-request",
+                "{\"friends\":\"open\",\"following\":\"request\",\"followers\":\"request\"}"))
+                .andExpect(status().isNoContent());
+        relationships = json.readTree(mvc.perform(get("/me/relationships").cookie(hostSession))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(relationships.path("openFollowingIds").get(0).asText()).isEqualTo(fan.toString());
+        assertThat(addOutcome(path, hostSession, csrf, "fan-request", body)).isEqualTo("invited");
+        JsonNode invites = json.readTree(mvc.perform(get("/me/invites").cookie(fanSession))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(invites.toString()).contains(table.toString());
+        // The host unfollowing takes the request back.
+        mvc.perform(request(HttpMethod.DELETE, "/follows/" + fan).cookie(hostSession, csrf.cookie())
+                .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
+                .header("Idempotency-Key", "fan-unfollow")).andExpect(status().is2xxSuccessful());
+        assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE table_id = ? AND user_id = ?",
+                String.class, table, fan)).isEqualTo("CANCELLED");
+
+        // A decline survives the host unfollowing and following again: it isn't asked again in its 30 days.
+        jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", host, fan);
+        assertThat(addOutcome(path, hostSession, csrf, "fan-request-2", body)).isEqualTo("invited");
+        UUID asked = jdbc.queryForObject("SELECT id FROM table_invites WHERE table_id = ? AND user_id = ? "
+                + "AND status = 'PENDING'", UUID.class, table, fan);
+        mvc.perform(invitationResponse(asked, fanSession, csrf, "fan-decline", false)).andExpect(status().isNoContent());
+        mvc.perform(request(HttpMethod.DELETE, "/follows/" + fan).cookie(hostSession, csrf.cookie())
+                .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
+                .header("Idempotency-Key", "fan-unfollow-2")).andExpect(status().is2xxSuccessful());
+        assertThat(jdbc.queryForObject("SELECT status FROM table_invites WHERE id = ?", String.class, asked))
+                .isEqualTo("DECLINED");
+        mvc.perform(post("/follows/" + fan).cookie(hostSession, csrf.cookie())
+                .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
+                .header("Idempotency-Key", "fan-refollow")).andExpect(status().is2xxSuccessful());
+        assertThat(addOutcome(path, hostSession, csrf, "fan-request-3", body)).isEqualTo("not_added");
+
+        // A new table isn't covered by that decline.
+        UUID second = UUID.randomUUID();
+        jdbc.update("INSERT INTO tables (id, name, emoji, starting_points_cents) VALUES (?, 'Fans 2', 'T', 10000)",
+                second);
+        jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'HOST')", second, host);
+        path = "/tables/" + second + "/members";
+        // No Open here: a host who follows you can only ask.
+        mvc.perform(invitePreferencesPut(fanSession, csrf, "fan-open",
+                "{\"friends\":\"open\",\"following\":\"request\",\"followers\":\"open\"}"))
+                .andExpect(status().isBadRequest());
+        assertThatThrownBy(() -> jdbc.update("UPDATE invite_preferences SET followers = 'open' WHERE user_id = ?", fan))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(addOutcome(path, hostSession, csrf, "fan-second", body)).isEqualTo("invited");
+        UUID join = jdbc.queryForObject("SELECT id FROM table_invites WHERE table_id = ? AND user_id = ? "
+                + "AND status = 'PENDING'", UUID.class, second, fan);
+        mvc.perform(invitationResponse(join, fanSession, csrf, "fan-accept", true)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ? AND user_id = ?",
+                Integer.class, second, fan)).isEqualTo(1);
+    }
+
+    private String addOutcome(String path, Cookie session, Csrf csrf, String key, String body) throws Exception {
+        JsonNode outcomes = json.readTree(mvc.perform(post(path).cookie(session, csrf.cookie())
+                        .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token())
+                        .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        return outcomes.get(0).path("outcome").asText();
+    }
 }

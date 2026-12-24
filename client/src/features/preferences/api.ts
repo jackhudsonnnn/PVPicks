@@ -4,7 +4,11 @@ import { userSchema, type User } from "@/features/people";
 import type { AllParse, ParsesSpec, SpecResponse } from "@/lib/api-spec";
 
 const mode = z.enum(["open", "request", "closed"]);
-const invitePreferencesSchema = z.object({ friends: mode, following: mode });
+const invitePreferencesSchema = z.object({
+  friends: mode,
+  following: mode,
+  followers: z.enum(["request", "closed"]),
+});
 
 export type InviteMode = z.infer<typeof mode>;
 export type InvitePreferences = z.infer<typeof invitePreferencesSchema>;

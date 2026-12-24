@@ -67,7 +67,9 @@ one and sends the write once more).
   one `hostId`: the host sees all disabled permissions and `nextHostId`, other members see only
   their own, and missing, archived and non-member tables all return 404. `GET /me/relationships` returns the caller's private
   relationship view (following, followers, friends and blocks, each newest
-  first), suppressing follows across blocks and to deleted users,
+  first, plus `openFollowingIds`: people you follow who don't follow back and
+  let hosts who follow them send a request), suppressing follows across blocks and
+  to deleted users,
   `GET /me/shared-tables/{userId}` counts the current tables the caller
   shares with someone (for the block confirm), and
   `GET /me/invites` returns visible pending invitations, newest first,
@@ -206,7 +208,9 @@ one and sends the write once more).
   with). `GET /tables/{id}/balances` gives each member's `pointsCents`,
   `resultsCents`, `topUpsCents` and `topUpAvailableCents`.
 - Dev `GET`/`PUT /me/invite-preferences` read or replace the caller's policy.
-  Defaults are friends `open` and following `request`; updates cancel
+  All three settings are required: `friends`, `following` and `followers`
+  (`request` or `closed` only).
+  Defaults are friends `open`, following `request` and followers `closed`; updates cancel
   ineligible pending invitations. Dev invitation responses enforce current
   host, follow, block and preference rules; acceptance adds the member and a
   system chat message. Losing eligibility cancels a pending invitation
