@@ -10,7 +10,7 @@ paths:
   that mode's profile sets. Shared modules stay unaware of it and ask the
   `AppMode` bean only where they must. Architecture: `docs/site/architecture.md`.
 - **Schema.** `V1__baseline.sql` plus beta forward migrations (`V2__beta8.sql`,
-  `V3__running_totals.sql`; never edited once deployed); before the beta V1 was edited in place
+  `V3__running_totals.sql`, `V4__beta11.sql`; never edited once deployed); before the beta V1 was edited in place
   (`schema-change` skill). During the beta, production has players: a schema
   change is a forward migration or a reset, as the owner approves. Name constraints
   explicitly (`<table>_<rule>_check`).
