@@ -14,7 +14,10 @@ describe("session API", () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(json(user));
     vi.stubGlobal("fetch", fetch);
-    await expect(signUpWithGoogle("testuser", true)).resolves.toEqual({ kind: "signedIn", user });
+    await expect(signUpWithGoogle("testuser", true, null)).resolves.toEqual({
+      kind: "signedIn",
+      user,
+    });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       "/api/auth/csrf",
       "/api/auth/google/sign-up",
@@ -51,8 +54,8 @@ describe("session API", () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 401 }));
     vi.stubGlobal("fetch", fetch);
-    await expect(signUpWithGoogle("testuser", false)).rejects.toMatchObject({ status: 401 });
-    await expect(signUpWithGoogle("testuser", true)).rejects.toThrow(
+    await expect(signUpWithGoogle("testuser", false, null)).rejects.toMatchObject({ status: 401 });
+    await expect(signUpWithGoogle("testuser", true, null)).rejects.toThrow(
       "session could not be verified",
     );
   });

@@ -15,6 +15,7 @@ vi.mock("./api", async (importOriginal) => ({
 }));
 
 const TERMS = "Confirm you're 18 or older and agree to the Terms and Privacy Policy.";
+const LINK = "00000000-0000-4000-8000-0000000000aa";
 const onDone = vi.fn();
 const user = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -26,7 +27,7 @@ const user = {
 function renderWelcome() {
   render(
     <QueryClientProvider client={testQueryClient()}>
-      <GoogleWelcome onDone={onDone} />
+      <GoogleWelcome linkToken={LINK} onDone={onDone} />
     </QueryClientProvider>,
   );
 }
@@ -59,7 +60,7 @@ describe("Google welcome", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Ask to join" }));
     expect(await screen.findByText(TERMS)).toBeInTheDocument();
-    expect(signUpWithGoogle).toHaveBeenLastCalledWith("casey", false);
+    expect(signUpWithGoogle).toHaveBeenLastCalledWith("casey", false, LINK);
 
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: " Casey_Q " } });
@@ -67,7 +68,7 @@ describe("Google welcome", () => {
     // Joining needs the admin's approval: the page says what the server said, and nobody is signed in.
     expect(await screen.findByRole("status")).toHaveTextContent(REQUESTED);
     expect(screen.getByRole("heading", { name: "Request sent" })).toBeInTheDocument();
-    expect(signUpWithGoogle).toHaveBeenLastCalledWith("casey_q", true);
+    expect(signUpWithGoogle).toHaveBeenLastCalledWith("casey_q", true, LINK);
     expect(onDone).not.toHaveBeenCalled();
   });
 

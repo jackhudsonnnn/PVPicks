@@ -21,8 +21,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -30,6 +32,7 @@ import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -42,6 +45,17 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
 
     @Autowired
     private JwtEncoder encoder;
+
+    /** The hourly cleanup of share links, which is internal to the social module. */
+    @Autowired
+    @Qualifier("invitationExpiry")
+    private Object expiry;
+
+    /** Every test signs in from one address, and together they pass its sign-in limits, which aren't tested here. */
+    @BeforeEach
+    void freshSignInLimits() {
+        jdbc.update("DELETE FROM counters WHERE key LIKE 'rate:auth.%'");
+    }
 
     /** The browser's state after Google sends it back: the redirect and the cookies it set. */
     private record Returned(String location, MockHttpServletResponse response) {
@@ -483,6 +497,109 @@ class GoogleSignInIntegrationTest extends IntegrationTestSupport {
                 + "/approve"))).andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
         assertThat(refused.path("message").asText()).isEqualTo(SignupRequests.NAME_TAKEN);
         assertThat(requestId(taken)).isNotNull();
+    }
+
+    /** A friend link made by a new player, {@code days} old. */
+    private UUID linkMadeDaysAgo(int days) throws Exception {
+        UUID maker = UUID.randomUUID();
+        UUID token = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, ?, 1, 'PLAYER', 'ACTIVE')", maker,
+                "lm" + maker.toString().substring(0, 8));
+        jdbc.update("""
+                INSERT INTO share_links (id, token_digest, from_id, created_at)
+                VALUES (?, sha256(convert_to(?, 'UTF8')), ?, now() - make_interval(days => ?))
+                """, UUID.randomUUID(), token.toString(), maker, days);
+        return token;
+    }
+
+    private void age(UUID token, int days) {
+        jdbc.update("""
+                UPDATE share_links SET created_at = now() - make_interval(days => ?)
+                WHERE token_digest = sha256(convert_to(?, 'UTF8'))
+                """, days, token.toString());
+    }
+
+    private void requestFrom(String sub, String username, String linkToken) throws Exception {
+        Cookie pending = signInWithGoogle(sub, sub + "@example.com", true).cookie("google_pending");
+        mvc.perform(signUp(pending, json.writeValueAsString(Map.of("username", username, "agreed", true, "linkToken",
+                linkToken)))).andExpect(status().isAccepted());
+    }
+
+    private int openLink(UUID token, Cookie session) throws Exception {
+        return mvc.perform(get("/share-links/" + token).cookie(session)).andReturn().getResponse().getStatus();
+    }
+
+    private static String name(String prefix) {
+        return prefix + Math.abs(UUID.randomUUID().hashCode() % 1000000);
+    }
+
+    private Integer linksWith(UUID token) {
+        return jdbc.queryForObject("SELECT count(*) FROM share_links WHERE token_digest = sha256(convert_to(?, 'UTF8'))",
+                Integer.class, token.toString());
+    }
+
+    /** Waiting for the admin doesn't use up the link someone signed up from (owner decision, 2026-12-26). */
+    @Test
+    void lettingSomeoneInStartsTheDaysOfTheLinkTheyCameFromAgain() throws Exception {
+        String sub = "google-" + UUID.randomUUID();
+        UUID token = linkMadeDaysAgo(6);
+        requestFrom(sub, name("rl"), token.toString());
+        age(token, 20);
+        jdbc.update("INSERT INTO users (id, username, hue, role, status) VALUES (?, 'linkbystander', 1, 'PLAYER', "
+                + "'ACTIVE') ON CONFLICT (username) DO NOTHING", UUID.randomUUID());
+        assertThat(openLink(token, loginAs("linkbystander"))).as("still over 7 days old for anyone else").isEqualTo(404);
+        ReflectionTestUtils.invokeMethod(expiry, "expire");
+        assertThat(linksWith(token)).as("kept while the request waits").isOne();
+
+        approve(sub);
+        Cookie session = finishedSignIn(sub, sub + "@example.com");
+        assertThat(openLink(token, session)).isEqualTo(200);
+        Csrf csrf = csrf();
+        mvc.perform(post("/share-links/" + token + "/accept").cookie(session, csrf.cookie())
+                .header("Origin", "http://127.0.0.1:8080").header("X-CSRF-TOKEN", csrf.token()))
+                .andExpect(status().isNoContent());
+        age(token, 7);
+        ReflectionTestUtils.invokeMethod(expiry, "expire");
+        assertThat(linksWith(token)).isZero();
+    }
+
+    @Test
+    void aLinkThatIsUsedOldOrNotOneNeverStopsASignUpOrComesBack() throws Exception {
+        // Already 7 days old when they asked, or not a link at all: the request is filed without it.
+        UUID old = linkMadeDaysAgo(7);
+        String late = "google-" + UUID.randomUUID();
+        requestFrom(late, name("ro"), old.toString());
+        approve(late);
+        assertThat(openLink(old, finishedSignIn(late, late + "@example.com"))).isEqualTo(404);
+        requestFrom("google-" + UUID.randomUUID(), name("rn"), "not-a-token");
+
+        // Someone else used it meanwhile: it stays used, with its own age.
+        UUID used = linkMadeDaysAgo(1);
+        String second = "google-" + UUID.randomUUID();
+        requestFrom(second, name("ru"), used.toString());
+        jdbc.update("""
+                UPDATE share_links SET used_by = (SELECT id FROM users WHERE google_sub = ?)
+                WHERE token_digest = sha256(convert_to(?, 'UTF8'))
+                """, late, used.toString());
+        approve(second);
+        assertThat(openLink(used, finishedSignIn(second, second + "@example.com"))).isEqualTo(404);
+
+        // Declined: nothing keeps the link, so the hourly cleanup takes it.
+        UUID declined = linkMadeDaysAgo(1);
+        String refused = "google-" + UUID.randomUUID();
+        requestFrom(refused, name("rd"), declined.toString());
+        age(declined, 8);
+        mvc.perform(adminWrite(delete("/admin/signup-requests/" + requestId(refused))))
+                .andExpect(status().isNoContent());
+        ReflectionTestUtils.invokeMethod(expiry, "expire");
+        assertThat(linksWith(declined)).isZero();
+
+        // Its maker's account deleted (their links go with it): the request stays, and can still be approved.
+        UUID gone = linkMadeDaysAgo(1);
+        String orphan = "google-" + UUID.randomUUID();
+        requestFrom(orphan, name("rg"), gone.toString());
+        jdbc.update("DELETE FROM share_links WHERE token_digest = sha256(convert_to(?, 'UTF8'))", gone.toString());
+        approve(orphan);
     }
 
     private Cookie issuedTwoDaysAgo(UUID player, boolean renewable) {

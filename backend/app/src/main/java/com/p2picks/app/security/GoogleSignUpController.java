@@ -9,6 +9,7 @@ import com.p2picks.app.common.Refusal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
+import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
@@ -32,7 +33,18 @@ class GoogleSignUpController {
 
     record Requested(String message) {}
 
-    record SignUpBody(@JsonProperty(required = true) String username, @JsonProperty(required = true) Boolean agreed) {}
+    /** {@code linkToken}: the share link they opened first, if any, so waiting for the admin doesn't use up its days. */
+    record SignUpBody(@JsonProperty(required = true) String username, @JsonProperty(required = true) Boolean agreed,
+            String linkToken) {
+        /** The token, or null for none or anything that isn't one: a bad link never stops a sign-up. */
+        UUID link() {
+            try {
+                return linkToken == null ? null : UUID.fromString(linkToken);
+            } catch (IllegalArgumentException notAToken) {
+                return null;
+            }
+        }
+    }
 
     private final GoogleSettings settings;
     private final GoogleCookies cookies;
@@ -99,7 +111,7 @@ class GoogleSignUpController {
         if (!(cookies.pending(request).orElse(null) instanceof GoogleCookies.Pending.SignUp pending)) {
             throw new Refusal(410, "sign_up_expired", EXPIRED);
         }
-        var issued = accounts.signUp(pending, body.username(), Boolean.TRUE.equals(body.agreed()),
+        var issued = accounts.signUp(pending, body.username(), Boolean.TRUE.equals(body.agreed()), body.link(),
                 sessionCookies.sessionToken(request));
         if (issued.isEmpty()) {
             // A request for the admin to approve (SignupRequests): nothing is signed in.

@@ -37,7 +37,7 @@ in. It is still pre-MVP:
   encrypted daily dumps in S3 plus Lightsail's daily snapshots.
 
 The beta ends when the owner decides. Then come the clean V1 pass (folding in
-V2 to V7), a wipe,
+V2 to V8), a wipe,
 and version `1.0.0` (Milestone 3).
 
 ## Milestone 3: MVP: production

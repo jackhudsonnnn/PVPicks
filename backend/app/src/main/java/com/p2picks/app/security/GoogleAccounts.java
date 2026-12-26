@@ -101,7 +101,7 @@ class GoogleAccounts {
      */
     @Transactional
     java.util.Optional<Sessions.Issued> signUp(GoogleCookies.Pending.SignUp pending, String requested, boolean agreed,
-            String previousToken) {
+            UUID linkToken, String previousToken) {
         if (!agreed) throw new Refusal(400, "terms_required", TERMS);
         if (linked(pending.googleSub())) throw new Refusal(409, "already_signed_up", ALREADY);
         String username = Usernames.normalize(requested);
@@ -111,7 +111,7 @@ class GoogleAccounts {
         // Whether it's an admin was decided when Google vouched for the email; checked again in case the list changed.
         boolean admin = pending.admin() && settings.admin(pending.email());
         if (!admin) {
-            requests.file(pending.googleSub(), pending.email(), username);
+            requests.file(pending.googleSub(), pending.email(), username, linkToken);
             return java.util.Optional.empty();
         }
         if (requests.holds(username)) throw new Refusal(409, "username_taken", TAKEN);

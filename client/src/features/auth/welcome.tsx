@@ -21,7 +21,14 @@ type User = Awaited<ReturnType<typeof signInWithGoogle>>;
  * admin a request to join: the page then says so in the server's words), or the page says why sign-in failed. Continue
  * with Google is there to try again.
  */
-export function GoogleWelcome({ onDone }: { onDone: (user: User) => Promise<void> }) {
+export function GoogleWelcome({
+  linkToken,
+  onDone,
+}: {
+  /** The friend or table link they opened first, sent with a new person's request. */
+  linkToken: string | null;
+  onDone: (user: User) => Promise<void>;
+}) {
   // Read once: a failure is shown once, so a refetch would only find nothing waiting.
   const pending = useQuery({
     queryKey: ["auth", "google-pending"],
@@ -43,6 +50,7 @@ export function GoogleWelcome({ onDone }: { onDone: (user: User) => Promise<void
             email={pending.data.email}
             suggested={pending.data.suggestedUsername}
             admin={pending.data.admin}
+            linkToken={linkToken}
             onDone={onDone}
           />
         ) : (
@@ -96,11 +104,13 @@ function SignUpForm({
   email,
   suggested,
   admin,
+  linkToken,
   onDone,
 }: {
   email: string | undefined;
   suggested: string;
   admin: boolean;
+  linkToken: string | null;
   onDone: (user: User) => Promise<void>;
 }) {
   const rules = useFormRules();
@@ -118,7 +128,7 @@ function SignUpForm({
     if (invalid) return;
     setBusy(true);
     try {
-      const outcome = await signUpWithGoogle(normalized, agreed);
+      const outcome = await signUpWithGoogle(normalized, agreed, linkToken);
       if (outcome.kind === "requested") setRequested(outcome.message);
       else await onDone(outcome.user);
     } catch (failure) {

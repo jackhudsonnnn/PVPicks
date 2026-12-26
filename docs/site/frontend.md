@@ -13,7 +13,8 @@ earlier prototype (git tag `prototype-ui`).
   A toast says it works for one person and until when; if the browser won't
   copy, the toast shows the link instead. `/invite/<token>` keeps the token in
   the browser and goes Home (`social/opened-link.ts`), where a popup says what
-  the link does once someone is signed in.
+  the link does once someone is signed in. Someone new sends it with their
+  request to join, so its 7 days start again when they're let in.
 - **Sidebar tables and requests** (`tables/components/sidebar-tables.tsx`):
   - The sidebar always has a **My tables** / **Requests** switch. Tables go
     by most recent bet, requests newest first.

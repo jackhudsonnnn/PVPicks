@@ -2149,7 +2149,7 @@ export interface paths {
         put?: never;
         /**
          * Let a person in
-         * @description Admin only. Creates the account with the requested username, Google id and email (the Terms accepted when the request was filed) and deletes the request; they sign in with Google from then on. 404 when the request is gone. 409 `already_signed_up` when that Google account has an account already (the request is deleted), or `username_taken` when someone took the username meanwhile.
+         * @description Admin only. Creates the account with the requested username, Google id and email (the Terms accepted when the request was filed) and deletes the request; they sign in with Google from then on. The 7 days of the share link they signed up from, if any and still unused, start again. 404 when the request is gone. 409 `already_signed_up` when that Google account has an account already (the request is deleted), or `username_taken` when someone took the username meanwhile.
          */
         post: operations["approveSignupRequest"];
         delete?: never;
@@ -4280,6 +4280,8 @@ export interface operations {
                 "application/json": {
                     username: string;
                     agreed: boolean;
+                    /** @description The share link they opened before signing up, if any. Its 7 days start again when the admin lets them in. One that doesn't work anymore is ignored. */
+                    linkToken?: string;
                 };
             };
         };

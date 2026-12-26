@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * maker and whoever accepts it friends (each follows the other); a table link, which only the host can make, lets one
  * person join that table. Opening one shows what it does; nothing happens until they accept. Each works for one
  * person and for {@link #DAYS} days, and only while its maker could still share it: active, still the host, and no
- * block between the two. Accepting is the person's own choice, so their invite settings don't apply.
+ * block between the two. Letting in someone who signed up from one starts its days again ({@link SignupShareLinks}).
+ * Accepting is the person's own choice, so their invite settings don't apply.
  *
  * <p>The token is a random UUID (122 random bits), stored only as its SHA-256. Accepting again answers the same, so it
  * needs no retry key; making one again just makes another link.
@@ -33,7 +34,7 @@ class ShareLinks {
     static final String OWN = "This is your own link. Send it to a friend: it works for one person.";
     static final String HOST_ONLY = "Only the host can share a link to this table.";
     /** SQL: link row {@code l} is inside its lifetime. */
-    private static final String LIVE = "l.created_at > now() - interval '" + DAYS + " days'";
+    static final String LIVE = "l.created_at > now() - interval '" + DAYS + " days'";
 
     record Created(UUID token, OffsetDateTime expiresAt) {}
 
@@ -177,7 +178,7 @@ class ShareLinks {
         return Arrays.stream((String[]) values.getArray()).map(UUID::fromString).toList();
     }
 
-    private static byte[] digest(UUID token) {
+    static byte[] digest(UUID token) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(token.toString().getBytes(StandardCharsets.UTF_8));
         } catch (NoSuchAlgorithmException impossible) {

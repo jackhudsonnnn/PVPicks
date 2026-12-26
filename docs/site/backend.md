@@ -263,6 +263,7 @@ OAuth 2 code flow with PKCE through Spring Security's client
    Policy" (`POST /auth/google/sign-up`). Joining needs the admin's approval:
    for anyone but an admin that files a request in `signup_requests`
    (`security.SignupRequests`; 202 with what to do next, nothing signed in),
+   with the share link they opened first, if any (`security.SignupLinks`),
    and approving it in the admin portal creates the account with its Google
    id, verified email, username and `terms_accepted_at`. A later sign-in with
    a request still waiting says so on `/welcome`. An admin's call creates the
@@ -305,8 +306,10 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   time for past settles), `V5__followers_invites.sql` (beta.12: the
   `followers` invite setting and `table_invite_mode`, the one rule for how a
   host may add someone), `V6__signup_requests.sql` (beta.13: joining
-  needs the admin's approval, `signup_requests`) and `V7__share_links.sql`
-  (beta.13: friend and table invite links, `share_links`).
+  needs the admin's approval, `signup_requests`), `V7__share_links.sql`
+  (beta.13: friend and table invite links, `share_links`) and
+  `V8__signup_links.sql` (beta.15: the link a sign-up request came from,
+  `signup_requests.link_id`).
   Before the beta, V1 was edited in place and the
   dev database wiped. Production keeps its beta data, so beta changes ship
   as forward migrations the owner approves; a migration is never edited once

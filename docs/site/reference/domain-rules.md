@@ -1574,12 +1574,19 @@ for **one person** and for **7 days**:
 - A link never skips sign-up: someone new still needs the admin's approval.
   Their browser keeps the link until someone signed in has been shown it, or
   signs out.
+- Waiting for the admin doesn't use up the link's time (owner decision,
+  2026-12-26): the sign-up request remembers the link they opened, if it still
+  worked then, and letting them in starts its 7 days again. It isn't reserved
+  for them, so someone else can still use it first. Opened after they asked to
+  join, or in another browser, a link just runs its own 7 days.
 - The address is `/invite/<token>`, a random UUID. Only its SHA-256 is stored
   (`share_links`), and rows are deleted hourly once 7 days old, used or not
-  (`social/InvitationExpiry`), or with either person's account.
+  (`social/InvitationExpiry`; one a sign-up request came from is kept until
+  the admin decides), or with either person's account.
 
 In code: `social/ShareLinks`, `social/TableJoin` (joining a table, shared with
-accepting a request), client `features/social/share-links.tsx`.
+accepting a request), `social/SignupShareLinks` (sign-up's side), client
+`features/social/share-links.tsx`.
 
 ## Membership limits
 

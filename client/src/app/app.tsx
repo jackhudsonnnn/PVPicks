@@ -244,7 +244,7 @@ export function App() {
     if (pathname === "/welcome")
       return (
         <Page>
-          <GoogleWelcome onDone={startSession} />
+          <GoogleWelcome linkToken={openedLink} onDone={startSession} />
         </Page>
       );
     return (

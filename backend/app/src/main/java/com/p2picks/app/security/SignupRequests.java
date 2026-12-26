@@ -23,7 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
  * approves it in the admin portal (Users, Sign-up requests), which creates the account with that username, or declines
  * it, which deletes it. The person finds out by signing in again. One request per Google account; a request is deleted
  * once decided or {@link #LIFETIME} old, so nothing is kept about someone who never joined. Admins
- * ({@code pvpicks.google.admins}) sign up directly, and accounts that exist sign in as usual.
+ * ({@code pvpicks.google.admins}) sign up directly, and accounts that exist sign in as usual. A request remembers the
+ * share link the person opened, whose 7 days start again when they're let in ({@link SignupLinks}).
  */
 @Service
 class SignupRequests {
@@ -52,10 +53,12 @@ class SignupRequests {
 
     private final JdbcTemplate jdbc;
     private final AdminAuditLog audit;
+    private final SignupLinks links;
 
-    SignupRequests(JdbcTemplate jdbc, AdminAuditLog audit) {
+    SignupRequests(JdbcTemplate jdbc, AdminAuditLog audit, SignupLinks links) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.links = links;
     }
 
     /** Whether this Google account has a request waiting; its email follows Google's if it changed meanwhile. */
@@ -68,10 +71,11 @@ class SignupRequests {
 
     /**
      * Files the request with a username already checked for shape. Refused when the username is taken (by an account or
-     * another request), when this Google account has one waiting, or when {@link #CAP} are waiting.
+     * another request), when this Google account has one waiting, or when {@link #CAP} are waiting. {@code linkToken}
+     * is the share link they opened, or null; one that doesn't work anymore is left out, never a reason to refuse.
      */
     @Transactional
-    void file(String googleSub, String email, String username) {
+    void file(String googleSub, String email, String username, UUID linkToken) {
         jdbc.update("DELETE FROM signup_requests WHERE NOT (" + LIVE + ") AND (google_sub = ? OR username = ?::citext)",
                 googleSub, username);
         if (waiting(googleSub, email)) throw new Refusal(409, "already_requested", WAITING);
@@ -87,9 +91,11 @@ class SignupRequests {
                     """.formatted(LIVE), Long.class, (int) LIFETIME.toDays());
             throw Refusal.tooMany("too_many_requests", FULL, seconds == null ? 3600 : seconds);
         }
+        UUID link = linkToken == null ? null : links.opened(linkToken).orElse(null);
         int inserted = jdbc.update("""
-                INSERT INTO signup_requests (id, google_sub, email, username) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING
-                """, UUID.randomUUID(), googleSub, email, username);
+                INSERT INTO signup_requests (id, google_sub, email, username, link_id) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+                """, UUID.randomUUID(), googleSub, email, username, link);
         if (inserted == 0) {
             if (waiting(googleSub, email)) throw new Refusal(409, "already_requested", WAITING);
             throw new Refusal(409, "username_taken", GoogleAccounts.TAKEN);
@@ -142,10 +148,14 @@ class SignupRequests {
 
     /**
      * Creates the account the request asked for (its username, Google id and email; the Terms accepted when it was
-     * filed) and deletes the request. They sign in with Google as usual from then on.
+     * filed), starts the days of the link they came from again, and deletes the request. They sign in with Google as usual from then on.
      */
     @Transactional
     Approved approve(Jwt admin, UUID requestId) {
+        // The link before the request, the order its deletion (with its maker's account) locks them in. A refusal
+        // below undoes it.
+        jdbc.queryForList("SELECT link_id FROM signup_requests WHERE id = ? AND link_id IS NOT NULL", UUID.class,
+                requestId).forEach(links::restart);
         List<Pending> found = jdbc.query("""
                 SELECT google_sub, email::text AS email, username::text AS username, created_at
                 FROM signup_requests WHERE id = ? AND %s FOR UPDATE

@@ -4,7 +4,7 @@ import { OPERATOR } from "./operator";
 /** `/privacy`: the Privacy Policy, describing what the app actually stores (draft until legal review). */
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 25, 2026">
+    <LegalPage title="Privacy Policy" updated="December 26, 2026">
       <p>
         This policy explains what P2Picks stores about you, why, and what you can do about it.
         P2Picks is run by {OPERATOR}.
@@ -18,8 +18,9 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>Sign-up requests:</strong> joining needs the admin's approval, so your sign-up
-          request (your Google id, verified email and the username you picked) waits for the admin.
-          It's deleted once they let you in or decline it, or after 30 days.
+          request (your Google id, verified email, the username you picked and the friend or table
+          link you came from, if any) waits for the admin. It's deleted once they let you in or
+          decline it, or after 30 days.
         </li>
         <li>
           <strong>What you choose:</strong> your username and avatar color, and when you confirmed
@@ -101,7 +102,8 @@ export function PrivacyPage() {
         </li>
         <li>
           Friend links and table invite links are deleted 7 days after they're made, with who used
-          them.
+          them. If someone signs up from one, it's kept until the admin decides, and its 7 days
+          start again if they're let in.
         </li>
         <li>
           Deleting your account (Preferences) removes your username, email, Google id, chat

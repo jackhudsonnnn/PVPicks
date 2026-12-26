@@ -82,10 +82,17 @@ export type GoogleSignUp =
 
 /**
  * Sends the username once the person agreed to the terms. Joining needs the admin's approval, so for anyone but an
- * admin the server files a request (202, with what to do next) and signs nobody in.
+ * admin the server files a request (202, with what to do next) and signs nobody in. `linkToken` is the friend or
+ * table link they opened first, whose days start again once they're let in.
  */
-export async function signUpWithGoogle(username: string, agreed: boolean): Promise<GoogleSignUp> {
-  const response = await write("/auth/google/sign-up", "POST", { body: { username, agreed } });
+export async function signUpWithGoogle(
+  username: string,
+  agreed: boolean,
+  linkToken: string | null,
+): Promise<GoogleSignUp> {
+  const response = await write("/auth/google/sign-up", "POST", {
+    body: { username, agreed, ...(linkToken ? { linkToken } : {}) },
+  });
   if (response.status === 202) {
     const { message } = await read(response, z.object({ message: z.string() }));
     return { kind: "requested", message };
