@@ -73,6 +73,14 @@ const intentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("settled"), standingId: uuid, settled: z.boolean() }),
 ]);
 
+export type TableIntent = z.infer<typeof intentSchema>;
+
+/**
+ * What the host's tools show at once (`withSentChanges`): easy to undo, and what the host asked for is what they'll
+ * see. The rest waits for the server: it moves points, can't be undone, or its result is the server's to work out.
+ */
+const SHOWN_AT_ONCE: TableIntent["kind"][] = ["add", "remove", "permission", "settings", "settled"];
+
 /**
  * What came of the people a host asked to add, one sentence per outcome ("1 added. Request sent: their settings say
  * Request."). A follower whose Closed setting, frozen account or own limits stop the add gets one message for all
@@ -124,6 +132,7 @@ export function useTableActions(onGone?: () => void) {
       onGone?.();
     },
     checkDescription: "your tables and their members",
+    lineUp: (intent) => SHOWN_AT_ONCE.includes(intent.kind),
     execute: async (intent, key) => {
       switch (intent.kind) {
         case "create": {

@@ -20,6 +20,8 @@ interface RowProps {
   /** Whether you can vote on polls right now (not in archives or while an action is pending). */
   canVote: boolean;
   onVote: (option: number) => void;
+  /** Your message on its way to the server. */
+  sending?: boolean;
 }
 
 /** Cards (polls, standings) stay readable-width on wide screens instead of spanning the chat. */
@@ -47,6 +49,7 @@ function Bubble({
   social,
   canReact,
   onReact,
+  sending = false,
 }: RowProps & { message: Extract<ChatMessage, { kind: "text" | "gif" }> }) {
   const user = useUser();
   const mine = message.authorId === user.id;
@@ -56,7 +59,9 @@ function Bubble({
   const gif =
     message.kind === "gif" ? gifs.data?.gifs.find((g) => g.id === message.gifId) : undefined;
   return (
-    <div className={cn("flex items-end gap-2", mine && "flex-row-reverse")}>
+    <div
+      className={cn("flex items-end gap-2", mine && "flex-row-reverse", sending && "opacity-70")}
+    >
       {!mine && (
         <button
           type="button"
@@ -116,7 +121,7 @@ function Bubble({
           className={cn(mine && "justify-end")}
         />
         <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-          {timeLabel(message.createdAt)}
+          {sending ? "Sending…" : timeLabel(message.createdAt)}
         </p>
       </div>
     </div>

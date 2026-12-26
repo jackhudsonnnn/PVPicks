@@ -9,7 +9,7 @@ import type { PanelProps } from "./components/host-shared";
 function renderSetting(overrides: Partial<Table> = {}) {
   const start = vi.fn();
   const table: Table = { ...baseTable, ...overrides };
-  const tableActions = { start, busy: false, pending: null, storageError: null };
+  const tableActions = { start, blocked: false };
   render(
     <BetTypesSetting
       {...({ table, tableActions, user, expire: () => {}, peopleKey: [] } as unknown as PanelProps)}

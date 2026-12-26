@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
@@ -27,7 +28,20 @@ export function SignupRequests() {
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
   });
-  const list = requests.data?.pages.flatMap((page) => page.items) ?? [];
+  // Answered requests leave at once, and come back if the server refuses the answer.
+  const [answered, setAnswered] = useState<string[]>([]);
+  const answer = (mutation: { mutate: (id: string) => void }, id: string) => {
+    setAnswered((ids) => [...ids, id]);
+    mutation.mutate(id);
+  };
+  const putBack = (failure: Error, id: string) => {
+    setAnswered((ids) => ids.filter((other) => other !== id));
+    toast.error(backendErrorMessage(failure));
+    refresh();
+  };
+  const list = (requests.data?.pages.flatMap((page) => page.items) ?? []).filter(
+    (request) => !answered.includes(request.id),
+  );
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: key });
     void queryClient.invalidateQueries({ queryKey: userKey(user.id, "admin-players") });
@@ -39,14 +53,13 @@ export function SignupRequests() {
       toast.success(`${account.username} is in. Tell them to sign in with Google.`);
       refresh();
     },
-    onError: (failure) => toast.error(backendErrorMessage(failure)),
+    onError: putBack,
   });
   const decline = useMutation({
     mutationFn: (id: string) => declineSignupRequest(id),
     onSuccess: refresh,
-    onError: (failure) => toast.error(backendErrorMessage(failure)),
+    onError: putBack,
   });
-  const busy = approve.isPending || decline.isPending;
   return (
     <section className="space-y-3" aria-labelledby="signup-requests-heading">
       <div>
@@ -99,8 +112,7 @@ export function SignupRequests() {
                   size="sm"
                   className="h-8 flex-1"
                   aria-label={`Let ${request.username} in`}
-                  disabled={busy}
-                  onClick={() => approve.mutate(request.id)}
+                  onClick={() => answer(approve, request.id)}
                 >
                   <Check /> Let in
                 </Button>
@@ -109,8 +121,7 @@ export function SignupRequests() {
                   variant="outline"
                   className="h-8 flex-1"
                   aria-label={`Decline ${request.username}`}
-                  disabled={busy}
-                  onClick={() => decline.mutate(request.id)}
+                  onClick={() => answer(decline, request.id)}
                 >
                   <X /> Decline
                 </Button>

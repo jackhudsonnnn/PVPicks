@@ -72,6 +72,7 @@ export const SWITCHES = [
   },
 ] as const;
 
+/** For what waits its turn (points, settling, hosting, leaving); what shows at once is disabled only by `blocked`. */
 export const busy = (actions: { busy: boolean; pending: unknown; storageError: unknown }) =>
   actions.busy || !!actions.pending || !!actions.storageError;
 

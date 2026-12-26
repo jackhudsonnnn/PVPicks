@@ -20,6 +20,7 @@ import { type Table } from "@/features/tables";
 import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { BlockDialog, ReportDialog, type SocialActions } from "./safety";
 import { useRelationships } from "./queries";
+import { withSentRelationships } from "./rules";
 import { LoadingList } from "@/components/loading";
 
 /**
@@ -167,10 +168,11 @@ function SafetyButtons({
   const [report, setReport] = useState(false);
   const [block, setBlock] = useState(false);
   const relationships = useRelationships(user.id);
-  const blocked = relationships.data?.blockedIds.includes(userId) ?? false;
-  const following = relationships.data?.followingIds.includes(userId) ?? false;
-  const followsYou = relationships.data?.followerIds.includes(userId) ?? false;
-  const disabled = !relationships.data || social.busy || !!social.pending || !!social.storageError;
+  const people = relationships.data && withSentRelationships(relationships.data, social.sending);
+  const blocked = people?.blockedIds.includes(userId) ?? false;
+  const following = people?.followingIds.includes(userId) ?? false;
+  const followsYou = people?.followerIds.includes(userId) ?? false;
+  const disabled = !people || social.blocked;
 
   return (
     <div className="flex flex-wrap gap-2">

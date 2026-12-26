@@ -16,7 +16,7 @@ import { textProblem } from "@/lib/form-rules";
 import { cn } from "@/lib/utils";
 import { backendErrorMessage } from "@/lib/api-client";
 import { ActionStatus } from "@/components/action-status";
-import { usePreferencesActions } from "./actions";
+import { usePreferencesActions, withSentInvites } from "./actions";
 import { getInvitePreferences, type InviteMode, type InvitePreferences } from "./api";
 import { userKey } from "@/lib/query-keys";
 import { LoadingList } from "@/components/loading";
@@ -60,7 +60,6 @@ export function PreferencesPage({
   const user = useUser();
   const [tab, setTab] = useState<"tables" | "account" | "display">("tables");
   const actions = usePreferencesActions();
-  const disabled = actions.busy || !!actions.pending || !!actions.storageError;
   return (
     <div className="space-y-6">
       <h1 className="font-display text-3xl font-bold uppercase">Preferences</h1>
@@ -80,13 +79,13 @@ export function PreferencesPage({
         checkText="Check your preferences first."
       />
       {tab === "tables" ? (
-        <InviteSettings disabled={disabled} actions={actions} />
+        <InviteSettings actions={actions} />
       ) : tab === "display" ? (
         <DisplaySettings />
       ) : (
         // Keyed by username so the form resets to the saved name after a rename.
         <div className="space-y-6">
-          <AccountSettings key={user.username} disabled={disabled} actions={actions} />
+          <AccountSettings key={user.username} actions={actions} />
           <SignOutOthersSection />
           <DeleteAccountSection username={user.username} onDeleted={onAccountDeleted} />
         </div>
@@ -95,13 +94,7 @@ export function PreferencesPage({
   );
 }
 
-function InviteSettings({
-  disabled,
-  actions,
-}: {
-  disabled: boolean;
-  actions: ReturnType<typeof usePreferencesActions>;
-}) {
+function InviteSettings({ actions }: { actions: ReturnType<typeof usePreferencesActions> }) {
   const user = useUser();
   const query = useQuery({
     queryKey: userKey(user.id, "invite-preferences"),
@@ -110,7 +103,7 @@ function InviteSettings({
   if (query.isPending)
     return <LoadingList label="Loading invite settings" rows={2} rowClassName="h-12" />;
   if (query.isError) return <p role="alert">{backendErrorMessage(query.error)}</p>;
-  const preferences: InvitePreferences = query.data;
+  const preferences = withSentInvites(query.data, actions.sending);
   return (
     <SettingsSection
       title="Adding you to tables"
@@ -130,7 +123,7 @@ function InviteSettings({
               ariaLabel={`${row.label}: who can add you`}
               tabs={INVITE_MODES.filter(
                 (m) => !("modes" in row) || (row.modes as readonly InviteMode[]).includes(m.id),
-              ).map((m) => ({ id: m.id, label: m.label, disabled }))}
+              ).map((m) => ({ id: m.id, label: m.label, disabled: actions.blocked }))}
               value={mode}
               onChange={(value) =>
                 actions.start({ kind: "invites", ...preferences, [row.key]: value })
@@ -146,14 +139,13 @@ function InviteSettings({
   );
 }
 
-function AccountSettings({
-  disabled,
-  actions,
-}: {
-  disabled: boolean;
-  actions: ReturnType<typeof usePreferencesActions>;
-}) {
+function AccountSettings({ actions }: { actions: ReturnType<typeof usePreferencesActions> }) {
   const user = useUser();
+  // The color you just tapped, until your profile has it.
+  const shownHue = actions.sending.reduce(
+    (hue, intent) => (intent.kind === "profile" && intent.hue) || hue,
+    user.hue,
+  );
   const rules = useFormRules();
   const [username, setUsername] = useState(user.username);
   const [problem, setProblem] = useState<string | null>(null);
@@ -175,11 +167,11 @@ function AccountSettings({
             <Input
               aria-label="Username"
               value={username}
-              disabled={disabled}
+              disabled={actions.blocked}
               onChange={(event) => setUsername(event.target.value)}
               className="max-w-56"
             />
-            <Button type="submit" size="sm" disabled={disabled || !changed}>
+            <Button type="submit" size="sm" disabled={actions.blocked || actions.busy || !changed}>
               Save username
             </Button>
           </form>
@@ -192,14 +184,14 @@ function AccountSettings({
                 key={hue}
                 type="button"
                 role="radio"
-                aria-checked={user.hue === hue}
+                aria-checked={shownHue === hue}
                 aria-label={`Color ${hue}`}
-                disabled={disabled}
-                onClick={() => user.hue !== hue && actions.start({ kind: "profile", hue })}
+                disabled={actions.blocked}
+                onClick={() => shownHue !== hue && actions.start({ kind: "profile", hue })}
                 className={cn(
                   "size-8 rounded-full border-2",
                   HUE_BG[hue],
-                  user.hue === hue ? "border-foreground" : "border-transparent",
+                  shownHue === hue ? "border-foreground" : "border-transparent",
                 )}
               />
             ))}

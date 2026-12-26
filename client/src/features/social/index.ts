@@ -6,7 +6,7 @@ export { FriendsPage } from "./friends";
 export { INVITE_MODES } from "./invites";
 export { ProfileDialog } from "./profile";
 export { useInvites, useRelationships } from "./queries";
-export { searchTerm } from "./rules";
+export { searchTerm, unanswered } from "./rules";
 export { linkTokenIn, useOpenedLink } from "./opened-link";
 export { CopyLinkButton, OpenedLink } from "./share-links";
 export { ReportDialog, SafetyMenu } from "./safety";

@@ -55,7 +55,8 @@ export const AnimatedItem = React.forwardRef<HTMLElement, AnimatedItemProps>(fun
     layout: layout ? ("position" as const) : false,
     initial: { opacity: 0, scale: 0.98, ...enter },
     animate: { opacity: 1, x: 0, y: 0, scale: 1, transition: TRANSITION },
-    exit: { opacity: 0, scale: 0.98, ...leave, transition: EXIT_TRANSITION },
+    // An item on its way out takes no more taps: its buttons already did their job.
+    exit: { opacity: 0, scale: 0.98, ...leave, pointerEvents: "none", transition: EXIT_TRANSITION },
     transition: TRANSITION,
     // No standing `will-change`: motion promotes an item only while it animates, so a long list of tickets
     // doesn't hold a GPU layer for each one.

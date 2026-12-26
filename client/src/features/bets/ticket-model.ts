@@ -120,9 +120,12 @@ export function activeHint(
  * The bet as the viewer just asked: a pick or a cleared pick on its way to the server shows at once, and the server's
  * answer replaces it (a refusal puts the old pick back, with the server's message).
  */
-export function withSentPick(bet: Bet, sending: BetIntent | null | undefined): Bet {
-  if (!sending || !("betId" in sending) || sending.betId !== bet.id) return bet;
-  if (sending.kind === "pick") return { ...bet, myPick: sending.choice, myParticipation: "picked" };
-  if (sending.kind === "clear") return { ...bet, myPick: null, myParticipation: "no_guess" };
-  return bet;
+export function withSentPick(bet: Bet, sending: readonly BetIntent[] = []): Bet {
+  return sending.reduce((shown, intent) => {
+    if (!("betId" in intent) || intent.betId !== bet.id) return shown;
+    if (intent.kind === "pick")
+      return { ...shown, myPick: intent.choice, myParticipation: "picked" };
+    if (intent.kind === "clear") return { ...shown, myPick: null, myParticipation: "no_guess" };
+    return shown;
+  }, bet);
 }

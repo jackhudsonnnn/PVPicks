@@ -27,6 +27,7 @@ import { dateTimeLabel } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { listStandings, type Standing } from "@/features/tables/api";
 import { STANDING_REASONS, standingsKey, useSettles } from "@/features/tables/standings";
+import { withSentTicks } from "@/features/tables/sent-changes";
 import { wholePointsCents } from "@/features/tables/rules";
 import { PersonAvatar, usePerson, useUser } from "@/features/people";
 import { PanelProps, busy } from "./host-shared";
@@ -219,7 +220,11 @@ function StandingRow({
 /** The host's standings still to tick: newest first, each with its Settled box. */
 function NotSettledYet({ table, tableActions }: PanelProps) {
   const query = useStandings(table.id, "open");
-  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  // A tick shows at once; the row leaves the list with the server's answer.
+  const items = withSentTicks(
+    query.data?.pages.flatMap((page) => page.items) ?? [],
+    tableActions.sending,
+  );
   if (query.isPending) return <LoadingList label="Loading standings" rows={2} rowClassName="h-8" />;
   if (query.isError) return <p role="alert">{backendErrorMessage(query.error)}</p>;
   if (items.length === 0)
@@ -232,7 +237,7 @@ function NotSettledYet({ table, tableActions }: PanelProps) {
             key={standing.id}
             standing={standing}
             showName
-            disabled={busy(tableActions)}
+            disabled={tableActions.blocked}
             onTick={(settled) =>
               tableActions.start({ kind: "settled", standingId: standing.id, settled })
             }

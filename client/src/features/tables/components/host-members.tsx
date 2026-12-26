@@ -34,8 +34,16 @@ import { ActionStatus } from "@/components/action-status";
 import { ConfirmAction } from "@/components/confirm-action";
 import { LoadingList } from "@/components/loading";
 
-/** A member's card in the Host tab's sideways row: their role (and any limits) and Settings for their popup. */
-export function MemberCard({ id, onOpen, table }: PanelProps & { id: string; onOpen: () => void }) {
+/**
+ * A member's card in the Host tab's sideways row: their role (and any limits) and Settings for their popup. Someone
+ * just added is here at once, as Adding… until the server says whether they joined.
+ */
+export function MemberCard({
+  id,
+  adding,
+  onOpen,
+  table,
+}: PanelProps & { id: string; adding: boolean; onOpen: () => void }) {
   const host = table.hostId === id;
   const limits = table.disabledPermissions[id]?.length ?? 0;
   const name = usePerson(id)?.name ?? "…";
@@ -46,7 +54,7 @@ export function MemberCard({ id, onOpen, table }: PanelProps & { id: string; onO
       status={
         <>
           {host && <Crown className="size-3 text-primary" aria-hidden />}
-          {host ? "Host" : "Member"}
+          {host ? "Host" : adding ? "Adding…" : "Member"}
           {limits > 0 && <span className="text-status-pending">, {plural(limits, "limit")}</span>}
         </>
       }
@@ -56,6 +64,7 @@ export function MemberCard({ id, onOpen, table }: PanelProps & { id: string; onO
         variant="outline"
         className="h-9 w-full"
         aria-label={`Settings for ${name}`}
+        disabled={adding}
         onClick={onOpen}
       >
         <Settings2 /> Settings
@@ -163,7 +172,7 @@ export function MemberSettingsDialog({
                   <Switch
                     id={`perm-${p.id}`}
                     checked={!off.includes(p.id)}
-                    disabled={!canLimit || disabled}
+                    disabled={!canLimit || tableActions.blocked}
                     onCheckedChange={(enabled) =>
                       tableActions.start({
                         kind: "permission",
@@ -184,7 +193,7 @@ export function MemberSettingsDialog({
                 <Button
                   variant="outline"
                   className="w-full text-loss hover:text-loss"
-                  disabled={disabled}
+                  disabled={tableActions.blocked}
                 >
                   <UserMinus /> Remove from table
                 </Button>
@@ -241,7 +250,7 @@ export function AddPlayersSection({ table, tableActions }: PanelProps) {
   const askable = candidates.filter((id) => stateOf(id) === null);
   const friends = askable.filter((id) => data?.friendIds.includes(id));
   const followers = askable.filter((id) => data?.followerIds.includes(id));
-  const disabled = busy(tableActions);
+  const disabled = tableActions.blocked;
   const add = (userIds: string[]) =>
     tableActions.start({ kind: "add", tableId: table.id, userIds });
   return (

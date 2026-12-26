@@ -15,6 +15,7 @@ import { usePerson, useUser } from "@/features/people";
 import {
   type InviteActions,
   type TableInvite,
+  unanswered,
   useInviteActions,
   useInvites,
 } from "@/features/social";
@@ -52,7 +53,7 @@ function SidebarLists({ pathname }: Props) {
     (tableId) => void navigate({ to: "/tables/$tableId", params: { tableId } }),
   );
   const [chosen, setChosen] = useState<Tab>("tables");
-  const requests = newestFirst(invites.data ?? []);
+  const requests = newestFirst(unanswered(invites.data ?? [], actions.sending));
   const mine = byRecentBet(tables.data ?? []);
   const requestPages = useClientPages(requests);
   const tablePages = useClientPages(mine);

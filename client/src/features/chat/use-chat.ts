@@ -77,11 +77,11 @@ export function useBackendChat(tableId: string, { readOnly = false }: { readOnly
   /** Loads up to {@code maxPages} newer pages; true once the newest message is loaded. */
   const loadNewer = useCallback(
     async (maxPages: number) => {
-      let messages = current.current.messages;
       for (let page = 0; page < maxPages; page++) {
         if (!newerCursor.current) return true;
         const window = await getChatWindow(tableId, { after: newerCursor.current });
-        messages = appendNewer(messages, window.items);
+        // Read after the wait: a message of yours may have been added meanwhile.
+        const messages = appendNewer(current.current.messages, window.items);
         if (window.items.length > 0 && window.nextCursor) newerCursor.current = window.nextCursor;
         if (window.items.length < pageSize) {
           update({ messages, atEnd: true, newBelow: false });
@@ -196,6 +196,15 @@ export function useBackendChat(tableId: string, { readOnly = false }: { readOnly
     [run, tableId, update],
   );
 
+  /** Adds the message you just sent, so it's there the moment the server has it; the next refresh settles its place. */
+  const addSent = useCallback(
+    (message: ChatMessage) => {
+      const { status, atEnd, messages } = current.current;
+      if (status === "ready" && atEnd) update({ messages: appendNewer(messages, [message]) });
+    },
+    [update],
+  );
+
   const loadNewerPage = useCallback(
     () =>
       run(async () => {
@@ -213,6 +222,7 @@ export function useBackendChat(tableId: string, { readOnly = false }: { readOnly
     loadNewer: loadNewerPage,
     refresh,
     refreshAround,
+    addSent,
     jumpToLatest,
   };
 }

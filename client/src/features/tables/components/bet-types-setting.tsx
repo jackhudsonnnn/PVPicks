@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { MODES } from "@/features/bets";
 import { BET_TYPE_LEAGUES, BET_TYPE_SPORTS_MODES, type Table } from "@/features/tables/api";
-import { type PanelProps, betTypeLevels, betTypesState, busy } from "./host-shared";
+import { type PanelProps, betTypeLevels, betTypesState } from "./host-shared";
 
 type Change = {
   u2pickEnabled?: boolean;
@@ -74,7 +74,7 @@ function GroupSwitch({
 export function BetTypesSetting({ table, tableActions }: PanelProps) {
   const [open, setOpen] = useState(false);
   const region = useId();
-  const disabled = busy(tableActions);
+  const disabled = tableActions.blocked;
   const state = betTypesState(table);
   const count = betTypeLevels(table);
   const on = count.filter(Boolean).length;

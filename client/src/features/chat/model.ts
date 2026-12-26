@@ -1,4 +1,5 @@
 import { QUICK_REACTIONS, summarize, type ReactionSummary } from "./reactions";
+import type { ChatIntent } from "./actions";
 import type { ChatMessage } from "./api";
 import type { FormRules } from "@/lib/config-api";
 import { filledOptions, optionsProblem, textProblem } from "@/lib/form-rules";
@@ -123,4 +124,59 @@ export function pollDraft(
   const problem =
     textProblem(rules?.pollQuestion, question) ?? optionsProblem(rules?.pollOptions, options);
   return problem ? { problem } : { question: question.trim(), options: filledOptions(options) };
+}
+
+/**
+ * The chat with your reactions and votes on their way to the server, which show at once; the server's answer replaces
+ * them. Untouched messages keep their objects, so their rows don't re-render.
+ */
+export function withSentChat(
+  messages: ChatMessage[],
+  me: string,
+  sending: readonly ChatIntent[],
+): ChatMessage[] {
+  return sending.reduce((shown, intent) => {
+    if (intent.kind !== "react" && intent.kind !== "vote") return shown;
+    return shown.map((message) => {
+      if (message.id !== intent.messageId) return message;
+      if (intent.kind === "react") {
+        const others = (message.reactions ?? []).filter((reaction) => reaction.userId !== me);
+        return {
+          ...message,
+          reactions: intent.emoji ? [...others, { userId: me, emoji: intent.emoji }] : others,
+        };
+      }
+      if (message.kind !== "poll") return message;
+      const others = message.poll.votes.filter((vote) => vote.userId !== me);
+      return {
+        ...message,
+        poll: {
+          ...message.poll,
+          votes:
+            intent.option === null ? others : [...others, { userId: me, option: intent.option }],
+        },
+      };
+    });
+  }, messages);
+}
+
+/** Your texts and GIFs on their way, as messages for the end of the chat. */
+export function sentMessages(
+  tableId: string,
+  me: string,
+  sending: readonly ChatIntent[],
+): ChatMessage[] {
+  return sending.flatMap((intent, index) =>
+    intent.kind === "send" && intent.tableId === tableId
+      ? [
+          {
+            ...intent.message,
+            id: `sending-${index}`,
+            tableId,
+            authorId: me,
+            createdAt: new Date().toISOString(),
+          },
+        ]
+      : [],
+  );
 }

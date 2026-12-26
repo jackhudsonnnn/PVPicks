@@ -14,7 +14,7 @@ import { searchUsers, type Relationships } from "./api";
 import { useSocialActions } from "./actions";
 import { useRelationships } from "./queries";
 import { BlockDialog } from "./safety";
-import { peopleIn, searchTerm } from "./rules";
+import { peopleIn, searchTerm, withSentRelationships } from "./rules";
 import { LoadingList } from "@/components/loading";
 
 const noRelationships: Relationships = {
@@ -43,7 +43,7 @@ export function FriendsPage() {
   const relationships = useRelationships(user.id);
   const actions = useSocialActions();
   const [tab, setTab] = useState<Tab>("find");
-  const data = relationships.data ?? noRelationships;
+  const data = withSentRelationships(relationships.data ?? noRelationships, actions.sending);
 
   const row = (id: string) => <PersonRow key={id} id={id} relationships={data} actions={actions} />;
 
@@ -172,7 +172,7 @@ function PersonRow({
   const following = relationships.followingIds.includes(id);
   const followsYou = relationships.followerIds.includes(id);
   const blocked = relationships.blockedIds.includes(id);
-  const disabled = actions.busy || !!actions.pending || !!actions.storageError;
+  const disabled = actions.blocked;
   const button = "h-10 w-full";
   const user = useUser();
   const person = usePerson(id);

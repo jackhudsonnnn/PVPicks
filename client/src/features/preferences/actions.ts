@@ -3,7 +3,7 @@ import { z } from "zod";
 import { useUser } from "@/features/people";
 import { sessionKey, userKey } from "@/lib/query-keys";
 import { useRetryableMutation } from "@/lib/mutation";
-import { putInvitePreferences, updateProfile } from "./api";
+import { putInvitePreferences, updateProfile, type InvitePreferences } from "./api";
 
 const mode = z.enum(["open", "request", "closed"]);
 const intentSchema = z.discriminatedUnion("kind", [
@@ -20,6 +20,20 @@ const intentSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+type PreferencesIntent = z.infer<typeof intentSchema>;
+
+/** Your invite settings with the change on its way (each one sends all three, so the newest is the state). */
+export function withSentInvites(
+  preferences: InvitePreferences,
+  sending: readonly PreferencesIntent[],
+): InvitePreferences {
+  return sending.reduce((shown, intent) => {
+    if (intent.kind !== "invites") return shown;
+    const { kind: _kind, ...sent } = intent;
+    return sent;
+  }, preferences);
+}
+
 /** Invite preferences and profile changes, with retry-key safety. */
 export function usePreferencesActions() {
   const user = useUser();
@@ -34,6 +48,8 @@ export function usePreferencesActions() {
         queryClient.invalidateQueries({ queryKey: sessionKey }),
       ]),
     checkDescription: "your preferences",
+    // Settings and your color show at once; a username waits, since it may be taken.
+    lineUp: (intent) => intent.kind === "invites" || intent.username === undefined,
     execute: async (intent, key) => {
       switch (intent.kind) {
         case "invites":

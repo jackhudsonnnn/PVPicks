@@ -139,8 +139,11 @@ export async function sendChatMessage(
   tableId: string,
   message: { kind: "text"; text: string } | { kind: "gif"; gifId: string },
   key: string,
-): Promise<void> {
-  await mutationRequest(`/tables/${tableSegment(tableId)}/messages`, "POST", key, message);
+): Promise<ChatMessage> {
+  return readExact(
+    await mutationRequest(`/tables/${tableSegment(tableId)}/messages`, "POST", key, message),
+    messageSchema,
+  );
 }
 
 export async function createPoll(

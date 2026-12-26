@@ -26,6 +26,22 @@ paths:
   schemas to them with `ParsesSpec`. A 401 ends the session in one
   place (the query client's caches and `expireIfUnauthorized`); read the
   signed-in user with `useUser()`. Validate ids with `idSchema`.
+- **Show it at once.** A tap shows its result right away, without waiting for
+  the server; the owner shouldn't have to ask for this per button (owner,
+  2026-12-26). For every new or changed control, decide which kind it is:
+  - *At once*: easy to undo and the outcome is what was asked for (switches,
+    add and remove, follow, tick, react, vote, send a message). Add its kind to
+    the action hook's `lineUp`, lay `sending` over the server's data in a pure
+    `withSent…` helper, and disable it only while `blocked`, never while
+    `busy`. A refusal puts it back with the server's message (nothing to undo
+    by hand; give typed text back in `onNotDone`), and a toast says when it's
+    saved.
+  - *Waits*: the server decides the outcome, it moves points, or it can't be
+    undone (bets, card moves, Top up, Settle table, Make host, leave, delete,
+    strikes). Disable it while `busy`, so it can't happen twice.
+  Never write a guess into the query cache, never guess a points number, and
+  never hide or shrink a control because something is being sent. Test the
+  moment before the answer, the refusal, and two quick taps in a row.
 - **Request budget.** Never send requests in proportion to other people's
   activity (for example, one call per incoming message). Throttle or batch
   background calls (read markers, polling), so the user's own actions don't

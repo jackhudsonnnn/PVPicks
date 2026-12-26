@@ -99,7 +99,10 @@ beforeEach(() => {
     nextCursor: "after-2",
   });
   vi.mocked(markRead).mockResolvedValue();
-  vi.mocked(sendChatMessage).mockResolvedValue();
+  // The server answers with the saved message.
+  vi.mocked(sendChatMessage).mockImplementation(async (_table, sent) =>
+    message(50 + vi.mocked(sendChatMessage).mock.calls.length, { ...sent, authorId: me.id }),
+  );
   vi.mocked(setReaction).mockResolvedValue();
   vi.mocked(createPoll).mockResolvedValue();
   vi.mocked(setVote).mockResolvedValue();
@@ -251,13 +254,45 @@ describe("table chat", () => {
     await screen.findByText("hello 2");
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "something nasty" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(sendChatMessage).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByLabelText("Message")).toBeEnabled());
-    expect(screen.getByLabelText("Message")).toHaveValue("something nasty");
+    expect(screen.getByLabelText("Message")).toHaveValue("");
+    await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue("something nasty"));
+    expect(screen.queryByText("something nasty")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "something nice" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sendChatMessage).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue(""));
+  });
+
+  it("shows messages the moment they're sent, in order, while you go on typing", async () => {
+    const answers: (() => void)[] = [];
+    vi.mocked(sendChatMessage).mockImplementation(
+      (_table, sent) =>
+        new Promise((resolve) => {
+          const saved = message(60 + answers.length, { ...sent, authorId: me.id });
+          answers.push(() => resolve(saved));
+        }),
+    );
+    renderChat();
+    await screen.findByText("hello 2");
+    const box = screen.getByLabelText("Message");
+    for (const text of ["first", "second"]) {
+      fireEvent.change(box, { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(box).toBeEnabled();
+    }
+    expect(screen.getAllByText("Sending…")).toHaveLength(2);
+    // One request at a time, so they arrive in the order they were sent.
+    expect(sendChatMessage).toHaveBeenCalledTimes(1);
+    await act(async () => answers[0]!());
+    await waitFor(() => expect(sendChatMessage).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByText("first")).toHaveLength(1);
+    expect(screen.getAllByText("Sending…")).toHaveLength(1);
+    await act(async () => answers[1]!());
+    await waitFor(() => expect(screen.queryByText("Sending…")).not.toBeInTheDocument());
+    const log = screen.getByRole("log").textContent!;
+    expect(log.indexOf("first")).toBeLessThan(log.indexOf("second"));
+    expect(screen.getAllByText("second")).toHaveLength(1);
   });
 
   it("keeps an uncertain send and retries it with the same key", async () => {
@@ -449,6 +484,8 @@ describe("table chat", () => {
       const tacos = await screen.findByRole("button", { name: "Tacos: 1 vote" });
       expect(tacos).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Pizza: 0 votes" }));
+      // Your vote counts at once, before the server answers.
+      expect(screen.getByRole("button", { name: "Pizza: 1 vote, your vote" })).toBeEnabled();
       await waitFor(() => expect(setVote).toHaveBeenCalledWith(poll.id, 0, expect.any(String)));
 
       vi.mocked(getChatWindow).mockResolvedValue({

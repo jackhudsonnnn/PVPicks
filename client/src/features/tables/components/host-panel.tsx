@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { PeopleRow, PersonAvatar, usePerson, useUser } from "@/features/people";
 import { CopyLinkButton } from "@/features/social";
 import { ActionStatus } from "@/components/action-status";
+import { withSentChanges } from "@/features/tables/sent-changes";
 import { PERMISSIONS, PanelProps, SWITCHES } from "./host-shared";
 import { PointsSection, SettleSection } from "./host-settle";
 import { DeleteTableSection, LeaveTableSection, TableDetailsSection } from "./host-table-settings";
@@ -17,11 +18,15 @@ import { AddPlayersSection, MemberCard, MemberSettingsDialog } from "./host-memb
  * them the host is in their popup), adding players, leave, delete.
  */
 export function HostPanel(props: PanelProps) {
-  const { table, tableActions, className } = props;
+  const { table: served, tableActions, className } = props;
+  // What the host just did shows at once; the server's answer replaces it.
+  const table = withSentChanges(served, tableActions.sending);
+  const panel = { ...props, table };
   const [openId, setOpenId] = useState<string | null>(null);
-  const members = [...table.memberIds].sort(
-    (a, b) => Number(b === table.hostId) - Number(a === table.hostId),
-  );
+  // The host, then the newest first (the server lists them as they joined), so whoever you add shows up in view.
+  const members = [...table.memberIds]
+    .reverse()
+    .sort((a, b) => Number(b === table.hostId) - Number(a === table.hostId));
   return (
     <ScrollContainer isVisible={false} className={cn("space-y-4 p-4", className)}>
       <ActionStatus
@@ -33,26 +38,33 @@ export function HostPanel(props: PanelProps) {
         <p className="text-sm font-semibold">Invite someone with a link</p>
         <CopyLinkButton tableId={table.id} label="Copy a table invite link" />
       </div>
-      <SettleSection {...props} />
-      <TableDetailsSection {...props} />
+      <SettleSection {...panel} />
+      <TableDetailsSection {...panel} />
       <SettingsSection title="Members" description={plural(table.memberIds.length, "member")}>
         <div className="px-4 py-3 sm:px-5">
           {/* Up to 500 members: the row mounts them 20 at a time as you scroll. */}
           <PeopleRow
             ids={members}
             label="Members"
-            row={(id) => <MemberCard id={id} onOpen={() => setOpenId(id)} {...props} />}
+            row={(id) => (
+              <MemberCard
+                id={id}
+                adding={!served.memberIds.includes(id)}
+                onOpen={() => setOpenId(id)}
+                {...panel}
+              />
+            )}
           />
         </div>
       </SettingsSection>
       <MemberSettingsDialog
-        {...props}
+        {...panel}
         userId={openId}
         onOpenChange={(o) => !o && setOpenId(null)}
       />
-      <AddPlayersSection {...props} />
-      <LeaveTableSection {...props} />
-      <DeleteTableSection {...props} />
+      <AddPlayersSection {...panel} />
+      <LeaveTableSection {...panel} />
+      <DeleteTableSection {...panel} />
     </ScrollContainer>
   );
 }

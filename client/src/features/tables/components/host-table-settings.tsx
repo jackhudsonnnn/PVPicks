@@ -51,7 +51,7 @@ export function TableDetailsSection(props: PanelProps) {
             <Switch
               id={`switch-${sw.id}`}
               checked={sw.isOn(table)}
-              disabled={disabled}
+              disabled={tableActions.blocked}
               onCheckedChange={(on) =>
                 tableActions.start({ kind: "settings", tableId: table.id, [sw.id]: on })
               }

@@ -1,7 +1,7 @@
 import { onSessionExpired } from "@/lib/session-expiry";
 import { signInForTests } from "@/test/signed-in";
 import { renderWithQuery } from "@/test/render";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getProfile } from "@/features/people/api";
@@ -602,6 +602,78 @@ describe("table members", () => {
     ).toBeInTheDocument();
   });
 
+  it("moves people into Members at once, one after another, and puts back only who's refused", async () => {
+    const { BackendError } = await import("@/lib/api-client");
+    const answers: { resolve: () => void; reject: (error: Error) => void }[] = [];
+    vi.mocked(addMembers).mockImplementation(
+      (_table, [userId]) =>
+        new Promise((resolve, reject) =>
+          answers.push({
+            resolve: () => resolve([{ userId: userId!, outcome: "added" }]),
+            reject,
+          }),
+        ),
+    );
+    vi.mocked(getRelationships).mockResolvedValue({
+      followingIds: [],
+      followerIds: [fan, stranger],
+      friendIds: [],
+      blockedIds: [],
+      openFollowingIds: [],
+    });
+    wrap(<Members value={table} />);
+    const members = () => within(screen.getByLabelText("Members"));
+    const add = (name: string) =>
+      fireEvent.click(
+        within(
+          within(screen.getByLabelText("Players to add")).getByRole("group", { name }),
+        ).getByRole("button", { name: "Add" }),
+      );
+    await screen.findByRole("group", { name: "fan" });
+    await screen.findByRole("group", { name: "stranger" });
+    add("fan");
+    expect(members().getByRole("group", { name: "fan" })).toHaveTextContent("Adding…");
+    expect(members().getByRole("button", { name: "Settings for fan" })).toBeDisabled();
+    // No wait before the next one.
+    add("stranger");
+    expect(members().getByRole("group", { name: "stranger" })).toBeInTheDocument();
+    expect(screen.getByText(/Nobody left to add/)).toBeInTheDocument();
+    expect(addMembers).toHaveBeenCalledTimes(1);
+
+    await act(async () =>
+      answers[0]!.reject(new BackendError("x", 409, "x", "This table is full.")),
+    );
+    expect(await screen.findByText("This table is full.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(members().queryByRole("group", { name: "fan" })).not.toBeInTheDocument(),
+    );
+    expect(
+      within(screen.getByLabelText("Players to add")).getByRole("group", { name: "fan" }),
+    ).toBeInTheDocument();
+    // The one behind it still goes.
+    await waitFor(() =>
+      expect(addMembers).toHaveBeenLastCalledWith(table.id, [stranger], expect.any(String)),
+    );
+    expect(members().getByRole("group", { name: "stranger" })).toBeInTheDocument();
+    await act(async () => answers[1]!.resolve());
+    expect(await screen.findByText("1 added.")).toBeInTheDocument();
+  });
+
+  it("flips switches at once and flips a refused one back", async () => {
+    const { BackendError } = await import("@/lib/api-client");
+    vi.mocked(updateTableSettings).mockRejectedValue(
+      new BackendError("x", 409, "x", "Only the host can change that."),
+    );
+    wrap(<Members value={table} />);
+    const flip = screen.getByRole("switch", { name: /^Allow polls/ });
+    expect(flip).toBeChecked();
+    fireEvent.click(flip);
+    expect(flip).not.toBeChecked();
+    expect(flip).toBeEnabled();
+    expect(await screen.findByText("Only the host can change that.")).toBeInTheDocument();
+    expect(flip).toBeChecked();
+  });
+
   it("says when someone's settings don't allow adds, plainly, and marks them Can't add", async () => {
     vi.mocked(addMembers).mockResolvedValue([{ userId: fan, outcome: "not_accepting" }]);
     // A friend this time, so the row keeps saying so.
@@ -619,6 +691,7 @@ describe("table members", () => {
     // Nobody joined: no success check.
     expect(note.closest("[data-sonner-toast]")).not.toHaveAttribute("data-type", "success");
     expect(await screen.findByText("Can't add")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole("group", { name: "fan" })).toHaveLength(1));
     // Still labelled by who they are to the host, and out of the All buttons.
     expect(
       within(screen.getByRole("group", { name: "fan" })).getByText("Friend"),

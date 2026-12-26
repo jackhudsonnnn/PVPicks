@@ -247,8 +247,8 @@ earlier prototype (git tag `prototype-ui`).
   `table-page.tsx`). Tapping one asks to confirm it right over the felt, with
   the ticket's own confirmation (`PickConfirm`) and without opening the
   ticket. Tapping your side again clears it at once, as on the ticket. A pick
-  or clear shows the moment it's sent (`useRetryableMutation`'s `sending`,
-  applied by `withSentPick`); if the server refuses it, its message shows and
+  or clear shows the moment it's sent (`withSentPick`; see "Showing changes at
+  once"); if the server refuses it, its message shows and
   the old pick comes back. Spectators and players whose betting is off see the
   sides read-only inside the same border. Once picks close, the border and
   the ticket's clock and fuse count down the [exit
@@ -768,6 +768,38 @@ points, because the action may have succeeded. Other devices do not see the
 saved action; they reconcile from the server's reads. Storage failure disables
 actions. The retry box appears only once an outcome is unknown, never while
 an action is still being sent, so the page doesn't jump on every action.
+
+### Showing changes at once
+
+What's easy to undo, and whose outcome is what you asked for, shows on the tap
+(owner decision, 2026-12-26): adding and removing players, permissions, the
+table's switches and bet types, Settled ticks, follows and blocks, answering a
+table request, invite settings, your color, chat messages, reactions and votes,
+picks, and the admin's answers to sign-up requests and Bet log marks.
+
+- `useRetryableMutation` returns `sending`: the actions on their way, oldest
+  first, each until the refreshed screen has the server's answer. A screen lays
+  them over the server's data with a pure helper (`withSentChanges`,
+  `withSentTicks`, `withSentRelationships`, `unanswered`, `withSentChat`,
+  `withSentInvites`, `withSentPick`). The query cache only ever holds what the
+  server said, so a refused action drops out of `sending` and the old state is
+  back, with the server's message as a toast.
+- Actions the hook's `lineUp` accepts may be started while another is being
+  sent: they go one at a time, in order, each with its own retry key. A refusal
+  takes back only its own action; a limit (429) or an unknown outcome drops the
+  ones waiting behind it. `onNotDone` returns what was typed (a chat text goes
+  back to the box).
+- `blocked` (an unknown outcome, or no storage) disables everything; `busy` (one
+  is being sent) disables only what can't line up. Leaving the screen doesn't
+  stop the line, and another screen sharing the hook's storage key waits for it.
+- Someone the host adds is in Members as "Adding…" at once, right after the
+  host (Members is newest first, so an add is always in view). If their settings
+  say Request, or stop the add, they go back to Add players as Requested or
+  Can't add, and the toast says why.
+
+Everything else waits for the server's answer: bets and card moves, points (Top
+up, starting points, Settle table; a points figure is always the server's),
+names, Make host, leaving, deleting, and strikes.
 
 What you're told about an action is a toast, not text on the page. Wherever
 the tab bar shows, toasts sit just above it, never over it (`--toast-bottom` in

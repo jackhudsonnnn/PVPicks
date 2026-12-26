@@ -29,7 +29,6 @@ export function InviteDialog({
   children: ReactNode;
 }) {
   const from = usePerson(invite.fromId);
-  const blocked = actions.busy || !!actions.pending || !!actions.storageError;
   const count = invite.memberCount;
   return (
     <Dialog>
@@ -63,7 +62,7 @@ export function InviteDialog({
           <DialogClose asChild>
             <Button
               variant="outline"
-              disabled={blocked}
+              disabled={actions.blocked}
               onClick={() =>
                 actions.start({
                   kind: "invite",
@@ -79,7 +78,7 @@ export function InviteDialog({
           <DialogClose asChild>
             <Button
               className="bg-invite text-invite-foreground hover:bg-invite/90"
-              disabled={blocked}
+              disabled={actions.blocked || actions.busy}
               onClick={() =>
                 actions.start({
                   kind: "invite",

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { useUser } from "@/features/people";
 import { idSchema } from "@/lib/api-client";
 import { useRetryableMutation } from "@/lib/mutation";
-import { createPoll, sendChatMessage, setReaction, setVote } from "./api";
+import { createPoll, sendChatMessage, setReaction, setVote, type ChatMessage } from "./api";
 
 const uuid = idSchema;
 const intentSchema = z.discriminatedUnion("kind", [
@@ -34,18 +34,33 @@ const intentSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-type ChatIntent = z.infer<typeof intentSchema>;
+export type ChatIntent = z.infer<typeof intentSchema>;
 
-/** Sending, polls and reacting, with the same retry-key safety as bets and tables. */
-export function useChatActions(refresh: (intent: ChatIntent) => Promise<void>) {
+/**
+ * Sending, polls and reacting, with the same retry-key safety as bets and tables. They all line up, so you can go on
+ * talking while a message is on its way; messages, votes and reactions show at once (`withSentChat`).
+ */
+export function useChatActions({
+  refresh,
+  onSent,
+  onNotDone,
+}: {
+  refresh: (intent: ChatIntent) => Promise<void> | void;
+  /** The message the server saved. */
+  onSent: (message: ChatMessage) => void;
+  onNotDone: (intent: ChatIntent) => void;
+}) {
   const user = useUser();
   return useRetryableMutation({
     storageKey: `p2picks:chat-action:${user.id}`,
     intentSchema,
     refresh,
     checkDescription: "the chat",
+    lineUp: () => true,
+    onNotDone,
     execute: async (intent, key) => {
-      if (intent.kind === "send") await sendChatMessage(intent.tableId, intent.message, key);
+      if (intent.kind === "send")
+        onSent(await sendChatMessage(intent.tableId, intent.message, key));
       else if (intent.kind === "poll")
         await createPoll(
           intent.tableId,

@@ -122,7 +122,7 @@ export function BetLogTab() {
               <BetLogRow
                 key={entry.id}
                 entry={entry}
-                onMarked={() => void queryClient.invalidateQueries({ queryKey: key })}
+                onMarked={() => queryClient.invalidateQueries({ queryKey: key })}
               />
             ))}
             {log.hasNextPage && !log.isFetchingNextPage && (
@@ -137,16 +137,19 @@ export function BetLogTab() {
   );
 }
 
-function BetLogRow({ entry, onMarked }: { entry: BetBoxEntry; onMarked: () => void }) {
+function BetLogRow({ entry, onMarked }: { entry: BetBoxEntry; onMarked: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const mark = useMutation({
     mutationFn: (verdict: BetBoxVerdict | null) => markBetLogEntry(entry.id, verdict),
+    // Waits for the reloaded list, so the mark below doesn't flick back in between.
     onSuccess: onMarked,
     onError: (error) => toast.error(backendErrorMessage(error)),
   });
+  // The mark on its way shows at once.
+  const marked = mark.isPending ? mark.variables : entry.verdict;
   const hints = Object.entries(entry.hints);
   const verdictButton = (verdict: BetBoxVerdict) => {
-    const on = entry.verdict === verdict;
+    const on = marked === verdict;
     const Icon = verdict === "good" ? ThumbsUp : ThumbsDown;
     return (
       <Button

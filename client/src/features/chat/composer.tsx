@@ -14,7 +14,8 @@ export function Composer({
   canGif,
   canPoll,
   blocked,
-  sent,
+  text,
+  setText,
   send,
   startPoll,
 }: {
@@ -25,27 +26,21 @@ export function Composer({
   /** Whether the table has polls on and you have the poll permission. */
   canPoll: boolean;
   blocked: boolean;
-  /** The last chat action went through; the draft clears only then, so a refused message can be edited. */
-  sent: boolean;
+  /** The draft. Sending clears it at once; a refused message comes back to it. */
+  text: string;
+  setText: (text: string) => void;
   send: (message: { kind: "text"; text: string } | { kind: "gif"; gifId: string }) => void;
   startPoll: (poll: { question: string; options: string[] }) => void;
 }) {
   const messageRule = useFormRules()?.chatMessage;
-  const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  // The text being sent: cleared from the box once the send succeeds, kept if it's refused.
-  const [sending, setSending] = useState<string | null>(null);
-  if (sending !== null && !blocked) {
-    setSending(null);
-    if (sent && text.trim() === sending) setText("");
-  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     const invalid = textProblem(messageRule, text);
     setProblem(invalid);
     if (invalid) return;
-    setSending(text.trim());
+    setText("");
     send({ kind: "text", text: text.trim() });
   }
 

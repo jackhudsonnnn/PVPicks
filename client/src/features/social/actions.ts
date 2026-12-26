@@ -21,6 +21,8 @@ const intentSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+export type SocialIntent = z.infer<typeof intentSchema>;
+
 /** Following, blocking and reports, with retry-key safety. Invitations have their own ({@link useInviteActions}). */
 export function useSocialActions() {
   const user = useUser();
@@ -31,6 +33,8 @@ export function useSocialActions() {
     // Follows and blocks change members, chat and invites too, so all your data reloads.
     refresh: () => queryClient.invalidateQueries({ queryKey: userKey(user.id) }),
     checkDescription: "your follows, blocks and reports",
+    // Follows and blocks show at once (`withSentRelationships`).
+    lineUp: (intent) => intent.kind !== "report",
     execute: async (intent, key) => {
       if (intent.kind === "follow") {
         await setFollow(intent.userId, intent.follow, key);
@@ -69,6 +73,8 @@ export function useInviteActions(onJoined?: (tableId: string) => void) {
     intentSchema: inviteIntentSchema,
     refresh: () => queryClient.invalidateQueries({ queryKey: userKey(user.id) }),
     checkDescription: "your tables and requests",
+    // An answered request leaves the list at once (`unanswered`); accepting opens the table, so only a decline lines up.
+    lineUp: (intent) => !intent.accept,
     execute: async (intent, key) => {
       await respondToInvite(intent.inviteId, intent.accept, key);
       if (intent.accept) onJoined?.(intent.tableId);

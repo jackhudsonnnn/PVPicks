@@ -40,6 +40,10 @@ Check it in the real app (the dev stack at http://127.0.0.1:5173, demo
 accounts newbie/intermediate/pro/admin). Look at desktop and a phone-width
 viewport, with the happy path plus one edge case (empty, long names, error).
 
+New or changed buttons and switches: slow the API down (about 1.5 s) and tap
+them. What the client rule "Show it at once" covers changes on the tap, nothing
+else goes gray, a second quick tap counts, and a refusal puts it back.
+
 ## Report
 
 Give a short table of each check → pass/fail (with counts). Say plainly

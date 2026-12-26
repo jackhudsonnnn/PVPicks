@@ -15,6 +15,7 @@ import { AvatarStack, usePerson, useUser } from "@/features/people";
 import {
   type InviteActions,
   type TableInvite,
+  unanswered,
   useInviteActions,
   useInvites,
 } from "@/features/social";
@@ -59,7 +60,7 @@ function TableCardList({ actions }: { actions?: InviteActions }) {
     queryFn: ({ signal }) => listTables(signal),
   });
   const invites = useInvites(user.id);
-  const requests = newestFirst(invites.data ?? []);
+  const requests = newestFirst(unanswered(invites.data ?? [], actions?.sending));
   const inPlay = useInPlayTables(user.id);
   const tablePages = useClientPages(byRecentBet(tables.data ?? []));
   const requestPages = useClientPages(actions ? requests : []);

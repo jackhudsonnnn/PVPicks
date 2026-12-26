@@ -1,4 +1,13 @@
-import { type ComponentProps, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
@@ -12,7 +21,7 @@ import { ActionStatus } from "@/components/action-status";
 import { type ChatMessage } from "./api";
 import { useMarkRead } from "./use-mark-read";
 import { useChatActions } from "./actions";
-import { canReactTo, nextReaction, nextVote } from "./model";
+import { canReactTo, nextReaction, nextVote, sentMessages, withSentChat } from "./model";
 import { useRealtimeFeed, useRealtimeStatus } from "@/lib/realtime";
 import { tableChatFeed } from "@/lib/realtime-connection";
 import { useBackendChat } from "./use-chat";
@@ -48,13 +57,35 @@ export function TableChat({
   useEffect(() => {
     if (live) void refresh();
   }, [live, refresh]);
-  const actions = useChatActions(async (intent) => {
-    if (intent.kind === "react" || intent?.kind === "vote")
-      await chat.refreshAround(intent.messageId);
-    else await chat.refresh();
+  const [draft, setDraft] = useState("");
+  const actions = useChatActions({
+    refresh: async (intent) => {
+      if (intent.kind === "react" || intent.kind === "vote")
+        await chat.refreshAround(intent.messageId);
+      else if (intent.kind === "poll") await chat.refresh();
+      // Already in the chat (`onSent`), so its copy on the way goes now rather than after the refresh.
+      else void chat.refresh();
+    },
+    onSent: chat.addSent,
+    // A text that didn't go comes back to the box to edit, before anything typed since.
+    onNotDone: (intent) => {
+      if (intent.kind !== "send" || intent.message.kind !== "text") return;
+      const { text } = intent.message;
+      setDraft((typed) => (typed.trim() ? `${text} ${typed}` : text));
+    },
   });
+  const { sending } = actions;
+  const shown = useMemo(
+    () => withSentChat(state.messages, user.id, sending),
+    [state.messages, user.id, sending],
+  );
+  // Only below the newest message; further up in the history they'd be out of place.
+  const onTheWay = useMemo(
+    () => (state.atEnd ? sentMessages(table.id, user.id, sending) : []),
+    [state.atEnd, table.id, user.id, sending],
+  );
   const disabled = table.disabledPermissions[user.id] ?? [];
-  const blocked = actions.busy || !!actions.pending || !!actions.storageError;
+  const { blocked } = actions;
   // Rows are memoized, so they get stable handlers that read the latest props and actions.
   const latest = useRef({ actions, onSelectUser });
   latest.current = { actions, onSelectUser };
@@ -82,7 +113,8 @@ export function TableChat({
   const selectUser = useCallback((userId: string) => latest.current.onSelectUser?.(userId), []);
 
   useMarkRead(table.id, !readOnly && state.atEnd ? state.messages.at(-1)?.id : undefined);
-  const { ref: scroller, pinToBottom } = useChatScroll(state.messages);
+  const all = useMemo(() => [...shown, ...onTheWay], [shown, onTheWay]);
+  const { ref: scroller, pinToBottom } = useChatScroll(all);
 
   if (state.status === "loading") return <LoadingChat />;
   if (state.status === "error") {
@@ -136,11 +168,11 @@ export function TableChat({
               </Button>
             </div>
           )}
-          {state.messages.length === 0 ? (
+          {all.length === 0 ? (
             <EmptyState>No messages yet. Say hello.</EmptyState>
           ) : (
             <ol role="log" aria-live="polite" className="space-y-3">
-              {state.messages.map((message) => (
+              {shown.map((message) => (
                 <ChatRow
                   key={message.id}
                   message={message}
@@ -152,6 +184,19 @@ export function TableChat({
                     !readOnly && !disabled.includes("react") && !blocked && canReactTo(message)
                   }
                   canVote={!readOnly && !blocked}
+                  react={react}
+                  vote={vote}
+                />
+              ))}
+              {onTheWay.map((message) => (
+                <ChatRow
+                  key={message.id}
+                  message={message}
+                  unreadDivider={false}
+                  tableId={table.id}
+                  sending
+                  canReact={false}
+                  canVote={false}
                   react={react}
                   vote={vote}
                 />
@@ -192,8 +237,12 @@ export function TableChat({
           canGif={!disabled.includes("gifs")}
           canPoll={table.pollsEnabled && !disabled.includes("polls")}
           blocked={blocked}
-          sent={actions.succeeded}
-          send={(message) => actions.start({ kind: "send", tableId: table.id, message })}
+          text={draft}
+          setText={setDraft}
+          send={(message) => {
+            pinToBottom();
+            actions.start({ kind: "send", tableId: table.id, message });
+          }}
           startPoll={(poll) => actions.start({ kind: "poll", tableId: table.id, ...poll })}
         />
       )}
