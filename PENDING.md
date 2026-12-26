@@ -49,6 +49,14 @@ unused table links the host already sent.
   account (request, Let in, sign in again) and copying a link on an iPhone
   (Safari); neither was tried with the real thing.
 
+## 1b. Next release: beta.14 (built, committed on `prod-prep`, not deployed)
+
+Taps show their result at once (owner, 2026-12-26; `.claude/rules/client.md`,
+"Show it at once") and the five background bugs from the audit are fixed. No
+schema change, so no backup is needed. Checks: backend 673 (2 skipped), client
+440, lint 0 errors, tsc clean, browser with a slowed API (desktop and mini).
+Left waiting on the server on purpose: admin reports, strikes and feedback.
+
 ## Nightly findings (2026-12-24, after the audit)
 
 Full report (private artifact, for the owner):
@@ -59,14 +67,6 @@ https://claude.ai/artifact/Kq7bNheuz7zThyYTSusP1x
 targeted cleanup (one shared table-write path, one payout writer, one paging
 helper, own threads for scheduled jobs, a Java formatter, dead code and stale
 docs); no written report for management.
-
-**Bugs still open from the audit** (part of the targeted cleanup): scheduled
-jobs share the WebSocket heartbeat pool (production has 2 CPUs);
-`BetBoxPipeline.run`'s two parallel fills share one plain `ArrayList` trace;
-`OpenRouterModels.post` checks its size cap after reading the whole reply;
-`RealtimeListener.run` catches only `SQLException`; `ArchiveRetention.clean`
-calls its `@Transactional` method directly, so the four deletes aren't one
-transaction (harmless: the next night finishes the job).
 
 **ASK OWNER** (options and trade-offs are in the report; recommendation first):
 
