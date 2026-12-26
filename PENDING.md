@@ -28,48 +28,33 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Live: v1.0.0-beta.12 (deployed 2026-12-24 04:04 UTC)
+## 1. Live: v1.0.0-beta.13 (deployed 2026-12-26 14:56 UTC)
 
-beta.12 (commit c45f19d): the "Hosts who follow you" invite setting (Request
-or Closed, default Closed; `V5__followers_invites.sql`, Flyway at 5, with
-`table_invite_mode`), Add players listing people you follow who chose
-Request, declines that survive the host's unfollow, Host tab member cards.
-beta.11 (5ad8797, V4) is live under it. Both shipped during live NBA games at
-the owner's call, with no bets open. Backup before beta.12:
-`daily/` at 2026-12-24T03:59Z (restore check passed). V2 to V5 are deployed:
-never edit them; the next schema change is a V6. Rollback images are
-beta.11's (a rollback past V5 needs the backup restore).
+beta.13 (commit acc6fa3, Flyway at 7): joining needs the admin's approval
+(`V6__signup_requests.sql`, Admin > Users), share links (`V7__share_links.sql`:
+a friend link beside Sign out, the host's table invite link; one person each,
+7 days) and the realtime fix (`delivery.SubscriptionGuard` accepts only the
+frames a client needs). Backup before it: `daily/` at 2026-12-26T14:51Z
+(restore check passed). V2 to V7 are deployed: never edit them; the next
+schema change is a V8. Rollback images are beta.12's (a rollback past V6 needs
+the backup restore).
 
-## 1b. Next release: beta.13 (built, committed on `prod-prep`, not deployed)
+Known, left as is: a flood of throwaway Google accounts could fill the 200
+waiting requests (per-address daily limits would break the Privacy page's
+"addresses for up to an hour"); the admin declines one by one, and a bulk
+decline is the fix if it ever happens. Removing a member doesn't cancel
+unused table links the host already sent.
 
-Also in it (owner, 2026-12-24): the realtime fix. A signed-in player could
-send a STOMP `MESSAGE` frame that reached another online player's feed as if
-the server had sent it (live in beta.12; no data exposed);
-`delivery.SubscriptionGuard` now refuses every frame but the five a client
-needs. Backend 656 passed, 2 skipped, 0 failed with it.
-
-Joining needs the admin's approval (owner, 2026-12-23): sign-up files a
-request (`V6__signup_requests.sql`, `security.SignupRequests`), Admin >
-Users > Sign-up requests lets in or declines; declines and expiry (30 days)
-delete everything; account deletion also deletes any leftover request.
-Checks: backend 641/0, client 419 passed, lint 0 errors, tsc clean, browser
-(admin desk + mini, welcome SE). Security and copy reviews applied. Open:
-a flood of throwaway Google accounts could fill the 200 cap (per-address
-daily limits would break the Privacy page's "addresses for up to an hour");
-the admin declines one by one. A bulk decline is the fix if it ever happens.
-Share links (owner, 2026-12-25; `V7__share_links.sql`, domain rules "Share
-links") are also in it: a friend link beside Sign out and the host's table
-invite link, one person each, 7 days. The host only, by the owner's choice.
-Deploy needs a backup first (V6, V7). Before deploying, tell the owner that new
-friends must be let in from Admin > Users.
+- [ ] **ASK OWNER: try on production** a first sign-up with a spare Google
+  account (request, Let in, sign in again) and copying a link on an iPhone
+  (Safari); neither was tried with the real thing.
 
 ## Nightly findings (2026-12-24, after the audit)
 
 Full report (private artifact, for the owner):
 https://claude.ai/artifact/Kq7bNheuz7zThyYTSusP1x
 
-**Decided by the owner (2026-12-24, dialog):** the realtime fix ships in
-beta.13; Spring Boot goes to a supported version next, as its own release
+**Decided by the owner (2026-12-24, dialog):** Spring Boot goes to a supported version next, as its own release
 (3.5's free support ended 2026-06-30; recommend 4.2, check Modulith first);
 targeted cleanup (one shared table-write path, one payout writer, one paging
 helper, own threads for scheduled jobs, a Java formatter, dead code and stale
@@ -96,13 +81,11 @@ transaction (harmless: the next night finishes the job).
    retry keys, opaque sessions, one bet-mode interface): at the clean V1 / now /
    after launch.
 6. Fresh Google sign-in for deleting players and strikes: yes / no.
-7. Is the GitHub repository private? If public, deploy beta.13 before pushing
-   (the realtime commit shows how the live hole works).
 
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
-  --tags`: v1.0.0-beta.10, beta.11 and beta.12), unless GitHub access is set up
+  --tags`: v1.0.0-beta.10 to beta.13), unless GitHub access is set up
   first.
 - [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
   They create a fine-grained token (only this repository, Contents read and
