@@ -28,34 +28,35 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Live: v1.0.0-beta.13 (deployed 2026-12-26 14:56 UTC)
+## 1. Live: v1.0.0-beta.14 (deployed 2026-12-26 15:27 UTC)
 
-beta.13 (commit acc6fa3, Flyway at 7): joining needs the admin's approval
-(`V6__signup_requests.sql`, Admin > Users), share links (`V7__share_links.sql`:
-a friend link beside Sign out, the host's table invite link; one person each,
-7 days) and the realtime fix (`delivery.SubscriptionGuard` accepts only the
-frames a client needs). Backup before it: `daily/` at 2026-12-26T14:51Z
-(restore check passed). V2 to V7 are deployed: never edit them; the next
-schema change is a V8. Rollback images are beta.12's (a rollback past V6 needs
-the backup restore).
+beta.14 (commit 3318d81, Flyway still at 7): taps show their result at once
+(owner, 2026-12-26; `.claude/rules/client.md`, "Show it at once") and the five
+background bugs from the audit are fixed. Rollback images are beta.13's, and
+going back to it needs no restore (same schema).
+
+beta.13 (acc6fa3, deployed the same day, 14:56 UTC) is live under it: joining
+needs the admin's approval (`V6__signup_requests.sql`, Admin > Users), share
+links (`V7__share_links.sql`) and the realtime fix
+(`delivery.SubscriptionGuard`). Backup before it: `daily/` at
+2026-12-26T14:51Z (restore check passed). V2 to V7 are deployed: never edit
+them; the next schema change is a V8.
 
 Known, left as is: a flood of throwaway Google accounts could fill the 200
 waiting requests (per-address daily limits would break the Privacy page's
 "addresses for up to an hour"); the admin declines one by one, and a bulk
 decline is the fix if it ever happens. Removing a member doesn't cancel
-unused table links the host already sent.
+unused table links the host already sent. Admin reports, strikes and feedback
+wait for the server on purpose.
 
 - [ ] **ASK OWNER: try on production** a first sign-up with a spare Google
-  account (request, Let in, sign in again) and copying a link on an iPhone
-  (Safari); neither was tried with the real thing.
-
-## 1b. Next release: beta.14 (built, committed on `prod-prep`, not deployed)
-
-Taps show their result at once (owner, 2026-12-26; `.claude/rules/client.md`,
-"Show it at once") and the five background bugs from the audit are fixed. No
-schema change, so no backup is needed. Checks: backend 673 (2 skipped), client
-440, lint 0 errors, tsc clean, browser with a slowed API (desktop and mini).
-Left waiting on the server on purpose: admin reports, strikes and feedback.
+  account (request, Let in, sign in again), copying a link on an iPhone
+  (Safari), and adding players and chatting on that phone (beta.14); none was
+  tried with the real thing.
+- [ ] The production security policy blocks the small font files Vite inlines
+  as `data:` (seen in the browser console on 2026-12-26, older than beta.14).
+  Likely fix: `assetsInlineLimit` that never inlines fonts, in
+  `client/vite.config.ts`.
 
 ## Nightly findings (2026-12-24, after the audit)
 
@@ -85,7 +86,7 @@ docs); no written report for management.
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
-  --tags`: v1.0.0-beta.10 to beta.13), unless GitHub access is set up
+  --tags`: v1.0.0-beta.10 to beta.14), unless GitHub access is set up
   first.
 - [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
   They create a fine-grained token (only this repository, Contents read and
