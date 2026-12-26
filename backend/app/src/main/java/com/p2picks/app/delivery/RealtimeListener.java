@@ -104,9 +104,15 @@ class RealtimeListener implements SmartLifecycle {
                     }
                     lastCheck = System.currentTimeMillis();
                 }
-            } catch (SQLException exception) {
+            } catch (SQLException | RuntimeException exception) {
                 if (!running) break;
-                log.warn("Realtime listener lost PostgreSQL; reconnecting: {}", exception.getMessage());
+                // Whatever went wrong, start over on a new connection: if this thread ended, live updates would stop
+                // for everyone until a restart.
+                if (exception instanceof SQLException) {
+                    log.warn("Realtime listener lost PostgreSQL; reconnecting: {}", exception.getMessage());
+                } else {
+                    log.error("Realtime listener failed; reconnecting", exception);
+                }
                 close(connection);
                 connection = null;
                 sleep(backoff);

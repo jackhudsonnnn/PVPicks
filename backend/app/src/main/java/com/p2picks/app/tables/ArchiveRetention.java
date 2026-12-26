@@ -6,7 +6,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Deletes an archived table's chat {@link #RETENTION} after it was archived (owner decision, 2026-12-20): its
@@ -20,9 +21,12 @@ class ArchiveRetention {
     private static final Logger log = LoggerFactory.getLogger(ArchiveRetention.class);
 
     private final JdbcTemplate jdbc;
+    /** Not {@code @Transactional}: {@link #clean} calls its own method, which Spring's proxy wouldn't see. */
+    private final TransactionTemplate transaction;
 
-    ArchiveRetention(JdbcTemplate jdbc) {
+    ArchiveRetention(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
+        this.transaction = new TransactionTemplate(transactions);
     }
 
     @Scheduled(cron = "0 50 4 * * *")
@@ -35,9 +39,13 @@ class ArchiveRetention {
         }
     }
 
-    /** Deletes the chat of tables archived longer ago than {@code age}; the number of chat messages deleted. */
-    @Transactional
+    /** Deletes the chat of tables archived longer ago than {@code age}, all or nothing; how many messages went. */
     int deleteOlderThan(Duration age) {
+        Integer messages = transaction.execute(status -> deleteAll(age));
+        return messages == null ? 0 : messages;
+    }
+
+    private int deleteAll(Duration age) {
         String expired = "SELECT id FROM tables WHERE archived_at < now() - make_interval(secs => ?)";
         long seconds = age.toSeconds();
         int messages = jdbc.update("DELETE FROM chat_messages WHERE table_id IN (" + expired + ")", seconds);

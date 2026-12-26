@@ -22,6 +22,7 @@ class TableArchiveStorageTest {
     @Container
     private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
     private static JdbcTemplate jdbc;
+    private static DataSourceTransactionManager transactions;
     private static TransactionTemplate transaction;
 
     @BeforeAll
@@ -31,7 +32,8 @@ class TableArchiveStorageTest {
         DriverManagerDataSource dataSource =
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
         jdbc = new JdbcTemplate(dataSource);
-        transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        transactions = new DataSourceTransactionManager(dataSource);
+        transaction = new TransactionTemplate(transactions);
     }
 
     @Test
@@ -92,7 +94,7 @@ class TableArchiveStorageTest {
         jdbc.update("UPDATE tables SET archived_at = now() - interval '366 days' WHERE id = ?", old);
         jdbc.update("UPDATE tables SET archived_at = now() - interval '364 days' WHERE id = ?", recent);
 
-        assertThat(new ArchiveRetention(jdbc).deleteOlderThan(ArchiveRetention.RETENTION)).isEqualTo(1);
+        assertThat(new ArchiveRetention(jdbc, transactions).deleteOlderThan(ArchiveRetention.RETENTION)).isEqualTo(1);
 
         for (String sql : List.of("SELECT count(*) FROM chat_messages WHERE table_id = ?",
                 "SELECT count(*) FROM chat_read_positions WHERE table_id = ?",
@@ -102,6 +104,35 @@ class TableArchiveStorageTest {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM table_members WHERE table_id = ?", Integer.class, old))
                 .as("membership stays with the points records").isEqualTo(1);
+    }
+
+    @Test
+    void aCleanupThatFailsPartwayDeletesNothing() {
+        UUID user = user();
+        UUID table = table("EFGHIJ");
+        jdbc.update("INSERT INTO table_archive_members (table_id, user_id) VALUES (?, ?)", table, user);
+        jdbc.update("""
+                INSERT INTO chat_messages (id, table_id, message_order, kind, author_id, text)
+                VALUES (?, ?, 1, 'text', ?, 'gg')
+                """, UUID.randomUUID(), table, user);
+        jdbc.update("UPDATE tables SET archived_at = now() - interval '366 days' WHERE id = ?", table);
+        // The last of its deletes fails.
+        jdbc.execute("""
+                CREATE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql
+                AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$
+                """);
+        jdbc.execute("""
+                CREATE TRIGGER refuse_delete BEFORE DELETE ON table_archive_members
+                FOR EACH ROW EXECUTE FUNCTION refuse_delete()
+                """);
+        try {
+            new ArchiveRetention(jdbc, transactions).clean();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE table_id = ?", Integer.class,
+                    table)).isEqualTo(1);
+        } finally {
+            jdbc.execute("DROP FUNCTION refuse_delete() CASCADE");
+            jdbc.update("DELETE FROM chat_messages WHERE table_id = ?", table);
+        }
     }
 
     private static UUID user() {

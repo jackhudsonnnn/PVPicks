@@ -7,6 +7,13 @@ spring:
     # No endpoint takes uploads; off, so nothing parses multipart bodies (and writes them to temp files) before sign-in.
     multipart:
       enabled: false
+  # The @Scheduled jobs' own threads (common.JobScheduling): enough that a slow feed round or cleanup leaves room for
+  # card-game turns and locks, and well under the database pool's 10 connections.
+  task:
+    scheduling:
+      thread-name-prefix: jobs-
+      pool:
+        size: 4
   modulith:
     # Each com.p2picks.app package with an @ApplicationModule package-info is a module.
     detection-strategy: explicitly-annotated

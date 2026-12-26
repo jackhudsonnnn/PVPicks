@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -15,11 +17,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
 /**
  * Both models through OpenRouter, one key ({@code PVPICKS_OPENROUTER_API_KEY}): Jev (TypeSafe) by the Decisions API,
@@ -169,17 +171,34 @@ class OpenRouterModels implements BetBoxModels {
 
     private JsonNode post(String path, ObjectNode body, String model) throws Unavailable {
         try {
-            byte[] bytes = http.post().uri(baseUrl + path).contentType(MediaType.APPLICATION_JSON)
+            Reply reply = http.post().uri(baseUrl + path).contentType(MediaType.APPLICATION_JSON)
                     .header("Authorization", "Bearer " + apiKey).header("X-Title", "P2Picks bet box")
-                    .body(json.writeValueAsBytes(body)).retrieve().body(byte[].class);
-            if (bytes == null || bytes.length > MAX_RESPONSE_BYTES) throw new Unavailable(model + " answered unusably");
-            return json.readTree(bytes);
-        } catch (RestClientResponseException failed) {
-            log.warn("Bet box model {} answered {}", model, failed.getStatusCode().value());
-            throw new Unavailable(model + " answered " + failed.getStatusCode().value(), failed);
-        } catch (RestClientException | java.io.IOException failed) {
+                    .body(json.writeValueAsBytes(body))
+                    .exchange((request, response) -> read(response), false);
+            if (reply.status() >= 400) {
+                log.warn("Bet box model {} answered {}", model, reply.status());
+                throw new Unavailable(model + " answered " + reply.status());
+            }
+            if (reply.body().length == 0 || reply.body().length > MAX_RESPONSE_BYTES) {
+                throw new Unavailable(model + " answered unusably");
+            }
+            return json.readTree(reply.body());
+        } catch (RestClientException | IOException failed) {
             log.warn("Bet box model {} unreachable: {}", model, failed.getClass().getSimpleName());
             throw new Unavailable(model + " unreachable", failed);
+        }
+    }
+
+    private record Reply(int status, byte[] body) {}
+
+    /**
+     * Reads at most one byte past the limit, then closes the stream, which drops the connection: a huge or endless
+     * reply never fills memory. (Letting Spring close the response would read it to the end first.)
+     */
+    private static Reply read(ClientHttpResponse response) throws IOException {
+        try (InputStream body = response.getBody()) {
+            boolean failed = response.getStatusCode().isError();
+            return new Reply(response.getStatusCode().value(), body.readNBytes(failed ? 0 : MAX_RESPONSE_BYTES + 1));
         }
     }
 }

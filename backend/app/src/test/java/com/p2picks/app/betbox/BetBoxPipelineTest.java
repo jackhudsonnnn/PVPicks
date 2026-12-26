@@ -29,7 +29,7 @@ class BetBoxPipelineTest {
     private static final Set<String> ALL = Set.copyOf(BetBoxCatalog.MODES);
 
     /** Jev scripted by question id: each answer is a choice with its probability, or a yes probability. */
-    static final class Scripted implements BetBoxModels {
+    static class Scripted implements BetBoxModels {
         final List<Map<String, Question>> asked = new ArrayList<>();
         final BiFunction<String, Question, Answer> answers;
         Optional<Wording> wording = Optional.empty();
@@ -288,6 +288,33 @@ class BetBoxPipelineTest {
         assertThat(result.fill().mode()).isEqualTo("spreads");
         assertThat(result.alternative().mode()).isEqualTo("totals");
         assertThat(result.alternative().landing()).isEqualTo("setup");
+    }
+
+    @Test
+    void theTwoModesOfACloseCallKeepTheirTracesApart() throws Exception {
+        Scripted jev = new Scripted((id, q) -> id.equals("mode")
+                ? new BetBoxModels.Answer("spreads", Map.of("spreads", 0.45, "totals", 0.4), 0.45, 0, false)
+                : id.equals("total") ? choice(number(q, "-3.5"), 0.9) : spreadAnswers(id, q)) {
+            @Override
+            public Map<String, Answer> decide(String state, Map<String, Question> questions) throws Unavailable {
+                // The likelier mode's fields answer last, so a shared trace would have them second.
+                if (!questions.containsKey("mode") && !questions.containsKey("total")) pause();
+                return super.decide(state, questions);
+            }
+        };
+        List<String> fills = pipeline(jev).run("Lakers -3.5, 2 points",
+                context(new Allow(), null, BetBoxPipeline.Hints.NONE)).trace().stream()
+                .filter(line -> line.startsWith("fields for ") || line.startsWith("landing for "))
+                .map(line -> line.split("[ :]")[0] + " " + line.split("[ :]")[2]).toList();
+        assertThat(fills).containsExactly("fields spreads", "landing spreads", "fields totals", "landing totals");
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(200);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Test

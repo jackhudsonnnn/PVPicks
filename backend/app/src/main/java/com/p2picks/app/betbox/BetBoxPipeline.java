@@ -276,13 +276,19 @@ final class BetBoxPipeline {
             return new Result(only.landing(), null, only, null, trace);
         }
         String second = ranked.get(1).getKey();
+        // Each writes its own trace, joined in order afterwards: they run at the same time.
+        List<String> mainTrace = new ArrayList<>();
+        List<String> alternativeTrace = new ArrayList<>();
         CompletableFuture<Fill> main = CompletableFuture.supplyAsync(
-                () -> unchecked(() -> filler.fill(best, noFit(best, route, modes), Route.NONE)), parallel);
+                () -> unchecked(() -> filler.tracingTo(mainTrace).fill(best, noFit(best, route, modes), Route.NONE)), parallel);
         CompletableFuture<Fill> alternative = CompletableFuture.supplyAsync(
-                () -> unchecked(() -> filler.fill(second, noFit(second, route, modes), Route.NONE)), parallel);
+                () -> unchecked(() -> filler.tracingTo(alternativeTrace).fill(second, noFit(second, route, modes),
+                        Route.NONE)), parallel);
         try {
             Fill mainFill = asSetup(main.join());
             Fill alternativeFill = asSetup(alternative.join());
+            trace.addAll(mainTrace);
+            trace.addAll(alternativeTrace);
             return new Result(mainFill.landing(), null, mainFill, alternativeFill, trace);
         } catch (CompletionException failed) {
             if (failed.getCause() instanceof UncheckedUnavailable unavailable) throw unavailable.cause;
@@ -515,6 +521,11 @@ final class BetBoxPipeline {
             this.ask = ask;
             this.modelGame = modelGame;
             this.trace = trace;
+        }
+
+        /** The same filler writing to another trace, for a fill that runs beside another. */
+        Filler tracingTo(List<String> own) {
+            return new Filler(message, state, context, slate, gameId, reading, ask, modelGame, own);
         }
 
         Fill fill(String mode, boolean noFit, Route route) throws BetBoxModels.Unavailable {

@@ -101,6 +101,9 @@ no longer depend on how much history the tables hold.
 
 ## Background jobs
 
+Scheduled jobs run on four threads of their own (`common.JobScheduling`), apart
+from the WebSocket heartbeats, so a slow job never drops anyone's live updates.
+
 Every backend instance schedules the same 16 `@Scheduled` jobs. Most are
 safe to run everywhere: the lock worker and the card-game
 worker claim rows with `FOR UPDATE SKIP LOCKED` or row locks, so a second
