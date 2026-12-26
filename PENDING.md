@@ -28,19 +28,22 @@ recordings and no `backend/.tools` JDK: set up Java 21 as
 `/var/run/docker/containerd/containerd.pid` and `/var/run/docker.pid`. Test
 against the fixtures in `backend/app/src/test/resources/fixtures/balldontlie/`.
 
-## 1. Live: v1.0.0-beta.14 (deployed 2026-12-26 15:27 UTC)
+## 1. Live: v1.0.0-beta.15 (deployed 2026-12-26 15:52 UTC)
 
-beta.14 (commit 3318d81, Flyway still at 7): taps show their result at once
+beta.15 (commit 9f36822, `V8__signup_links.sql`): letting someone in starts
+the 7 days of the link they signed up from again. Backup before it: `daily/`
+at 2026-12-26T15:48Z (restore check passed). Rollback images are beta.14's.
+
+beta.14 (commit 3318d81, deployed the same day, 15:27 UTC): taps show their result at once
 (owner, 2026-12-26; `.claude/rules/client.md`, "Show it at once") and the five
-background bugs from the audit are fixed. Rollback images are beta.13's, and
-going back to it needs no restore (same schema).
+background bugs from the audit are fixed.
 
 beta.13 (acc6fa3, deployed the same day, 14:56 UTC) is live under it: joining
 needs the admin's approval (`V6__signup_requests.sql`, Admin > Users), share
 links (`V7__share_links.sql`) and the realtime fix
 (`delivery.SubscriptionGuard`). Backup before it: `daily/` at
-2026-12-26T14:51Z (restore check passed). V2 to V7 are deployed: never edit
-them; the next schema change is a V8.
+2026-12-26T14:51Z (restore check passed). V2 to V8 are deployed: never edit
+them; the next schema change is a V9.
 
 Known, left as is: a flood of throwaway Google accounts could fill the 200
 waiting requests (per-address daily limits would break the Privacy page's
@@ -50,13 +53,20 @@ unused table links the host already sent. Admin reports, strikes and feedback
 wait for the server on purpose.
 
 - [ ] **ASK OWNER: try on production** a first sign-up with a spare Google
-  account (request, Let in, sign in again), copying a link on an iPhone
+  account (from a link: request, Let in, sign in again), copying a link on an iPhone
   (Safari), and adding players and chatting on that phone (beta.14); none was
   tried with the real thing.
 - [ ] The production security policy blocks the small font files Vite inlines
   as `data:` (seen in the browser console on 2026-12-26, older than beta.14).
   Likely fix: `assetsInlineLimit` that never inlines fonts, in
   `client/vite.config.ts`.
+- [ ] `/terms` and `/privacy` log a React hydration mismatch (error 418) on
+  every load in production; they still show correctly. Older than beta.15
+  (`/terms` didn't change in it).
+- [ ] `SignupRequests.approve`: "already has an account, so the request was
+  removed" deletes the request and then throws, which rolls the delete back,
+  so it likely stays listed (found by reading, not tried; only a rare race
+  reaches it, and Decline removes it).
 
 ## Nightly findings (2026-12-24, after the audit)
 
@@ -86,7 +96,7 @@ docs); no written report for management.
 ## 2. Owner tasks (ask in chat, one at a time)
 
 - [ ] **ASK OWNER: push the branch and tags** (`git push origin prod-prep
-  --tags`: v1.0.0-beta.10 to beta.14), unless GitHub access is set up
+  --tags`: v1.0.0-beta.10 to beta.15), unless GitHub access is set up
   first.
 - [ ] **ASK OWNER: GitHub push access for Claude, now** (owner, 2026-12-23).
   They create a fine-grained token (only this repository, Contents read and
