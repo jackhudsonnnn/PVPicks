@@ -1,5 +1,5 @@
 /**
- * Follows, blocks, table invitations and invitation preferences.
+ * Follows, blocks, table invitations, share links and invitation preferences.
  *
  * <p>Public types in this package are the module API; everything else is package-private.
  */

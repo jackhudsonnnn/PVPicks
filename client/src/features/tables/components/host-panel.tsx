@@ -5,6 +5,7 @@ import { ScrollContainer } from "@/components/scroll-container";
 import { SettingRow, SettingsSection } from "@/components/settings";
 import { cn } from "@/lib/utils";
 import { PeopleRow, PersonAvatar, usePerson, useUser } from "@/features/people";
+import { CopyLinkButton } from "@/features/social";
 import { ActionStatus } from "@/components/action-status";
 import { PERMISSIONS, PanelProps, SWITCHES } from "./host-shared";
 import { PointsSection, SettleSection } from "./host-settle";
@@ -12,7 +13,7 @@ import { DeleteTableSection, LeaveTableSection, TableDetailsSection } from "./ho
 import { AddPlayersSection, MemberCard, MemberSettingsDialog } from "./host-members";
 
 /**
- * The host's tools: Settle (starting points, top-ups, Settle table, Settled ticks), table details, members (making
+ * The host's tools: a table invite link to copy, Settle (starting points, top-ups, Settle table, Settled ticks), table details, members (making
  * them the host is in their popup), adding players, leave, delete.
  */
 export function HostPanel(props: PanelProps) {
@@ -28,6 +29,10 @@ export function HostPanel(props: PanelProps) {
         pendingText="A table change may not have been saved."
         checkText="Check the table's members and settings first."
       />
+      <div className="flex items-center justify-between gap-3 rounded-2xl border bg-surface py-1.5 pl-4 pr-2 sm:pl-5">
+        <p className="text-sm font-semibold">Invite someone with a link</p>
+        <CopyLinkButton tableId={table.id} label="Copy a table invite link" />
+      </div>
       <SettleSection {...props} />
       <TableDetailsSection {...props} />
       <SettingsSection title="Members" description={plural(table.memberIds.length, "member")}>

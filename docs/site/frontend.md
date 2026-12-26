@@ -7,6 +7,13 @@ and a bottom tab bar. It is the only app: every route renders it, and the
 route files only supply paths and page metadata. The design came from an
 earlier prototype (git tag `prototype-ui`).
 
+- **Share links** (`social/share-links.tsx`; domain rules, "Share links"):
+  the share button left of Sign out, on every page but a table's, copies a
+  friend link; the one at the top of the Host tab copies a table invite link.
+  A toast says it works for one person and until when; if the browser won't
+  copy, the toast shows the link instead. `/invite/<token>` keeps the token in
+  the browser and goes Home (`social/opened-link.ts`), where a popup says what
+  the link does once someone is signed in.
 - **Sidebar tables and requests** (`tables/components/sidebar-tables.tsx`):
   - The sidebar always has a **My tables** / **Requests** switch. Tables go
     by most recent bet, requests newest first.
@@ -279,7 +286,8 @@ earlier prototype (git tag `prototype-ui`).
   the table, colored against the starting points; a name opens the profile,
   the points open a what-if dialog that lists that member's tickets in play
   with a "Win?" checkbox each, plus All win and All lose) and Host (or About
-  for members). The Host tab starts with **Settle**
+  for members). The Host tab starts with a share button that copies a table
+  invite link, then **Settle**
   (`tables/components/host-settle.tsx`): the starting points with a field to
   change them, each player's points and result since their last standing
   with **Top up** where the server's `topUpAvailableCents` says they're down,

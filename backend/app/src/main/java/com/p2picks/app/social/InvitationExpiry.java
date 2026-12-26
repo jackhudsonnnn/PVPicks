@@ -12,7 +12,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 /**
  * Marks table requests expired 30 days after they were sent (domain rules, "Membership limits"). Housekeeping only:
  * reads, the request cap and responses already treat older pending requests as expired, so this can run late (or
- * on several instances at once) without changing what anyone sees.
+ * on several instances at once) without changing what anyone sees. Also deletes share links past their lifetime,
+ * used or not, which reads already refuse.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "pvpicks.invitation-expiry.enabled", havingValue = "true", matchIfMissing = true)
@@ -30,5 +31,6 @@ class InvitationExpiry {
     void expire() {
         int expired = jdbc.update("UPDATE table_invites i SET status = 'EXPIRED' WHERE " + MembershipLimits.LAPSED);
         if (expired > 0) log.info("Expired {} table requests older than {} days", expired, MembershipLimits.REQUEST_DAYS);
+        jdbc.update("DELETE FROM share_links WHERE created_at <= now() - make_interval(days => ?)", ShareLinks.DAYS);
     }
 }

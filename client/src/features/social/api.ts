@@ -1,10 +1,11 @@
 import { z } from "zod";
-import type { AllParse, ParsesSpec, SpecResponse } from "@/lib/api-spec";
+import type { AllParse, ParsesSpec, Spec, SpecResponse } from "@/lib/api-spec";
 import {
   BackendError,
   mutationRequest,
   read,
   request,
+  write,
   idSchema,
   idSegment,
 } from "@/lib/api-client";
@@ -32,6 +33,28 @@ const inviteSchema = z.object({
   /** Everyone at the table, including members the preview leaves out. */
   memberCount: z.number().int().min(1),
 });
+
+/** A new friend or table link's token, and when it stops working. */
+const shareLinkTokenSchema = z.object({
+  token: uuid,
+  expiresAt: z.string().datetime({ offset: true }),
+});
+/** What an opened link does: joins `table`, or makes you friends with `fromId` when it's null. */
+const shareLinkSchema = z.object({
+  fromId: uuid,
+  table: z
+    .object({
+      id: uuid,
+      name: z.string(),
+      emoji: z.string(),
+      memberPreview: z.array(uuid).max(4),
+      memberCount: z.number().int().min(1),
+    })
+    .nullable(),
+  /** You're already friends, or already at the table. */
+  done: z.boolean(),
+});
+export type ShareLink = z.infer<typeof shareLinkSchema>;
 
 /** An id as a URL path segment (a malformed id is a 404 before any request). */
 const personSegment = (id: string) => idSegment(id, "Person not found.");
@@ -69,7 +92,11 @@ const sharedTablesSchema = z.object({ count: z.number().int().min(0) });
 
 /** `tsc` fails here when the spec and these schemas drift apart (`npm run gen:api` after a spec change). */
 export type SocialParseSpec = AllParse<
-  [ParsesSpec<SpecResponse<"getSharedTables">, typeof sharedTablesSchema>]
+  [
+    ParsesSpec<SpecResponse<"getSharedTables">, typeof sharedTablesSchema>,
+    ParsesSpec<Spec["ShareLinkToken"], typeof shareLinkTokenSchema>,
+    ParsesSpec<Spec["ShareLink"], typeof shareLinkSchema>,
+  ]
 >;
 
 export async function getSharedTables(userId: string, signal?: AbortSignal): Promise<number> {
@@ -96,6 +123,29 @@ export async function respondToInvite(inviteId: string, accept: boolean, key: st
   await mutationRequest(`/invites/${encodeURIComponent(inviteId)}/respond`, "POST", key, {
     accept,
   });
+}
+
+/** Makes a link one person can accept: to join `tableId` (its host only), or to be your friend without one. */
+export async function createShareLink(tableId?: string) {
+  const path = tableId
+    ? `/tables/${idSegment(tableId, "Table not found.")}/invite-links`
+    : "/me/friend-links";
+  return read(await write(path, "POST"), shareLinkTokenSchema);
+}
+
+const linkSegment = (token: string) =>
+  idSegment(token, "This link isn't complete. Copy it again, or ask for a new one.");
+
+export async function openShareLink(token: string, signal?: AbortSignal): Promise<ShareLink> {
+  return read(
+    await request(`/share-links/${linkSegment(token)}`, signal ? { signal } : undefined),
+    shareLinkSchema,
+  );
+}
+
+/** Safe to send again: the server answers the same once you're friends or at the table. */
+export async function acceptShareLink(token: string) {
+  await write(`/share-links/${linkSegment(token)}/accept`, "POST");
 }
 
 export type ReportReason = "harassment" | "settlement" | "spam" | "offensive" | "other";

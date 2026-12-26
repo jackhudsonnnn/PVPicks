@@ -4,7 +4,7 @@ import { OPERATOR } from "./operator";
 /** `/privacy`: the Privacy Policy, describing what the app actually stores (draft until legal review). */
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 22, 2026">
+    <LegalPage title="Privacy Policy" updated="December 25, 2026">
       <p>
         This policy explains what P2Picks stores about you, why, and what you can do about it.
         P2Picks is run by {OPERATOR}.
@@ -28,9 +28,9 @@ export function PrivacyPage() {
         <li>
           <strong>What you do in the app:</strong> your tables, picks and bets, points records (past
           settles and their tickets, which everyone at the table sees), chat messages, reactions and
-          poll votes, your thumbs up or down on bets, follows and blocks, reports and feedback, the
-          bets you type in the bet box, and the suggested bets shown to you in Propose with how long
-          each was on screen.
+          poll votes, your thumbs up or down on bets, follows and blocks, friend and table links you
+          make or use, reports and feedback, the bets you type in the bet box, and the suggested
+          bets shown to you in Propose with how long each was on screen.
         </li>
         <li>
           <strong>To keep it working and safe:</strong> sign-in cookies, your IP address while
@@ -100,9 +100,14 @@ export function PrivacyPage() {
           them.
         </li>
         <li>
+          Friend links and table invite links are deleted 7 days after they're made, with who used
+          them.
+        </li>
+        <li>
           Deleting your account (Preferences) removes your username, email, Google id, chat
-          messages, reactions, poll votes, thumbs on bets, follows, blocks, feedback, the bets you
-          typed and the suggested bets shown to you, and signs you out everywhere.
+          messages, reactions, poll votes, thumbs on bets, follows, blocks, links you made or used,
+          feedback, the bets you typed and the suggested bets shown to you, and signs you out
+          everywhere.
         </li>
         <li>
           Points records and settled picks stay, shown as a deleted player, so your friends' tables

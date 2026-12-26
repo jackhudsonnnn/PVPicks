@@ -36,6 +36,8 @@ Everything here runs in dev, and in the production stack locally; the production
   them when creating the table and can change them; everyone's points are
   shown at the table, and nobody can risk more than they have free there.
 - Follows, blocks, user search and lookup.
+- Share links for one person, for 7 days: a friend link beside Sign out, and
+  the host's table invite link in the Host tab (domain rules, "Share links").
 - Slurs and hate speech are refused in chat, polls, U2Pick questions and
   options, table names and usernames (swearing and trash talk are fine; see
   the domain rules, "Abusive language filter").

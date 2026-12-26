@@ -304,8 +304,9 @@ The handbook is served unauthenticated at `http://127.0.0.1:8080/docs/`.
   sam and 3 others were added", and an index on ledger entries by table and
   time for past settles), `V5__followers_invites.sql` (beta.12: the
   `followers` invite setting and `table_invite_mode`, the one rule for how a
-  host may add someone) and `V6__signup_requests.sql` (beta.13: joining
-  needs the admin's approval, `signup_requests`).
+  host may add someone), `V6__signup_requests.sql` (beta.13: joining
+  needs the admin's approval, `signup_requests`) and `V7__share_links.sql`
+  (beta.13: friend and table invite links, `share_links`).
   Before the beta, V1 was edited in place and the
   dev database wiped. Production keeps its beta data, so beta changes ship
   as forward migrations the owner approves; a migration is never edited once

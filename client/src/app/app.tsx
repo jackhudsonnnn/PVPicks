@@ -14,6 +14,7 @@ import { expireSession, onSessionExpired } from "@/lib/session-expiry";
 import { currentUser, signInAs, signOut, SignIn } from "@/features/auth";
 import { GamePage, HomePage, TablePage } from "@/features/tables";
 import { SignedInUser, type User } from "@/features/people";
+import { OpenedLink, linkTokenIn, useOpenedLink } from "@/features/social";
 import { AppShell } from "./shell";
 import { resetDemo, useDevAvailable } from "@/features/devdata";
 import { DevLinks } from "./dev-links";
@@ -122,6 +123,14 @@ export function App() {
     queryFn: ({ signal }) => currentUser(signal),
   });
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // A friend or table link: kept in this browser, then answered over Home once someone is signed in.
+  const [openedLink, setOpenedLink] = useOpenedLink();
+  const arriving = linkTokenIn(pathname);
+  useEffect(() => {
+    if (!arriving) return;
+    setOpenedLink(arriving);
+    void navigate({ to: "/", replace: true });
+  }, [arriving, setOpenedLink, navigate]);
   // Signed out, the dev icons and the Dev page still work on a dev backend.
   const devAvailable = useDevAvailable("guest");
 
@@ -180,6 +189,7 @@ export function App() {
     } catch (error) {
       if (!isUnauthorized(error)) throw error;
     }
+    setOpenedLink(null);
     await clearSession();
   }
 
@@ -216,6 +226,7 @@ export function App() {
     );
   if (resetting)
     return <LoadingScreen label="Resetting the demo world" message="Resetting the demo world" />;
+  if (arriving) return <LoadingScreen label="Opening your link" />;
   if (session.isPending) return <LoadingScreen label="Checking your session" />;
   if (session.isError) {
     return (
@@ -239,7 +250,7 @@ export function App() {
     return (
       <SignIn
         loginAs={loginAs}
-        notice={notice}
+        notice={notice ?? (openedLink ? "Sign in to open your link." : null)}
         extras={devAvailable ? <DevLinks active={false} /> : undefined}
       />
     );
@@ -259,6 +270,8 @@ export function App() {
       logout={logout}
       endSession={(message) => void clearSession(message)}
       resetWorld={() => void resetWorld()}
+      openedLink={openedLink}
+      onLinkDone={() => setOpenedLink(null)}
     />
   );
 }
@@ -287,6 +300,8 @@ function TableWorkspace({
   logout,
   endSession,
   resetWorld,
+  openedLink,
+  onLinkDone,
 }: {
   user: User;
   logout: () => Promise<void>;
@@ -294,6 +309,9 @@ function TableWorkspace({
   endSession: (message: string) => void;
   /** Resets the demo world (Dev page); ends the session when done. */
   resetWorld: () => void;
+  /** A friend or table link opened in this browser and not answered yet. */
+  openedLink: string | null;
+  onLinkDone: () => void;
 }) {
   const queryClient = useQueryClient();
   usePreloadTabPages();
@@ -342,6 +360,7 @@ function TableWorkspace({
         }
       >
         <PersonalUpdates user={user} />
+        {openedLink && <OpenedLink key={openedLink} token={openedLink} onDone={onLinkDone} />}
         <AppShell pathname={pathname} onSignOut={() => void handleLogout()} signingOut={busy}>
           {error && (
             <p role="alert" className="mx-auto max-w-4xl px-4 pt-4 text-loss md:px-8">

@@ -60,6 +60,9 @@ public class RateLimits implements WebMvcConfigurer {
             new Rule("users.profiles", Set.of("GET"), "/profiles", 120, MINUTE),
             new Rule("social.follow", Set.of("POST", "DELETE"), "/follows/*", 30, MINUTE),
             new Rule("social.block", Set.of("POST", "DELETE"), "/blocks/*", 30, MINUTE),
+            // Share links: each is for one person, so inviting a whole group is a link each. Rows go after 7 days.
+            new Rule("social.friend-link", Set.of("POST"), "/me/friend-links", 60, Duration.ofHours(1)),
+            new Rule("tables.invite-link", Set.of("POST"), "/tables/*/invite-links", 60, Duration.ofHours(1)),
             new Rule("feedback", Set.of("POST"), "/feedback", 5, Duration.ofHours(1)),
             // Also one open report per person and 20 new a day (ReportService).
             new Rule("reports", Set.of("POST"), "/reports", 10, Duration.ofHours(1)),
@@ -107,6 +110,7 @@ public class RateLimits implements WebMvcConfigurer {
             Map.entry("PATCH /me/profile", "Your own profile; usernames are unique, nothing fans out."),
             Map.entry("PUT /me/invite-preferences", "Your own setting."),
             Map.entry("POST /invites/*/respond", "Once per request; requests are capped at 100 waiting."),
+            Map.entry("POST /share-links/*/accept", "Works once per link, and a token is too random to guess."),
             Map.entry("PUT /tables/*/last-read", "Your own read marker; idempotent."),
             Map.entry("PATCH /tables/*", "Hosts only."),
             Map.entry("DELETE /tables/*", "Hosts only, once."),

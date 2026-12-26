@@ -2,14 +2,10 @@ package com.p2picks.app.social;
 
 import com.p2picks.app.common.Refusal;
 import com.p2picks.app.common.WriteOutcome;
-import com.p2picks.app.chat.ChatMessageWriter;
 import com.p2picks.app.common.IdempotencyGuard;
 import com.p2picks.app.common.MembershipLimits;
-import com.p2picks.app.common.Outbox;
-import com.p2picks.app.common.OutboxEvent;
 import com.p2picks.app.security.MutationAuthentication;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,18 +20,15 @@ public class InvitationResponseService {
     private final MutationAuthentication authentication;
     private final SocialRelationshipQueries relationships;
     private final IdempotencyGuard idempotency;
-    private final Outbox outbox;
-    private final ChatMessageWriter chatMessages;
+    private final TableJoin tableJoin;
 
     InvitationResponseService(JdbcTemplate jdbc, MutationAuthentication authentication,
-            SocialRelationshipQueries relationships, IdempotencyGuard idempotency, Outbox outbox,
-            ChatMessageWriter chatMessages) {
+            SocialRelationshipQueries relationships, IdempotencyGuard idempotency, TableJoin tableJoin) {
         this.jdbc = jdbc;
         this.authentication = authentication;
         this.relationships = relationships;
         this.idempotency = idempotency;
-        this.outbox = outbox;
-        this.chatMessages = chatMessages;
+        this.tableJoin = tableJoin;
     }
 
     /** The invitation can't be answered any more; its cancelled or expired status still commits. */
@@ -94,25 +87,11 @@ public class InvitationResponseService {
             idempotency.discardNewClaim(userId, key);
             throw new Stale();
         }
-        // Membership limits, counted under the user and table locks taken above. The request stays waiting, so it
-        // can be accepted after leaving a table or once the table has room.
-        if (accept && MembershipLimits.tables(jdbc, userId) >= MembershipLimits.TABLES_PER_USER) {
-            throw new Refusal(409, "table_limit", MembershipLimits.TABLE_LIMIT_MESSAGE);
-        }
-        if (accept && MembershipLimits.members(jdbc, invitation.table()) >= MembershipLimits.MEMBERS_PER_TABLE) {
-            throw new Refusal(409, "table_full", MembershipLimits.TABLE_FULL_MESSAGE);
-        }
+        // At a membership limit this refuses and rolls back, so the request stays waiting and can be accepted after
+        // leaving a table or once the table has room.
+        if (accept) tableJoin.join(invitation.table(), userId);
         jdbc.update("UPDATE table_invites SET status = ? WHERE id = ?",
                 accept ? "ACCEPTED" : "DECLINED", invitationId);
-        if (accept) {
-            jdbc.update("INSERT INTO table_members (table_id, user_id, role) VALUES (?, ?, 'MEMBER')",
-                    invitation.table(), userId);
-            String username = Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT username::text FROM users WHERE id = ?", String.class, userId));
-            outbox.append(OutboxEvent.TABLE_MEMBER_JOINED, invitation.table(),
-                    Map.of("tableId", invitation.table(), "userId", userId));
-            chatMessages.system(invitation.table(), username + " joined the table");
-        }
         return WriteOutcome.DONE;
     }
 

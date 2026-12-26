@@ -57,7 +57,10 @@ Checks: backend 641/0, client 419 passed, lint 0 errors, tsc clean, browser
 a flood of throwaway Google accounts could fill the 200 cap (per-address
 daily limits would break the Privacy page's "addresses for up to an hour");
 the admin declines one by one. A bulk decline is the fix if it ever happens.
-Deploy needs a backup first (V6). Before deploying, tell the owner that new
+Share links (owner, 2026-12-25; `V7__share_links.sql`, domain rules "Share
+links") are also in it: a friend link beside Sign out and the host's table
+invite link, one person each, 7 days. The host only, by the owner's choice.
+Deploy needs a backup first (V6, V7). Before deploying, tell the owner that new
 friends must be let in from Admin > Users.
 
 ## Nightly findings (2026-12-24, after the audit)

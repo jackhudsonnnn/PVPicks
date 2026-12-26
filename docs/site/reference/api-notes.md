@@ -222,6 +222,11 @@ one and sends the write once more).
   add and accept enforce the membership limits (409 `table_limit` /
   `table_full`; for adds, `not_accepting` when the person is at their own
   limits and `not_added` when the table is full).
+- Share links (domain rules, "Share links"): `POST /me/friend-links` and
+  `POST /tables/{id}/invite-links` (the host only) answer 201 with the token,
+  shown only then; `GET /share-links/{token}` says what it does;
+  `POST /share-links/{token}/accept` uses it. None takes a retry key: making
+  one again is another link, and accepting again answers the same.
 - Dev follow/unfollow and block/unblock mutations use pair locking and the
   retry guard. Blocks remove follows and cancel pending and declined invitations in
   both directions. Blocked follow attempts return the same 404 as unavailable

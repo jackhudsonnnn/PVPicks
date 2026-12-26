@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class OperatorReadonlyRoleTest extends IntegrationTestSupport {
     private static final List<String> HIDDEN = List.of("picks", "card_players", "card_games", "chat_messages",
             "chat_read_positions", "reactions", "poll_votes", "bet_box_entries", "reports", "feedback", "blocks",
-            "suggestions", "gif_favorites", "auth_sessions", "http_idempotency", "http_idempotency_key_guard",
+            "suggestions", "gif_favorites", "share_links", "auth_sessions", "http_idempotency", "http_idempotency_key_guard",
             "admin_audit_log");
 
     @Test

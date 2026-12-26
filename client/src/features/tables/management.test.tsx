@@ -198,6 +198,17 @@ describe("rules", () => {
   });
 });
 
+describe("table invite link", () => {
+  const button = { name: "Copy a table invite link" };
+  it("is at the top of the Host tab only", () => {
+    const { unmount } = wrap(<Members value={{ ...table, hostId: me.id }} />);
+    expect(screen.getAllByRole("button")[0]).toBe(screen.getByRole("button", button));
+    unmount();
+    wrap(<Members value={{ ...table, hostId: friend }} />);
+    expect(screen.queryByRole("button", button)).not.toBeInTheDocument();
+  });
+});
+
 describe("home", () => {
   it("creates a table with followers and reports who joined", async () => {
     vi.mocked(createTable).mockResolvedValue({

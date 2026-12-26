@@ -2328,6 +2328,116 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /me/friend-links:
+    post:
+      operationId: createFriendLink
+      summary: Make a link that adds one person as a friend
+      description: >-
+        For copying and sending. One person can accept it, within 7 days, and
+        then the two follow each other. The client's link is
+        `/invite/{token}`. The token is only ever in this response (the server
+        keeps a hash), and calling again makes another link. Limited to 60 an
+        hour per account.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '201':
+          description: The new link's token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareLinkToken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /tables/{tableId}/invite-links:
+    parameters:
+      - $ref: '#/components/parameters/TableId'
+    post:
+      operationId: createTableInviteLink
+      summary: Make a link that lets one person join the table
+      description: >-
+        Only the host. One person can accept it, within 7 days and while its
+        maker is still the host. Otherwise like a friend link. Limited to 60 an
+        hour per account.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '201':
+          description: The new link's token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareLinkToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /share-links/{token}:
+    parameters:
+      - $ref: '#/components/parameters/ShareLinkTokenPath'
+    get:
+      operationId: openShareLink
+      summary: What a friend or table link does, for the person who opened it
+      description: >-
+        Changes nothing and doesn't use the link up. 404 with one message for
+        every reason a link doesn't work: unknown, used by someone else, older
+        than 7 days, a block between the two, a frozen or deleted maker, or a
+        table that's deleted or has another host. 409 `own_link` for the
+        maker's own link.
+      responses:
+        '200':
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareLink'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /share-links/{token}/accept:
+    parameters:
+      - $ref: '#/components/parameters/ShareLinkTokenPath'
+    post:
+      operationId: acceptShareLink
+      summary: Become friends, or join the table
+      description: >-
+        Uses the link up. A friend link makes the two follow each other. A
+        table link adds the caller as a member with a system chat message; it
+        returns 409 `table_limit` or `table_full` at a membership limit, and
+        the link still works after. Invite settings don't apply: accepting is
+        the caller's own choice. Already friends or at the table: 204, and the
+        link isn't used up, so a retry needs no retry key. Refused like the
+        read.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Friends, or at the table.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /follows/{userId}:
     description: >-
       Dev mutations accept no request body. Self-targets are invalid. Frozen
@@ -4453,6 +4563,13 @@ components:
         accounts and revoked or expired sessions cannot authenticate. Session
         state is authoritative in PostgreSQL.
   parameters:
+    ShareLinkTokenPath:
+      name: token
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     CsrfHeader:
       name: X-CSRF-TOKEN
       in: header
@@ -4749,6 +4866,57 @@ components:
         followers:
           type: string
           enum: [request, closed]
+    ShareLinkToken:
+      type: object
+      additionalProperties: false
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+    ShareLink:
+      type: object
+      additionalProperties: false
+      required: [fromId, table, done]
+      properties:
+        fromId:
+          type: string
+          format: uuid
+          description: Who made the link; the caller can read their profile.
+        table:
+          description: The table it joins; null for a friend link.
+          oneOf:
+            - $ref: '#/components/schemas/LinkedTable'
+            - type: 'null'
+        done:
+          type: boolean
+          description: The caller is already friends with them, or already at the table.
+    LinkedTable:
+      type: object
+      additionalProperties: false
+      required: [id, name, emoji, memberPreview, memberCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        emoji:
+          type: string
+        memberPreview:
+          type: array
+          maxItems: 4
+          description: As on a table request.
+          items:
+            type: string
+            format: uuid
+        memberCount:
+          type: integer
+          minimum: 1
+          maximum: 500
     TableInvite:
       type: object
       additionalProperties: false

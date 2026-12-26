@@ -1129,6 +1129,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/friend-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a link that adds one person as a friend
+         * @description For copying and sending. One person can accept it, within 7 days, and then the two follow each other. The client's link is `/invite/{token}`. The token is only ever in this response (the server keeps a hash), and calling again makes another link. Limited to 60 an hour per account.
+         */
+        post: operations["createFriendLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableId}/invite-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a link that lets one person join the table
+         * @description Only the host. One person can accept it, within 7 days and while its maker is still the host. Otherwise like a friend link. Limited to 60 an hour per account.
+         */
+        post: operations["createTableInviteLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share-links/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["ShareLinkTokenPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What a friend or table link does, for the person who opened it
+         * @description Changes nothing and doesn't use the link up. 404 with one message for every reason a link doesn't work: unknown, used by someone else, older than 7 days, a block between the two, a frozen or deleted maker, or a table that's deleted or has another host. 409 `own_link` for the maker's own link.
+         */
+        get: operations["openShareLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share-links/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["ShareLinkTokenPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Become friends, or join the table
+         * @description Uses the link up. A friend link makes the two follow each other. A table link adds the caller as a member with a system chat message; it returns 409 `table_limit` or `table_full` at a membership limit, and the link still works after. Invite settings don't apply: accepting is the caller's own choice. Already friends or at the table: 204, and the link isn't used up, so a retry needs no retry key. Refused like the read.
+         */
+        post: operations["acceptShareLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/follows/{userId}": {
         parameters: {
             query?: never;
@@ -2468,6 +2554,32 @@ export interface components {
             following: "open" | "request" | "closed";
             /** @enum {string} */
             followers: "request" | "closed";
+        };
+        ShareLinkToken: {
+            /** Format: uuid */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ShareLink: {
+            /**
+             * Format: uuid
+             * @description Who made the link; the caller can read their profile.
+             */
+            fromId: string;
+            /** @description The table it joins; null for a friend link. */
+            table: components["schemas"]["LinkedTable"] | null;
+            /** @description The caller is already friends with them, or already at the table. */
+            done: boolean;
+        };
+        LinkedTable: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            emoji: string;
+            /** @description As on a table request. */
+            memberPreview: string[];
+            memberCount: number;
         };
         TableInvite: {
             /** Format: uuid */
@@ -4049,6 +4161,7 @@ export interface components {
         };
     };
     parameters: {
+        ShareLinkTokenPath: string;
         /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
         CsrfHeader: string;
         TableId: string;
@@ -5963,6 +6076,116 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    createFriendLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new link's token. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkToken"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    createTableInviteLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                tableId: components["parameters"]["TableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new link's token. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkToken"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    openShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["ShareLinkTokenPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    acceptShareLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Token returned by GET /auth/csrf for the current CSRF cookie. */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                token: components["parameters"]["ShareLinkTokenPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Friends, or at the table. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     followUser: {

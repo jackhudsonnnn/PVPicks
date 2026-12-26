@@ -13,6 +13,7 @@ are server-only, so the backend tests are authoritative).
 | Identity and deletion | Case-insensitive unique username, 3–15 lowercase alphanumeric/underscore characters; deletion removes personal data, preserves ledger identity as Deleted user and hands off hosted tables. | `preferences/profile-rules.test.ts`, `auth/api.test.ts` | `UserIntegrationTest`, `AccountLifecycleIntegrationTest`, `AdminDeletionIntegrationTest` |
 | Social and safety | Mutual follows are friends (account-wide; table members are peers, see [Terms](/domain#terms)); enforce invite preferences and blocks; reports reach admin; three strikes freeze the account. | `tables/management.test.tsx`, `tables/table-page.test.tsx` (reports) | `SocialIntegrationTest`, `ReportsIntegrationTest`, `AccountLifecycleIntegrationTest` |
 | Membership limits | 100 open tables per account (deleted tables don't count), 500 members per table, 100 waiting requests per account; requests expire after 30 days. Enforced on create, on every add (open or request) and on accept. List reads carry summaries and member previews, never whole member lists. | `tables/api.test.ts`, `tables/management.test.tsx`, `tables/table-order.test.ts`, `tables/can-bet.test.ts` | `MembershipLimitsIntegrationTest`, `TableMembershipIntegrationTest` |
+| Share links | A copied link adds one person as a friend, or (the host's) lets one person join a table; it works once, for 7 days, and only while its maker could still share it. Nothing happens until they accept ([Share links](#share-links)). | `social/share-links.test.tsx`, `app/app.test.tsx`, `tables/management.test.tsx` | `ShareLinksIntegrationTest` |
 | Bet box | Typing a bet never creates one: it fills the propose form, landing on the Preview only when every field is known and the proposal's own rules accept it; modes and leagues the hosts turned off are never offered; the models only choose among values code found, and code checks every result; 6 a minute and 60 a day per account ([Bet box](#bet-box)). | `bets/betting.test.tsx` (Typing a bet), `admin/dashboard.test.tsx` (bet entry log) | `BetBoxPipelineTest`, `BetBoxTextTest`, `NicknamesTest`, `BetBoxIntegrationTest`, `BetBoxEvalTest` (opt-in, real models) |
 | Chat | Authorize table access, filter blocked users, preserve message ordering and cursor paging; one reaction per user/message; one changeable vote per user/poll, polls gated by the table switch and the polls permission. | `chat/model.test.ts`, `chat/reactions.test.ts`, `chat/chat.test.tsx` | `ChatIntegrationTest`, `ChatStorageTest`, `PollIntegrationTest`, `GifFavoritesIntegrationTest` |
 
@@ -89,7 +90,7 @@ Owner decisions, 2026-11-14:
     ([Starting points](#starting-points)).
   - It then removes personal data: profile, relationships, invite
     preferences, chat text, GIFs and polls, reactions, poll votes, read positions, starred GIFs, feedback,
-    memberships and archive access, and invitations.
+    memberships and archive access, invitations, and share links made or used.
   - The account becomes "Deleted user", which bets, the ledger and standings
     keep referencing. Moderation records (reports, strikes) are kept.
   - Hosted tables follow host recovery. Every session ends.
@@ -1545,6 +1546,41 @@ stacks, every hand played and nobody down more than a stack a hand),
 `HoldemIntegrationTest`, `HoldemBotTest`; client `features/bets/holdem.test.tsx`
 and `card-audit.test.ts`.
 
+## Share links
+
+Implemented 2026-12-25 (owner decisions). Two links to copy and send, each
+for **one person** and for **7 days**:
+
+| Link | Who makes it | Accepting it |
+|---|---|---|
+| Friend link | Anyone, from the share button beside Sign out (every page but a table's) | The two follow each other, so they're friends |
+| Table invite link | Only the table's host, from the share button at the top of the Host tab | The person joins the table, with the usual chat line; it doesn't make anyone friends |
+
+- Every tap makes a new link, so inviting five people takes five.
+- Opening a link shows what it does and who it's from. Nothing changes, and
+  the link isn't used up, until they accept.
+- Accepting is the person's own choice, so their invite settings don't apply.
+  Joining cancels a request they had waiting for that table. The
+  [membership limits](#membership-limits) do apply: at one, joining is refused
+  and the link still works afterwards.
+- Someone already friends, or already at the table, doesn't use it up.
+- A link stops working when it's used or 7 days old, while there's a block
+  between the two, while its maker is frozen, and when its maker's account is
+  deleted. A table link also stops when the table is deleted or its maker is
+  no longer the host. Every reason gets the same answer (404), so it tells
+  nobody which. Your own link says it's yours (409 `own_link`).
+- Removing someone doesn't cancel links the host sent that nobody has used, so
+  a removed player holding an unused one could join again.
+- A link never skips sign-up: someone new still needs the admin's approval.
+  Their browser keeps the link until someone signed in has been shown it, or
+  signs out.
+- The address is `/invite/<token>`, a random UUID. Only its SHA-256 is stored
+  (`share_links`), and rows are deleted hourly once 7 days old, used or not
+  (`social/InvitationExpiry`), or with either person's account.
+
+In code: `social/ShareLinks`, `social/TableJoin` (joining a table, shared with
+accepting a request), client `features/social/share-links.tsx`.
+
 ## Membership limits
 
 Implemented 2026-11-16 (owner decisions). Every list one person or table can
@@ -1570,7 +1606,8 @@ time as you scroll (tables, requests, peers, members, followers to add).
 
 The pace is limited too, per account (rate limits, see
 [Limits and events](/limits-and-events)): 10 new tables an hour, 30 add-member calls an
-hour (each up to 100 people), and 30 follows or unfollows a minute. Followers
+hour (each up to 100 people), 60 friend links and 60 table invite links an
+hour, and 30 follows or unfollows a minute. Followers
 have no cap: a follow is the follower's own choice, and following is already
 rate limited. A table's members can be searched by username on the server
 (`GET /tables/{id}/members?q=`, 50 at a time), so a 500-person table is never

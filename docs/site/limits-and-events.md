@@ -253,6 +253,7 @@ limits directly.
 | User search | `GET /users` | 30 a minute |
 | Profiles by id | `GET /profiles` | 120 a minute, up to 50 people each (a screen of people is one or two calls) |
 | Follows, blocks | `POST`/`DELETE /follows/*`, `/blocks/*` | 30 a minute each |
+| Friend links, table invite links | `POST /me/friend-links`, `POST /tables/*/invite-links` | 60 an hour each (a link is for one person, so inviting a whole group takes one each) |
 | Feedback | `POST /feedback` | 5 an hour |
 | Reports | `POST /reports` | 10 an hour |
 | Browser timings | `POST /perf` | 10 a minute |

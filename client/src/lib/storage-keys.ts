@@ -5,4 +5,6 @@
 export const SHARED_KEYS = {
   /** Theme, felt color and motion stay with the device. */
   display: "p2picks.display",
+  /** A friend or table link opened here and not answered yet; it waits through signing in. */
+  openedLink: "p2picks.opened-link",
 } as const;

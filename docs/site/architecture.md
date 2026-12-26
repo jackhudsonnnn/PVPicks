@@ -52,7 +52,7 @@ flowchart LR
 |---|---|
 | `security` | `auth_sessions`, `users.google_sub` and `users.email` (Google sign-in links accounts; emails in `PVPICKS_GOOGLE_ADMINS` sign up as admins), `signup_requests` (joining needs the admin's approval; the admin's Sign-up requests) |
 | `users` | `users` (profile fields) |
-| `social` | `follows`, `blocks`, `invite_preferences`, `table_invites` (responses) |
+| `social` | `follows`, `blocks`, `invite_preferences`, `table_invites` (responses), `share_links` |
 | `tables` | `tables`, `table_members`, `table_archive_members`, `table_invites` (creation) |
 | `chat` | `chat_messages` (other modules use `ChatMessageWriter`; a "members added" notice names up to two people by id, `system_subject_id` and `system_second_subject_id`), `reactions`, `chat_read_positions`; the GIF library (`chat/gifs.json`, served at `GET /gifs`). |
 | `bets` | `bets` (with `suggestion_id` when a proposal came from a suggested bet), `bet_participants`, `picks`, `bet_votes` (thumbs), `ledger_entries`, `card_games`, `card_players` (reads games through `sports.GameLookup`; posts override notices through `chat.ChatMessageWriter`) |

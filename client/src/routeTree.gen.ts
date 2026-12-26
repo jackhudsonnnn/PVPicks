@@ -21,6 +21,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TicketsRouteImport } from './routes/tickets'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ArchivesTableIdRouteImport } from './routes/archives.$tableId'
+import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as TablesTableIdRouteImport } from './routes/tables.$tableId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -83,6 +84,11 @@ const ArchivesTableIdRoute = ArchivesTableIdRouteImport.update({
   path: '/archives/$tableId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TablesTableIdRoute = TablesTableIdRouteImport.update({
   id: '/tables/$tableId',
   path: '/tables/$tableId',
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/tickets': typeof TicketsRoute
   '/welcome': typeof WelcomeRoute
   '/archives/$tableId': typeof ArchivesTableIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/tables/$tableId': typeof TablesTableIdRoute
 }
 export interface FileRoutesByTo {
@@ -117,6 +124,7 @@ export interface FileRoutesByTo {
   '/tickets': typeof TicketsRoute
   '/welcome': typeof WelcomeRoute
   '/archives/$tableId': typeof ArchivesTableIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/tables/$tableId': typeof TablesTableIdRoute
 }
 export interface FileRoutesById {
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/tickets': typeof TicketsRoute
   '/welcome': typeof WelcomeRoute
   '/archives/$tableId': typeof ArchivesTableIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/tables/$tableId': typeof TablesTableIdRoute
 }
 export interface FileRouteTypes {
@@ -150,6 +159,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/welcome'
     | '/archives/$tableId'
+    | '/invite/$token'
     | '/tables/$tableId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/welcome'
     | '/archives/$tableId'
+    | '/invite/$token'
     | '/tables/$tableId'
   id:
     | '__root__'
@@ -180,6 +191,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/welcome'
     | '/archives/$tableId'
+    | '/invite/$token'
     | '/tables/$tableId'
   fileRoutesById: FileRoutesById
 }
@@ -196,6 +208,7 @@ export interface RootRouteChildren {
   TicketsRoute: typeof TicketsRoute
   WelcomeRoute: typeof WelcomeRoute
   ArchivesTableIdRoute: typeof ArchivesTableIdRoute
+  InviteTokenRoute: typeof InviteTokenRoute
   TablesTableIdRoute: typeof TablesTableIdRoute
 }
 
@@ -285,6 +298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ArchivesTableIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tables/$tableId': {
       id: '/tables/$tableId'
       path: '/tables/$tableId'
@@ -308,6 +328,7 @@ const rootRouteChildren: RootRouteChildren = {
   TicketsRoute: TicketsRoute,
   WelcomeRoute: WelcomeRoute,
   ArchivesTableIdRoute: ArchivesTableIdRoute,
+  InviteTokenRoute: InviteTokenRoute,
   TablesTableIdRoute: TablesTableIdRoute,
 }
 export const routeTree = rootRouteImport

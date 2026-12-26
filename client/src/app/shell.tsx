@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { SidebarTables } from "@/features/tables";
 import { useHasTickets } from "@/features/bets";
 import { useUser } from "@/features/people";
+import { CopyLinkButton } from "@/features/social";
 import { ScoreTicker } from "@/features/sports";
 import { useRealtimeStatus } from "@/lib/realtime";
 import { useDevAvailable } from "@/features/devdata";
@@ -21,6 +22,8 @@ const NAV = [
   { to: "/how-to-play", label: "Guide", short: "Guide", icon: BookOpen },
   { to: "/preferences", label: "Preferences", short: "Prefs", icon: SlidersHorizontal },
 ];
+
+const FRIEND_LINK = "Copy a friend link";
 
 const NO_TICKETS = "Tickets show up once a bet starts at one of your tables.";
 
@@ -98,9 +101,14 @@ export function AppShell({
       )}
     >
       <aside className="vt-side fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar nav:flex">
-        <div className="flex h-16 shrink-0 items-center justify-between pl-5 pr-3">
+        <div className="flex h-16 shrink-0 items-center justify-between pl-5 pr-2">
           <Logo badge={devAvailable && <DevLinks active={devActive} />} />
-          <SignOutButton onSignOut={onSignOut} busy={signingOut} />
+          {/* Narrower buttons, so both fit beside the dev icons. */}
+          <div className="flex shrink-0 [&>button]:w-8">
+            {/* A table page has the host's own share button, for the table. */}
+            {!isTable && <CopyLinkButton label={FRIEND_LINK} />}
+            <SignOutButton onSignOut={onSignOut} busy={signingOut} />
+          </div>
         </div>
         <nav aria-label="Main" className="flex shrink-0 flex-col gap-1 px-3 py-2">
           {NAV.map(({ to, label, icon: Icon }) => {
@@ -155,7 +163,10 @@ export function AppShell({
         {!isTable && (
           <header className="glass-bar flex h-14 items-center justify-between gap-2 border-b px-3 nav:hidden">
             <Logo badge={devAvailable && <DevLinks active={devActive} compact />} />
-            <SignOutButton onSignOut={onSignOut} busy={signingOut} />
+            <div className="flex shrink-0">
+              <CopyLinkButton label={FRIEND_LINK} />
+              <SignOutButton onSignOut={onSignOut} busy={signingOut} />
+            </div>
           </header>
         )}
       </div>

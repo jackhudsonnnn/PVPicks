@@ -10,7 +10,7 @@ import { currentUser, signInAs, signOut } from "@/features/auth/api";
 import { getProfile } from "@/features/people/api";
 import { getTable, listTables, listTableBalances } from "@/features/tables/api";
 import { listMyBets, listTableBets, type Bet } from "@/features/bets/api";
-import { getRelationships, listInvites } from "@/features/social/api";
+import { getRelationships, listInvites, openShareLink } from "@/features/social/api";
 import type { Invalidation } from "@/lib/realtime-connection";
 import { getChatUnread, getChatWindow } from "@/features/chat/api";
 import { getDemo, getDevSports } from "@/features/devdata/api";
@@ -102,6 +102,7 @@ vi.mock("@/features/social/api", async (importOriginal) => ({
   setFollow: vi.fn(),
   setBlock: vi.fn(),
   respondToInvite: vi.fn(),
+  openShareLink: vi.fn(),
 }));
 vi.mock("@/features/devdata/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/devdata/api")>()),
@@ -249,6 +250,22 @@ describe("backend app", () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it("offers the friend link beside Sign out, except on a table page", async () => {
+    vi.mocked(currentUser).mockResolvedValue(user);
+    vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
+    vi.mocked(getTable).mockResolvedValue(table);
+    const home = renderApp();
+    // The sidebar's and the phone top bar's, each just before Sign out.
+    const links = await screen.findAllByRole("button", { name: "Copy a friend link" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link.nextElementSibling).toHaveAccessibleName("Sign out");
+    home.unmount();
+    route.pathname = `/tables/${table.id}`;
+    renderApp();
+    await screen.findAllByRole("button", { name: "Sign out" });
+    expect(screen.queryByRole("button", { name: "Copy a friend link" })).not.toBeInTheDocument();
+  });
+
   it("greys out Tickets until there's a bet at one of your tables", async () => {
     vi.mocked(currentUser).mockResolvedValue(user);
     vi.mocked(listTables).mockResolvedValue([summaryOf(table, user.id)]);
@@ -306,6 +323,29 @@ describe("backend app", () => {
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/", replace: true }));
+  });
+
+  it("keeps a link opened signed out until someone signs in, then shows what it does", async () => {
+    const token = "123e4567-e89b-42d3-a456-4266141740aa";
+    vi.mocked(currentUser).mockResolvedValue(null);
+    standIn();
+    vi.mocked(openShareLink).mockResolvedValue({ fromId: user.id, table: null, done: false });
+    route.pathname = `/invite/${token}`;
+    const first = renderApp();
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/", replace: true }));
+    first.unmount();
+    // Google sends the browser away and back: a new page load, no longer on the link's address.
+    route.pathname = "/";
+    renderApp();
+    expect(await screen.findByText("Sign in to open your link.")).toBeInTheDocument();
+    expect(openShareLink).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+    const notNow = await screen.findByRole("button", { name: "Not now" });
+    // Shown to someone signed in, so it isn't left for the next person on this browser.
+    expect(localStorage.getItem("p2picks.opened-link")).toBe("null");
+    fireEvent.click(notNow);
+    expect(openShareLink).toHaveBeenCalledWith(token, expect.any(AbortSignal));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("offers the Dev page and the docs on a dev backend, even signed out", async () => {
